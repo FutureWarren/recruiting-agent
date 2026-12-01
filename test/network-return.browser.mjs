@@ -110,3 +110,67 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.deepEqual(errors,[]);assert.ok(!writes.some(([path])=>path.endsWith('/send')));
   }finally{await browser.close();await server.close();}
 });
+
+test('the packaged extension is offered only to its matching preview and device status guides setup',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  const context=await browser.newContext({viewport:{width:375,height:820}}),page=await context.newPage();
+  const preview='https://web-first-preview-staging.up.railway.app',id='iklepcigjgjccemdfajanmnkpogbnmma';
+  let extensionId=id,connection={status:'Stopped'},mailbox={status:'not_connected'};
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  try {
+    // Serve the named origins exclusively from this local fixture. No preview or provider traffic.
+    await context.route('**/*',async route=>{
+      const {pathname}=new URL(route.request().url());
+      if(pathname==='/settings-fixture')return route.fulfill({contentType:'text/html',body:`<!doctype html>
+        <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/workspace.css">
+        <link rel="stylesheet" href="/app/connections.css"><main></main><script type="module">
+        import {settings} from '/app/account.js';
+        document.querySelector('main').append(await settings({config:{extensionId:${JSON.stringify(extensionId)}},
+          account:{email:'member@example.test'},signOut(){},signal:new AbortController().signal}));
+        </script>`});
+      if(pathname==='/api/extension-beta/state')return route.fulfill({json:connection});
+      if(pathname==='/api/tracker/gmail/status')return route.fulfill({json:mailbox});
+      if(pathname.startsWith('/app/')){
+        const resource=await fetch(server.base+pathname);
+        return route.fulfill({status:resource.status,contentType:resource.headers.get('content-type'),body:Buffer.from(await resource.arrayBuffer())});
+      }
+      return route.abort();
+    });
+    await page.goto(preview+'/settings-fixture');
+    const guide=page.getByText('Install the preview extension',{exact:true});
+    const download=page.getByRole('link',{name:'Download Orbit Browser Connection'});
+    await download.waitFor();
+    assert.equal(await download.getAttribute('href'),'/app/assets/orbit-browser.zip');
+    assert.equal(await page.locator('.extension-guide ol li').count(),3);
+    await page.getByText('Gmail is not connected.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    if(process.env.ORBIT_SCREENSHOT_DIR){
+      await mkdir(process.env.ORBIT_SCREENSHOT_DIR,{recursive:true});
+      await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'extension-install-mobile.png'),fullPage:true});
+      await page.setViewportSize({width:1130,height:800});
+      await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'extension-install-desktop.png'),fullPage:true});
+    }
+
+    connection={status:'Connected',browserReady:true,agentReady:true,authorizedTabs:{linkedin:1}};
+    mailbox={status:'connected',email:'different@example.test',read_authorized:true,compose_authorized:false};
+    await page.reload();
+    await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
+    assert.equal(await guide.isVisible(),true);
+    assert.equal(await download.isVisible(),false);
+    await page.getByText('Connected · different@example.test',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Mailbox to connect').inputValue(),'different@example.test');
+    assert.equal(await page.getByLabel('Read conversation history for replies').isChecked(),true);
+    assert.equal(await page.getByLabel('Create drafts I approve').isChecked(),false);
+    await page.getByRole('button',{name:'Check for replies'}).waitFor();
+
+    extensionId='a'.repeat(32);
+    await page.reload();await page.getByRole('heading',{name:'Chrome extension'}).waitFor();
+    assert.equal(await guide.count(),0);
+    extensionId=id;
+    await page.goto('https://another-workspace.example.test/settings-fixture');
+    await page.getByRole('heading',{name:'Chrome extension'}).waitFor();
+    assert.equal(await guide.count(),0);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();await server.close();}
+});

@@ -1,0 +1,69 @@
+.connection-page {
+  --connection-ink:#173e36;
+  --connection-line:#d7dfd5;
+  --connection-muted:#52645c;
+  color:var(--connection-ink);
+}
+
+.connection-page .page-title h1 {
+  color:var(--connection-ink);
+  font-family:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  font-size:clamp(2.65rem,4.2vw,4.6rem);
+  font-weight:400;
+  letter-spacing:-.05em;
+  line-height:1.04;
+}
+
+.connection-page .card {min-width:0;border-color:var(--connection-line);}
+.connection-page .muted {color:var(--connection-muted);overflow-wrap:anywhere;}
+.connection-page :is(.primary,.secondary) {min-height:42px;}
+.connection-page .primary {color:#fff;background:var(--connection-ink);border-color:var(--connection-ink);}
+.connection-page .secondary {color:var(--connection-ink);background:white;border-color:#c6d1c7;}
+.connection-page a {color:#235a47;}
+
+.connection-columns,.profile-columns {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(14px,2vw,24px);
+  align-items:start;
+}
+
+.profile-columns {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);}
+.connection-columns > .card,.profile-columns > .card {margin:0;}
+.connection-columns .card > h2,.profile-columns .card > h2 {margin-top:0;}
+.connection-columns .actions {display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;}
+.connection-columns .actions a {padding-block:8px;}
+.connection-state {
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  margin:10px 0 5px;
+  color:var(--connection-ink);
+  font-weight:630;
+  overflow-wrap:anywhere;
+}
+.connection-state::before {
+  content:"";
+  flex:0 0 8px;
+  height:8px;
+  border-radius:50%;
+  background:#87958c;
+}
+.connection-state[data-phase="ready"]::before {background:#237448;}
+.connection-state[data-phase="waiting"]::before {background:#a76c1c;}
+.connection-state + .muted {margin:0 0 18px;}
+.extension-guide {
+  margin:18px 0;
+  padding:12px 14px;
+  background:#f4f6f0;
+  border:1px solid var(--connection-line);
+  border-radius:10px;
+}
+.extension-guide summary {cursor:pointer;font-weight:640;}
+.extension-guide ol {margin:12px 0 0;padding-inline-start:1.45rem;}
+.extension-guide li {padding-inline-start:.18rem;}
+.extension-guide li+li {margin-top:8px;}
+.extension-guide code {font-size:.91em;overflow-wrap:anywhere;}
+@media(max-width:960px) {
+  .connection-columns,.profile-columns {grid-template-columns:minmax(0,1fr);}
+}
