@@ -11,7 +11,7 @@ html = html.replace('<body>', '<body class="continuum continuum-dark"><div class
   .replace('data-signature-scene', 'data-continuum-scene')
   .replace('src="/home.js?v=acquisition-v2-20261013"', 'src="/preview/continuum/home-services.js"')
   .replace('src="/media/3d/orbit-signature.js"', 'src="/preview/continuum/assets/continuum.js"')
-  .replace('<a href="#how">How it works</a><a href="#demo">Watch demo</a>', '<a href="#demo">Demo</a><a href="#numbers">Results</a>')
+  .replace('<a href="#how">How it works</a><a href="#demo">Watch demo</a>', '<a href="#demo">Demo</a><a href="#numbers">Results</a><a href="/apply/profile/">Application profile</a>')
   .replace('<div class="kicker">See the product</div>', '')
   .replace('<h2>The proof is in the browser.</h2>', '<h2>Watch your cold email come together.</h2>')
   .replace('Watch Orbit research LinkedIn profiles, find work emails, and prepare personalized Gmail drafts—not just deliver a list.', 'Watch Orbit research people, discover work emails, and prepare personalized cold email drafts in Gmail — ready for your review.')
@@ -45,7 +45,7 @@ html = html.replace(/<section class="stats"[\s\S]*?<\/section>/, `<section class
 html = html.replace(/<section id="profile"[\s\S]*?<\/section>/, personalDemo);
 html = html.replace(/<section id="security"[\s\S]*?<\/section>/, '');
 html = html.replace(/<section id="recruiting-resources"[\s\S]*?<\/section>/, '');
-html = html.replace('<div class="footer-links">', '<div class="footer-links"><a href="/resume-score/">Resume Evaluation</a><a href="/face-match/">Face Match</a><a href="/recruiting-guide/">Recruiting guide</a><a href="/recruiting-news/">News</a>');
+html = html.replace('<div class="footer-links">', '<div class="footer-links"><a href="/apply/profile/">Application profile</a><a href="/resume-score/">Resume Evaluation</a><a href="/face-match/">Face Match</a><a href="/recruiting-guide/">Recruiting guide</a><a href="/recruiting-news/">News</a>');
 await mkdir('preview/continuum/assets', { recursive: true });
 await buildCompanionPages();
 await writeFile('preview/continuum/index.html', previewLinks(html));
