@@ -1,0 +1,440 @@
+:root {
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:#262435;
+  background:#faf9fc;
+  line-height:1.5;
+  font-size:15px;
+  --accent:#5143d7;
+  --border:#e3e0eb;
+  --muted:#645f72;
+}
+
+* {
+  box-sizing:border-box;
+}
+
+body {
+  margin:0;
+}
+
+a {
+  color:var(--accent);
+  text-underline-offset:3px;
+}
+
+button,input,textarea,select {
+  font:inherit;
+}
+
+button {
+  cursor:pointer;
+}
+
+button:disabled {
+  opacity:.55;
+  cursor:wait;
+}
+
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible {
+  outline:3px solid #9186fb;
+  outline-offset:3px;
+}
+
+.shell {
+  display:grid;
+  grid-template-columns:235px minmax(0,1fr);
+  min-height:100dvh;
+}
+
+.sidebar {
+  min-width:0;
+  background:#f2f1f7;
+  border-right:1px solid var(--border);
+  padding:30px 18px;
+  display:flex;
+  flex-direction:column;
+  gap:32px;
+  position:sticky;
+  top:0;
+  height:100dvh;
+}
+
+.brand {
+  display:inline-flex;
+  gap:10px;
+  align-items:center;
+  text-decoration:none;
+  color:#242130;
+  font-size:25px;
+  font-weight:700;
+  letter-spacing:-.07em;
+}
+
+.sidebar .brand {
+  padding:0 12px;
+}
+
+.sidebar nav {
+  display:grid;
+  gap:5px;
+}
+
+.sidebar nav a {
+  color:#514d60;
+  text-decoration:none;
+  padding:.62em .9em;
+  border-radius:9px;
+  font-size:14px;
+  font-weight:550;
+}
+
+.sidebar nav a:hover,.sidebar nav a[aria-current] {
+  background:#e5e2fa;
+  color:#4030aa;
+}
+
+.identity {
+  margin-top:auto;
+  display:grid;
+  padding:12px;
+  overflow-wrap:anywhere;
+}
+
+.identity small,.row small {
+  color:var(--muted);
+  font-size:12px;
+}
+
+.identity strong {
+  font-weight:550;
+  font-size:13px;
+}
+
+.body {
+  min-width:0;
+}
+
+.topbar {
+  height:64px;
+  padding:0 clamp(20px,5vw,64px);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:1px solid var(--border);
+  font-size:13px;
+  color:var(--muted);
+}
+
+main {
+  max-width:960px;
+  margin:auto;
+  padding:clamp(20px,5vw,60px);
+  overflow-wrap:anywhere;
+}
+
+.page-title {
+  margin:0 0 28px;
+}
+
+.page-title h1 {
+  font-weight:620;
+  letter-spacing:-.055em;
+  font-size:clamp(2rem,4.2vw,3.5rem);
+  line-height:1.07;
+  max-width:760px;
+  margin:.4em 0;
+}
+
+.page-title p,.muted,.composer-foot span {
+  color:var(--muted);
+}
+
+h2 {
+  font-size:1.27rem;
+  letter-spacing:-.03em;
+  margin:.6em 0;
+}
+
+h3 {
+  margin:0;
+}
+
+.card,.composer,.list,.person,.tool {
+  border:1px solid var(--border);
+  background:white;
+  border-radius:16px;
+}
+
+.card,.person,.composer,.tool {
+  padding:clamp(16px,3vw,28px);
+  margin:16px 0;
+}
+
+.composer {
+  box-shadow:0 14px 30px -23px #47369e66;
+  border-color:#c8c1e9;
+}
+
+.composer textarea {
+  border:0;
+  padding:6px 0;
+  font-size:1.26rem;
+  resize:vertical;
+}
+
+.field {
+  display:grid;
+  gap:6px;
+  margin:0 0 16px;
+  font-weight:530;
+}
+
+.field span {
+  font-size:13px;
+}
+
+.field input,.field textarea,.field select {
+  padding:10px 12px;
+  border:1px solid #ccc8d8;
+  background:#fff;
+  color:inherit;
+  border-radius:8px;
+  width:100%;
+  min-width:0;
+}
+
+.field textarea {
+  resize:vertical;
+}
+
+.composer .field textarea {
+  border:0;
+}
+
+.composer-foot,.section-heading,.row,.setup {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+}
+
+.composer-foot span {
+  font-size:.85rem;
+}
+
+.primary,.secondary,.card button {
+  display:inline-block;
+  border-radius:10px;
+  padding:9px 14px;
+  font-size:14px;
+  font-weight:570;
+  min-height:40px;
+}
+
+.primary,.card .primary {
+  background:#4b3ac8;
+  color:white;
+  border:1px solid #4b3ac8;
+}
+
+.secondary,.card button {
+  background:#fff;
+  border:1px solid #d8d4e2;
+  color:#40394d;
+}
+
+.primary:hover {
+  background:#3f2eb1;
+}
+
+.secondary:hover {
+  background:#f4f2fb;
+}
+
+.actions {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  flex-wrap:wrap;
+  margin:12px 0;
+}
+
+.row {
+  padding:14px 18px;
+  border-bottom:1px solid var(--border);
+  color:inherit;
+  text-decoration:none;
+}
+
+.row:last-child {
+  border:0;
+}
+
+.row strong,.row small {
+  display:block;
+}
+
+.task-row:hover {
+  background:#f9f8ff;
+}
+
+.status {
+  font-size:12px;
+  font-weight:650;
+  color:#4835ab;
+  white-space:nowrap;
+}
+
+.list {
+  overflow:hidden;
+}
+
+.section-heading {
+  margin:32px 0 9px;
+}
+
+.section-heading a,.review summary {
+  font-size:14px;
+}
+
+.setup {
+  padding:13px 16px;
+  background:#eeebff;
+  border-radius:10px;
+  font-size:13px;
+}
+
+.tool-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:12px;
+}
+
+.tool {
+  text-decoration:none;
+  color:inherit;
+}
+
+.tool p {
+  font-size:14px;
+}
+
+.balance {
+  font-size:2.4rem;
+  margin:.2em 0;
+}
+
+.balance small {
+  font-size:.95rem;
+}
+
+.check {
+  display:block;
+  margin:8px 0;
+}
+
+.review {
+  margin:18px 0;
+}
+
+.review summary,details summary {
+  cursor:pointer;
+  font-weight:600;
+  margin-bottom:12px;
+}
+
+.login {
+  max-width:550px;
+  margin:10vh auto;
+}
+
+.login .page-title h1 {
+  font-size:2.8em;
+}
+
+.login-actions {
+  display:grid;
+  justify-items:start;
+  gap:12px;
+}
+
+.skip {
+  position:absolute;
+  left:-999px;
+  z-index:3;
+}
+
+.skip:focus {
+  left:5px;
+  top:5px;
+  background:white;
+}
+
+#notice {
+  margin:12px auto 0;
+  max-width:850px;
+  padding:0 20px;
+  color:#295f51;
+  min-height:0;
+}
+
+#notice:empty {
+  display:none;
+}
+
+#notice.error {
+  color:#972b3b;
+}
+
+pre {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+@media(max-width:740px) {
+  .shell {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .sidebar {
+    position:static;
+    height:auto;
+    padding:13px 16px 8px;
+    gap:10px;
+    border:0;
+    border-bottom:1px solid var(--border);
+  }
+  .sidebar .brand {
+    padding:0;
+  }
+  .sidebar nav {
+    display:flex;
+    overflow-x:auto;
+    gap:3px;
+  }
+  .sidebar nav a {
+    white-space:nowrap;
+    font-size:13px;
+  }
+  .identity {
+    display:none;
+  }
+  .topbar {
+    height:40px;
+  }
+  .composer-foot,.setup {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .composer-foot .primary {
+    align-self:flex-end;
+  }
+  .row {
+    align-items:flex-start;
+  }
+  main {
+    padding:20px;
+  }
+  .section-heading {
+    margin-top:24px;
+  }
+}

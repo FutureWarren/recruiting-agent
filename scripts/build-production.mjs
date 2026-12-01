@@ -6,10 +6,13 @@ import { build } from 'esbuild';
 import { pages } from './build-continuum-pages.mjs';
 import './build-continuum.mjs';
 import './build-signature.mjs';
+import { installWebWorkspace } from './web-first-build.mjs';
 
 // Publish only the owner-approved Continuum design. Keep the local review routes
 // and their write guard separate from the public, working handoff pages.
 const root = resolve('.');
+const webFirst = process.argv.includes('--web-first');
+const outputDir = webFirst ? 'dist-web' : 'dist';
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
 const assets = join(staging, 'assets/orbit');
 await mkdir(assets, { recursive: true });
@@ -60,6 +63,7 @@ try {
     if (!html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
     await writeFile(join(staging, page, 'index.html'), await versionAssets(html));
   }
+  if (webFirst) await installWebWorkspace(staging);
   const files = [];
   async function collect(dir, prefix = '') {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -70,12 +74,12 @@ try {
   }
   await collect(staging);
   const commit = execFileSync('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim();
-  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design:'orbit-continuum', commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
+  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design: webFirst ? 'orbit-web-workspace' : 'orbit-continuum', commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
   await writeFile(join(staging, '.nojekyll'), '');
   // dist is generated output only; never remove or overwrite source/preview data.
-  await rm(join(root, 'dist'), { recursive:true, force:true });
-  await rename(staging, join(root, 'dist'));
-  console.log(`Built approved production site: ${files.length} public files → dist/ (${commit.slice(0,8)})`);
+  await rm(join(root, outputDir), { recursive:true, force:true });
+  await rename(staging, join(root, outputDir));
+  console.log(`Built approved production site: ${files.length} public files → ${outputDir}/ (${commit.slice(0,8)})`);
 } catch (error) {
   await rm(staging, { recursive:true, force:true });
   throw error;

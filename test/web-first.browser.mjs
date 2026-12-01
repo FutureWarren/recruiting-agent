@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { readFile } from 'node:fs/promises';
+
+process.env.SITE_TEST_ROOT='dist-web';
+const {serve}=await import('./static-server.mjs');
+const token='fixture.'+Buffer.from(JSON.stringify({sub:'test-owner'})).toString('base64url')+'.signature';
+const taskId='0c542d33-3a43-43f3-a32c-08a053d1ff33';
+const result={name:'Synthetic Alum',title:'Recruiter',company:'Test Co',profileUrl:'https://www.linkedin.com/in/test-only'};
+const draftId='143f30ed-1275-4cbb-b1a4-d064b4eb3829';
+const now=()=>new Date().toISOString();
+
+test('staging homepage, free tools and pricing lead to the workspace, production APIs excluded',async()=>{
+  const built=async name=>readFile(new URL('../dist-web/'+name,import.meta.url),'utf8');
+  const homepage=await built('index.html');
+  assert.equal((homepage.match(/href="\/app\/">Open workspace/g)||[]).length,3);
+  assert.match(await built('pricing/index.html'),/href="\/app\/#billing">Choose/);
+  assert.match(await built('start/networking-intent.js'),/return '\/app\/\?'/);
+  assert.doesNotMatch(await built('face-match/index.html'),/<script[^>]+email-nudge\.js/);
+  const manifest=JSON.parse(await built('site-release.json'));
+  for(const file of manifest.files.filter(file=>/\.(js|html)$/.test(file.path)))
+    assert.doesNotMatch(await built(file.path),/https:\/\/backend-production-2b40\.up\.railway\.app/,file.path);
+});
+
+test('website journey on isolated HTTP fixtures covers sign-in, profile, research, review, tracker and sign-out',async()=>{
+  const server=await serve();
+  const browser=await chromium.launch({headless:true});
+  const ctx=await browser.newContext({viewport:{width:980,height:820}});
+  const requests=[], errors=[];
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(7000);
+  page.on('pageerror',error=>errors.push(error.message));
+  let profile={name:'',goal:'',preferences:'',savedGoals:[]}, task, draft=null;
+  let contacts=[], gmailWrites=0;
+  const config={enabled:true,agentEnabled:true,plannerEnabled:true,extensionId:'a'.repeat(32)};
+  const account={email:'student@example.test',plan:'free',credits:{included:100,used:1,remaining:99}};
+  try {
+    await ctx.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method(),body=req.postDataJSON();
+      const respond=(data,status=200)=>route.fulfill({status,json:data});
+      if(url.origin==='https://accounts.google.com' && path==='/gsi/client')
+        return route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(o){this.signIn=o.callback},renderButton(node){const btn=document.createElement('button');btn.textContent='Test sign-in';btn.onclick=()=>this.signIn({credential:'local-fixture'});node.append(btn)},disableAutoSelect(){}}}}`});
+      if(url.origin!==server.base)return route.abort();
+      if(!path.startsWith('/api/'))return route.continue();
+      requests.push({path,method,body,headers:req.headers()});
+      if(path==='/api/workspace/config')return respond(config);
+      if(path==='/api/auth/config')return respond({accountsEnabled:true,googleClientId:'fixture',billingEnabled:false});
+      if(path==='/api/auth/google'){assert.equal(body.idToken,'local-fixture');return respond({token,account});}
+      if(req.headers().authorization!=='Bearer '+token)return respond({error:'sign in'},401);
+      if(path==='/api/me')return respond({account});
+      if(path==='/api/workspace/profile'){if(method==='PUT')Object.assign(profile,body);return respond({profile});}
+      if(path==='/api/profile/resume'){return respond({resume:method==='PUT'?{filename:body.filename}:null});}
+      if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter'});
+      if(path==='/api/workspace/tasks'){
+        if(method==='GET')return respond({tasks:task?[task]:[]});
+        assert.equal(body.query,'Test Co recruiter');
+        task={id:taskId,goal:body.goal,status:'paused_browser',stage:'authorization',people:[],createdAt:now(),updatedAt:now()};
+        return respond({task},201);
+      }
+      if(path==='/api/workspace/tasks/'+taskId)return respond({task});
+      if(path.endsWith('/resume')){task={...task,status:'completed',stage:'results',people:[result],updatedAt:now()};return respond({task});}
+      if(path.endsWith('/outreach')){
+        if(method==='PUT'){draft={...body,requestId:draftId};return respond({draft});}
+        return respond({drafts:draft?[draft]:[]});
+      }
+      if(path==='/api/apollo/find-email' || path==='/api/outreach/compose-draft'){
+        assert.equal(req.headers()['x-orbit-workspace-task'],taskId);
+        assert.equal(decodeURIComponent(req.headers()['x-orbit-workspace-profile']),result.profileUrl);
+        if(path.includes('find-email'))return respond({email:'alum@example.test',status:'verified'});
+        return respond({draft:{subject:'Advice',body:'Hello from the fixture.'}});
+      }
+      if(path.endsWith('/gmail-agent/capability'))return respond({available:true,email:account.email});
+      if(path.endsWith('/gmail-agent/drafts')){assert.equal(body.requestId,draftId);gmailWrites++;return respond({draftId:'fixture-draft'});}
+      if(path.endsWith('/contacts')){if(method==='POST'){contacts=[body];return respond({id:'contact'});}return respond({contacts});}
+      if(path.endsWith('/gmail/status'))return respond({status:'connected',email:account.email});
+      if(path.endsWith('/extension-beta/state'))return respond({browserReady:true,authorizedTabs:{linkedin:1}});
+      return respond({error:'Unknown fixture route'},404);
+    });
+    await page.goto(server.base+'/app/');
+    await page.getByRole('button',{name:'Test sign-in'}).click();
+    await page.getByLabel('Your name').fill('Test Student');
+    await page.getByLabel('Recruiting goal').fill('Build a network');
+    await page.getByLabel('PDF or Word').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
+    await page.getByRole('button',{name:'Upload resume'}).click();
+    await page.getByText('On file · resume.pdf').waitFor();
+    await page.getByRole('button',{name:'Save profile'}).click();
+    await page.getByLabel('What would you like Orbit to research?').fill('Meet a recruiter at Test Co');
+    await page.getByRole('button',{name:'Save goal'}).click();
+    await page.getByText('Goal saved to Task history.').waitFor();
+    await page.getByRole('button',{name:'Start networking task'}).click();
+    await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
+    await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
+    await page.getByText('Prepare outreach',{exact:true}).click();
+    await page.getByRole('button',{name:'Find professional email'}).click();
+    await page.getByText('Provider result · verified').waitFor();
+    await page.getByRole('button',{name:'Generate personalized message'}).click();
+    await page.getByText('Outreach saved for review.').waitFor();
+    assert.equal(gmailWrites,0);
+    await page.reload(); await page.getByText('Review saved outreach').click();
+    await page.getByLabel('Message',{exact:true}).fill('My approved message');
+    await page.getByRole('button',{name:'Approve Gmail draft'}).click();
+    await page.getByText(/Gmail confirmed your draft/).waitFor();
+    assert.equal(gmailWrites,1);
+    assert.equal(draft.body,'My approved message');
+    await page.getByRole('button',{name:'Save to My Network'}).click();
+    await page.getByText('Saved to My Network.').waitFor();
+    await page.getByRole('link',{name:'My Network',exact:true}).click();
+    await page.getByText(result.name,{exact:true}).waitFor();
+    await page.getByRole('link',{name:'Task history',exact:true}).click();
+    await page.getByRole('button',{name:'Use goal'}).click();
+    assert.equal(await page.getByLabel('What would you like Orbit to research?').inputValue(),'Meet a recruiter at Test Co');
+    await page.setViewportSize({width:360,height:760});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole('link',{name:'Settings',exact:true}).click();
+    await page.getByRole('button',{name:'Sign out'}).click();
+    await page.getByRole('button',{name:'Test sign-in'}).waitFor();
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('orbit.web.session.v1')),null);
+    assert.ok(!requests.some(r=>/send$/.test(r.path)));
+    assert.deepEqual(errors,[]);
+  } finally {await ctx.close(); await browser.close(); await server.close();}
+});
