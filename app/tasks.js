@@ -47,9 +47,10 @@ export async function home(ctx) {
     await preparePlan(goal.value.trim());
   },true));
   form.append(queryDetails);
-  const prepare=input('',{type:'checkbox',checked:Boolean(saved?.prepareOutreach),disabled:!ctx.config.plannerEnabled});
-  if(ctx.config.plannerEnabled)form.append(el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
-    muted('A newly obtained usable email costs 3 credits. Review the recipient and copy before approving a Gmail draft for 5 credits.'));
+  const prepare=input('',{type:'checkbox',checked:Boolean(saved?.prepareOutreach),disabled:!ctx.config.outreachPreparationEnabled});
+  if(ctx.config.outreachPreparationEnabled)form.append(el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
+    muted('Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.'));
+  else form.append(muted('Automatic outreach is unavailable in this workspace. You can still research people.'));
   const submit = el('button',{class:'primary',type:'submit'},'Start networking task');
   const saveGoal=action('Save goal',async()=>{
     const value=goal.value.trim();
@@ -199,7 +200,7 @@ async function resultView(person, draft, task, ctx) {
   if(matched && !prepared) {
     review.append(action('Generate personalized message',generate,true));
     const hasEmployer=person.company && person.evidence.some(e=>e.field==='current_employer' && e.sourceUrl===profileUrl);
-    if(hasEmployer)review.append(action('Find email and prepare draft',async()=>{
+    if(hasEmployer && ctx.config.outreachPreparationEnabled)review.append(action('Find email and prepare draft',async()=>{
       if(!ctx.profile?.name)throw Error('Add your name in Profile before generating outreach.');
       if(await findEmail(person.company))await generate();
     }));
@@ -277,13 +278,14 @@ export async function taskView(ctx, id) {
     if(preparation){
       const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',
         awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
-      info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
+      if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
+      else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
       if(preparation.reason)info.append(muted(preparation.reason));
       if(preparation.status==='awaiting_approval'){
         info.append(muted('Discovered email · '+preparation.emailStatus));
         if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded resume.'));
       }
-      if(['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
+      if(ctx.config.outreachPreparationEnabled && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
         await api(path+'/prepare-outreach',{method:'POST',body:{retry:true}});
         if(!ctx.signal.aborted)await render((await api(path,{signal:ctx.signal})).task);
       },true));

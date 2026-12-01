@@ -37,7 +37,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
   page.on('pageerror',error=>errors.push(error.message));
   let profile={name:'',goal:'',preferences:'',savedGoals:[]}, task, draft=null;
   let contacts=[], gmailWrites=0, googleReferrer;
-  const config={enabled:true,agentEnabled:true,plannerEnabled:true,extensionId:'a'.repeat(32)};
+  const config={enabled:true,agentEnabled:true,plannerEnabled:true,outreachPreparationEnabled:true,extensionId:'a'.repeat(32)};
   const account={email:'student@example.test',plan:'free',credits:{included:100,used:1,remaining:99}};
   try {
     await ctx.route('**/*',async route=>{
