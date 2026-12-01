@@ -171,6 +171,11 @@ test('a sample task opens without an account and shows evidence and draft on sma
     await page.reload();
     await page.getByRole('heading',{name:'Gmail review',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
+    await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true,linkedinEnabled:true}}));
+    await page.getByRole('link',{name:'← Back to sign in'}).click();
+    await page.getByRole('heading',{name:'Sign in to Orbit'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(writes,[]);
   } finally {await browser.close();await server.close();}
 });
