@@ -6,7 +6,7 @@ export async function profileView(ctx) {
   const name=input(ctx.profile.name,{required:true, maxlength:160});
   const goal=area(ctx.profile.goal,{required:true,maxlength:1000,rows:3,placeholder:'What roles or teams interest you?'});
   const preferences=area(ctx.profile.preferences,{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
-  const resumeBlock=card(el('h2',{},'Resume'));
+  const resumeBlock=el('section',{class:'card settings-card'},el('h2',{},'Resume'));
   const resumeState=muted('Reading your resume status…');
   const file=input('',{type:'file',accept:'.pdf,.doc,.docx'});
   const types={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
@@ -26,8 +26,9 @@ export async function profileView(ctx) {
   },true);
   resumeBlock.append(resumeState,field('PDF or Word document · up to 5 MB',file),upload);
   api('/api/profile/resume',{signal:ctx.signal}).then(data=>{resumeState.textContent=data.resume ? 'On file · '+data.resume.filename : 'You can add a resume to your account.';}).catch(error=>{resumeState.textContent=error.message;});
-  return el('div',{class:'connection-page'},h('Your recruiting profile','Orbit uses your background and preferences to personalize outreach.'),
-    el('div',{class:'profile-columns'},card(field('Your name',name),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
+  return el('div',{class:'connection-page'},link('‹ Settings','#settings','settings-back'),
+    h('Your recruiting profile','Orbit uses your background and preferences to personalize outreach.'),
+    el('div',{class:'profile-columns'},el('section',{class:'card settings-card'},el('h2',{},'Personal details'),field('Your name',name),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
       if(!name.reportValidity() || !goal.reportValidity()) return;
       const { profile }=await api('/api/workspace/profile',{method:'PUT',body:{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),expectedProfile}});
       if(ctx.signal.aborted)return;
@@ -64,8 +65,20 @@ function previewInstallation() {
         el('strong',{},'Orbit Browser Connection'),', then ',el('strong',{},'Use this LinkedIn tab'),'.')));
 }
 
+function appearanceSettings(appearance) {
+  const choices=el('fieldset',{class:'appearance-choices'},el('legend',{},'Color scheme'));
+  const pref=appearance.get();
+  for(const value of ['system','light','dark']) {
+    const radio=el('input',{type:'radio',name:'orbit-appearance',value,checked:pref===value});
+    radio.addEventListener('change',()=>{if(radio.checked)appearance.set(value);});
+    choices.append(el('label',{},radio,el('span',{},value[0].toUpperCase()+value.slice(1))));
+  }
+  return el('section',{class:'card settings-card'},el('h2',{},'Appearance'),muted('Follow your system theme, or choose a theme for Orbit.'),choices);
+}
+
 export async function settings(ctx,taskId) {
-  const browser=card(el('h2',{},'Chrome extension'));
+  const chromeIcon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'in');
+  const browser=el('section',{class:'service-section'},el('div',{class:'service-heading'},chromeIcon,el('h2',{},'Chrome extension')));
   const state=el('p',{class:'connection-state',role:'status'},'Checking browser connection…');
   const hint=muted('Orbit uses a LinkedIn tab you choose in Chrome to research people.');
   const extId=ctx.config.extensionId || '';
@@ -122,6 +135,8 @@ export async function settings(ctx,taskId) {
       if(state.textContent!==message)state.textContent=message;
       if(hint.textContent!==detail)hint.textContent=detail;
       state.dataset.phase=ready?'ready':connected || waiting?'waiting':'idle';
+      chromeIcon.textContent=ready?'✓':'in';
+      chromeIcon.classList.toggle('connected',ready);
     }).finally(()=>{
       pending=null;
       if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(poll,interval);
@@ -145,9 +160,11 @@ export async function settings(ctx,taskId) {
   const gmailActions=el('div',{class:'actions'});
   let edited=false;
   for(const control of [mailbox,readPermission,composePermission])control.addEventListener('input',()=>{edited=true});
-  const gmail=card(el('h2',{},'Gmail'),gmailState,gmailHint,field('Mailbox to connect',mailbox),
-    el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'),
-    gmailActions);
+  const gmailIcon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'M');
+  const permissionsSummary=el('summary',{hidden:true},'Mailbox and permissions');
+  const permissions=el('details',{class:'gmail-permissions',open:true},permissionsSummary,field('Mailbox to connect',mailbox),
+    el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'));
+  const gmail=el('section',{class:'service-section'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
   const connectGmail=action('Connect Gmail',async()=>{
     if(!mailbox.reportValidity())return;
     if(!readPermission.checked && !composePermission.checked)throw Error('Choose a Gmail permission first.');
@@ -155,7 +172,7 @@ export async function settings(ctx,taskId) {
     const data=await api('/api/tracker/gmail/start',{method:'POST',body:{expectedEmail:mailbox.value.trim(),consent:true,allowRead:readPermission.checked,allowCompose:composePermission.checked,allowScheduledSend:false,returnIntent:taskId?{view:'task',taskId}:{view:'settings'}}});
     navigateProvider(data.url,['accounts.google.com']);
   },true);
-  gmailActions.append(connectGmail);
+  permissions.append(connectGmail);
   function showGmail(data) {
     if(ctx.signal.aborted)return;
     const connected=data.status==='connected', needsAttention=['reconnect_required','paused'].includes(data.status);
@@ -164,9 +181,14 @@ export async function settings(ctx,taskId) {
       mailbox.value=email;
       if(connected){composePermission.checked=Boolean(data.compose_authorized);readPermission.checked=Boolean(data.read_authorized);}
     }
-    gmailActions.replaceChildren(connectGmail);
+    permissionsSummary.hidden=!connected;
+    if(!connected || !data.compose_authorized)permissions.open=true;
+    else if(!edited)permissions.open=false;
+    gmailActions.replaceChildren();
     gmailState.textContent=connected?'Connected'+(email?' · '+email:''):needsAttention?'Reconnect Gmail'+(email?' · '+email:''):'Gmail is not connected.';
     gmailState.dataset.phase=connected && data.compose_authorized?'ready':connected || needsAttention?'waiting':'idle';
+    gmailIcon.textContent=connected?'✓':'M';
+    gmailIcon.classList.toggle('connected',connected);
     gmailHint.textContent=connected
       ?(data.compose_authorized?'Your approved drafts will appear in Gmail.':'To create drafts in this mailbox, select “Create drafts I approve” and connect Gmail again.')
       :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
@@ -180,12 +202,13 @@ export async function settings(ctx,taskId) {
     },true));
   }
   api('/api/tracker/gmail/status',{signal:ctx.signal}).then(showGmail).catch(e=>{if(!ctx.signal.aborted)gmailState.textContent=e.message;});
-  const migration=card();
+  const migration=el('section',{class:'card settings-card'});
   const { mountMigration }=await import('./desktop-migration.js');
   mountMigration(migration,api);
-  return el('div',{class:'connection-page'},h('Settings'),
-    el('div',{class:'connection-columns'},browser,gmail),
-    card(el('h2',{},'Orbit account'),muted(ctx.account.email || 'LinkedIn account'),action('Sign out',ctx.signOut,true)),migration);
+  return el('div',{class:'connection-page'},link('‹ Workspace','#home','settings-back'),h('Settings','Manage your connected services and account.'),
+    el('div',{class:'card settings-card service-sheet'},browser,gmail),
+    el('section',{class:'card settings-card'},el('h2',{},'Orbit account'),muted(ctx.account.email || 'LinkedIn account'),action('Sign out',ctx.signOut,true)),
+    window.orbitAppearance?appearanceSettings(window.orbitAppearance):null,migration);
 }
 
 export async function billing(ctx) {
