@@ -17,7 +17,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.setDefaultTimeout(6000);
   const contact={id:contactId,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',email_tracking:true};
-  const tasks=[],notes=[];let showContacts=false, connected=false,startIntent,decision='cancelled';
+  const tasks=[],notes=[];let showContacts=false, connected=false,startIntent,decision='cancelled',browserStatus='Stopped',browserReady=false,stateReads=0;
   const shots=process.env.ORBIT_SCREENSHOT_DIR;
   const capture=async name=>{if(shots){await mkdir(shots,{recursive:true});await page.screenshot({path:join(shots,name+'.png'),fullPage:name==='network-contact-mobile'});}};
   await context.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
@@ -35,7 +35,8 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/me')return respond({account:{email:'member@example.test'}});
       if(path==='/api/workspace/outreach-preparation/pending')return respond({id:null});
       if(path==='/api/workspace/profile')return respond({profile:{name:'Preview member',savedGoals:[]}});
-      if(path==='/api/extension-beta/state')return respond({status:'Stopped'});
+      if(path==='/api/extension-beta/state'){stateReads++;return respond({status:browserStatus,browserReady,authorizedTabs:{linkedin:browserReady?1:0}});}
+      if(path==='/api/extension-beta/offers'){browserStatus='Reconnecting';return respond({code:'fixture-pairing-code'});}
       if(path==='/api/workspace/migration')return respond({enabled:false,imports:[]});
       if(path==='/api/tracker/workspace-session')return respond({ok:true});
       if(path==='/api/tracker/gmail/start'){
@@ -70,7 +71,26 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Settings');decision='connected';
     await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'settings'});connected=true;
     await click('link','Complete fixture consent');await page.getByRole('heading',{name:'Gmail connected'}).waitFor();
-    await capture('gmail-return-settings');await click('link','Open task history');
+    await capture('gmail-return-settings');
+    await page.evaluate(()=>{
+      window.chrome??={};
+      Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(id,msg,callback){
+        callback(msg.type==='orbit-installed-ping'?{installed:true,extensionId:id}:{connected:true});
+      }}});
+    });
+    await click('button','Connect extension');await page.getByText('Reconnecting to Orbit Browser Connection…',{exact:true}).waitFor();
+    browserStatus='Connected';
+    await page.getByText('Chrome connected. Open a LinkedIn tab, open Orbit Browser Connection, and choose Use this LinkedIn tab.',{exact:true}).waitFor();
+    await page.clock.install();
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+    const hiddenAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,hiddenAt);
+    browserReady=true;
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
+    assert.equal(writes.filter(([path])=>path.endsWith('/offers')).length,1);
+    await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
+    const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
+
     await click('link','My Network');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#home');
     await click('link','My Network');await click('link','Review existing tasks');

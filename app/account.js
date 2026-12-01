@@ -54,23 +54,44 @@ export async function settings(ctx,taskId) {
   const disconnect=action('Disconnect Chrome',async()=>{
     await api('/api/extension-beta/stop',{method:'POST',body:{}});
     try { await extensionMessage(extId,'orbit-local-stop'); } catch { /* Server has revoked the grant even when Chrome is offline. */ }
-    await refresh(); announce('Chrome access revoked.');
+    await pending?.catch(()=>{});await refresh();announce('Chrome access revoked.');
   },true);
   disconnect.hidden=true;
-  const refresh=async()=>{
-    const data=await api('/api/extension-beta/state',{signal:ctx.signal});
-    disconnect.hidden=!data.status || data.status==='Stopped';
-    state.textContent=data.browserReady ? 'Ready · LinkedIn tab authorized' : [data.status || 'Not connected','LinkedIn tabs authorized: '+(data.authorizedTabs?.linkedin || 0)].join(' · ');
+  let pending,timer,interval=4500;
+  state.setAttribute('role','status');
+  const poll=()=>refresh().catch(error=>{if(!ctx.signal.aborted)state.textContent=error.message;});
+  const refresh=()=>{
+    clearTimeout(timer);
+    if(ctx.signal.aborted || document.hidden)return Promise.resolve();
+    if(pending)return pending;
+    pending=api('/api/extension-beta/state',{signal:ctx.signal}).then(data=>{
+      if(ctx.signal.aborted)return;
+      const connected=data.status==='Connected', waiting=data.status==='Reconnecting';
+      interval=waiting?2200:connected?4500:12000;
+      disconnect.hidden=!connected && !waiting;
+      let message='Chrome is not connected.';
+      if(data.browserReady)message='Ready · LinkedIn tab authorized';
+      else if(connected && data.authorizedTabs?.linkedin>0)message='Checking the authorized LinkedIn tab…';
+      else if(connected)message='Chrome connected. Open a LinkedIn tab, open Orbit Browser Connection, and choose Use this LinkedIn tab.';
+      else if(waiting)message='Reconnecting to Orbit Browser Connection…';
+      if(state.textContent!==message)state.textContent=message;
+    }).finally(()=>{
+      pending=null;
+      if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(poll,interval);
+    });
+    return pending;
   };
+  document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)void poll();},{signal:ctx.signal});
+  ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   browser.append(state,muted('Load Orbit Browser Connection, the extension supplied by your workspace administrator, in Chrome. On an open LinkedIn tab, choose Use this LinkedIn tab in Orbit.'),
     el('div',{class:'actions'},action('Connect extension',async()=>{
       if(!extId)throw Error('An extension ID has not been configured for this workspace.');
       await extensionMessage(extId,'orbit-installed-ping');
       const { code }=await api('/api/extension-beta/offers',{method:'POST',body:{extensionId:extId}});
       await extensionMessage(extId,'orbit-connect',{code});
-      await refresh(); announce('Chrome connected. Choose the LinkedIn tab to authorize in the extension.');
+      await pending?.catch(()=>{});await refresh();announce('Chrome connected. Choose the LinkedIn tab to authorize in the extension.');
     }),action('Refresh connection',refresh,true),disconnect));
-  refresh().catch(error=>{state.textContent=error.message;});
+  void poll();
   const gmailState=muted('Checking mailbox…');
   const mailbox=input(ctx.account.email,{type:'email',required:true,placeholder:'you@example.com'});
   const readPermission=input('',{type:'checkbox'}), composePermission=input('',{type:'checkbox',checked:true});
