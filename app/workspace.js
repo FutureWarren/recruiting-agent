@@ -1,16 +1,17 @@
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
-import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
+import { finishLinkedIn, googleButton, startLinkedIn, startAuth0, finishAuth0, logoutAuth0 } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { home, historyView, taskView } from './tasks.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 
+import { brand, welcome, sampleTask } from './welcome.js';
+
 const root=document.getElementById('workspace');
-const brand=()=>el('a',{href:'/',class:'brand'},el('img',{src:'/resume-score/orbit-mark.svg',alt:'',width:32,height:32}),'Orbit');
 const pages={home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
-let state, controller, prepController, bootVersion=0, signingOut=false;
+let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
 
 function monitorOutreach(signal) {
   let running=false,timer;
@@ -59,6 +60,7 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
     window.OrbitNetworkingBridge?.clear();
     setSession(''); history.replaceState(null,'','/app/');
+    if (await logoutAuth0(state.auth)) return;
     signedOut();
   } finally { signingOut=false; }
 }
@@ -70,20 +72,50 @@ function sessionOwner() {
   return owner;
 }
 function shell() {
-  const nav=el('nav',{'aria-label':'Workspace'},...Object.entries(pages).map(([path,[label]])=>link(label,'#'+path)));
-  root.replaceChildren(el('div',{class:'shell'},el('aside',{class:'sidebar'},brand(),nav,
-    el('div',{class:'identity'},el('small',{},'Signed in as'),el('strong',{},state.account.email || 'Orbit member'))),
-    el('div',{class:'body'},el('div',{class:'topbar'},el('span',{},'Personal AI Recruiting Agent'),link('Account','#settings')),
+  const nav=el('nav',{'aria-label':'Workspace'});
+  for (const [path,[label]] of Object.entries(pages)) {
+    const item=link(label,'#'+path);
+    if(path==='profile')item.classList.add('nav-divider');
+    nav.append(item);
+  }
+  const identity=state.profile.name || state.account.email || 'Orbit member';
+  const initials=identity.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
+  const balance=state.account.credits?.remaining;
+  root.replaceChildren(el('div',{class:'shell'},el('aside',{class:'sidebar'},brand('#home'),nav,
+    el('a',{href:'#profile',class:'identity'},el('span',{class:'monogram','aria-hidden':'true'},initials),
+      el('span',{},el('small',{},'Signed in as'),el('strong',{},identity)))),
+    el('div',{class:'body'},el('header',{class:'topbar'},el('span',{id:'route-name'},'Workspace'),
+      el('div',{class:'topbar-links'},Number.isFinite(balance)?link(balance+' credits','#billing'):null,link('Help','/support/'))),
       el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}))));
 }
+function renderGuest(message='') {
+  if(!publicAuth)return;
+  if(location.hash.split('/')[0]==='#preview') {
+    root.replaceChildren(sampleTask());
+    document.title='Sample task · Orbit';
+    document.getElementById('content').focus({preventScroll:true});
+    window.scrollTo(0,0);
+    return;
+  }
+  const auth=publicAuth, buttons=el('div',{class:'login-actions'}), google=el('div',{class:'google-action'});
+  if(auth.auth0?.enabled)buttons.append(action('Continue with Auth0',()=>startAuth0(auth)));
+  if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth),Boolean(auth.auth0?.enabled)));
+  if(auth.googleClientId)buttons.append(google);
+  if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
+  root.replaceChildren(welcome(buttons));
+  document.title='Outreach workspace · Orbit';
+  if(message)announce(message,true);
+  if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
+}
 async function route() {
-  if(!state)return;
+  if(!state){renderGuest();return;}
   controller?.abort(); controller=new AbortController();
   const signal=controller.signal;
   const [key='home',id]=location.hash.slice(1).split('/');
   const name=key || 'home';
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
+  document.getElementById('route-name').textContent=({task:'Task review',contact:'Contact details',prompter:'Script prompter'})[name] || pages[active]?.[0] || 'Workspace';
   for(const a of root.querySelectorAll('nav a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
@@ -130,19 +162,11 @@ async function boot() {
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
-    if(!session()) {
-      const buttons=el('div',{class:'login-actions'});
-      const google=el('div',{});
-      if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
-      if(auth.googleClientId){
-        if(auth.linkedinEnabled)buttons.append(muted('Existing Google-linked accounts can also sign in with Google.'));
-        buttons.append(google);
-      }
-      root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Welcome to Orbit','Sign in to plan your search, meet people and review your outreach.'),buttons,
-        el('p',{id:'notice',role:'status'}))));
-      if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
-      return;
-    }
+    publicAuth=auth;
+    let signInError='';
+    try { await finishAuth0(auth); } catch(error) { signInError=error.message; }
+    if(revision!==bootVersion)return;
+    if(!session()) { renderGuest(signInError);return; }
     const me=await api('/api/me');
     if(revision!==bootVersion)return;
     if(!me.account){setSession('');return signedOut();}
