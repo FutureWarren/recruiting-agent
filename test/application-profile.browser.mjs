@@ -20,6 +20,7 @@ test('production page is linked, supports explicit transfer and sends no persona
   await page.locator('#add-language').click();await page.locator('.language-name').fill('English');await page.locator('.skill-reading').selectOption('advanced')
   assert.equal(await page.locator('#orbit-application-profile-transfer').inputValue(),'')
   await page.locator('#use-in-orbit').click()
+  assert.ok((await page.locator('#status').innerText()).includes('0.9.1 or newer')); assert.ok((await page.locator('#status').innerText()).includes('test build'))
   const expected={format:'orbit-application-profile',version:1,profile:{firstName:'Ada',gpa:'3.8',needsSponsorship:'no'},languages:[{language:'English',fluent:false,comprehension:'',reading:'advanced',speaking:'',writing:''}]}
   assert.deepEqual(JSON.parse(await page.locator('#orbit-application-profile-transfer').inputValue()),expected)
   await page.locator('#profile-city').fill('Boston');assert.equal(await page.locator('#orbit-application-profile-transfer').inputValue(),'')
