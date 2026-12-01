@@ -130,7 +130,8 @@ async function resultView(person, draft, task, ctx) {
     muted([person.title,person.company].filter(Boolean).join(' · ')),el('a',{href:profileUrl,target:'_blank',rel:'noopener noreferrer'},'View LinkedIn profile'));
   const review = el('details',{class:'review'});
   review.append(el('summary',{},draft ? 'Review saved outreach' : 'Prepare outreach'),
-    field('Company',company), field('Recipient email',recipient));
+    field('Company',company), field('Recipient email',recipient),
+    muted('Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.'));
   const lookupStatus = muted('');
   review.append(action('Find professional email',async () => {
     if (!company.value.trim()) throw Error('Enter the company to search.');
