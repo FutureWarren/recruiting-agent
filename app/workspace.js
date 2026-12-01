@@ -71,7 +71,7 @@ async function route() {
     const ctx={...state,signOut,signal};
     let content;
     if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
-    else if(name==='prompter') content=prompter(ctx);
+    else if(name==='prompter') content=await prompter(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
     if(signal.aborted)return;
