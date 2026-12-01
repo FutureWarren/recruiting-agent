@@ -1,3 +1,4 @@
+import { lookupOutcome, lookupRequestMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
@@ -169,14 +170,27 @@ async function resultView(person, draft, task, ctx) {
   review.append(el('summary',{},draft ? 'Review saved outreach' : 'Prepare outreach'),
     field('Company',company), field('Recipient email',recipient),
     muted('Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.'));
-  const lookupStatus = muted('');
+  const lookupStatus=el('p',{class:'muted',role:'status','aria-live':'polite'});
+  let lookupPending=false;
   const findEmail=async employer=>{
+    if(lookupPending)return false;
     if (!employer) throw Error('Enter the company to search.');
-    const data = await api('/api/apollo/find-email',{method:'POST',taskResult,body:{name:person.name,company:employer,linkedinUrl:profileUrl},signal:ctx.signal});
-    if (!data.email || !['verified','guessed'].includes(data.status)) { lookupStatus.textContent='No usable address was found. You can enter a known address.'; return false; }
-    recipient.value=data.email;
-    lookupStatus.textContent='Provider result · '+String(data.status || 'unverified');
-    return true;
+    lookupPending=true;
+    const before=recipient.value;
+    lookupStatus.textContent='Looking up the work email…';
+    try {
+      const data=await api('/api/apollo/find-email',{method:'POST',taskResult,body:{name:person.name,company:employer,linkedinUrl:profileUrl},signal:ctx.signal});
+      if(ctx.signal.aborted)return false;
+      const outcome=lookupOutcome(data);
+      lookupStatus.textContent=outcome.message;
+      if(!outcome.email)return false;
+      if(recipient.value!==before){lookupStatus.textContent=outcome.message+' · '+outcome.email+'. Your edited recipient was kept.';return false;}
+      recipient.value=outcome.email;
+      return true;
+    } catch(error){
+      if(!ctx.signal.aborted)lookupStatus.textContent=lookupRequestMessage(error);
+      return false;
+    }finally{lookupPending=false;}
   };
   if(prepared)review.append(muted('Email discovery · '+task.outreachPreparation.emailStatus));
   else review.append(action('Find professional email',()=>findEmail(company.value.trim()),true),lookupStatus);
@@ -301,12 +315,14 @@ export async function taskView(ctx, id) {
         awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
       if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
       else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
-      if(preparation.reason)info.append(muted(preparation.reason));
+      const emailFailure=['failed','uncertain'].includes(preparation.status) && /^((The )?email lookup|Email discovery)/i.test(preparation.reason||'');
+      if(emailFailure)info.append(muted(preparation.status==='uncertain'?'The email lookup is awaiting provider confirmation. You can enter a known work email in the review.':'The saved lookup did not confirm a usable work email. You can enter a known address in the review.'));
+      else if(preparation.reason)info.append(muted(preparation.reason));
       if(preparation.status==='awaiting_approval'){
         info.append(muted('Discovered email · '+preparation.emailStatus));
         if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded resume.'));
       }
-      if(ctx.config.outreachPreparationEnabled && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
+      if(ctx.config.outreachPreparationEnabled && !emailFailure && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
         await api(path+'/prepare-outreach',{method:'POST',body:{retry:true}});
         if(!ctx.signal.aborted)await render((await api(path,{signal:ctx.signal})).task);
       },true));
