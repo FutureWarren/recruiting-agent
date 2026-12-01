@@ -1,6 +1,6 @@
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
-import { finishLinkedIn, googleButton, startLinkedIn, startAuth0, finishAuth0, logoutAuth0 } from './auth.js';
+import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { home, historyView, taskView } from './tasks.js';
 import { profileView, settings, billing } from './account.js';
@@ -60,7 +60,6 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
     window.OrbitNetworkingBridge?.clear();
     setSession(''); history.replaceState(null,'','/app/');
-    if (await logoutAuth0(state.auth)) return;
     signedOut();
   } finally { signingOut=false; }
 }
@@ -88,28 +87,28 @@ function shell() {
       el('div',{class:'topbar-links'},Number.isFinite(balance)?link(balance+' credits','#billing'):null,link('Help','/support/'))),
       el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}))));
 }
-function renderGuest(message='') {
+function renderSample() {
+  root.replaceChildren(sampleTask(Boolean(state)));
+  document.title='Sample task · Orbit';
+  document.getElementById('content').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+function renderGuest() {
   if(!publicAuth)return;
-  if(location.hash.split('/')[0]==='#preview') {
-    root.replaceChildren(sampleTask());
-    document.title='Sample task · Orbit';
-    document.getElementById('content').focus({preventScroll:true});
-    window.scrollTo(0,0);
-    return;
-  }
   const auth=publicAuth, buttons=el('div',{class:'login-actions'}), google=el('div',{class:'google-action'});
-  if(auth.auth0?.enabled)buttons.append(action('Continue with Auth0',()=>startAuth0(auth)));
-  if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth),Boolean(auth.auth0?.enabled)));
+  if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
   root.replaceChildren(welcome(buttons));
   document.title='Outreach workspace · Orbit';
-  if(message)announce(message,true);
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
 async function route() {
-  if(!state){renderGuest();return;}
-  controller?.abort(); controller=new AbortController();
+  controller?.abort();
+  if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
+  if(!state){if(publicAuth)renderGuest();else await boot();return;}
+  if(!root.querySelector('.shell'))shell();
+  controller=new AbortController();
   const signal=controller.signal;
   const [key='home',id]=location.hash.slice(1).split('/');
   const name=key || 'home';
@@ -157,16 +156,14 @@ async function route() {
 }
 async function boot() {
   const revision=++bootVersion;
+  if(!session() && location.hash.split('/')[0]==='#preview' && !location.search){renderSample();return;}
   try {
     await finishLinkedIn();
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
     publicAuth=auth;
-    let signInError='';
-    try { await finishAuth0(auth); } catch(error) { signInError=error.message; }
-    if(revision!==bootVersion)return;
-    if(!session()) { renderGuest(signInError);return; }
+    if(!session()) { await route();return; }
     const me=await api('/api/me');
     if(revision!==bootVersion)return;
     if(!me.account){setSession('');return signedOut();}
@@ -183,6 +180,9 @@ async function boot() {
     root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',boot,true))));
   }
 }
+document.querySelector('.skip').addEventListener('click',event=>{
+  event.preventDefault(); document.getElementById('content')?.focus();
+});
 window.addEventListener('hashchange',route);
 window.addEventListener('orbit:signed-out',signedOut);
 window.addEventListener('orbit:profile-updated',async()=>{

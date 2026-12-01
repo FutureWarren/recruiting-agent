@@ -52,7 +52,8 @@ function sampleBody(key) {
       el('p',{},'Thanks,',el('br'),'Alex')),
     el('p',{class:'sample-note'},'In your workspace, you can edit the subject and message before approving a Gmail draft.'));
 }
-export function sampleTask() {
+export function sampleTask(signedIn=false) {
+  const back=signedIn?'Back to workspace':'Back to sign in';
   const selected=location.hash.split('/')[1];
   const index=Math.max(0,steps.findIndex(step=>step.key===selected));
   const key=steps[index].key;
@@ -65,9 +66,9 @@ export function sampleTask() {
   const next=steps[index+1];
   return el('div',{class:'welcome-wrap'},masthead(),
     el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
-      link('← Back to sign in','#home','sample-back'),
+      link('← '+back,'#home','sample-back'),
       el('header',{class:'sample-heading'},el('p',{},'Sample task · Fictional data'),el('h1',{},'Climate research in New York')),
       el('div',{class:'sample-stage'},nav,el('div',{class:'sample-pane'},sampleBody(key),
         next ? link('View '+next.label.toLowerCase()+' →','#preview/'+next.key,'sample-next')
-          : link('Return to sign in →','#home','sample-next')))),footer());
+          : link(back+' →','#home','sample-next')))),footer());
 }
