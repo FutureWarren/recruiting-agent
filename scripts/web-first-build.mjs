@@ -1,11 +1,17 @@
 // The staging build keeps the approved Continuum design and the public tools.
 // Keep its API traffic on the website origin so staging never falls back to a
 // production API embedded in a legacy marketing script.
-import { cp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export async function installWebWorkspace(staging) {
   await cp('app',join(staging,'app'),{recursive:true});
+  // Load Universal Login on demand from this site's pinned release.
+  const vendor=join(staging,'app/vendor');
+  await mkdir(vendor,{recursive:true});
+  const sdk=new URL('../node_modules/@auth0/auth0-spa-js/',import.meta.url);
+  await cp(new URL('dist/auth0-spa-js.production.esm.js',sdk),join(vendor,'auth0-spa.js'));
+  await cp(new URL('LICENSE',sdk),join(vendor,'auth0-LICENSE.txt'));
   async function adapt(dir) {
     for(const file of await readdir(dir,{withFileTypes:true})) {
       const path=join(dir,file.name);
