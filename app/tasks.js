@@ -210,6 +210,25 @@ async function resultView(person, draft, task, ctx) {
   const receipt = muted(''), mailboxLabel=muted(''), saveButton=action('Save review',async()=>{
     await save(); announce('Review saved.');
   },true);
+  const returnKey='orbit.web.gmail-review.'+ctx.owner;
+  const baseline=()=>JSON.stringify([draft?.requestId,draft?.recipient,draft?.subject,draft?.body,draft?.approvedMailbox]);
+  let returning=false;
+  try {
+    const previous=JSON.parse(sessionStorage.getItem(returnKey));
+    if(previous?.expires<Date.now())sessionStorage.removeItem(returnKey);
+    else if(previous?.task===task.id && previous?.profile===profileUrl){
+      returning=true;sessionStorage.removeItem(returnKey);
+      if(!draft?.approvedMailbox && previous.baseline===baseline()){
+        if(!prepared)recipient.value=previous.recipient;
+        company.value=previous.company;subject.value=previous.subject;body.value=previous.body;
+      }
+    }
+  } catch { /* A saved server review remains available without tab-local edits. */ }
+  const connectForTask=()=>{
+    sessionStorage.setItem(returnKey,JSON.stringify({task:task.id,profile:profileUrl,expires:Date.now()+15*60000,
+      baseline:baseline(),recipient:recipient.value,company:company.value,subject:subject.value,body:body.value}));
+    location.hash='settings/'+task.id;
+  };
   let expectedMailbox='', confirmed=false, loading=false;
   const lockConfirmed=()=>{
     confirmed=true;
@@ -236,13 +255,14 @@ async function resultView(person, draft, task, ctx) {
       if(draft?.approvedMailbox){
         for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
         if(expectedMailbox!==draft.approvedMailbox) {
-          mailboxLabel.textContent='Reconnect '+draft.approvedMailbox+' to check this approved draft.';
+          mailboxLabel.replaceChildren('Reconnect '+draft.approvedMailbox+' to check this approved draft. ',action('Reconnect Gmail for this task',connectForTask,true));
           return;
         }
         approveButton.textContent='Reconcile approved Gmail draft';
         receipt.textContent='Approved for '+expectedMailbox+'. Checking Gmail confirmation…';
       }
-      mailboxLabel.textContent=expectedMailbox ? 'Gmail draft mailbox · '+expectedMailbox : 'Connect Gmail in Settings to approve a draft.';
+      if(expectedMailbox)mailboxLabel.textContent='Gmail draft mailbox · '+expectedMailbox;
+      else mailboxLabel.replaceChildren(action('Connect Gmail for this task',connectForTask,true));
       if(expectedMailbox && draft?.requestId) {
         try {
           const remote=await api('/api/tracker/gmail-agent/drafts/'+draft.requestId+'?expectedMailbox='+encodeURIComponent(expectedMailbox),{signal:ctx.signal});
@@ -258,6 +278,7 @@ async function resultView(person, draft, task, ctx) {
   }
   saveButton.disabled=automated;
   review.addEventListener('toggle',()=>{if(review.open)void checkGmail();});
+  if(returning)review.open=true;
   review.append(mailboxLabel,el('div',{class:'actions'},saveButton,approveButton),receipt);
   result.append(review,action('Save to My Network',async()=>{
     const requestId=await resultKey('tracker',task.id,profileUrl);

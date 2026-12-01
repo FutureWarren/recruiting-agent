@@ -35,34 +35,6 @@ export async function profileView(ctx) {
     })),resumeBlock);
 }
 
-export async function openTracker() {
-  await api('/api/tracker/workspace-session',{method:'POST',body:{}});
-  location.assign('/tracker');
-}
-
-export async function network() {
-  const listing=el('div',{class:'list'}), count=muted(''), next=el('div',{}), query=input('',{type:'search',maxlength:160,placeholder:'Name, company or email'});
-  let sequence=0;
-  const fetchPage=async(cursor='')=>{
-    const revision=++sequence;
-    const params=new URLSearchParams({limit:'30',q:query.value.trim()});
-    if(cursor)params.set('cursor',cursor);
-    const reply=await api('/api/tracker/contacts?'+params);
-    if(sequence!==revision)return;
-    if(!cursor)listing.replaceChildren();
-    for(const c of reply.contacts) listing.append(el('article',{class:'row'},el('div',{},el('strong',{},c.name),
-      el('small',{},[c.title,c.company,c.email].filter(Boolean).join(' · ')))));
-    count.textContent=listing.childElementCount ? listing.childElementCount+' contacts shown' : 'No matching contacts.';
-    next.replaceChildren(...(reply.nextCursor ? [action('Load more',()=>fetchPage(reply.nextCursor),true)] : []));
-  };
-  await fetchPage();
-  const form=el('form',{class:'actions'},field('Search your network',query),el('button',{class:'secondary'},'Search'));
-  form.addEventListener('submit',event=>{event.preventDefault(); fetchPage().catch(e=>announce(e.message,true));});
-  return el('div',{},h('My Network'),form,count,listing,next,
-    card(el('h2',{},'Conversations and follow-ups'),muted('Review replies, manage scheduled follow-ups and record recruiting outcomes in your tracker.'),
-      action('Open recruiting tracker',openTracker,true)));
-}
-
 function extensionMessage(extensionId,type,extra={}) {
   if(!/^[a-p]{32}$/.test(extensionId) || !window.chrome?.runtime?.sendMessage) throw Error('Open Orbit in Chrome and load the extension approved for this workspace.');
   return new Promise((resolve,reject)=>{
@@ -75,7 +47,7 @@ function extensionMessage(extensionId,type,extra={}) {
     });
   });
 }
-export async function settings(ctx) {
+export async function settings(ctx,taskId) {
   const browser=card(el('h2',{},'Chrome extension'));
   const state=muted('Checking browser connection…');
   const extId=ctx.config.extensionId || '';
@@ -90,7 +62,7 @@ export async function settings(ctx) {
     disconnect.hidden=!data.status || data.status==='Stopped';
     state.textContent=data.browserReady ? 'Ready · LinkedIn tab authorized' : [data.status || 'Not connected','LinkedIn tabs authorized: '+(data.authorizedTabs?.linkedin || 0)].join(' · ');
   };
-  browser.append(state,muted('Load the Orbit extension supplied by your workspace administrator in Chrome. On an open LinkedIn tab, choose Use this LinkedIn tab in Orbit.'),
+  browser.append(state,muted('Load Orbit Browser Connection, the extension supplied by your workspace administrator, in Chrome. On an open LinkedIn tab, choose Use this LinkedIn tab in Orbit.'),
     el('div',{class:'actions'},action('Connect extension',async()=>{
       if(!extId)throw Error('An extension ID has not been configured for this workspace.');
       await extensionMessage(extId,'orbit-installed-ping');
@@ -108,7 +80,7 @@ export async function settings(ctx) {
       if(!mailbox.reportValidity())return;
       if(!readPermission.checked && !composePermission.checked)throw Error('Choose a Gmail permission first.');
       await api('/api/tracker/workspace-session',{method:'POST',body:{}});
-      const data=await api('/api/tracker/gmail/start',{method:'POST',body:{expectedEmail:mailbox.value.trim(),consent:true,allowRead:readPermission.checked,allowCompose:composePermission.checked,allowScheduledSend:false}});
+      const data=await api('/api/tracker/gmail/start',{method:'POST',body:{expectedEmail:mailbox.value.trim(),consent:true,allowRead:readPermission.checked,allowCompose:composePermission.checked,allowScheduledSend:false,returnIntent:taskId?{view:'task',taskId}:{view:'settings'}}});
       navigateProvider(data.url,['accounts.google.com']);
     },true));
   async function refreshGmail(){

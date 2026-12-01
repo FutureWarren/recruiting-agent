@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {chromium} from 'playwright';
+
+process.env.SITE_TEST_ROOT='dist-web';
+const {serve}=await import('./static-server.mjs');
+const token='fixture.'+Buffer.from(JSON.stringify({sub:'network-fixture'})).toString('base64url')+'.test';
+const taskId='69e7006e-616d-4754-aa39-646f8977afa9',contactId='99caa55e-38e8-4a41-a580-7ab97a2a184c';
+
+test('workspace Gmail return and contact actions stay in context on desktop and mobile',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  const context=await browser.newContext({viewport:{width:1150,height:850}}),page=await context.newPage();
+  const errors=[],writes=[],clicks=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.setDefaultTimeout(6000);
+  const contact={id:contactId,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',email_tracking:true};
+  const tasks=[],notes=[];let showContacts=false, connected=false,startIntent,decision='cancelled';
+  const shots=process.env.ORBIT_SCREENSHOT_DIR;
+  const capture=async name=>{if(shots){await mkdir(shots,{recursive:true});await page.screenshot({path:join(shots,name+'.png'),fullPage:name==='network-contact-mobile'});}};
+  await context.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
+  try {
+    await context.route('**/*',async route=>{
+      const req=route.request(),url=new URL(req.url()),path=url.pathname,respond=(json,status=200)=>route.fulfill({status,json});
+      if(url.origin==='https://accounts.google.com'){
+        const hash=startIntent.view==='settings'?'settings':'task/'+startIntent.taskId;
+        return route.fulfill({contentType:'text/html',body:`<a href="${server.base}/app/?gmail=${decision}#${hash}">Complete fixture consent</a>`});
+      }
+      if(!path.startsWith('/api/'))return route.continue();
+      if(req.method()!=='GET')writes.push([path,req.method()]);
+      if(path==='/api/workspace/config')return respond({enabled:true,extensionId:'a'.repeat(32)});
+      if(path==='/api/auth/config')return respond({accountsEnabled:true});
+      if(path==='/api/me')return respond({account:{email:'member@example.test'}});
+      if(path==='/api/workspace/outreach-preparation/pending')return respond({id:null});
+      if(path==='/api/workspace/profile')return respond({profile:{name:'Preview member',savedGoals:[]}});
+      if(path==='/api/extension-beta/state')return respond({status:'Stopped'});
+      if(path==='/api/workspace/migration')return respond({enabled:false,imports:[]});
+      if(path==='/api/tracker/workspace-session')return respond({ok:true});
+      if(path==='/api/tracker/gmail/start'){
+        startIntent=req.postDataJSON().returnIntent;
+        return respond({url:'https://accounts.google.com/o/oauth2/v2/auth'});
+      }
+      if(path==='/api/tracker/gmail/status')return respond(connected?{status:'connected',email:'member@example.test',compose_authorized:true}:{status:'not_connected'});
+      if(path==='/api/workspace/tasks')return respond({tasks:[]});
+      if(path==='/api/workspace/tasks/'+taskId)return respond({task:{id:taskId,goal:'Find research managers',status:'completed',stage:'results',people:[{name:'Jordan Example',profileUrl:'https://www.linkedin.com/in/example',title:'Research Manager',company:'Sample Studio'}]}});
+      if(path==='/api/tracker/gmail-agent/capability')return respond({available:connected,email:connected?'member@example.test':null});
+      if(path.endsWith('/outreach'))return respond({drafts:[]});
+      if(path==='/api/tracker/contacts')return respond({contacts:showContacts&&['','Jordan'].includes(url.searchParams.get('q'))?[contact]:[]});
+      if(path==='/api/tracker/contacts/'+contactId)return respond({contact,events:[],notes,tasks,progress:{stage:'Saved'}});
+      if(path.endsWith('/notes')){const {body}=req.postDataJSON();notes.push({body,visibility:'private',created_at:'2026-09-09'});return respond({ok:true});}
+      if(path.endsWith('/tasks')&&req.method()==='POST'){const {title,requestId:id}=req.postDataJSON();tasks.push({id,title,status:'open',version:1});return respond({id});}
+      if(path.startsWith('/api/tracker/tasks/')&&req.method()==='PATCH'){tasks[0].status='done';return respond({ok:true});}
+      if(path.endsWith('/followups'))return respond({followups:[]});
+      if(path.endsWith('/conversation'))return respond({messages:[{direction:'incoming',body:'Happy to meet next week.',at:'2026-09-09'}]});
+      throw Error('Unexpected route '+path);
+    });
+    const click=async(role,name)=>{clicks.push(name);await page.getByRole(role,{name,exact:true}).click();};
+    await page.goto(server.base+'/app/#task/'+taskId);
+    await page.getByText('Prepare outreach',{exact:true}).click();
+    await page.getByLabel('Message',{exact:true}).fill('Draft in progress');
+    await click('button','Connect Gmail for this task');
+    await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'task',taskId});
+    await click('link','Complete fixture consent');
+    await page.getByRole('heading',{name:'Gmail connection cancelled'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#task/'+taskId);
+    assert.equal(await page.getByLabel('Message',{exact:true}).inputValue(),'Draft in progress');
+    await click('link','Open Gmail settings');
+    await click('link','Settings');decision='connected';
+    await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'settings'});connected=true;
+    await click('link','Complete fixture consent');await page.getByRole('heading',{name:'Gmail connected'}).waitFor();
+    await capture('gmail-return-settings');await click('link','Open task history');
+    await click('link','My Network');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#home');
+    await click('link','My Network');await click('link','Review existing tasks');
+    showContacts=true;await click('link','My Network');await page.getByRole('searchbox').fill('unmatched');await click('button','Search');
+    await click('button','Clear search');await page.getByText('Jordan Example',{exact:true}).click();
+    await page.getByLabel('New next step').fill('Prepare questions for Jordan');await click('button','Add next step');await page.getByRole('button',{name:'Mark done'}).waitFor();
+    await page.getByLabel('Private note').fill('Discuss the research team.');await click('button','Save note');
+    await page.getByText('Discuss the research team.',{exact:true}).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>window.scrollTo(0,0));await capture('network-contact-mobile');
+    await click('button','Mark done');await page.getByText('Done',{exact:true}).waitFor();
+    await click('button','View follow-up history');await page.getByText('No follow-ups recorded.').waitFor();
+    await click('button','Read tracked conversation');await page.getByText('Happy to meet next week.').waitFor();
+    await click('link','← My Network');await page.getByRole('searchbox').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.equal(new URL(page.url()).pathname,'/app/');assert.ok(clicks.length>=18);
+    assert.deepEqual(errors,[]);assert.ok(!writes.some(([path])=>path.endsWith('/send')));
+  }finally{await browser.close();await server.close();}
+});
