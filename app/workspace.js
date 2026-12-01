@@ -119,5 +119,12 @@ async function boot() {
 }
 window.addEventListener('hashchange',route);
 window.addEventListener('orbit:signed-out',signedOut);
+window.addEventListener('orbit:profile-updated',async()=>{
+  const ownerState=state;
+  try {
+    const {profile}=await api('/api/workspace/profile');
+    if(state===ownerState && state)Object.assign(state.profile,profile);
+  } catch(error){if(state===ownerState)announce(error.message,true);}
+});
 window.addEventListener('pageshow',event=>{if(event.persisted)void boot();});
 void boot();

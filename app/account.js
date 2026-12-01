@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx) {
+  const expectedProfile=structuredClone(ctx.profile);
   const name=input(ctx.profile.name,{required:true, maxlength:160});
   const goal=area(ctx.profile.goal,{required:true,maxlength:1000,rows:3,placeholder:'What roles or teams interest you?'});
   const preferences=area(ctx.profile.preferences,{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
@@ -28,7 +29,7 @@ export async function profileView(ctx) {
   return el('div',{},h('Your recruiting profile','Orbit uses your background and preferences to personalize outreach.'),
     card(field('Your name',name),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
       if(!name.reportValidity() || !goal.reportValidity()) return;
-      const { profile }=await api('/api/workspace/profile',{method:'PUT',body:{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim()}});
+      const { profile }=await api('/api/workspace/profile',{method:'PUT',body:{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),expectedProfile}});
       if(ctx.signal.aborted)return;
       Object.assign(ctx.profile,profile); announce('Profile saved.'); location.hash='home';
     })),resumeBlock);

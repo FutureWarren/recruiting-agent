@@ -19,11 +19,11 @@ export const muted = value => el('p',{class:'muted'},value);
 export function action(label, handler, secondary = false) {
   const button = el('button',{type:'button',class:secondary?'secondary':'primary'},label);
   button.addEventListener('click',async () => {
-    if (button.disabled) return;
-    button.disabled = true;
+    if (button.disabled || button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy','true');
     try { await handler(button); }
     catch (error) { if (button.isConnected) announce(error.message, true); }
-    finally { button.disabled=false; }
+    finally { button.removeAttribute('aria-busy'); }
   });
   return button;
 }

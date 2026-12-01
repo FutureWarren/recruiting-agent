@@ -15,7 +15,7 @@
     "test:commercial": "node --test test/pricing-parity.test.mjs && node test/commercial-pages.mjs && node --test test/unsubscribe-page.test.mjs && node --test test/seo-pages.test.mjs",
     "test:hero": "node test/hero-quality.mjs && node test/scroll-legibility.mjs",
     "build:web": "node scripts/build-production.mjs --web-first",
-    "test:web": "node --test test/web-first.browser.mjs"
+    "test:web": "node --test test/web-first.browser.mjs test/archive-activation.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.11",

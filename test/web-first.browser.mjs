@@ -49,7 +49,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(path==='/api/auth/google'){assert.equal(body.idToken,'local-fixture');return respond({token,account});}
       if(req.headers().authorization!=='Bearer '+token)return respond({error:'sign in'},401);
       if(path==='/api/me')return respond({account});
-      if(path==='/api/workspace/profile'){if(method==='PUT')Object.assign(profile,body);return respond({profile});}
+      if(path==='/api/workspace/profile'){if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}return respond({profile});}
       if(path==='/api/profile/resume'){return respond({resume:method==='PUT'?{filename:body.filename}:null});}
       if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter'});
       if(path==='/api/workspace/tasks'){
@@ -71,7 +71,10 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
         return respond({draft:{subject:'Advice',body:'Hello from the fixture.'}});
       }
       if(path.endsWith('/gmail-agent/capability'))return respond({available:true,email:account.email});
-      if(path.endsWith('/gmail-agent/drafts')){assert.equal(body.requestId,draftId);gmailWrites++;return respond({draftId:'fixture-draft'});}
+      if(path.includes('/gmail-agent/drafts/') && method==='GET')return gmailWrites
+        ? respond({receipt:{draftId:'fixture-draft'},recipient:draft.recipient,subject:draft.subject,body:draft.body})
+        : respond({error:'not found'},404);
+      if(path.endsWith('/gmail-agent/drafts')){draft.approvedMailbox=account.email;assert.equal(body.requestId,draftId);gmailWrites++;return respond({draftId:'fixture-draft'});}
       if(path.endsWith('/contacts')){if(method==='POST'){contacts=[body];return respond({id:'contact'});}return respond({contacts});}
       if(path.endsWith('/gmail/status'))return respond({status:'connected',email:account.email});
       if(path.endsWith('/extension-beta/state'))return respond({browserReady:true,authorizedTabs:{linkedin:1}});
@@ -102,6 +105,11 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('button',{name:'Approve Gmail draft'}).click();
     await page.getByText(/Gmail confirmed your draft/).waitFor();
     assert.equal(gmailWrites,1);
+    assert.equal(await page.getByRole('button',{name:'Approve Gmail draft'}).isDisabled(),true);
+    await page.reload(); await page.getByText('Review saved outreach').click();
+    await page.getByText(/Gmail confirmed your draft/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Approve Gmail draft'}).isDisabled(),true);
+    assert.equal(await page.getByLabel('Message',{exact:true}).isDisabled(),true);
     assert.equal(draft.body,'My approved message');
     await page.getByRole('button',{name:'Save to My Network'}).click();
     await page.getByText('Saved to My Network.').waitFor();

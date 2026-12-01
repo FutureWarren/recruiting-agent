@@ -1,3 +1,5 @@
+import { syncContacts, profileProposal } from './archive-activation.js'
+
 const root = '/api/workspace/migration'
 const sections = {
   user_profile: 'Profile', campaigns: 'Tasks', prospects: 'Contacts and drafts',
@@ -56,7 +58,64 @@ export async function mountMigration(container, api) {
           history.append(receipt)
           let current = 0
           const view = el('div')
-          receipt.append(view)
+          const actions = el('div'), result = el('div')
+          actions.className='actions'
+          result.setAttribute('role','status')
+          receipt.append(actions,result,view)
+          const archivePage=index=>api(root+'/'+item.snapshot+'/pages/'+index)
+          const currentReceipt=()=>active() && receipt.isConnected
+          function operation(label,run){
+            const button=btn(label)
+            actions.append(button)
+            button.onclick=async()=>{
+              for(const child of actions.children) child.disabled=true
+              result.replaceChildren()
+              try {await run()} catch(error){if(currentReceipt())result.append(el('p',error.message))}
+              finally {for(const child of actions.children)child.disabled=false}
+            }
+          }
+          if(item.counts.prospects)operation('Add contacts to My Network',async()=>{
+            result.textContent='Checking archived exclusions and contact identities…'
+            await syncContacts(archivePage,api,currentReceipt,({processed,reasons})=>{
+              if(!currentReceipt())return
+              result.replaceChildren(el('p',processed+' records synced with My Network.'))
+              for(const [reason,count] of reasons)result.append(el('p',count+' · '+reason))
+            })
+          })
+          if(item.counts.user_profile || item.counts.saved_prompts)operation('Review profile and saved goals',async()=>{
+            const {profile:current}=await api('/api/workspace/profile')
+            const proposal=await profileProposal(archivePage,currentReceipt,current)
+            if(!currentReceipt())return
+            result.replaceChildren(el('p','Select the values to add to your profile. Existing values are preserved.'))
+            const changes=[]
+            function choice(label,update){
+              const row=el('label'), checkbox=el('input')
+              checkbox.type='checkbox'
+              row.className='check'
+              row.append(checkbox,document.createTextNode(' '+label))
+              result.append(row)
+              changes.push({checkbox,update})
+            }
+            for(const f of proposal.fields)choice(f.label+' · '+f.value,(values)=>{values[f.key]=f.value})
+            for(const value of proposal.additions)choice('Saved goal · '+value,(values)=>{values.savedGoals.push(value)})
+            if(proposal.overflow)result.append(el('p',proposal.overflow+' saved entries exceed workspace limits and remain available in the archive.'))
+            if(!changes.length){result.append(el('p','No empty fields or new saved goals to import.'));return}
+            const apply=btn('Apply selected values')
+            result.append(apply)
+            apply.onclick=async()=>{
+              const selected=changes.filter(item=>item.checkbox.checked)
+              if(!selected.length){message(Error('Select a profile field or saved goal.'));return}
+              const values={...current,savedGoals:[...(current.savedGoals || [])]}
+              for(const item of selected)item.update(values)
+              if(!values.name){message(Error('Add your name in Profile before importing saved goals.'));return}
+              apply.disabled=true
+              try {
+                await api('/api/workspace/profile',{method:'PUT',body:{...values,expectedProfile:current}})
+                if(currentReceipt()){result.replaceChildren(el('p','Selected values saved.'));window.dispatchEvent(new Event('orbit:profile-updated'))}
+              }catch(error){if(currentReceipt())result.append(el('p',error.status===409?'Your profile changed. Review it again before applying.':error.message))}
+              finally {apply.disabled=false}
+            }
+          })
           async function read(index) {
             try {
               const page = await api(root+'/'+item.snapshot+'/pages/'+index)

@@ -40,7 +40,7 @@ export async function home(ctx) {
     if(!ctx.profile.name)throw Error('Set up your profile before saving goals.');
     const savedGoals=[...new Set([value,...(ctx.profile.savedGoals || [])])];
     if(savedGoals.length>30)throw Error('Remove a saved goal before adding another.');
-    const {profile}=await api('/api/workspace/profile',{method:'PUT',body:{...ctx.profile,savedGoals}});
+    const {profile}=await api('/api/workspace/profile',{method:'PUT',body:{...ctx.profile,savedGoals,expectedProfile:ctx.profile}});
     Object.assign(ctx.profile,profile); announce('Goal saved to Task history.');
   },true);
   form.append(el('div',{class:'composer-foot'},el('span',{},'People search · authorized LinkedIn tab'),el('div',{class:'actions'},saveGoal,submit)));
@@ -91,7 +91,7 @@ export async function historyView(ctx) {
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
       el('div',{class:'actions'},action('Use goal',()=>{sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);location.hash='home';},true),
         action('Remove',async()=>{
-          const {profile}=await api('/api/workspace/profile',{method:'PUT',body:{...ctx.profile,savedGoals:ctx.profile.savedGoals.filter(x=>x!==value)}});
+          const {profile}=await api('/api/workspace/profile',{method:'PUT',body:{...ctx.profile,savedGoals:ctx.profile.savedGoals.filter(x=>x!==value),expectedProfile:ctx.profile}});
           Object.assign(ctx.profile,profile);showSaved();
         },true)))));
     if(!savedList.childElementCount)savedList.append(muted('Save a recruiting goal in the workspace to reuse it here.'));
@@ -162,6 +162,7 @@ async function resultView(person, draft, task, ctx) {
   let expectedMailbox='', confirmed=false, loading=false;
   const lockConfirmed=()=>{
     confirmed=true;
+    approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
     receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'. Nothing was sent.';
   };
@@ -173,8 +174,6 @@ async function resultView(person, draft, task, ctx) {
       recipient:saved.recipient,subject:saved.subject,body:saved.body}});
     if (!created.draftId) throw Error('Gmail did not return a draft receipt.');
     lockConfirmed();
-    // The shared action helper unlocks the clicked button on return.
-    approveButton.hidden=true;
   });
   approveButton.disabled=true;
   async function checkGmail(){
@@ -183,6 +182,15 @@ async function resultView(person, draft, task, ctx) {
     try {
       const capability=await api('/api/tracker/gmail-agent/capability',{signal:ctx.signal});
       expectedMailbox=capability.available ? capability.email : '';
+      if(draft?.approvedMailbox){
+        for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
+        if(expectedMailbox!==draft.approvedMailbox) {
+          mailboxLabel.textContent='Reconnect '+draft.approvedMailbox+' to check this approved draft.';
+          return;
+        }
+        approveButton.textContent='Reconcile approved Gmail draft';
+        receipt.textContent='Approved for '+expectedMailbox+'. Checking Gmail confirmation…';
+      }
       mailboxLabel.textContent=expectedMailbox ? 'Gmail draft mailbox · '+expectedMailbox : 'Connect Gmail in Settings to approve a draft.';
       if(expectedMailbox && draft?.requestId) {
         try {
