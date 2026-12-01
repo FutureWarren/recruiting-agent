@@ -1,0 +1,3 @@
+/* Keep the light-DOM hosts at the dimensions of their renderer components. */
+orbit-native-orb { display: inline-flex; flex: none; vertical-align: middle; }
+orbit-native-demo { display: block; width: 100%; }
