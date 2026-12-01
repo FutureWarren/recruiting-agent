@@ -71,21 +71,25 @@ function sessionOwner() {
   return owner;
 }
 function shell() {
-  const nav=el('nav',{'aria-label':'Workspace'});
-  for (const [path,[label]] of Object.entries(pages)) {
-    const item=link(label,'#'+path);
-    if(path==='profile')item.classList.add('nav-divider');
-    nav.append(item);
-  }
+  const bar=el('header',{class:'simple-top-bar web-topbar'},brand('#home'),
+    el('span',{id:'route-state',class:'topbar-state',hidden:true}));
+  const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
+  nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
+  const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
-  const initials=identity.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
-  const balance=state.account.credits?.remaining;
-  root.replaceChildren(el('div',{class:'shell'},el('aside',{class:'sidebar'},brand('#home'),nav,
-    el('a',{href:'#profile',class:'identity'},el('span',{class:'monogram','aria-hidden':'true'},initials),
-      el('span',{},el('small',{},'Signed in as'),el('strong',{},identity)))),
-    el('div',{class:'body'},el('header',{class:'topbar'},el('span',{id:'route-name'},'Workspace'),
-      el('div',{class:'topbar-links'},Number.isFinite(balance)?link(balance+' credits','#billing'):null,link('Help','/support/'))),
-      el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}))));
+  const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
+  const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
+    link('Workspace','#home'),link('Profile','#profile'),link('Recruiting tools','#tools'),
+    link('Interview script','#prompter'),link('Billing and credits','#billing'),link('Help & support','/support/'));
+  menu.append(trigger,links);
+  menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
+  menu.addEventListener('focusout',event=>{if(!menu.contains(event.relatedTarget))menu.open=false;});
+  bar.append(nav,menu);
+  root.replaceChildren(el('div',{class:'shell conversation-shell'},bar,el('div',{class:'body'},
+    el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}))));
+}
+function initialsFor(name) {
+  return name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
 }
 function renderSample() {
   root.replaceChildren(sampleTask(Boolean(state)));
@@ -100,7 +104,7 @@ function renderGuest() {
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
   root.replaceChildren(welcome(buttons));
-  document.title='Outreach workspace · Orbit';
+  document.title='Get started · Orbit';
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
 async function route() {
@@ -114,7 +118,16 @@ async function route() {
   const name=key || 'home';
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
-  document.getElementById('route-name').textContent=({task:'Task review',contact:'Contact details',prompter:'Script prompter'})[name] || pages[active]?.[0] || 'Workspace';
+  const menu=root.querySelector('.account-menu');
+  if(menu) {
+    menu.open=false;
+    const identity=state.profile.name || state.account.email || 'Orbit member';
+    menu.querySelector('summary').textContent=initialsFor(identity);
+    menu.querySelector('summary').title=identity;
+    menu.querySelector('.account-name').textContent=identity;
+  }
+  const routeState=document.getElementById('route-state');
+  routeState.hidden=true;
   for(const a of root.querySelectorAll('nav a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
@@ -147,6 +160,18 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
+    if(name==='task'){
+      const updateStatus=()=>{
+        const status=content.dataset.orbitState;
+        routeState.hidden=!status;
+        routeState.textContent=({'Searching':'Working','Waiting for Chrome':'Paused','Action needed':'Paused',
+          'Paused by you':'Paused','Completed':'Results','Queued':'In queue','Failed':'Task failed','Stopped':'Task stopped'})[status] || 'Task';
+      };
+      updateStatus();
+      const observer=new MutationObserver(updateStatus);
+      observer.observe(content,{attributes:true,attributeFilter:['data-orbit-state']});
+      signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    }
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     main.focus({preventScroll:true}); window.scrollTo(0,0);
   } catch(error) {

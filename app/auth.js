@@ -49,5 +49,5 @@ export async function googleButton(element, clientId, onLogin, onError) {
       await onLogin();
     } catch (error) { onError(error); }
   }});
-  google.accounts.id.renderButton(element, { theme:'outline', size:'large', shape:'rectangular', text:'continue_with', width:Math.max(200,Math.min(310,window.innerWidth-56)) });
+  google.accounts.id.renderButton(element, { theme:'filled_black', size:'large', shape:'rectangular', text:'continue_with', width:Math.max(200,Math.min(400,Math.floor(element.getBoundingClientRect().width))) });
 }

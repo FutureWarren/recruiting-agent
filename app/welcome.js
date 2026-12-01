@@ -1,7 +1,8 @@
 import { el, link } from './ui.js';
 
-export const brand = (href='/') => el('a',{href,class:'brand','aria-label':'Orbit'},
-  el('span',{class:'brand-mark','aria-hidden':'true'}), 'Orbit');
+// The sign-in and sample screens use the same Orb and presentation layer as the desktop renderer.
+export const brand = (href='/',size=27) => el('a',{href,class:'brand','aria-label':'Orbit'},
+  el('orbit-native-orb',{size,'aria-hidden':'true'}),el('span',{},'Orbit'));
 
 const steps = [
   {key:'goal',label:'Search goal'},
@@ -10,65 +11,79 @@ const steps = [
 ];
 
 function masthead() {
-  return el('header',{class:'masthead'},brand(),link('Help & support','/support/','support-link'));
-}
-function footer() {
-  return el('footer',{class:'welcome-footer'},link('Privacy','/privacy/'),link('Terms','/terms/'));
-}
-function sampleLink() {
-  return el('a',{class:'sample-feature',href:'#preview/goal'},
-    el('img',{src:'/app/assets/armillary.webp',alt:'',width:720,height:900,fetchpriority:'high'}),
-    el('span',{class:'sample-feature-caption'},
-      el('span',{},el('small',{},'Explore a sample task'),el('strong',{},'Climate research in New York')),
-      el('span',{class:'arrow-disc','aria-hidden':'true'},'↗')));
+  return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
 export function welcome(buttons) {
-  const signIn=el('section',{class:'welcome-intro','aria-labelledby':'welcome-title'},
-    el('h1',{id:'welcome-title'},'Your outreach',el('em',{},'workspace.')),
-    el('p',{class:'welcome-lead'},'Find people on LinkedIn and turn what you learn into a personal email. You review every draft.'),
-    el('div',{class:'signin-area'},el('h2',{},'Sign in to Orbit'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})));
-  return el('div',{class:'welcome-wrap'},masthead(),
-    el('main',{id:'content',class:'welcome-layout',tabindex:'-1'},signIn,sampleLink()),footer());
+  const story=el('section',{class:'login-story'},
+    el('div',{class:'login-brand'},brand('/',34)),
+    el('div',{class:'login-story-copy'},el('h1',{},'Meet the right people without living on LinkedIn.'),
+      el('p',{},'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
+    el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
+  const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
+    el('div',{class:'login-card'},
+      el('h2',{id:'welcome-title'},'Get started'),
+      el('p',{class:'login-subtitle'},'One sign-in keeps your tasks and credits together.'),
+      buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
+      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each email before Orbit creates a Gmail draft.')),
+      el('ol',{class:'login-how-it-works','aria-label':'How Orbit works'},
+        el('li',{},'Describe who you want to meet.'),
+        el('li',{},'Choose the LinkedIn tab Orbit can use for research.'),
+        el('li',{},'Review the profile evidence and edit your draft.')),
+      link('Explore a sample task →','#preview/goal','sample-entry')));
+  return el('main',{id:'content',class:'screen login-screen',tabindex:'-1'},story,account);
 }
 function evidenceRow(label,value,source) {
   return el('div',{class:'example-evidence'},el('dt',{},label),
     el('dd',{},el('strong',{},value),el('span',{},source)));
 }
-function sampleBody(key) {
-  if(key==='goal') return el('section',{class:'sample-body'},el('h2',{},'Search goal'),
-    el('blockquote',{},'“Find a climate research analyst in New York who I can ask about starting a career in energy research.”'),
-    el('p',{},'Orbit uses the role and location to search LinkedIn, then checks the profile against those criteria.'));
-  if(key==='evidence') return el('section',{class:'sample-body'},el('h2',{},'Profile evidence'),
-    el('div',{class:'example-person'},el('span',{class:'monogram','aria-hidden':'true'},'JL'),
-      el('div',{},el('strong',{},'Jordan Lee'),el('span',{},'Research analyst · Northline Energy'))),
+const sampleGoal='Find a climate research analyst in New York who I can ask about starting a career in energy research.';
+const sampleOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,'aria-hidden':'true'});
+function nextStep(label,href) {
+  return link(label,href,'btn btn-primary sample-next');
+}
+function sampleGoalView() {
+  return el('section',{class:'sample-composer','aria-label':'Search goal'},sampleOrb(132),
+    el('h1',{},'What should Orbit do?'),el('p',{class:'sample-subtitle'},'Start with an example, or describe your goal in your own words.'),
+    el('section',{class:'sample-editor'},el('div',{class:'sample-task-brief'},
+      el('h2',{},'Search goal'),el('p',{},sampleGoal)),
+      el('div',{class:'sample-actions'},nextStep('View profile evidence →','#preview/evidence'))));
+}
+function peoplePanel() {
+  return el('aside',{class:'sample-people','aria-label':'People found'},el('h2',{},'People found ',el('span',{},'1')),
+    el('a',{class:'example-person',href:'#preview/evidence'},el('span',{class:'monogram','aria-hidden':'true'},'JL'),
+      el('span',{},el('strong',{},'Jordan Lee'),el('small',{},'Climate research analyst · Northline Energy')),
+      el('span',{class:'example-match'},'Matched')));
+}
+function reviewView(key,back) {
+  const evidence=key==='evidence';
+  const panel=evidence?el('section',{class:'sample-read-card'},
+    el('div',{class:'sample-card-header'},el('h2',{},'Jordan Lee'),el('span',{},'Northline Energy · New York')),
     el('dl',{},evidenceRow('Current role','Climate research analyst','Experience · Northline Energy, 2023–present'),
-      evidenceRow('Location','New York','Profile location · New York, United States')));
-  return el('section',{class:'sample-body'},el('h2',{},'Gmail review'),
-    el('div',{class:'example-mail'},
-      el('small',{},'To'),el('span',{},'jordan@example.com'),
-      el('small',{},'Subject'),el('strong',{},'A question about climate research'),
-      el('p',{},'Hi Jordan,'),
-      el('p',{},'I recently looked at electricity demand for a class project. I saw that you work on climate research at Northline Energy and would love to hear how you got into the field. Would you be open to a short chat?'),
-      el('p',{},'Thanks,',el('br'),'Alex')),
-    el('p',{class:'sample-note'},'In your workspace, you can edit the subject and message before approving a Gmail draft.'));
+      evidenceRow('Location','New York','Profile location · New York, United States')),
+    el('div',{class:'sample-actions'},nextStep('View Gmail review →','#preview/draft'))):
+    el('section',{class:'sample-read-card'},el('div',{class:'sample-card-header'},el('h2',{},'Gmail review'),
+      el('span',{},'To ',el('strong',{},'Jordan Lee'),' · ',el('span',{},'jordan@example.com'))),
+      el('div',{class:'example-mail'},el('strong',{},'A question about climate research'),
+        el('p',{},'Hi Jordan,'),el('p',{},'I recently looked at electricity demand for a class project. I saw that you work on climate research at Northline Energy and would love to hear how you got into the field. Would you be open to a short chat?'),
+        el('p',{},'Thanks,',el('br'),'Alex')),
+      el('div',{class:'sample-actions'},link(back+' →','#home','btn btn-secondary')));
+  return el('div',{class:'sample-results'},el('section',{class:'sample-review'},sampleOrb(70,evidence?'idle':'waiting'),
+    el('h1',{},evidence?'Profile evidence':'Review this email'),el('details',{class:'sample-goal-disclosure'},el('summary',{},'Goal'),el('p',{},sampleGoal)),panel),peoplePanel());
 }
 export function sampleTask(signedIn=false) {
   const back=signedIn?'Back to workspace':'Back to sign in';
-  const selected=location.hash.split('/')[1];
-  const index=Math.max(0,steps.findIndex(step=>step.key===selected));
-  const key=steps[index].key;
+  const key=steps.find(step=>step.key===location.hash.split('/')[1])?.key || 'goal';
   const nav=el('nav',{'aria-label':'Sample task steps',class:'sample-steps'});
-  for(const step of steps){
+  for(const step of steps) {
     const a=link(step.label,'#preview/'+step.key);
     if(step.key===key)a.setAttribute('aria-current','step');
     nav.append(a);
   }
-  const next=steps[index+1];
-  return el('div',{class:'welcome-wrap'},masthead(),
+  const header=masthead();
+  header.lastChild.remove();
+  header.append(el('span',{class:'sample-label'},'Sample task · Fictional data'),nav);
+  return el('div',{class:'sample-wrap'},header,
     el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
-      link('← '+back,'#home','sample-back'),
-      el('header',{class:'sample-heading'},el('p',{},'Sample task · Fictional data'),el('h1',{},'Climate research in New York')),
-      el('div',{class:'sample-stage'},nav,el('div',{class:'sample-pane'},sampleBody(key),
-        next ? link('View '+next.label.toLowerCase()+' →','#preview/'+next.key,'sample-next')
-          : link(back+' →','#home','sample-next')))),footer());
+      key==='goal'?sampleGoalView():reviewView(key,back),
+      link('← '+back,'#home','sample-back')));
 }

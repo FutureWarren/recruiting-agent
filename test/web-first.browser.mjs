@@ -159,11 +159,21 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
 test('a sample task opens without an account and shows evidence and draft on small screens',async()=>{
   const server=await serve(), browser=await chromium.launch();
   try {
-    const page=await browser.newPage({viewport:{width:360,height:780}});
+    const page=await browser.newPage({viewport:{width:360,height:780},colorScheme:'dark'});
     const writes=[];
     page.on('request',req=>{if(req.method()!=='GET')writes.push(req.url());});
     await page.goto(server.base+'/app/#preview/goal');
     await page.getByRole('heading',{name:'Search goal',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()),'#1d1d1f');
+    await page.evaluate(()=>window.orbitAppearance.set('dark'));
+    await page.reload();
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+    await page.evaluate(()=>window.orbitAppearance.set('system'));
+    assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-theme')),false);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#18181b');
+    await page.emulateMedia({colorScheme:'light'});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#f5f5f7');
     await page.getByRole('link',{name:'View profile evidence'}).click();
     await page.getByText('Experience · Northline Energy, 2023–present').waitFor();
     await page.getByRole('link',{name:'View gmail review'}).click();
@@ -174,7 +184,7 @@ test('a sample task opens without an account and shows evidence and draft on sma
     await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
     await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true,linkedinEnabled:true}}));
     await page.getByRole('link',{name:'← Back to sign in'}).click();
-    await page.getByRole('heading',{name:'Sign in to Orbit'}).waitFor();
+    await page.getByRole('heading',{name:'Get started'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(writes,[]);
   } finally {await browser.close();await server.close();}
