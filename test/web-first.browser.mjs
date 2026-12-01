@@ -33,15 +33,17 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
   page.setDefaultTimeout(7000);
   page.on('pageerror',error=>errors.push(error.message));
   let profile={name:'',goal:'',preferences:'',savedGoals:[]}, task, draft=null;
-  let contacts=[], gmailWrites=0;
+  let contacts=[], gmailWrites=0, googleReferrer;
   const config={enabled:true,agentEnabled:true,plannerEnabled:true,extensionId:'a'.repeat(32)};
   const account={email:'student@example.test',plan:'free',credits:{included:100,used:1,remaining:99}};
   try {
     await ctx.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method(),body=req.postDataJSON();
       const respond=(data,status=200)=>route.fulfill({status,json:data});
-      if(url.origin==='https://accounts.google.com' && path==='/gsi/client')
+      if(url.origin==='https://accounts.google.com' && path==='/gsi/client'){
+        googleReferrer=await req.headerValue('referer');
         return route.fulfill({contentType:'application/javascript',body:`window.google={accounts:{id:{initialize(o){this.signIn=o.callback},renderButton(node){const btn=document.createElement('button');btn.textContent='Test sign-in';btn.onclick=()=>this.signIn({credential:'local-fixture'});node.append(btn)},disableAutoSelect(){}}}}`});
+      }
       if(url.origin!==server.base)return route.abort();
       if(!path.startsWith('/api/'))return route.continue();
       requests.push({path,method,body,headers:req.headers()});
@@ -92,6 +94,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     });
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
+    assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
     await page.getByLabel('Your name').fill('Test Student');
     await page.getByLabel('Recruiting goal').fill('Build a network');
     await page.getByLabel('PDF or Word').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
