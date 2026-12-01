@@ -154,9 +154,10 @@ async function resultView(person, draft, task, ctx) {
   if (!profileUrl) return card(el('strong',{},person.name),muted('The agent could not verify this profile link.'));
   const taskResult={taskId:task.id,profileUrl};
   const outreachPath = taskBase + '/' + task.id + '/outreach';
+  const prepared=Boolean(draft && task.outreachPreparation?.requestId===draft.requestId);
   const automated=Boolean(task.outreachPreparation && ['requested','preparing'].includes(task.outreachPreparation.status));
   const company = input(person.company,{maxlength:200});
-  const recipient = input(draft?.recipient, {type:'email', maxlength:320, required:true});
+  const recipient = input(draft?.recipient, {type:'email', maxlength:320, required:true,readonly:prepared});
   const subject = input(draft?.subject,{maxlength:500, required:true});
   const body = area(draft?.body,{rows:6, maxlength:6000, required:true});
   const result = el('article',{class:'person'},el('h3',{},person.name),
@@ -176,7 +177,8 @@ async function resultView(person, draft, task, ctx) {
     lookupStatus.textContent='Provider result · '+String(data.status || 'unverified');
     return true;
   };
-  review.append(action('Find professional email',()=>findEmail(company.value.trim()),true),lookupStatus);
+  if(prepared)review.append(muted('Email discovery · '+task.outreachPreparation.emailStatus));
+  else review.append(action('Find professional email',()=>findEmail(company.value.trim()),true),lookupStatus);
   const save = async () => {
     for (const control of [recipient,subject,body]) if (!control.reportValidity()) throw Error('Complete the recipient, subject and message.');
     if(ctx.signal.aborted)throw Error('Reopen the task before saving.');
@@ -194,14 +196,14 @@ async function resultView(person, draft, task, ctx) {
     await save();
     announce(data.resumeStatus==='on_file_unreadable'?'Outreach saved using your profile. Orbit could not read the uploaded resume.':'Outreach saved for review.');
   };
-  if(matched) {
+  if(matched && !prepared) {
     review.append(action('Generate personalized message',generate,true));
     const hasEmployer=person.company && person.evidence.some(e=>e.field==='current_employer' && e.sourceUrl===profileUrl);
     if(hasEmployer)review.append(action('Find email and prepare draft',async()=>{
       if(!ctx.profile?.name)throw Error('Add your name in Profile before generating outreach.');
       if(await findEmail(person.company))await generate();
     }));
-  } else review.append(muted('Personalized generation requires a match verified from the profile. You can still write your own message below.'));
+  } else if(!matched) review.append(muted('Personalized generation requires a match verified from the profile. You can still write your own message below.'));
   review.append(field('Subject',subject),field('Message',body));
   if(automated)for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
   const receipt = muted(''), mailboxLabel=muted(''), saveButton=action('Save review',async()=>{
