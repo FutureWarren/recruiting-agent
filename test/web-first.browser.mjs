@@ -155,3 +155,22 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     assert.deepEqual(errors,[]);
   } finally {await ctx.close(); await browser.close(); await server.close();}
 });
+
+test('a sample task opens without an account and shows evidence and draft on small screens',async()=>{
+  const server=await serve(), browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:360,height:780}});
+    const writes=[];
+    page.on('request',req=>{if(req.method()!=='GET')writes.push(req.url());});
+    await page.goto(server.base+'/app/#preview/goal');
+    await page.getByRole('heading',{name:'Search goal',exact:true}).waitFor();
+    await page.getByRole('link',{name:'View profile evidence'}).click();
+    await page.getByText('Experience · Northline Energy, 2023–present').waitFor();
+    await page.getByRole('link',{name:'View gmail review'}).click();
+    await page.getByText('jordan@example.com',{exact:true}).waitFor();
+    await page.reload();
+    await page.getByRole('heading',{name:'Gmail review',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.deepEqual(writes,[]);
+  } finally {await browser.close();await server.close();}
+});
