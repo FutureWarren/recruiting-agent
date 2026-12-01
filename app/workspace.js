@@ -1,19 +1,40 @@
+import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { home, historyView, taskView } from './tasks.js';
-import { profileView, network, settings, billing } from './account.js';
+import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 
 const root=document.getElementById('workspace');
 const brand=()=>el('a',{href:'/',class:'brand'},el('img',{src:'/resume-score/orbit-mark.svg',alt:'',width:32,height:32}),'Orbit');
 const pages={home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
-let state, controller, bootVersion=0, signingOut=false;
+let state, controller, prepController, bootVersion=0, signingOut=false;
+
+function monitorOutreach(signal) {
+  let running=false,timer;
+  const check=async()=>{
+    clearTimeout(timer);
+    if(signal.aborted || running)return;
+    running=true;
+    try {
+      const {id}=await api('/api/workspace/outreach-preparation/pending',{signal});
+      if(id && !signal.aborted)await api('/api/workspace/tasks/'+encodeURIComponent(id)+'/prepare-outreach',{method:'POST',body:{},signal});
+    } catch { /* Durable requests will be rechecked after reconnect or a new sign-in. */ }
+    finally {
+      running=false;
+      if(!signal.aborted)timer=setTimeout(check,10000);
+    }
+  };
+  window.addEventListener('orbit:outreach-pending',check,{signal});
+  signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+  void check();
+}
 
 function signedOut() {
   ++bootVersion;
-  controller?.abort();
+  controller?.abort(); prepController?.abort();
   state=null;
   root.replaceChildren();
   void boot();
@@ -60,7 +81,7 @@ async function route() {
   const signal=controller.signal;
   const [key='home',id]=location.hash.slice(1).split('/');
   const name=key || 'home';
-  const active=name==='task'?'history':name==='prompter'?'tools':name;
+  const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
   for(const a of root.querySelectorAll('nav a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
@@ -71,10 +92,27 @@ async function route() {
     const ctx={...state,signOut,signal};
     let content;
     if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
+    else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
+    else if(name==='settings') content=await settings(ctx,/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id||'')?id:null);
     else if(name==='prompter') content=await prompter(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
     if(signal.aborted)return;
+    const url=new URL(location.href),result=url.searchParams.get('gmail');
+    if(['settings','task'].includes(name) && ['connected','cancelled','failed','wrong_mailbox'].includes(result)){
+      let message,detail;
+      if(result==='connected'){
+        const mailbox=await api('/api/tracker/gmail/status',{signal}).catch(()=>null);
+        if(signal.aborted)return;
+        if(mailbox?.status==='connected'){message='Gmail connected';detail=name==='task'?'Continue reviewing your outreach below.':'You can now review outreach in your networking tasks.';}
+        else {message='Check your Gmail connection';detail='Open Gmail settings to confirm the connected mailbox.';}
+      }else if(result==='cancelled'){message='Gmail connection cancelled';detail='You can keep working and connect Gmail when you are ready.';}
+      else {message='Gmail could not connect';detail=result==='wrong_mailbox'?'Choose the mailbox you entered in Settings.':'Try connecting your mailbox again in Settings.';}
+      const banner=el('section',{class:'connection-result',role:'status'},el('h2',{},message),muted(detail));
+      if(name==='settings' && result==='connected')banner.append(link('Open task history','#history'));
+      else if(name==='task' && result!=='connected')banner.append(link('Open Gmail settings','#settings/'+id));
+      content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
+    }
     main.replaceChildren(content);
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     main.focus({preventScroll:true}); window.scrollTo(0,0);
@@ -111,6 +149,8 @@ async function boot() {
     if(revision!==bootVersion)return;
     state={config,auth,account:me.account,profile,owner:sessionOwner()};
     if(!location.hash && !profile.name)history.replaceState(null,'','/app/#profile');
+    prepController?.abort(); prepController=new AbortController();
+    monitorOutreach(prepController.signal);
     shell(); await route();
   } catch(error) {
     if(revision!==bootVersion)return;

@@ -9,6 +9,9 @@ const {serve}=await import('./static-server.mjs');
 const token='fixture.'+Buffer.from(JSON.stringify({sub:'test-owner'})).toString('base64url')+'.signature';
 const taskId='0c542d33-3a43-43f3-a32c-08a053d1ff33';
 const result={name:'Synthetic Alum',title:'Recruiter',company:'Test Co',profileUrl:'https://www.linkedin.com/in/test-only'};
+const criteria=[{field:'current_role',value:'recruiter'},{field:'current_employer',value:'Test Co'}];
+result.evidence=criteria.map(({field,value})=>({field,quote:value,sourceUrl:result.profileUrl,observedAt:'2026-12-01T00:00:00Z'}));
+result.qualification={status:'matched',criteria:criteria.map((criterion,evidenceIndex)=>({...criterion,status:'met',evidenceIndex}))};
 const draftId='143f30ed-1275-4cbb-b1a4-d064b4eb3829';
 const now=()=>new Date().toISOString();
 
@@ -54,15 +57,23 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(path==='/api/me')return respond({account});
       if(path==='/api/workspace/profile'){if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}return respond({profile});}
       if(path==='/api/profile/resume'){return respond({resume:method==='PUT'?{filename:body.filename}:null});}
-      if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter'});
+      if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter',qualificationCriteria:criteria,planSignature:'a'.repeat(64)});
+      if(path==='/api/workspace/outreach-preparation/pending')return respond({id:task?.status==='completed' && task.outreachPreparation?.status==='requested'?taskId:null});
       if(path==='/api/workspace/tasks'){
         if(method==='GET')return respond({tasks:task?[task]:[]});
-        assert.equal(body.query,'Test Co recruiter');
-        task={id:taskId,goal:body.goal,status:'paused_browser',stage:'authorization',people:[],createdAt:now(),updatedAt:now()};
+        assert.equal(body.query,'Test Co recruiter');assert.deepEqual(body.qualificationCriteria,criteria);
+        assert.equal(body.planSignature,'a'.repeat(64));assert.equal(body.prepareOutreach,true);
+        task={id:taskId,goal:body.goal,status:'paused_browser',stage:'authorization',outreachPreparation:{status:'requested',limit:1},people:[],createdAt:now(),updatedAt:now()};
         return respond({task},201);
       }
       if(path==='/api/workspace/tasks/'+taskId)return respond({task});
       if(path.endsWith('/resume')){task={...task,status:'completed',stage:'results',people:[result],updatedAt:now()};return respond({task});}
+      if(path.endsWith('/prepare-outreach')){
+        assert.equal(body.retry,undefined);
+        draft={recipient:'alum@example.test',subject:'Research at Test Co',body:'Your recruiting work at Test Co caught my attention.',profileUrl:result.profileUrl,requestId:draftId};
+        task={...task,updatedAt:now(),outreachPreparation:{status:'awaiting_approval',limit:1,requestId:draftId,emailStatus:'verified',profileUrl:result.profileUrl}};
+        return respond({preparation:task.outreachPreparation});
+      }
       if(path.endsWith('/outreach')){
         if(method==='PUT'){draft={...body,requestId:draftId};return respond({draft});}
         return respond({drafts:draft?[draft]:[]});
@@ -104,14 +115,15 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByLabel('What would you like Orbit to research?').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save goal'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
+    await page.getByLabel('Find an email and prepare outreach for one verified match').check();
     await page.getByRole('button',{name:'Start networking task'}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
-    await page.getByText('Prepare outreach',{exact:true}).click();
-    await page.getByRole('button',{name:'Find professional email'}).click();
-    await page.getByText('Provider result · verified').waitFor();
-    await page.getByRole('button',{name:'Generate personalized message'}).click();
-    await page.getByText('Outreach saved for review.').waitFor();
+    await page.getByText('Outreach is ready for your review.').waitFor({timeout:18000});
+    await page.getByText('Matches requested criteria',{exact:true}).waitFor();
+    await page.getByText('Review saved outreach').click();
+    assert.equal(await page.getByLabel('Recipient email',{exact:true}).inputValue(),'alum@example.test');
+    assert.equal(await page.getByLabel('Message',{exact:true}).inputValue(),'Your recruiting work at Test Co caught my attention.');
     assert.equal(gmailWrites,0);
     await page.reload(); await page.getByText('Review saved outreach').click();
     await page.getByLabel('Message',{exact:true}).fill('My approved message');
