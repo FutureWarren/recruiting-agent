@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { verifyArchivedContactInNetwork } from './support/archive-workspace.mjs';
 import { readFile } from 'node:fs/promises';
 
 process.env.SITE_TEST_ROOT='dist-web';
@@ -75,6 +76,15 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
         ? respond({receipt:{draftId:'fixture-draft'},recipient:draft.recipient,subject:draft.subject,body:draft.body})
         : respond({error:'not found'},404);
       if(path.endsWith('/gmail-agent/drafts')){draft.approvedMailbox=account.email;assert.equal(body.requestId,draftId);gmailWrites++;return respond({draftId:'fixture-draft'});}
+      if(path==='/api/workspace/migration')return respond({enabled:true,imports:[{snapshot:'a'.repeat(64),completed_at:'2026-11-01',counts:{prospects:1}}]});
+      if(path.startsWith('/api/workspace/migration/'))return respond({pages:1,installation:draftId,section:'prospects',records:[{
+        id:1,campaign_id:1,name:'Riley Archive',company:'Fixture',status:'FOUND',created_at:'2026-11-01T10:00:00Z'
+      }]});
+      if(path==='/api/tracker/config')return respond({enabled:true,partialHistorySyncAvailable:true});
+      if(path==='/api/tracker/sync/orbit'){
+        if(!contacts.some(c=>c.id==='test-archived-contact'))contacts.push({id:'test-archived-contact',name:body.rows[0].name});
+        return respond({synced:1,skipped:[],invalidRows:[]});
+      }
       if(path.endsWith('/contacts')){if(method==='POST'){contacts=[body];return respond({id:'contact'});}return respond({contacts});}
       if(path.endsWith('/gmail/status'))return respond({status:'connected',email:account.email});
       if(path.endsWith('/extension-beta/state'))return respond({browserReady:true,authorizedTabs:{linkedin:1}});
@@ -118,6 +128,8 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
     assert.equal(await page.getByLabel('What would you like Orbit to research?').inputValue(),'Meet a recruiter at Test Co');
+    const activated=await verifyArchivedContactInNetwork(page,{snapshot:'a'.repeat(64),installId:draftId});
+    assert.equal(activated.contactId,'test-archived-contact');
     await page.setViewportSize({width:360,height:760});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByRole('link',{name:'Settings',exact:true}).click();

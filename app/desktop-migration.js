@@ -54,7 +54,8 @@ export async function mountMigration(container, api) {
         for (const item of imports) {
           const total = Object.values(item.counts).reduce((a,b)=>a+b,0)
           const receipt = el('details')
-          receipt.append(el('summary', total+' records · '+new Date(item.completed_at).toLocaleString()))
+          receipt.dataset.snapshot = item.snapshot
+          receipt.append(el('summary', total+(total===1?' record · ':' records · ')+new Date(item.completed_at).toLocaleString()))
           history.append(receipt)
           let current = 0
           const view = el('div')
@@ -78,7 +79,7 @@ export async function mountMigration(container, api) {
             result.textContent='Checking archived exclusions and contact identities…'
             await syncContacts(archivePage,api,currentReceipt,({processed,reasons})=>{
               if(!currentReceipt())return
-              result.replaceChildren(el('p',processed+' records synced with My Network.'))
+              result.replaceChildren(el('p',processed+(processed===1?' record synced with My Network.':' records synced with My Network.')))
               for(const [reason,count] of reasons)result.append(el('p',count+' · '+reason))
             })
           })
