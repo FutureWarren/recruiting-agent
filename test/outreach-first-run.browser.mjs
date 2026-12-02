@@ -75,8 +75,7 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
   await page.close();
   page=await context.newPage();
   await page.goto(server.base+'/app/');
-  await page.locator('main h1').waitFor();
-  assert.equal(await page.locator('main h1').innerText(),'Which industry interests you?',JSON.stringify(await page.evaluate(()=>Object.entries(localStorage))));
+  await page.getByRole('heading',{name:'Which industry interests you?',exact:true}).waitFor();
   await page.getByRole('button',{name:'Consulting',exact:true}).click();
   await page.getByRole('button',{name:'Change School'}).click();
   await page.getByLabel('Your university').fill('Example University');
