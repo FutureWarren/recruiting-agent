@@ -10,7 +10,7 @@ const labels = {
 };
 const taskBase = '/api/workspace/tasks';
 const statusText = task => task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
-  ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
+  ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',manual_submit:'Finish on employer site',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
 const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
 
@@ -444,7 +444,7 @@ export async function taskView(ctx, id) {
     if(ctx.signal.aborted)return;
     if(['web_job_search','web_application'].includes(task.kind)){
       currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
-      container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input'].includes(task.stage)?'Action needed':statusText(task);
+      container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input','manual_submit'].includes(task.stage)?'Action needed':statusText(task);
       container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
       schedulePoll();
       return;

@@ -51,7 +51,7 @@ export function jobComposer() {
     last=value;
     hint.textContent=intent.url?'Orbit checks this posting on the employer’s Lever board.':
       'Orbit checks published employer boards for these title and location terms.';
-    if(intent.apply)hint.textContent+=' Orbit prepares matching applications using your profile and résumé. You review each employer form before submission.';
+    if(intent.apply)hint.textContent+=' Orbit fills your contact details and adds your saved résumé when supported. You review each form and complete any employer verification.';
   },async start(goal,intent,ctx){
     let selection;
     if(intent.url){
@@ -171,7 +171,14 @@ export function jobTask(ctx,task,refresh){
       task.referralId ? el('p',{class:'referral-state',role:'status'},referralProgress(task)) : muted(ctx.config.outreachPreparationEnabled?'Orbit can find a current employee and prepare a referral email for review. A newly discovered address costs 3 credits. Saving the Gmail draft costs 5.':'Orbit can look for a current employee at '+job.company+' using your authorized LinkedIn tab.'),
       task.referralId?link('Open referral task →','#task/'+task.referralId):action('Find a referral contact',async()=>next(await api('/api/workspace/tasks',{method:'POST',body:{sourceApplicationId:task.id}}))));
   }else if(stage==='submitted')panel.append(muted('A matching employer receipt is unavailable.'));
-  else if(busy)panel.append(muted(stage==='approved'||stage==='attempted'?'Checking the approved submission…':'Preparing the employer form…'));
+  else if(busy)panel.append(muted(['manual_submit','approved','attempted'].includes(stage)?'Checking the employer confirmation…':'Preparing the employer form…'));
+  else if(stage==='manual_submit'){
+    if(task.summary)panel.append(muted(task.summary));
+    panel.append(el('p',{},'Return to the same employer tab you selected in Orbit. Check your details, finish the required questions and verification, then submit on the employer’s site.'),
+      muted('Keep the confirmation page open. Orbit will read it to connect the receipt to this role.'),
+      action('I submitted on the employer site · check receipt',check,true));
+    if(task.reason)panel.append(muted(task.reason));
+  }
   else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',check,true));
   else if(stage==='ready')panel.append(muted(task.summary),muted('Review the answers in your authorized employer tab. Approval applies once to this exact form.'),
     action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
@@ -179,6 +186,6 @@ export function jobTask(ctx,task,refresh){
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
   if(stage==='needs_input' && !ctx.profile?.name)panel.append(link('Add your profile','#profile/'+task.id));
   panel.append(link('Back to matching postings','#task/'+task.searchId));
-  const title=submitted?'Application submitted':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  const title=submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
   return el('div',{class:'job-work'},header(title),panel);
 }
