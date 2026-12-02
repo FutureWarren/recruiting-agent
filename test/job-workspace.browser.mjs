@@ -248,11 +248,11 @@ test('cold outreach starts a people task directly and keeps email preparation un
     assert.deepEqual(created[1].qualificationCriteria,criteria);assert.equal(created[1].sourceApplicationId,undefined);
     assert.deepEqual(operations,[]);
     await page.goto(server.base+'/app/#preview/start');
-    await page.getByRole('link',{name:/^Cold outreach/}).click();
+    await page.getByRole('link',{name:/^Outreach/}).click();
     await page.getByRole('link',{name:/View profile evidence/}).click();await page.getByRole('link',{name:/View Gmail review/}).click();
     await page.getByRole('heading',{name:'Review this email'}).waitFor();
     await page.getByRole('link',{name:'Explore both workflows'}).click();
-    await page.getByRole('link',{name:/^Apply to roles/}).click();await page.waitForURL('**/#preview/jobs');
+    await page.getByRole('link',{name:/^Auto Apply/}).click();await page.waitForURL('**/#preview/jobs');
   } finally {await browser.close();await server.close();}
 });
 
