@@ -44,7 +44,7 @@ test('starts an application from the signed-in composer and restores its referra
       if(path.endsWith('/operations/jobs.search'))return reply(body.previewOnly?{jobs:[job]}:{task:{id:search}});
       if(path.endsWith('/operations/application.submit')){
         assert.equal(body.review,applicationTask.review);
-        applicationTask={...applicationTask,stage:'submitted',receipt:{source:'Lever confirmation page',confirmedAt:new Date().toISOString()}};
+        applicationTask={...applicationTask,stage:'submitted',receipt:{source:'Lever confirmation page',url:job.url,confirmedAt:new Date().toISOString()}};
         return reply({task:{id:application}});
       }
       if(path.endsWith('/tasks') && req.method()==='POST'){

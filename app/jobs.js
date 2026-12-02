@@ -163,13 +163,15 @@ export function jobTask(ctx,task,refresh){
   }
   const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
   const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
+  const submitted=stage==='submitted' && task.receipt?.source==='Lever confirmation page' && task.receipt?.url===job.url;
   const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
-  if(stage==='submitted' && task.receipt){
+  if(submitted){
     panel.append(muted(task.receipt.source+' · '+new Date(task.receipt.confirmedAt).toLocaleString()),el('h3',{},'Ask for a referral'));
     panel.append(
       task.referralId ? el('p',{class:'referral-state',role:'status'},referralProgress(task)) : muted(ctx.config.outreachPreparationEnabled?'Orbit can find a current employee and prepare a referral email for review. A newly discovered address costs 3 credits. Saving the Gmail draft costs 5.':'Orbit can look for a current employee at '+job.company+' using your authorized LinkedIn tab.'),
       task.referralId?link('Open referral task →','#task/'+task.referralId):action('Find a referral contact',async()=>next(await api('/api/workspace/tasks',{method:'POST',body:{sourceApplicationId:task.id}}))));
-  }else if(busy)panel.append(muted(stage==='approved'||stage==='attempted'?'Checking the approved submission…':'Preparing the employer form…'));
+  }else if(stage==='submitted')panel.append(muted('A matching employer receipt is unavailable.'));
+  else if(busy)panel.append(muted(stage==='approved'||stage==='attempted'?'Checking the approved submission…':'Preparing the employer form…'));
   else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',check,true));
   else if(stage==='ready')panel.append(muted(task.summary),muted('Review the answers in your authorized employer tab. Approval applies once to this exact form.'),
     action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
@@ -177,6 +179,6 @@ export function jobTask(ctx,task,refresh){
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
   if(stage==='needs_input' && !ctx.profile?.name)panel.append(link('Add your profile','#profile/'+task.id));
   panel.append(link('Back to matching postings','#task/'+task.searchId));
-  const title=stage==='submitted'?'Application submitted':stage==='attempted'?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  const title=submitted?'Application submitted':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
   return el('div',{class:'job-work'},header(title),panel);
 }
