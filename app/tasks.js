@@ -184,7 +184,7 @@ export async function historyView(ctx) {
   const jobsEnabled=ctx.config.capabilities?.job_search?.status==='Integrated';
   const showSaved=()=>{
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
-      el('div',{class:'actions'},action('Use goal',()=>{sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);location.hash='outreach';},true),
+      el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);location.hash='outreach';},true),
         jobsEnabled?action('Use in Auto Apply',()=>{
           sessionStorage.setItem('orbit.web.reuse-application.'+ctx.owner,value);
           location.hash='auto-apply';
