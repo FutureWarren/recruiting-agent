@@ -61,6 +61,8 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.apply');
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email');
     sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
+    sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
+    sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);

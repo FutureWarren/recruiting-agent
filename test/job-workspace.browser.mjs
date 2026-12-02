@@ -71,7 +71,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     const role=page.getByLabel('Role or title keywords');
     const personRow=page.getByRole('link',{name:/Meet a climate researcher/});
     const jobRow=page.getByRole('link',{name:/Apply for a climate researcher role/});
-    await page.getByRole('heading',{name:'Outreach',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Who would you like to email?',exact:true}).waitFor();
     assert.equal(new URL(page.url()).hash,'#cold-email');
     assert.equal(await outreach.getAttribute('aria-current'),'page');
     assert.equal(await goal.inputValue(),'');
@@ -83,7 +83,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     await goal.fill(edited);
     await prepare.uncheck();
     await apply.click();
-    await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
     assert.equal(new URL(page.url()).hash,'#auto-apply');
     assert.equal(await apply.getAttribute('aria-current'),'page');
     assert.equal(await goal.count(),0);
@@ -158,7 +158,7 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     await page.goto(server.base+'/app/#jobs');
     const apply=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Auto Apply',exact:true});
     const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true});
-    await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
     await page.getByLabel('Role or title keywords').fill('finance intern');
     await page.getByLabel('Location',{exact:true}).fill('New York');
     await page.getByLabel('Number of roles').fill('3');
