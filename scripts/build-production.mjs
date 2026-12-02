@@ -6,10 +6,13 @@ import { build } from 'esbuild';
 import { pages } from './build-continuum-pages.mjs';
 import './build-continuum.mjs';
 import './build-signature.mjs';
+import { installWebWorkspace } from './web-first-build.mjs';
 
 // Publish only the owner-approved Continuum design. Keep the local review routes
 // and their write guard separate from the public, working handoff pages.
 const root = resolve('.');
+const webFirst = process.argv.includes('--web-first');
+const outputDir = webFirst ? 'dist-web' : 'dist';
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
 const assets = join(staging, 'assets/orbit');
 await mkdir(assets, { recursive: true });
@@ -48,7 +51,6 @@ try {
   };
   let homepage = publicPath(await readFile('preview/continuum/index.html', 'utf8'))
     .replace('<meta name="theme-color" content="#f5f5f0">', '<meta name="theme-color" content="#090a0e">');
-  await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
   for (const page of pages) {
     const original = await readFile(`${page}/index.html`, 'utf8');
     let html = publicPath(await readFile(`preview/continuum/${page}/index.html`, 'utf8'));
@@ -60,6 +62,15 @@ try {
     if (!html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
     await writeFile(join(staging, page, 'index.html'), await versionAssets(html));
   }
+  if (webFirst) {
+    await installWebWorkspace(staging);
+    homepage = homepage.replace(
+      /(<a class="nav-download" id="nav-download") data-orbit-download[^>]*>Get Orbit /,
+      '$1 data-orbit-workspace href="/app/">Try Orbit '
+    );
+  }
+  // Version the homepage against the final assets, including staging's same-origin services.
+  await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
   const files = [];
   async function collect(dir, prefix = '') {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -70,12 +81,12 @@ try {
   }
   await collect(staging);
   const commit = execFileSync('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim();
-  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design:'orbit-continuum', commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
+  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design: webFirst ? 'orbit-web-workspace' : 'orbit-continuum', commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
   await writeFile(join(staging, '.nojekyll'), '');
   // dist is generated output only; never remove or overwrite source/preview data.
-  await rm(join(root, 'dist'), { recursive:true, force:true });
-  await rename(staging, join(root, 'dist'));
-  console.log(`Built approved production site: ${files.length} public files → dist/ (${commit.slice(0,8)})`);
+  await rm(join(root, outputDir), { recursive:true, force:true });
+  await rename(staging, join(root, outputDir));
+  console.log(`Built approved production site: ${files.length} public files → ${outputDir}/ (${commit.slice(0,8)})`);
 } catch (error) {
   await rm(staging, { recursive:true, force:true });
   throw error;

@@ -1,0 +1,138 @@
+import { api } from './api.js';
+import { el, action, muted, link } from './ui.js';
+
+export function leverPostingUrl(value) {
+  let url;
+  try { url=new URL(value.trim()); } catch { return null; }
+  if (!['https://jobs.lever.co','https://jobs.eu.lever.co'].includes(url.origin) || url.username || url.password) return null;
+  const posting=url.pathname.match(/^\/([a-z0-9][a-z0-9_-]{0,79})\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/apply)?\/?$/i);
+  return posting ? url.origin+'/'+posting[1].toLowerCase()+'/'+posting[2].toLowerCase() : null;
+}
+
+function pendingJobRequests(key) {
+  let saved;
+  try { saved=JSON.parse(sessionStorage.getItem(key)); } catch {}
+  if (Array.isArray(saved)) return saved;
+  return saved?.signature && saved?.requestId ? [saved] : [];
+}
+
+export async function requestJobSearch(ctx, body, key) {
+  const signature=JSON.stringify(body);
+  const requests=pendingJobRequests(key);
+  let entry=requests.find(item=>item?.signature===signature && item.requestId);
+  if (!entry) {
+    entry={signature,requestId:crypto.randomUUID()};
+    sessionStorage.setItem(key,JSON.stringify([...requests,entry]));
+  }
+  const {task,applicationId}=await api('/api/workspace/operations/jobs.search',{
+    method:'POST',body:{...body,requestId:entry.requestId},signal:ctx.signal
+  });
+  if (ctx.signal.aborted) return null;
+  const id=applicationId || task?.id;
+  if (!id) throw Error('Orbit could not open this search. Try again.');
+  const remaining=pendingJobRequests(key).filter(item=>item?.requestId!==entry.requestId);
+  if (remaining.length) sessionStorage.setItem(key,JSON.stringify(remaining));
+  else sessionStorage.removeItem(key);
+  return id;
+}
+
+// Older composer submissions recorded their exact body and request ID before sending.
+export function legacyJobRequest(owner) {
+  const key='orbit.web.job-request.'+owner;
+  const entry=pendingJobRequests(key).at(-1);
+  if (!entry?.requestId) return null;
+  try {
+    const {goal,url,filters,prepareApplications}=JSON.parse(entry.signature);
+    if (typeof goal!=='string' || typeof prepareApplications!=='boolean') return null;
+    if (url && leverPostingUrl(url)) return {key,body:{goal,url,prepareApplications}};
+    if (typeof filters?.role==='string' && typeof filters.location==='string' && Number.isInteger(filters.limit)) {
+      return {key,body:{goal,filters,prepareApplications}};
+    }
+  } catch {}
+  return null;
+}
+
+export function profileJobFilters(profile) {
+  const raw=profile?.goal?.trim()||'', pref=profile?.preferences?.trim()||'';
+  const onboarded=raw.match(/^Apply to one (.{1,120}) role(?: in (.{1,100}))?$/);
+  if(onboarded && !pref)return {role:onboarded[1],location:onboarded[2]||'',limit:1};
+  // Only prefill when the two editable fields can represent the full saved target.
+  const target=raw.match(/^(?:(?:find|apply (?:to|for)|looking for|seeking|i am looking for)\s+)?(?:an?\s+)?(finance|investment banking|equity research|software engineering|software engineer|data analyst|data science|product management|private equity|marketing|design)(?:\s+(internships?|interns?|jobs?|roles?|positions?))?(?:\s+in\s+([a-z .-]{2,44}))?[.!]?$/i);
+  const place=/^(?:in\s+)?(new york(?: city)?|nyc|boston|san francisco|seattle|los angeles|chicago|london|remote)[.!]?$/i;
+  const location=target?.[3]?.trim().replace(/\.$/,'')||pref.match(place)?.[1]||'';
+  if(!target || (pref && !place.test(pref)) || (location && !place.test(location)) ||
+    (pref && target[3] && pref.match(place)[1].toLowerCase()!==location.toLowerCase()))return null;
+  const role=target[1]+(/^intern/i.test(target[2]||'')?' intern':'');
+  return {role,location};
+}
+
+const op=(operation,body)=>api('/api/workspace/operations/'+operation,{method:'POST',body});
+function employerLink(job){
+  return el('a',{href:job.url+'/apply',target:'_blank',rel:'noopener noreferrer',class:'btn btn-secondary'},'Open employer form ↗');
+}
+function referralProgress(task){
+  if(task.approvedDraftCount>task.confirmedDraftCount)return 'Email approved · Gmail confirmation pending';
+  if(task.confirmedDraftCount>0)return 'Gmail draft saved';
+  const descriptions={awaiting_approval:'Ready for your email review',requested:'Waiting for a verified contact',
+    preparing:'Finding an address and writing your email',uncertain:'Email discovery needs confirmation',
+    failed:'Email preparation stopped',no_match:'No eligible contact found'};
+  return descriptions[task.referralPreparationStatus] || ({queued:'Contact search queued',running:'Searching LinkedIn',
+    paused_browser:'Connect your LinkedIn tab',paused_attention:'Contact search needs attention',
+    paused_user:'Contact search paused',failed:'Contact search failed',stopped:'Contact search stopped',
+    completed:'Contact search complete'})[task.referralStatus] || 'Referral task started';
+}
+
+export function jobTask(ctx,task,refresh){
+  const next=async result=>{
+    if(ctx.signal.aborted)return;
+    if(location.hash==='#task/'+result.task.id)await refresh();
+    else location.hash='task/'+result.task.id;
+  };
+  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply','#auto-apply','task-history-link'),
+    el('section',{class:'task-progress'},el('orbit-native-orb',{size:94,state:task.stage==='submitted'?'success':'idle','aria-hidden':'true'}),
+      el('h1',{},title),el('p',{},task.goal)));
+  if(task.kind==='web_job_search'){
+    const jobs=task.jobs||[];
+    const section=el('section',{class:'native-people','aria-label':'Matching postings'},el('h2',{},jobs.length+' matching '+(jobs.length===1?'posting':'postings')));
+    if(task.boards?.length)section.append(muted('Employer boards · '+task.boards.join(', ')));
+    if(task.unavailable?.length)section.append(muted('Could not check · '+task.unavailable.join(', ')));
+    if(task.limited)section.append(muted('Large boards are limited to their first 100 published postings.'));
+    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#auto-apply'));
+    for(const job of jobs){
+      const app=task.applications?.find(a=>a.url===job.url);
+      const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
+        el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer'},'View original posting ↗'));
+      if(app)row.append(link(app.stage==='submitted'?'View application receipt →':'Continue application →','#task/'+app.id,'btn btn-primary'));
+      else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
+      section.append(row);
+    }
+    return el('div',{class:'job-work'},header('Job search results'),section);
+  }
+  const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
+  const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
+  const submitted=stage==='submitted' && task.receipt?.source==='Lever confirmation page' && task.receipt?.url===job.url;
+  const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
+  if(submitted){
+    panel.append(muted(task.receipt.source+' · '+new Date(task.receipt.confirmedAt).toLocaleString()),el('h3',{},'Ask for a referral'));
+    panel.append(
+      task.referralId ? el('p',{class:'referral-state',role:'status'},referralProgress(task)) : muted(ctx.config.outreachPreparationEnabled?'Orbit can find a current employee and prepare a referral email for review. A newly discovered address costs 3 credits. Saving the Gmail draft costs 5.':'Orbit can look for a current employee at '+job.company+' using your authorized LinkedIn tab.'),
+      task.referralId?link('Open referral task →','#task/'+task.referralId):action('Find a referral contact',async()=>next(await api('/api/workspace/tasks',{method:'POST',body:{sourceApplicationId:task.id}}))));
+  }else if(stage==='submitted')panel.append(muted('A matching employer receipt is unavailable.'));
+  else if(busy)panel.append(muted(['manual_submit','approved','attempted'].includes(stage)?'Checking the employer confirmation…':'Preparing the employer form…'));
+  else if(stage==='manual_submit'){
+    if(task.summary)panel.append(muted(task.summary));
+    panel.append(el('p',{},'Return to the same employer tab you selected in Orbit. Check your details, finish the required questions and verification, then submit on the employer’s site.'),
+      muted('Keep the confirmation page open. Orbit will read it to connect the receipt to this role.'),
+      action('I submitted on the employer site · check receipt',check,true));
+    if(task.reason)panel.append(muted(task.reason));
+  }
+  else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',check,true));
+  else if(stage==='ready')panel.append(muted(task.summary),muted('Review the answers in your authorized employer tab. Approval applies once to this exact form.'),
+    action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
+  else panel.append(muted(task.reason||'Open this form in desktop Chrome. Choose “Use this application tab” in the Orbit extension, then check the form here.'),
+    employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
+  if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
+  panel.append(link('Back to matching postings','#task/'+task.searchId));
+  const title=submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  return el('div',{class:'job-work'},header(title),panel);
+}

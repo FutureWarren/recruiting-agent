@@ -13,11 +13,16 @@
     "test:legacy-home": "node test/download-page.mjs && node test/handoff-page.mjs && node test/hero-quality.mjs && node test/scroll-legibility.mjs && node test/mobile-first.mjs && node test/mobile-complete-page.mjs",
     "test:live": "node test/production-live.mjs",
     "test:commercial": "node --test test/pricing-parity.test.mjs && node test/commercial-pages.mjs && node --test test/unsubscribe-page.test.mjs && node --test test/seo-pages.test.mjs",
-    "test:hero": "node test/hero-quality.mjs && node test/scroll-legibility.mjs"
+    "test:hero": "node test/hero-quality.mjs && node test/scroll-legibility.mjs",
+    "build:web": "node scripts/build-production.mjs --web-first",
+    "test:web": "node --test test/apply-profile-transfer.browser.mjs test/first-run-auto-apply.browser.mjs test/outreach-first-run.browser.mjs test/workspace-reference.browser.mjs test/workspace-home.browser.mjs test/apply-outreach.browser.mjs test/job-workspace.browser.mjs test/web-first.browser.mjs test/archive-activation.test.mjs test/prompter.browser.mjs test/network-return.browser.mjs test/work-email.browser.mjs src/workspace-native/native-ui.browser.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.11",
-    "playwright": "^1.49.0"
+    "framer-motion": "12.43.0",
+    "playwright": "^1.49.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
   },
   "dependencies": {
     "three": "0.180.0"
