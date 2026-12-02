@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-refinement="on" data-workspace="on" data-material="on" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="description" content="Save a role, prepare your application, and draft a personal introduction to someone on the team with Orbit.">
+  <title>Applications and outreach · Orbit</title>
+  <link rel="icon" href="/resume-score/orbit-mark.svg">
+  <script src="/app/native-appearance.js"></script>
+  <link rel="stylesheet" href="/app/native-ui.css">
+  <link rel="stylesheet" href="/app/workflow/landing.css">
+  <script type="module" src="/app/native-ui.js"></script>
+  <script type="module" src="/app/workflow/landing.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="page-nav">
+    <nav class="measure nav-inner" aria-label="Main navigation">
+      <a class="wordmark" href="/app/workflow/" aria-label="Orbit home"><orbit-native-orb size="36" aria-hidden="true"></orbit-native-orb>Orbit</a>
+      <div class="nav-links">
+        <a href="/app/#home">Cold Email</a>
+        <a class="workspace-link" href="/app/#opportunities">Open workspace <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+  <main id="content" class="measure">
+    <div class="hero">
+      <section class="intro" aria-labelledby="headline">
+        <h1 id="headline">Apply to the role.<br><span>Meet the team.</span></h1>
+        <p>Start with a job you want. Prepare your application and draft a personal introduction to someone at the company, all from the same saved role.</p>
+        <div class="hero-actions">
+          <a class="primary-action" href="/app/#opportunities">Start with a job <span aria-hidden="true">↗</span></a>
+          <a class="sample-link" href="#sample">Try the sample <span aria-hidden="true">↓</span></a>
+        </div>
+      </section>
+      <section class="sample" id="sample" aria-labelledby="sample-heading" tabindex="-1">
+        <header class="sample-heading">
+          <h2 id="sample-heading"><orbit-native-orb size="23" aria-hidden="true"></orbit-native-orb>Sample workspace</h2>
+          <span>Fictional data</span>
+        </header>
+        <div class="role-banner">
+          <div class="orbit-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="company"><span class="company-mark" aria-hidden="true">N</span> Northline</div>
+          <h3>Product Analyst</h3>
+          <p>New York, NY <span aria-hidden="true">·</span> Hybrid</p>
+        </div>
+        <div class="sample-tabs" role="tablist" aria-label="Explore the sample role">
+          <button type="button" role="tab" id="tab-job" aria-controls="stage-job" aria-selected="true">Job</button>
+          <button type="button" role="tab" id="tab-application" aria-controls="stage-application" aria-selected="false" tabindex="-1">Application</button>
+          <button type="button" role="tab" id="tab-outreach" aria-controls="stage-outreach" aria-selected="false" tabindex="-1">Outreach</button>
+          <button type="button" role="tab" id="tab-tracker" aria-controls="stage-tracker" aria-selected="false" tabindex="-1">Tracker</button>
+        </div>
+        <div class="sample-body">
+          <section class="stage" role="tabpanel" id="stage-job" aria-labelledby="tab-job" tabindex="0">
+            <h4>About this role</h4>
+            <p>Help Northline’s product team understand how customers use its tools. Turn onboarding data into experiments that make the first week easier.</p>
+            <div class="panel-actions">
+              <button type="button" data-stage="application" class="sample-action">Explore application <span aria-hidden="true">→</span></button>
+              <button type="button" data-stage="outreach" class="quiet-action">Find team contacts</button>
+            </div>
+          </section>
+          <section class="stage" role="tabpanel" id="stage-application" aria-labelledby="tab-application" tabindex="0" hidden>
+            <h4>Review the application</h4>
+            <p>On Northline’s site, you can use Orbit for Chrome to fill supported fields. Check the answers and submit the form yourself.</p>
+            <dl class="detail-rows">
+              <div><dt>Contact details</dt><dd>From saved profile</dd></div>
+              <div><dt>Work samples</dt><dd>Review your attachment</dd></div>
+            </dl>
+            <div class="panel-actions">
+              <button type="button" id="review-application" class="sample-action">Mark as reviewed</button>
+              <button type="button" data-stage="tracker" class="quiet-action">View tracker</button>
+            </div>
+          </section>
+          <section class="stage" role="tabpanel" id="stage-outreach" aria-labelledby="tab-outreach" tabindex="0" hidden>
+            <div class="contact"><span aria-hidden="true">JL</span><div><h4>Jordan Lee</h4><p>Product Analytics Lead at Northline</p></div></div>
+            <div class="draft"><h5>A question about onboarding at Northline</h5><p>Hi Jordan, I saw the Product Analyst opening. I studied first-week drop-off in a class project. How does your team decide which onboarding changes are worth testing?</p></div>
+            <div class="panel-actions">
+              <button type="button" id="save-draft" class="sample-action">Save sample draft</button>
+              <button type="button" data-stage="tracker" class="quiet-action">View tracker</button>
+            </div>
+          </section>
+          <section class="stage" role="tabpanel" id="stage-tracker" aria-labelledby="tab-tracker" tabindex="0" hidden>
+            <h4>Your next step</h4>
+            <p id="next-step">Review your application details on Northline’s site.</p>
+            <dl class="detail-rows">
+              <div><dt>Application</dt><dd id="application-status">Awaiting review</dd></div>
+              <div><dt>Outreach</dt><dd id="draft-status">Draft ready for review</dd></div>
+            </dl>
+            <div class="panel-actions">
+              <button type="button" data-stage="application" id="tracker-next" class="sample-action">View application</button>
+              <button type="button" class="quiet-action" id="reset-sample">Restart sample</button>
+            </div>
+          </section>
+          <p class="sr-only" role="status" id="sample-status"></p>
+          <noscript><p>Turn on JavaScript to explore the sample application, draft and tracker.</p></noscript>
+        </div>
+      </section>
+    </div>
+    <section class="paths" aria-label="Application and outreach workflows">
+      <article><h2>Auto Apply</h2><div><p>Open the employer’s application from your saved role. Use Orbit for Chrome to fill supported fields, then review and submit it yourself.</p><a href="#sample" data-stage="application">Explore the application <span aria-hidden="true">→</span></a></div></article>
+      <article><h2>Cold Email</h2><div><p>Find someone at the company who shares your interests. Review their background and edit a personal introduction before saving it to Gmail.</p><a href="/app/#home">Open Cold Email <span aria-hidden="true">↗</span></a></div></article>
+    </section>
+  </main>
+  <footer class="measure page-foot"><span>Orbit</span><nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/support/">Support</a></nav></footer>
+</body>
+</html>
