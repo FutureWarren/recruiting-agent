@@ -1,4 +1,4 @@
-import { lookupOutcome, lookupRequestMessage } from './email-lookup.js';
+import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
@@ -205,6 +205,8 @@ async function resultView(person, draft, task, ctx) {
   const taskResult={taskId:task.id,profileUrl};
   const outreachPath = taskBase + '/' + task.id + '/outreach';
   const prepared=Boolean(draft && task.outreachPreparation?.requestId===draft.requestId);
+  let withheld=task.withheldProfiles?.includes(profileUrl) ||
+    (task.outreachPreparation?.profileUrl===profileUrl && task.outreachPreparation.emailOutcome==='provider_opt_out');
   const automated=Boolean(task.outreachPreparation && ['requested','preparing'].includes(task.outreachPreparation.status));
   const company = input(person.company,{maxlength:200});
   const recipient = input(draft?.recipient, {type:'email', maxlength:320, required:true,readonly:prepared});
@@ -218,6 +220,34 @@ async function resultView(person, draft, task, ctx) {
     el('span',{class:'native-result-tone','data-match':String(matched)},matched?'Matched':'Unverified')));
   result.append(el('a',{class:'native-profile-link',href:profileUrl,target:'_blank',rel:'noopener noreferrer'},'View LinkedIn profile'));
   result.append(section);
+  const networkAction=el('div',{class:'person-actions'},action('Save to My Network',async()=>{
+    const requestId=await resultKey('tracker',task.id,profileUrl);
+    await api('/api/tracker/contacts',{method:'POST',body:{requestId,name:person.name,company:company.value.trim(),title:person.title || '',email:withheld?'':recipient.value.trim(),linkedinUrl:profileUrl}});
+    announce('Saved to My Network.');
+  },true));
+  const withheldNotice=()=>{
+    const notice=el('div',{class:'review',tabindex:'-1'},muted(withheldMessage));
+    if(draft) {
+      const prior=el('details',{},el('summary',{},'View previously saved outreach'),muted('Saved recipient · '+draft.recipient),el('strong',{},draft.subject),el('p',{},draft.body));
+      if(draft.approvedMailbox){
+        const receipt=muted('Approved mailbox · '+draft.approvedMailbox);
+        prior.append(receipt);
+        prior.addEventListener('toggle',async()=>{
+          if(!prior.open)return;
+          try {
+            const saved=await api('/api/tracker/gmail-agent/drafts/'+draft.requestId+'?expectedMailbox='+encodeURIComponent(draft.approvedMailbox),{signal:ctx.signal});
+            if(saved.receipt?.draftId)receipt.textContent='Gmail confirmed your draft in '+draft.approvedMailbox+'.';
+          } catch(error){if(!ctx.signal.aborted && error.status!==404)receipt.textContent='Orbit could not check the Gmail confirmation.';}
+        });
+      }
+      notice.append(prior);
+    }
+    return notice;
+  };
+  if(withheld) {
+    result.append(withheldNotice(),networkAction);
+    return result;
+  }
   const review = el('details',{class:'review result-review'});
   const address=el('div',{class:'review-address'},
     el('div',{class:'review-fields'},field('Company',company),field('Recipient email',recipient)),
@@ -238,6 +268,14 @@ async function resultView(person, draft, task, ctx) {
       const data=await api('/api/apollo/find-email',{method:'POST',taskResult,body:{name:person.name,company:employer,linkedinUrl:profileUrl},signal:ctx.signal});
       if(ctx.signal.aborted)return false;
       const outcome=lookupOutcome(data);
+      if(outcome.withheld){
+        withheld=true;
+        const wasFocused=review.contains(document.activeElement),notice=withheldNotice();
+        review.replaceWith(notice);
+        if(wasFocused)notice.focus();
+        announce(withheldMessage);
+        return false;
+      }
       lookupStatus.textContent=outcome.message;
       if(!outcome.email)return false;
       if(recipient.value!==before){lookupStatus.textContent=outcome.message+' · '+outcome.email+'. Your edited recipient was kept.';return false;}
@@ -248,9 +286,16 @@ async function resultView(person, draft, task, ctx) {
       return false;
     }finally{lookupPending=false;}
   };
-  if(prepared)address.append(muted('Email discovery · '+task.outreachPreparation.emailStatus));
+  if(prepared) {
+    const {emailStatus,resumeStatus}=task.outreachPreparation;
+    address.append(muted(emailStatus==='guessed'?'The provider guessed this address. Verify it before approving a Gmail draft.':'Email discovery · '+emailStatus));
+    if(resumeStatus==='on_file_unreadable')writing.append(muted('Orbit used your saved profile for this message. It could not read your uploaded resume.'));
+    else if(resumeStatus==='used')writing.append(muted('Orbit used your saved profile and resume for this message.'));
+    else if(resumeStatus==='none')writing.append(muted('Orbit used your saved profile for this message.'));
+  }
   else address.append(action('Find professional email',()=>findEmail(company.value.trim()),true),lookupStatus);
   const save = async () => {
+    if(withheld)throw Error(withheldMessage);
     for (const control of [recipient,subject,body]) if (!control.reportValidity()) throw Error('Complete the recipient, subject and message.');
     if(ctx.signal.aborted)throw Error('Reopen the task before saving.');
     const reply = await api(outreachPath,{method:'PUT',body:{profileUrl,recipient:recipient.value.trim(),subject:subject.value.trim(),body:body.value.trim()}});
@@ -309,7 +354,7 @@ async function resultView(person, draft, task, ctx) {
   const approveButton=action('Approve Gmail draft',async()=>{
     if(!expectedMailbox || confirmed) return;
     const saved=await save();
-    if(ctx.signal.aborted)return;
+    if(ctx.signal.aborted || withheld)return;
     const created=await api('/api/tracker/gmail-agent/drafts',{method:'POST',body:{requestId:saved.requestId,expectedMailbox,
       recipient:saved.recipient,subject:saved.subject,body:saved.body}});
     if (!created.draftId) throw Error('Gmail did not return a draft receipt.');
@@ -351,11 +396,7 @@ async function resultView(person, draft, task, ctx) {
   if(returning)review.open=true;
   receipt.setAttribute('role','status');
   review.append(el('div',{class:'review-approval'},mailboxLabel,el('div',{class:'actions'},saveButton,approveButton),receipt));
-  result.append(review,el('div',{class:'person-actions'},action('Save to My Network',async()=>{
-    const requestId=await resultKey('tracker',task.id,profileUrl);
-    await api('/api/tracker/contacts',{method:'POST',body:{requestId,name:person.name,company:company.value.trim(),title:person.title || '',email:recipient.value.trim(),linkedinUrl:profileUrl}});
-    announce('Saved to My Network.');
-  },true)));
+  result.append(review,networkAction);
   return result;
 }
 
@@ -377,8 +418,8 @@ export async function taskView(ctx, id) {
         awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
       if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
       else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
-      const emailFailure=['failed','uncertain'].includes(preparation.status) && /^((The )?email lookup|Email discovery)/i.test(preparation.reason||'');
-      if(emailFailure)info.append(muted(preparation.status==='uncertain'?'The email lookup is awaiting provider confirmation. You can enter a known work email in the review.':'The saved lookup did not confirm a usable work email. You can enter a known address in the review.'));
+      const emailFailure=preparationEmailMessage(preparation);
+      if(emailFailure)info.append(muted(emailFailure));
       else if(preparation.reason)info.append(muted(preparation.reason));
       if(preparation.status==='awaiting_approval'){
         info.append(muted('Discovered email · '+preparation.emailStatus));
