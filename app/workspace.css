@@ -452,5 +452,3 @@ pre {
 .event-detail{display:block;color:var(--muted)}
 .connection-result{border-left:3px solid var(--accent);background:#eeebff;padding:12px 18px;border-radius:8px;margin-bottom:24px}
 .connection-result p{margin:.25em 0 .6em}
-
-.career-search{display:flex;align-items:end;gap:12px}.career-search .field{flex:1;min-width:0}.career-search button{white-space:nowrap}.career-results:empty,.career p:empty{display:none}.match-row{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--border);padding:16px 0}.match-row label{display:flex;align-items:center;gap:12px}.match-row input{width:18px;height:18px;accent-color:var(--accent)}.match-row small,.career-row small{display:block;color:var(--muted)}.career-row{background:white;align-items:flex-start;gap:16px}.career-row .actions{margin-top:8px}.career-results>.primary{margin-top:8px}.career-activity{border-radius:14px;overflow:hidden}.career-row .status{display:inline-block}.career-row a{font-weight:600}@media(max-width:620px){.career-search{display:grid}.career-search button{justify-self:start}.career-row{flex-wrap:wrap}.match-row a{font-size:.92rem}}
