@@ -1,7 +1,7 @@
 import { legacyJobRequest, leverPostingUrl, profileJobFilters, requestJobSearch } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { recentTasks, taskRow } from './tasks.js';
-import { action, announce, area, el, field, input, link, muted } from './ui.js';
+import { action, announce, area, el, field, input, link } from './ui.js';
 
 const example='Apply to one software engineer role';
 const counts={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
@@ -59,10 +59,10 @@ export async function applicationsPage(ctx) {
   const limit=input(saved?.limit ?? initial?.limit ?? '3',{type:'number',min:1,max:10,step:1,required:true});
   const searchPrepare=canPrepare && (saved?.batch ?? (useExample || Boolean(previousBody?.filters && previousBody.prepareApplications)));
   const linkPrepare=canPrepare && (saved?.linkPrepare ?? (previousBody?.url ? previousBody.prepareApplications : true));
-  const batch=input('',{type:'checkbox'});
+  const batch=input('',{type:'checkbox','aria-labelledby':'apply-option-title'});
   const searchFields=el('div',{class:'job-filters'},
     field('Job title',role),field('Location',place),field('Number of roles',limit));
-  const optionTitle=el('span',{class:'apply-option-title'});
+  const optionTitle=el('span',{class:'apply-option-title',id:'apply-option-title'});
   const optionHelp=el('small',{id:'application-prepare-help',class:'apply-option-help'},
     'Orbit fills in your details. You review and submit on the employer’s site.');
   const preference=canPrepare ? el('label',{class:'apply-option'},
@@ -138,8 +138,7 @@ export async function applicationsPage(ctx) {
     details.hidden=fromLink && !preference && !status;
     batch.checked=drafts[mode].prepare;
     batch.disabled=busy || !canSearch;
-    batch.setAttribute('aria-label',fromLink?'Prepare application for this posting':'Prepare applications for matching roles');
-    optionTitle.textContent=fromLink?'Prepare application':'Prepare applications';
+    optionTitle.textContent=fromLink?'Autofill this application':'Autofill applications';
     optionHelp.hidden=!canSearch || !batch.checked;
     if (optionHelp.hidden) batch.removeAttribute('aria-describedby');
     else batch.setAttribute('aria-describedby',optionHelp.id);
@@ -150,7 +149,7 @@ export async function applicationsPage(ctx) {
     submit.disabled=busy || !canSearch || !brief.value.trim();
     submit.setAttribute('aria-busy',String(busy));
     if (fromLink) caption.textContent=batch.checked ? 'Prepare application' : 'View posting';
-    else caption.textContent=canPrepare && batch.checked ? 'Prepare matching applications' : 'Find matching roles';
+    else caption.textContent=canPrepare && batch.checked ? 'Prepare applications' : 'Find matching roles';
   }
 
   function select(nextMode) {

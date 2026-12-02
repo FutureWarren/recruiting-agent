@@ -162,9 +162,9 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     await page.getByLabel('Job title',{exact:true}).fill('finance intern');
     await page.getByLabel('Location',{exact:true}).fill('New York');
     await page.getByLabel('Number of roles').fill('3');
-    await page.getByLabel('Prepare applications for matching roles').check();
+    await page.getByLabel('Autofill applications').check();
     assert.equal(requests.filter(r=>r.method!=='GET').length,0);
-    await page.getByRole('button',{name:'Prepare matching applications'}).click();
+    await page.getByRole('button',{name:'Prepare applications'}).click();
     await page.getByRole('link',{name:'Continue application'}).click();
     const approve=page.getByRole('button',{name:'Approve and submit this application'});
     await approve.waitFor();
@@ -341,7 +341,7 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
     const apply=nav.getByRole('link',{name:'Auto Apply',exact:true});
     const brief=page.getByRole('textbox',{name:'Your task',exact:true});
     const role=page.getByLabel('Job title',{exact:true});
-    const batch=page.getByLabel('Prepare applications for matching roles');
+    const batch=page.getByLabel('Autofill applications');
     const search=page.getByRole('button',{name:'Find matching roles',exact:true});
     const results=page.getByRole('heading',{name:'Job search results',exact:true});
     const searchGoal='Find 3 finance internships in New York';

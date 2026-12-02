@@ -164,7 +164,7 @@
   .apply-details .job-filters > .field:first-child { grid-column: 1 / -1; }
 }
 @media (min-width: 371px) and (max-width: 640px) {
-  .applications-page .native-task-actions { flex-direction: row; align-items: center; }
+  .applications-page .native-task-actions { flex-direction: row; align-items: center; gap: 14px; }
   .applications-page .native-task-actions .primary { min-width: 0; width: auto; }
 }
 @media (forced-colors: active) {
