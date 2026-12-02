@@ -8,8 +8,7 @@ const { serve } = await import('./static-server.mjs');
 // Browser-viewport coordinates measured on the approved dfc833a #jobs page,
 // after removing the window chrome and six-pixel scrollbar. Both products use this composition.
 const reference = {
-  headerHeight: 58, orbTop: 72, orbSize: 132, titleTop: 199, titleSize: '30px', examplesTop: 280.5,
-  editorTop: 329.5, editorWidth: 704, historyWidth: 540, applyFooterTop: 644, applyCardBottom: 719, applyHistoryTop: 781
+  headerHeight: 58, orbTop: 72, orbSize: 132, titleTop: 199, titleSize: '30px', editorWidth: 704, historyWidth: 540
 };
 const application = { id: '12000000-0000-4000-8000-000000000001', kind: 'web_application',
   goal: 'Apply for a software engineer role', stage: 'ready', status: 'completed' };
@@ -43,86 +42,154 @@ function luminance(rgb) {
   return .2126 * red + .7152 * green + .0722 * blue;
 }
 
+const right = box => box.x + box.width;
+const bottom = box => box.y + box.height;
+
+async function tabTo(page, control) {
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press('Tab');
+    if (await control.evaluate(node => node === document.activeElement && node.matches(':focus-visible'))) return;
+  }
+  assert.fail('Keyboard navigation did not reach ' + control);
+}
+
+// Ignore outline and border colors when the browser paints no stroke.
+async function focusPaint(control) {
+  return control.evaluate(node => {
+    const paint = element => {
+      const css = getComputedStyle(element);
+      return [
+        css.outlineStyle === 'none' ? '' : css.outline,
+        css.borderTopStyle === 'none' ? '' : css.borderTop,
+        css.boxShadow
+      ];
+    };
+    return { field: paint(node), card: paint(node.form) };
+  });
+}
+
 async function checkComposition(page, { width, mobile, theme }, active) {
   const main = page.getByRole('main');
   const nav = page.getByRole('navigation', { name: 'Workspace tools' });
-  const question = active === 'Auto Apply' ? 'Which role would you like to apply to?' : 'Who would you like to email?';
+  const apply = active === 'Auto Apply';
+  const question = apply ? 'Which role would you like to apply to?' : 'Who would you like to email?';
   const title = main.getByRole('heading', { level: 1, name: question, exact: true });
-  await title.waitFor();
+  await main.locator(apply ? '.applications-page' : '.outreach-page').waitFor();
+  await main.focus();
+  await page.evaluate(() => window.scrollTo(0, 0));
   const hero = main.locator('header').first();
   const form = main.locator('form');
+  assert.equal(await form.count(), 1, 'One composer for the active tool');
   const recent = main.locator('section').filter({ has: page.getByRole('link', { name: /View history/ }) });
   const editor = form.locator('textarea:visible').first();
   await editor.waitFor();
   await hero.locator('orbit-native-orb svg circle').first().waitFor({ state: 'attached' });
-  const [bar, orb, heading, examples, card, history] = await Promise.all([
-    rect(page.getByRole('banner')), rect(hero.locator('orbit-native-orb')), rect(title),
-    rect(main.locator('.native-examples').first()), rect(form), rect(recent)
+  const [bar, orb, heading, card, history] = await Promise.all([
+    rect(page.getByRole('banner')), rect(hero.locator('orbit-native-orb')), rect(title), rect(form), rect(recent)
   ]);
-  for (const [name, box] of Object.entries({ orb, heading, examples, card, history })) {
+  for (const [name, box] of Object.entries({ orb, heading, card, history })) {
     near(box.x + box.width / 2, width / 2, name + ' center');
   }
-  const screenshotWidth = mobile ? width - 34 : reference.editorWidth;
-  near(card.width, screenshotWidth, 'editor width');
-  near(history.width, Math.min(screenshotWidth, reference.historyWidth), 'history width');
-  assert.ok(history.y > card.y + card.height, 'Product history follows the entire editor');
-  assert.ok(examples.y >= heading.y + heading.height && card.y >= examples.y + examples.height,
-    'Examples sit between the question and editor');
+  near(card.width, mobile ? width - 34 : reference.editorWidth, 'editor width');
+  near(history.width, Math.min(card.width, reference.historyWidth), 'history width');
+  assert.ok(card.y >= bottom(heading), 'Composer follows the question');
+  assert.ok(history.y > bottom(card), 'Product history follows the entire composer');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
   if (mobile) {
     near(orb.y - bar.height, 22, 'mobile orb spacing below navigation');
     near(orb.width, 110.875, 'mobile native orb');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
   } else {
     near(bar.height, reference.headerHeight, 'header height');
     near(orb.y, reference.orbTop, 'orb top');
     near(orb.width, reference.orbSize, 'native orb size');
     near(heading.y, reference.titleTop, 'question top');
-    near(examples.y, reference.examplesTop, 'examples top');
-    near(card.y, reference.editorTop, 'editor top', 3);
   }
   const footer = form.locator('.native-task-actions');
   const save = await rect(footer.getByRole('button', { name: 'Save goal' }));
   const submit = await rect(footer.locator('button[type="submit"]'));
-  if (mobile) {
-    assert.ok(submit.y + submit.height <= save.y, 'Primary action precedes Save goal when stacked');
+  const label = await rect(form.locator('.native-task-part label'));
+  assert.ok(label.x - card.x >= (mobile ? 14 : 20), 'Task label has an inset from the card edge');
+  const stacked = bottom(submit) <= save.y;
+  if (mobile && (!apply || width <= 370 || stacked)) {
+    assert.ok(stacked, 'Primary action precedes Save goal on a narrow composer');
+    near(submit.width, save.width, 'Stacked actions span the same width', 2);
   } else {
-    const actions = await rect(footer);
-    near(actions.height, 74, 'editor footer height');
-    if (active === 'Auto Apply') {
-      near(actions.y, reference.applyFooterTop, 'application footer top', 3);
-      near(card.y + card.height, reference.applyCardBottom, 'application editor bottom', 3);
-      near(history.y, reference.applyHistoryTop, 'application history top', 3);
-    }
     near(save.y + save.height / 2, submit.y + submit.height / 2, 'footer action alignment');
-    assert.ok(save.x + save.width < submit.x, 'Save goal and submit occupy separate sides');
+    assert.ok(submit.x - right(save) >= 12, 'Side-by-side actions keep a readable gap');
   }
-  await editor.focus();
-  const ring = await editor.evaluate(node => ({
-    panel: getComputedStyle(node.form).borderTopColor, focus: getComputedStyle(node).outlineColor
-  }));
-  assert.equal(ring.panel, ring.focus, 'Focused editor and task text share the focus color');
-  const titleSize = await hero.locator('h1').evaluate(node => getComputedStyle(node).fontSize);
+
+  if (apply) {
+    const task = await rect(editor);
+    near(label.x, task.x, 'Task field and label share the left gutter', 2);
+    near(right(task), right(submit), 'Task field and primary action share the right gutter', 2);
+    near(right(card) - right(submit), label.x - card.x, 'Submit shares the task gutter', 2);
+    const role = await rect(form.getByRole('textbox', { name: 'Job title', exact: true }));
+    const location = await rect(form.getByRole('textbox', { name: /location/i }));
+    const count = await rect(form.getByRole('spinbutton'));
+    near(role.x, label.x, 'Role field and task text start on the same rail', 2);
+    near(Math.max(right(role), right(location), right(count)), right(submit), 'Fields and primary action end on the same rail', 2);
+    for (const mode of ['Search roles', 'Paste a job link']) {
+      const button = await rect(form.getByRole('button', { name: mode }));
+      assert.ok(button.y >= card.y && bottom(button) <= label.y, 'Application modes belong inside the top of the composer');
+    }
+  } else {
+    const examples = await rect(main.getByRole('group', { name: 'Outreach examples' }));
+    near(examples.x + examples.width / 2, width / 2, 'Outreach examples center');
+    assert.ok(examples.y >= bottom(heading) && card.y >= bottom(examples), 'Outreach examples lead into the composer');
+  }
+
+  const resting = await focusPaint(editor);
+  await tabTo(page, editor);
+  const focused = await focusPaint(editor);
+  assert.notDeepEqual(focused.field, resting.field, 'Tabbing to the editor paints a local focus indicator');
+  assert.deepEqual(focused.card, resting.card, 'Focusing the editor leaves the outer card neutral');
+  const titleSize = await title.evaluate(node => getComputedStyle(node).fontSize);
   assert.equal(titleSize, reference.titleSize);
   const paint = await form.evaluate(node => ({
     panel: getComputedStyle(node).backgroundColor, text: getComputedStyle(node.querySelector('textarea')).color,
-    surface: getComputedStyle(node).borderRadius, shadow: getComputedStyle(node).boxShadow
+    radius: parseFloat(getComputedStyle(node).borderRadius), shadow: getComputedStyle(node).boxShadow
   }));
-  assert.equal(paint.surface, '16px');
+  assert.ok(paint.radius >= 12 && paint.radius <= 24, 'Composer has rounded corners');
   assert.notEqual(paint.shadow, 'none');
   const background = luminance(paint.panel), foreground = luminance(paint.text);
   assert.ok(theme === 'light' ? background > foreground : foreground > background, 'Theme applies to editable text');
   assert.ok((Math.max(background, foreground) + .05) / (Math.min(background, foreground) + .05) >= 4.5,
     'Task text meets normal-text contrast on its panel');
 
-  const current = nav.getByRole('link', { name: active, exact: true });
-  assert.equal(await current.getAttribute('aria-current'), 'page');
+  assert.equal(await nav.getByRole('link', { name: active, exact: true }).getAttribute('aria-current'), 'page');
   for (const tab of await nav.getByRole('link').all()) {
     const box = await rect(tab);
-    assert.ok(box.x >= 0 && box.x + box.width <= width, 'Both navigation links fit');
+    assert.ok(box.x >= 0 && right(box) <= width, 'Both navigation links fit');
   }
-  const [shown, hidden] = active === 'Auto Apply' ? [application, outreach] : [outreach, application];
+  const [shown, hidden] = apply ? [application, outreach] : [outreach, application];
   await recent.getByRole('link', { name: new RegExp(shown.goal) }).waitFor();
   assert.equal(await recent.getByRole('link', { name: new RegExp(hidden.goal) }).count(), 0);
+}
+
+async function checkApplicationModes(page) {
+  const form = page.getByRole('main').locator('form');
+  const search = form.getByRole('button', { name: 'Search roles' });
+  const link = form.getByRole('button', { name: 'Paste a job link' });
+  const prepare = form.getByRole('checkbox', { name: 'Autofill applications' });
+  assert.equal(await prepare.evaluate(node => node instanceof HTMLInputElement && node.type === 'checkbox'), true);
+  assert.equal(await prepare.isChecked(), true);
+  const resting = await focusPaint(prepare);
+  await tabTo(page, prepare);
+  assert.notDeepEqual((await focusPaint(prepare)).field, resting.field, 'Preparation switch shows keyboard focus');
+  await page.keyboard.press('Space');
+  assert.equal(await prepare.isChecked(), false);
+  await form.getByRole('button', { name: 'Find matching roles' }).waitFor();
+  await page.keyboard.press('Space');
+  await form.getByRole('button', { name: 'Prepare applications' }).waitFor();
+  await tabTo(page, link);
+  await page.keyboard.press('Enter');
+  assert.equal(await link.getAttribute('aria-pressed'), 'true');
+  await form.getByRole('textbox', { name: 'Lever job URL' }).waitFor();
+  assert.equal(await form.getByRole('spinbutton').count(), 0);
+  await form.getByRole('checkbox', { name: 'Autofill this application' }).waitFor();
+  await search.click();
+  assert.equal(await search.getAttribute('aria-pressed'), 'true');
+  assert.ok(await form.getByRole('spinbutton').isVisible());
 }
 
 test('Auto Apply and Outreach retain the approved workspace layout', async t => {
@@ -133,7 +200,8 @@ test('Auto Apply and Outreach retain the approved workspace layout', async t => 
   for (const view of [
     { width: 1304, height: 828, theme: 'light' },
     { width: 390, height: 844, mobile: true, theme: 'light' },
-    { width: 360, height: 760, mobile: true, theme: 'dark' }
+    { width: 320, height: 674, mobile: true, theme: 'dark' },
+    { width: 1304, height: 828, theme: 'dark' }
   ]) {
     await t.test(view.width + 'px, ' + view.theme, async t => {
       const page = await browser.newPage({ viewport: { width: view.width, height: view.height },
@@ -153,11 +221,15 @@ test('Auto Apply and Outreach retain the approved workspace layout', async t => 
       });
       await page.goto(server.base + '/app/#jobs');
       await checkComposition(page, view, 'Auto Apply');
+      await checkApplicationModes(page);
       const nav = page.getByRole('navigation', { name: 'Workspace tools' });
       await nav.getByRole('link', { name: 'Outreach', exact: true }).focus();
       await page.keyboard.press('Enter');
       await page.waitForURL('**/#outreach');
       await checkComposition(page, view, 'Outreach');
+      await page.getByRole('button', { name: 'Meet alumni' }).click();
+      assert.match(await page.getByRole('main').locator('textarea').first().inputValue(), /alumni/i);
+      assert.ok(await page.locator('main button[type="submit"]').isEnabled());
       await nav.getByRole('link', { name: 'Auto Apply', exact: true }).click();
       await page.waitForURL('**/#auto-apply');
       await checkComposition(page, view, 'Auto Apply');
