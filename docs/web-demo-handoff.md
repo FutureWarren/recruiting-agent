@@ -4,10 +4,10 @@ The December 2 baseline includes the Orbit landing page, shared sign-in, separat
 
 ## Where to start
 
-- Open the [demo homepage](https://orbit-web-demo-staging.up.railway.app/) and select **Try Orbit** to see the shared workspace entry. **Explore sample tasks** opens both walkthroughs without an account.
-- [Auto Apply](https://orbit-web-demo-staging.up.railway.app/app/#preview/jobs) covers a sample posting, application review, employer receipt and referral email. [Outreach](https://orbit-web-demo-staging.up.railway.app/app/#preview/goal) covers a search goal, profile evidence and draft review. The [interactive tracker](https://orbit-web-demo-staging.up.railway.app/app/workflow/) ties both paths to a role.
+- Open the [demo homepage](https://preview.orbit-reaches.com/) and select **Try Orbit** to see the shared workspace entry. **Explore sample tasks** opens both walkthroughs without an account.
+- [Auto Apply](https://preview.orbit-reaches.com/app/#preview/jobs) covers a sample posting, application review, employer receipt and referral email. [Outreach](https://preview.orbit-reaches.com/app/#preview/goal) covers a search goal, profile evidence and draft review. The [interactive tracker](https://preview.orbit-reaches.com/app/workflow/) ties both paths to a role.
 - **Log in to the test workspace** opens the existing [account-enabled staging service](https://web-first-preview-staging.up.railway.app/app/). Google sign-in and the Chrome extension use that origin. Actions inside the public walkthroughs operate on fictional data.
-- The dedicated hostname is `preview.orbit-reaches.com`. The Railway demo URL above is also available independently of custom DNS.
+- The [Railway mirror](https://orbit-web-demo-staging.up.railway.app/) serves the same frozen build. Both hosts use HTTPS. The production homepage at `orbit-reaches.com` continues to distribute the desktop app.
 
 ## Editing the product
 
