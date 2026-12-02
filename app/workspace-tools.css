@@ -35,21 +35,145 @@
   background: var(--accent);
 }
 .product-nav a:focus-visible { outline-offset: -4px; }
-.native-examples button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent-ink);
+/* Use a single inset for the input method, the brief, the filters and the actions. */
+.applications-page .native-task-editor {
+  --composer-inset: 24px;
+  margin-top: 24px;
+  border-color: var(--border-strong);
 }
-.native-examples .apply-option {
+.apply-modes {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
+  max-width: calc(100% - 2 * var(--composer-inset));
+  gap: 2px;
+  margin: 20px var(--composer-inset) 0;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.apply-modes button {
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 550;
+  font: 550 13px/1.4 var(--font-sans);
   cursor: pointer;
 }
-.native-examples .apply-option input { margin: 0; }
+.apply-modes button:hover { color: var(--ink); }
+.apply-modes button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.applications-page .native-task-part { padding: 20px var(--composer-inset) 0; }
+.applications-page .native-task-part label,
+.apply-details .field > span {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 580;
+  line-height: 1.4;
+}
+.applications-page .native-task-part textarea {
+  height: 66px;
+  min-height: 66px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2) 28%, var(--surface));
+  font-size: 16px;
+  line-height: 1.5;
+}
+.applications-page .native-task-part textarea:focus-visible,
+.applications-page .job-filters input:focus-visible {
+  outline: 0;
+  border-color: var(--accent-ink);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+.apply-details {
+  padding: 16px var(--composer-inset) 20px;
+}
+.apply-details[hidden] + .native-task-actions { margin-top: 20px; }
+.apply-details .job-filters:not([hidden]) {
+  grid-template-columns: minmax(0,1.45fr) minmax(0,1fr) 104px;
+  gap: 12px;
+}
+.apply-details .field { min-width: 0; gap: 0; margin: 0; }
+.apply-details .field input { height: 40px; padding: 7px 11px; font-size: 14px; font-weight: 400; }
+.apply-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  cursor: pointer;
+}
+.job-filters:not([hidden]) ~ .apply-option {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.apply-option-title, .apply-option-help { display: block; }
+.apply-option-title { font-size: 13.5px; font-weight: 590; line-height: 1.4; }
+.apply-option-help, .apply-status { color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.apply-option-help { margin-top: 3px; }
+.apply-status { margin: 12px 0 0; }
+.apply-option input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  align-items: center;
+  width: 35px;
+  height: 21px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--ink-2) 70%, var(--surface));
+  border-radius: 999px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.apply-option input::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.apply-option input:checked { background: var(--accent-ink); border-color: var(--accent-ink); }
+.apply-option input:checked::before { justify-self: end; background: var(--surface); }
+.applications-page .native-task-actions {
+  min-height: 68px;
+  padding: 12px var(--composer-inset);
+  background: color-mix(in srgb, var(--surface-2) 30%, var(--surface));
+}
+.applications-page .native-task-actions .secondary {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.applications-page .native-task-actions .primary { min-height: 40px; padding: 9px 15px; }
+@media (max-width: 640px) {
+  .applications-page .native-task-editor { --composer-inset: 18px; margin-top: 20px; }
+  .apply-modes { margin-top: 16px; }
+  .apply-modes button { min-height: 34px; }
+  .applications-page .native-task-part { padding-top: 16px; }
+  .apply-details .job-filters:not([hidden]) { grid-template-columns: minmax(0,1fr) minmax(82px, .65fr); }
+  .apply-details .job-filters > .field:first-child { grid-column: 1 / -1; }
+}
+@media (min-width: 371px) and (max-width: 640px) {
+  .applications-page .native-task-actions { flex-direction: row; align-items: center; }
+  .applications-page .native-task-actions .primary { min-width: 0; width: auto; }
+}
+@media (forced-colors: active) {
+  .apply-option input { appearance: auto; width: 20px; height: 20px; }
+  .apply-option input::before { display: none; }
+  .apply-modes button[aria-pressed="true"] { outline: 1px solid ButtonText; }
+  .applications-page .native-task-part textarea:focus-visible,
+  .applications-page .job-filters input:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 @media (max-width: 700px) {
   .product-topbar {
     display: grid;

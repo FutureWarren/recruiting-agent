@@ -42,7 +42,7 @@
 .native-examples span {font-size:12px;color:var(--ink-3);margin-right:4px;}
 .native-examples button {font-size:12.5px;font-weight:500;line-height:1.2;border:1px solid var(--border-strong);border-radius:999px;background:transparent;color:var(--ink-2);padding:8px 13px;}
 .native-examples button:hover {background:var(--surface-2);border-color:var(--accent);color:var(--ink);}
-.native-task-editor {border:1px solid var(--border-strong);border-radius:16px;background:var(--surface);box-shadow:0 14px 35px rgba(0,0,0,.12);text-align:left;overflow:hidden;}
+.native-task-editor {border:1px solid var(--border-strong);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-md);text-align:left;overflow:hidden;}
 .native-task-part {padding:23px 25px 19px;}
 .native-task-part label {display:block;font-size:13px;font-weight:640;letter-spacing:-.1px;margin-bottom:11px;}
 .native-task-part textarea {
@@ -50,8 +50,11 @@
   letter-spacing:-.1px;resize:none;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);
 }
 .native-task-part textarea::placeholder {color:var(--ink-3);opacity:.8;}
-.native-task-part textarea:focus-visible {outline:none;}
-.native-task-editor:has(.native-task-part textarea:focus-visible) {border-color:var(--accent);}
+.outreach-home .native-task-part textarea:focus-visible {
+  outline:2px solid var(--accent-ink);
+  outline-offset:2px;
+  border-radius:6px;
+}
 .native-task-settings {border-top:1px solid var(--border);padding:16px 25px 18px;}
 .native-task-settings[hidden] {display:none;}
 .native-task-settings .search-terms {margin:0;}

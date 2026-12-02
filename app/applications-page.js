@@ -61,7 +61,7 @@ export async function applicationsPage(ctx) {
   const linkPrepare=canPrepare && (saved?.linkPrepare ?? (previousBody?.url ? previousBody.prepareApplications : true));
   const batch=input('',{type:'checkbox'});
   const searchFields=el('div',{class:'job-filters'},
-    field('Role or title keywords',role),field('Location',place),field('Number of roles',limit));
+    field('Job title',role),field('Location',place),field('Number of roles',limit));
   const optionTitle=el('span',{class:'apply-option-title'});
   const optionHelp=el('small',{id:'application-prepare-help',class:'apply-option-help'},
     'Orbit fills in your details. You review and submit on the employer’s site.');
@@ -255,9 +255,9 @@ export async function applicationsPage(ctx) {
   }
   update();
 
-  const activity=el('section',{class:'native-recent','aria-label':'Recent applications and searches'},
+  const activity=recent.length ? el('section',{class:'native-recent','aria-label':'Recent applications and searches'},
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
-    recent.length ? el('div',{class:'native-task-list'},...recent.map(taskRow)) : muted('Your searches and applications will appear here.'));
+    el('div',{class:'native-task-list'},...recent.map(taskRow))) : null;
   return el('div',{class:'outreach-home applications-page'},
     el('header',{class:'native-task-intro'},
       el('orbit-native-orb',{size:132,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),

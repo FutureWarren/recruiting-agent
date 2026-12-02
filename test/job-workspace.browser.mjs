@@ -68,7 +68,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     const products=page.getByRole('navigation',{name:'Workspace tools'});
     const outreach=products.getByRole('link',{name:'Outreach',exact:true});
     const apply=products.getByRole('link',{name:'Auto Apply',exact:true});
-    const role=page.getByLabel('Role or title keywords');
+    const role=page.getByLabel('Job title',{exact:true});
     const personRow=page.getByRole('link',{name:/Meet a climate researcher/});
     const jobRow=page.getByRole('link',{name:/Apply for a climate researcher role/});
     await page.getByRole('heading',{name:'Who would you like to email?',exact:true}).waitFor();
@@ -159,7 +159,7 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     const apply=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Auto Apply',exact:true});
     const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true});
     await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
-    await page.getByLabel('Role or title keywords').fill('finance intern');
+    await page.getByLabel('Job title',{exact:true}).fill('finance intern');
     await page.getByLabel('Location',{exact:true}).fill('New York');
     await page.getByLabel('Number of roles').fill('3');
     await page.getByLabel('Prepare applications for matching roles').check();
@@ -232,7 +232,7 @@ test('cold outreach starts a people task directly and keeps email preparation un
     assert.equal(await prepare.isChecked(),true);
     await prepare.uncheck();await goal.fill(personGoal+'.');
     assert.equal(await prepare.isChecked(),false);
-    assert.equal(await page.getByLabel('Role or title keywords').count(),0);
+    assert.equal(await page.getByLabel('Job title',{exact:true}).count(),0);
     assert.equal(created.length,0);
     await page.getByRole('button',{name:'Find people',exact:true}).click();
     await page.getByRole('heading',{name:'Waiting for Chrome',exact:true}).waitFor();
@@ -340,7 +340,7 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
     const nav=page.getByRole('navigation',{name:'Workspace tools'});
     const apply=nav.getByRole('link',{name:'Auto Apply',exact:true});
     const brief=page.getByRole('textbox',{name:'Your task',exact:true});
-    const role=page.getByLabel('Role or title keywords');
+    const role=page.getByLabel('Job title',{exact:true});
     const batch=page.getByLabel('Prepare applications for matching roles');
     const search=page.getByRole('button',{name:'Find matching roles',exact:true});
     const results=page.getByRole('heading',{name:'Job search results',exact:true});
