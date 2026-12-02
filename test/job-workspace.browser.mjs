@@ -307,3 +307,96 @@ test('a pasted Lever posting resumes after a failed request and opens the applic
     assert.match(writes[0].body.requestId,/^[a-f0-9-]{36}$/i);
   } finally {await browser.close();await server.close();}
 });
+
+test('the Auto Apply brief preserves search intent, manual opt-out and saved goals',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  const id='32000000-0000-4000-8000-000000000007';
+  const posting='https://jobs.lever.co/example/'+id;
+  const profile={name:'Sam',goal:'',preferences:'',savedGoals:[]};
+  const writes=[];
+  try {
+    const page=await browser.newPage();
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'brief-owner'}))+'.fixture'));
+    await page.route('**/api/**',route=>{
+      const request=route.request(),path=new URL(request.url()).pathname;
+      const reply=json=>route.fulfill({json});
+      if(request.method()!=='GET')writes.push({path,body:request.postDataJSON()});
+      if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true,
+        capabilities:{job_search:{status:'Integrated'},auto_fill:{status:'Integrated'}}});
+      if(path==='/api/auth/config')return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'sam@example.test'}});
+      if(path==='/api/workspace/profile'){
+        if(request.method()==='PUT')profile.savedGoals=request.postDataJSON().savedGoals;
+        return reply({profile});
+      }
+      if(path==='/api/workspace/outreach-preparation/pending')return reply({id:null});
+      if(path==='/api/workspace/tasks')return reply({tasks:[]});
+      if(path==='/api/workspace/operations/jobs.search')return reply({task:{id}});
+      if(path==='/api/workspace/tasks/'+id)return reply({task:{id,kind:'web_job_search',status:'completed',goal:'Search results',jobs:[]}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto(server.base+'/app/#auto-apply');
+    const nav=page.getByRole('navigation',{name:'Workspace tools'});
+    const apply=nav.getByRole('link',{name:'Auto Apply',exact:true});
+    const brief=page.getByRole('textbox',{name:'Your task',exact:true});
+    const role=page.getByLabel('Role or title keywords');
+    const batch=page.getByLabel('Prepare applications for matching roles');
+    const search=page.getByRole('button',{name:'Find matching roles',exact:true});
+    const results=page.getByRole('heading',{name:'Job search results',exact:true});
+    const searchGoal='Find 3 finance internships in New York';
+
+    assert.equal(await brief.inputValue(),'Apply to one software engineer role');
+    assert.equal(await batch.isChecked(),true);
+    await brief.fill('Find 2 '+'x'.repeat(121)+' roles');
+    assert.equal(await batch.isChecked(),false);
+    await search.click();
+    assert.equal(await role.evaluate(node=>node.validity.valid),false);
+    await brief.fill(searchGoal);
+    assert.equal(await role.evaluate(node=>node.validity.valid),true);
+    assert.deepEqual(writes,[]);
+    await page.getByRole('button',{name:'Save goal',exact:true}).click();
+    await page.getByText('Goal saved to Task history.',{exact:true}).waitFor();
+    assert.deepEqual(profile.savedGoals,[searchGoal]);
+    await brief.fill('Apply to one data analyst role');
+    assert.equal(await batch.isChecked(),true);
+    await page.getByRole('link',{name:'Task history',exact:true}).click();
+    await page.getByRole('button',{name:'Use in Auto Apply'}).click();
+    assert.equal(await brief.inputValue(),searchGoal);
+    assert.equal(await batch.isChecked(),false);
+    await search.click();
+    await results.waitFor();
+    assert.deepEqual(writes[1].body.filters,{role:'finance intern',location:'New York',limit:3});
+    assert.equal(writes[1].body.prepareApplications,false);
+
+    await apply.click();
+    await brief.fill('Apply to two data analyst roles');
+    await batch.uncheck();
+    await brief.fill('Apply to two data analyst roles in London');
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
+    await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await apply.click();
+    assert.equal(await batch.isChecked(),false);
+    await search.click();
+    await results.waitFor();
+    assert.deepEqual(writes[2].body.filters,{role:'data analyst',location:'London',limit:2});
+    assert.equal(writes[2].body.prepareApplications,false);
+
+    await apply.click();
+    await brief.fill('Show me '+posting+'/apply?ref=campus');
+    await page.getByRole('button',{name:'Save goal',exact:true}).click();
+    await page.getByText('Goal saved to Task history.',{exact:true}).waitFor();
+    const savedPosting=profile.savedGoals.find(value=>value.includes(posting));
+    assert.ok(savedPosting);
+    assert.ok(!savedPosting.includes('?ref=campus'));
+    await page.getByRole('link',{name:'Task history',exact:true}).click();
+    const savedRow=page.locator('.row').filter({has:page.getByText(savedPosting,{exact:true})});
+    await savedRow.getByRole('button',{name:'Use in Auto Apply'}).click();
+    await page.getByRole('button',{name:'View posting',exact:true}).click();
+    await results.waitFor();
+    assert.equal(writes[4].body.url,posting);
+    assert.equal(writes[4].body.prepareApplications,false);
+    const updateProfile='/api/workspace/profile',findJobs='/api/workspace/operations/jobs.search';
+    assert.deepEqual(writes.map(write=>write.path),[updateProfile,findJobs,findJobs,updateProfile,findJobs]);
+  } finally {await browser.close();await server.close();}
+});
