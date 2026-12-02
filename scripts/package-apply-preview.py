@@ -13,7 +13,12 @@ origin = 'https://web-first-preview-staging.up.railway.app'
 
 def files(archive):
     with ZipFile(archive) as z:
-        return {f.filename: z.read(f) for f in z.infolist() if not f.is_dir()}
+        entries = [f for f in z.infolist() if not f.is_dir()]
+        manifests = [f.filename for f in entries if Path(f.filename).name == 'manifest.json' and not f.filename.startswith('__MACOSX/')]
+        if len(manifests) != 1:
+            parser.error(f'Expected one extension manifest in {archive.name}.')
+        prefix = manifests[0][:-len('manifest.json')]
+        return {f.filename[len(prefix):]: z.read(f) for f in entries if f.filename.startswith(prefix) and not f.filename.startswith('__MACOSX/')}
 
 def replace_once(text, old, new):
     if text.count(old) != 1:

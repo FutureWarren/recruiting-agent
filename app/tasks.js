@@ -465,7 +465,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       browserStatus.textContent=apply && connected
         ? 'Chrome connected. Select this employer form in the extension, then check the authorized form here.'
         : !apply && ready ? 'LinkedIn is ready. Choose Resume to continue this search.'
-        : connected ? 'Select your signed-in LinkedIn tab in Orbit Browser Connection to continue this search.'
+        : connected ? 'Open Orbit Apply on your signed-in LinkedIn tab and choose “Use this LinkedIn tab” to continue this search.'
         : 'Connect Chrome to continue with '+(apply?'this employer form.':'this LinkedIn search.');
     } catch { if(!ctx.signal.aborted)browserStatus.textContent='Chrome status is unavailable. Open the connection to check again.'; }
     finally { checkingBrowser=false; }

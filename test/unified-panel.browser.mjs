@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT='dist-web';
@@ -53,11 +54,16 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
   assert.equal(detected.orbitApplyPanel,true);
   await site.close();
   const panel=await context.newPage();
+  await panel.setViewportSize({width:430,height:880});
   await panel.goto('chrome-extension://'+extension+'/popup.html#apply');
   await panel.getByRole('button',{name:'Outreach',exact:true}).click();
   const workspace=panel.frameLocator('iframe[title="Orbit research workspace"]');
   await workspace.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
   assert.equal(framedSession,true);
+  if(process.env.ORBIT_PANEL_SHOTS){
+    await mkdir(process.env.ORBIT_PANEL_SHOTS,{recursive:true});
+    await panel.screenshot({path:resolve(process.env.ORBIT_PANEL_SHOTS,'Outreach-panel.png'),animations:'disabled'});
+  }
   assert.equal(context.pages().filter(page=>page.url().startsWith(origin)).length,0);
   await panel.getByRole('button',{name:'Apply',exact:true}).click();
   await panel.locator('#profile-firstName').fill('Alex');
