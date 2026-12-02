@@ -11,7 +11,7 @@ html = html.replace('<body>', '<body class="continuum continuum-dark"><div class
   .replace('data-signature-scene', 'data-continuum-scene')
   .replace('src="/home.js?v=acquisition-v2-20261013"', 'src="/preview/continuum/home-services.js"')
   .replace('src="/media/3d/orbit-signature.js"', 'src="/preview/continuum/assets/continuum.js"')
-  .replace('<a href="#how">How it works</a><a href="#demo">Watch demo</a>', '<a href="#demo">Demo</a><a href="#numbers">Results</a><a href="/apply/profile/">Application profile</a>')
+  .replace('<a href="#how">How it works</a><a href="#demo">Watch demo</a>', '<a href="/apply/">Auto Apply</a><a href="#demo">Demo</a><a href="#numbers">Results</a><a href="/apply/profile/">Application profile</a>')
   .replace('<div class="kicker">See the product</div>', '')
   .replace('<h2>The proof is in the browser.</h2>', '<h2>Watch your cold email come together.</h2>')
   .replace('Watch Orbit research LinkedIn profiles, find work emails, and prepare personalized Gmail drafts—not just deliver a list.', 'Watch Orbit research people, discover work emails, and prepare personalized cold email drafts in Gmail — ready for your review.')
