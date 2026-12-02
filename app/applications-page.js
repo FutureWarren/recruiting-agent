@@ -59,13 +59,17 @@ export async function applicationsPage(ctx) {
   const limit=input(saved?.limit ?? initial?.limit ?? '3',{type:'number',min:1,max:10,step:1,required:true});
   const searchPrepare=canPrepare && (saved?.batch ?? (useExample || Boolean(previousBody?.filters && previousBody.prepareApplications)));
   const linkPrepare=canPrepare && (saved?.linkPrepare ?? (previousBody?.url ? previousBody.prepareApplications : true));
-  const batch=input('',{type:'checkbox',form:'application-form'});
+  const batch=input('',{type:'checkbox'});
   const searchFields=el('div',{class:'job-filters'},
     field('Role or title keywords',role),field('Location',place),field('Number of roles',limit));
-  const preference=canPrepare ? el('label',{class:'apply-option'},batch,'Prepare applications') : null;
+  const optionTitle=el('span',{class:'apply-option-title'});
+  const optionHelp=el('small',{id:'application-prepare-help',class:'apply-option-help'},
+    'Orbit fills in your details. You review and submit on the employer’s site.');
+  const preference=canPrepare ? el('label',{class:'apply-option'},
+    el('span',{class:'apply-option-copy'},optionTitle,optionHelp),batch) : null;
   const searchTab=el('button',{type:'button'},'Search roles');
   const linkTab=el('button',{type:'button'},'Paste a job link');
-  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Choose how to start'},searchTab,linkTab,preference);
+  const choices=el('div',{class:'apply-modes',role:'group','aria-label':'Choose how to start'},searchTab,linkTab);
 
   function describeFilters(prepare) {
     const title=role.value.trim();
@@ -83,7 +87,8 @@ export async function applicationsPage(ctx) {
   };
   const brief=area(drafts[mode].text,{id:'application-brief',rows:3,required:true});
   const label=el('label',{for:'application-brief'});
-  const hint=muted('');
+  const status=canSearch ? null : el('p',{class:'muted apply-status'},'Job search is unavailable in this workspace.');
+  const details=el('div',{class:'apply-details'},searchFields,preference,status);
   const caption=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'submit'},caption,el('span',{'aria-hidden':'true'},'→'));
   function validatedPosting() {
@@ -109,8 +114,7 @@ export async function applicationsPage(ctx) {
     await saveWorkspaceGoal(ctx,value);
   },true);
   const form=el('form',{id:'application-form',class:'native-task-editor','aria-labelledby':'application-title'},
-    el('div',{class:'native-task-part'},label,brief),
-    el('div',{},searchFields,hint),
+    choices,el('div',{class:'native-task-part'},label,brief),details,
     el('div',{class:'native-task-actions'},saveGoal,submit));
   let busy=false;
 
@@ -131,21 +135,20 @@ export async function applicationsPage(ctx) {
     linkTab.setAttribute('aria-pressed',String(fromLink));
     searchTab.disabled=linkTab.disabled=busy;
     searchFields.hidden=fromLink;
+    details.hidden=fromLink && !preference && !status;
     batch.checked=drafts[mode].prepare;
     batch.disabled=busy || !canSearch;
     batch.setAttribute('aria-label',fromLink?'Prepare application for this posting':'Prepare applications for matching roles');
+    optionTitle.textContent=fromLink?'Prepare application':'Prepare applications';
+    optionHelp.hidden=!canSearch || !batch.checked;
+    if (optionHelp.hidden) batch.removeAttribute('aria-describedby');
+    else batch.setAttribute('aria-describedby',optionHelp.id);
     role.setCustomValidity(role.value.trim().length>120?'Enter a job title of up to 120 characters.':'');
     place.setCustomValidity(place.value.trim().length>100?'Enter a location of up to 100 characters.':'');
     for (const control of [role,place,limit]) control.disabled=fromLink || busy || !canSearch;
     saveGoal.disabled=busy || !brief.value.trim();
     submit.disabled=busy || !canSearch || !brief.value.trim();
     submit.setAttribute('aria-busy',String(busy));
-    if (!canSearch) hint.textContent='Job search is unavailable in this workspace.';
-    else if (fromLink) hint.textContent='Orbit checks this posting on the employer’s Lever board.';
-    else hint.textContent='Orbit checks published employer boards for these title and location terms.';
-    if (canSearch && batch.checked) {
-      hint.textContent+=' Orbit fills your contact details and adds your saved résumé when supported. You review each form and complete any employer verification.';
-    }
     if (fromLink) caption.textContent=batch.checked ? 'Prepare application' : 'View posting';
     else caption.textContent=canPrepare && batch.checked ? 'Prepare matching applications' : 'Find matching roles';
   }
@@ -190,6 +193,7 @@ export async function applicationsPage(ctx) {
     remember();
   });
   form.addEventListener('input',event=>{
+    if (event.target===batch) return;
     event.target.setCustomValidity('');
     if (event.target===brief) readGoal(brief.value);
     else {
@@ -258,6 +262,6 @@ export async function applicationsPage(ctx) {
     el('header',{class:'native-task-intro'},
       el('orbit-native-orb',{size:132,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),
       el('h1',{id:'application-title'},'Which role would you like to apply to?'),
-      el('p',{},'Paste a Lever posting or describe the role and location. You review the employer form before submission.')),
-    choices,form,el('p',{class:'native-task-assurance'},'You’ll review each application on the employer’s site before submitting.'),activity);
+      el('p',{},'Search employer job boards or paste a Lever posting.')),
+    form,activity);
 }
