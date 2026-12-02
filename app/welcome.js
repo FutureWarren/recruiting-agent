@@ -13,11 +13,17 @@ const steps = [
 function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
-export function welcome(buttons,applying=false) {
+export function welcome(buttons,entry='home') {
+  const applying=entry==='jobs';
+  const stories={
+    jobs:['Apply to the role. Meet the team.','Start with a Lever posting or describe a role. Review the application, then find someone who works at the company.'],
+    'cold-email':['Who would you like to email?','Sign in to describe who you want to reach. Orbit researches a match and prepares an email for you to review.']
+  };
+  const [headline,introduction]=Object.hasOwn(stories,entry)?stories[entry]:
+    ['Meet the right people without living on LinkedIn.','Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.'];
   const story=el('section',{class:'login-story'},
     el('div',{class:'login-brand'},brand('/',34)),
-    el('div',{class:'login-story-copy'},el('h1',{},applying?'Apply to the role. Meet the team.':'Meet the right people without living on LinkedIn.'),
-      el('p',{},applying?'Start with a Lever posting or describe a role. Review the application, then find someone who works at the company.':'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
+    el('div',{class:'login-story-copy'},el('h1',{},headline),el('p',{},introduction)),
     el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
   const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
     el('div',{class:'login-card'},

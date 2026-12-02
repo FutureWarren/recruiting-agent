@@ -35,6 +35,70 @@ test('the public job CTA opens the application sign-in page',async()=>{
     await page.getByText('You approve the employer form and the Gmail draft separately.',{exact:true}).waitFor();
   } finally {await browser.close();await server.close();}
 });
+
+test('the Cold Email link resumes its editable goal after sign-in and keeps it scoped to the account and entry',async()=>{
+  const server=await serve(), browser=await chromium.launch();
+  const token=owner=>'fixture.'+Buffer.from(JSON.stringify({sub:owner})).toString('base64url')+'.fixture';
+  try {
+    const page=await browser.newPage();
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>{
+      window.google={accounts:{id:{
+        initialize(options){this.login=options.callback;},
+        renderButton(node){const button=document.createElement('button');button.textContent='Test sign-in';button.onclick=()=>this.login({credential:'test'});node.append(button);}
+      }}};
+    });
+    const mutations=[];
+    await page.route('**/api/**',route=>{
+      const request=route.request(), path=new URL(request.url()).pathname, reply=json=>route.fulfill({json});
+      if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true,capabilities:{job_search:{status:'Integrated'}}});
+      if(path==='/api/auth/config')return reply({accountsEnabled:true,googleClientId:'local-test'});
+      if(path==='/api/auth/google')return reply({token:token('first')});
+      if(request.method()!=='GET')mutations.push(path);
+      if(path==='/api/me')return reply({account:{email:'sample@example.test'}});
+      if(path==='/api/workspace/profile')return reply({profile:{name:'Sample',goal:'Meet alumni'}});
+      if(path==='/api/workspace/tasks')return reply({tasks:[]});
+      if(path==='/api/workspace/outreach-preparation/pending')return reply({id:null});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto(server.base+'/');
+    assert.equal(await page.getByRole('link',{name:'Open Cold Email',exact:true}).getAttribute('href'),'/app/#cold-email');
+    await page.getByRole('link',{name:'Cold Email',exact:true}).click();
+    await page.getByRole('button',{name:'Test sign-in'}).click();
+    const goal=page.getByLabel('Your task.',{exact:false});
+    const prepare=page.getByLabel('Find an email and prepare outreach for one verified match');
+    await page.getByRole('button',{name:'Find a match and draft an email'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#cold-email');
+    const example=await goal.inputValue();
+    assert.match(example,/draft a cold email/i);
+    await page.getByText(/newly obtained email costs 3 credits.*5 credits/).waitFor();
+    const edited='Find NYU alumni at Northline and draft an email asking about product analytics.';
+    await goal.fill(edited);
+    await prepare.uncheck();
+    await page.reload();
+    assert.equal(await goal.inputValue(),edited);
+    assert.equal(await prepare.isChecked(),false);
+    await page.goto(server.base+'/app/#home');
+    await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
+    assert.equal(await goal.inputValue(),'');
+    await page.goto(server.base+'/app/#jobs');
+    await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
+    assert.match(await goal.inputValue(),/^Apply/);
+    await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('second'));
+    await page.goto(server.base+'/app/#cold-email');
+    await page.reload();
+    await page.getByRole('button',{name:'Find a match and draft an email'}).waitFor();
+    assert.equal(await goal.inputValue(),example);
+    await page.getByRole('button',{name:/^Apply to roles/}).click();
+    await page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+    await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
+    await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('first'));
+    await page.reload();
+    assert.equal(await goal.inputValue(),edited);
+    assert.equal(await prepare.isChecked(),false);
+    assert.deepEqual(mutations,[]);
+  } finally {await browser.close();await server.close();}
+});
 test('starts an application from the signed-in composer and restores its referral from task history',async()=>{
   const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
   const search='12345678-0000-4000-8000-000000000001',application='12345678-0000-4000-8000-000000000002',referral='12345678-0000-4000-8000-000000000003';
@@ -82,7 +146,7 @@ test('starts an application from the signed-in composer and restores its referra
     // Let the initial 2.5 s poll expire while the worker has finished preparing the form.
     await new Promise(resolve=>setTimeout(resolve,2700));
     await approve.click();
-    await page.getByText('Checking the approved submission…',{exact:true}).waitFor();
+    await page.getByText('Checking the employer confirmation…',{exact:true}).waitFor();
     const referralButton=page.getByRole('button',{name:'Find a referral contact'});
     assert.equal(await referralButton.count(),0);
     applicationTask={...applicationTask,status:'completed',stage:'submitted',updatedAt:new Date().toISOString(),

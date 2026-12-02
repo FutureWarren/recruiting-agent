@@ -58,6 +58,8 @@ async function signOut() {
     window.google?.accounts?.id?.disableAutoSelect();
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner);
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.apply');
+    sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email');
+    sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
     window.OrbitNetworkingBridge?.clear();
@@ -105,7 +107,7 @@ function renderGuest() {
   if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
-  root.replaceChildren(welcome(buttons,location.hash==='#jobs'));
+  root.replaceChildren(welcome(buttons,location.hash.slice(1)));
   document.title='Get started · Orbit';
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
@@ -138,7 +140,7 @@ async function route() {
   try {
     const ctx={...state,signOut,signal};
     let content;
-    if(name==='jobs')content=await home(ctx,true);
+    if(name==='jobs' || name==='cold-email')content=await home(ctx,name);
     else if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id);
