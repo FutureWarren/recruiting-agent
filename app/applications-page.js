@@ -4,19 +4,41 @@ import { recentTasks, taskRow } from './tasks.js';
 import { action, announce, area, el, field, input, link, muted } from './ui.js';
 
 const example='Apply to one software engineer role';
-const counts=['one','two','three','four','five','six','seven','eight','nine','ten'];
+const counts={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+  一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
 
-function filtersFromGoal(value) {
-  const description=value.trim().replace(/[.!?]+$/,'')
-    .replace(/^(?:please\s+)?(?:apply\s+(?:to|for)|prepare applications? for|find|show|recommend|search(?:\s+for)?)(?:\s+me)?\s+/i,'');
-  const count=description.match(/^(?:up to\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+/i);
-  const [title,...places]=description.slice(count?.[0].length || 0).split(/\s+(?:in|near)\s+/i);
-  const quantity=count?.[1].toLowerCase();
-  return {
-    role:title.replace(/(?:^|\s+)(?:job openings?|jobs?|roles?|positions?|openings?)$/i,'').replace(/\binternships?\b/gi,'intern').trim(),
-    location:places.join(' in ').trim(),
-    limit:quantity ? (/^\d+$/.test(quantity) ? Number(quantity) : Math.max(1,counts.indexOf(quantity)+1)) : 3
-  };
+// The original job composer supported English and Chinese application goals.
+// Bare titles also belong to this editor. Only an explicit verb changes the preparation choice.
+function parseJobGoal(value) {
+  const request=value.trim().replace(/[,，]?\s+(?:and then|and|then)\s+(?:find|draft|prepare|ask|reach out).*(?:referral|email|contact|employee|alumn).*/i,'')
+    .replace(/[，,。]?\s*(?:再|然后)(?:帮我)?(?:找|写|联系|准备).*(?:内推|邮件|联系人|校友).*/,'');
+  const apply=/^(?:please\s+)?(?:apply\b|prepare (?:an? )?applications?\b)|^(?:请帮我|帮我|请)?(?:在[\u3400-\u9fff]{2,5})?(?:申请|投递|投)/i;
+  const search=/^(?:please\s+)?(?:find|recommend|show|search|view)\b|^(?:请帮我|帮我|请)?(?:在[\u3400-\u9fff]{2,5})?(?:推荐|找)/i;
+  const verb=apply.test(request)?'apply':search.test(request)?'search':null;
+  const url=request.match(/https?:\/\/[^\s)）]+/i)?.[0]?.replace(/[.,，。]$/,'');
+  if (url) return {verb,url};
+
+  const text=request.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,w=>String(counts[w.toLowerCase()]))
+    .replace(/([一二两三四五六七八九十])(?=[个份])/g,w=>String(counts[w]));
+  let role,location,quantity;
+  if (/[\u3400-\u9fff]/.test(text)) {
+    const city=text.match(/(?:在)?(纽约|旧金山|波士顿|远程|西雅图|洛杉矶|芝加哥|伦敦)/);
+    const cities={纽约:'New York',旧金山:'San Francisco',波士顿:'Boston',远程:'Remote',西雅图:'Seattle',洛杉矶:'Los Angeles',芝加哥:'Chicago',伦敦:'London'};
+    location=cities[city?.[1]]||'';
+    quantity=text.match(/(\d+)\s*[个份]/)?.[1];
+    role=text.replace(city?.[0]||'\0','').replace(/^(?:请帮我|帮我|请)?(?:推荐|找|申请|投递|投)(?:给我)?/,'')
+      .replace(/\d+\s*[份个]?|岗位|工作|的/g,'').trim();
+    for (const [cn,en] of [['软件工程','Software Engineering'],['数据分析','Data Analyst'],['金融','Finance'],['产品经理','Product Manager'],['实习',' Intern']]) role=role.replaceAll(cn,en);
+  } else {
+    const description=text.replace(/^(?:please\s+)?(?:apply(?:\s+(?:to|for))?|prepare (?:an? )?applications? for|find|show|recommend|search(?:\s+for)?|view)(?:\s+me)?\s+/i,'');
+    const count=description.match(/^(?:up to\s+)?(\d+|a|an|some)\s+/i);
+    quantity=count?.[1].toLowerCase();
+    const parts=description.slice(count?.[0].length || 0).replace(/[.!?]+$/,'').split(/\s+(?:in|near)\s+/i);
+    role=parts.shift().replace(/(?:^|\s+)(?:job openings?|jobs?|roles?|positions?|openings?)$/i,'').replace(/\binternships?\b/gi,'intern');
+    location=parts.join(' in ').trim();
+  }
+  const limit=/^\d+$/.test(quantity)?Number(quantity):quantity==='a' || quantity==='an'?1:3;
+  return {verb,role:role.trim(),location,limit};
 }
 
 export async function applicationsPage(ctx) {
@@ -32,46 +54,71 @@ export async function applicationsPage(ctx) {
   const canSearch=ctx.config.capabilities?.job_search?.status==='Integrated';
   const canPrepare=ctx.config.capabilities?.auto_fill?.status==='Integrated';
   const useExample=!saved && !previousBody && !defaults && canSearch && canPrepare;
-  const initial=useExample ? filtersFromGoal(example) : defaults;
+  const initial=useExample ? parseJobGoal(example) : defaults;
   const role=input(saved?.role ?? initial?.role,{required:true,maxlength:120,placeholder:'e.g. Finance intern'});
   const place=input(saved?.location ?? initial?.location,{maxlength:100,placeholder:'Any location'});
   const limit=input(saved?.limit ?? initial?.limit ?? '3',{type:'number',min:1,max:10,step:1,required:true});
-  const batch=input('',{type:'checkbox',checked:canPrepare && (saved?.batch ?? (useExample || Boolean(previousBody?.filters && previousBody.prepareApplications)))});
+  const searchPrepare=canPrepare && (saved?.batch ?? (useExample || Boolean(previousBody?.filters && previousBody.prepareApplications)));
+  const linkPrepare=canPrepare && (saved?.linkPrepare ?? (previousBody?.url ? previousBody.prepareApplications : true));
+  const batch=input('',{type:'checkbox',form:'application-form'});
   const searchFields=el('div',{class:'job-filters'},
     field('Role or title keywords',role),field('Location',place),field('Number of roles',limit));
-  const preference=canPrepare ? el('div',{class:'outreach-option'},
-    el('label',{class:'check'},batch,' Prepare applications for matching roles')) : null;
+  const preference=canPrepare ? el('label',{class:'apply-option'},batch,'Prepare applications') : null;
   const searchTab=el('button',{type:'button'},'Search roles');
   const linkTab=el('button',{type:'button'},'Paste a job link');
-  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Choose how to start'},searchTab,linkTab);
+  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Choose how to start'},searchTab,linkTab,preference);
 
-  function describeFilters() {
+  function describeFilters(prepare) {
     const title=role.value.trim();
     if (!title) return '';
-    return (batch.checked?'Apply to ':'Find ')+[limit.value,title,Number(limit.value)===1?'role':'roles'].filter(Boolean).join(' ')+
+    return (prepare?'Apply to ':'Find ')+[limit.value,title,Number(limit.value)===1?'role':'roles'].filter(Boolean).join(' ')+
       (place.value.trim()?' in '+place.value.trim():'');
   }
 
   let mode=(saved ? saved.mode==='link' : Boolean(previousBody?.url)) ? 'link' : 'search';
-  let searchGoal=saved?.goal ?? (useExample ? example : previousBody?.filters ? previousBody.goal : describeFilters());
-  let posting=saved?.url ?? previousBody?.url ?? '';
-  const brief=area(mode==='link'?posting:searchGoal,{id:'application-brief',rows:3,required:true});
+  const searchGoal=saved?.goal ?? (useExample ? example : !saved && previousBody?.filters ? previousBody.goal : describeFilters(searchPrepare));
+  const posting=saved?.url ?? previousBody?.url ?? '';
+  const drafts={
+    search:{text:searchGoal,prepare:searchPrepare,verb:saved?.searchVerb ?? parseJobGoal(searchGoal).verb},
+    link:{text:posting,prepare:linkPrepare,verb:saved?.linkVerb ?? parseJobGoal(posting).verb}
+  };
+  const brief=area(drafts[mode].text,{id:'application-brief',rows:3,required:true});
   const label=el('label',{for:'application-brief'});
   const hint=muted('');
   const caption=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'submit'},caption,el('span',{'aria-hidden':'true'},'→'));
+  function validatedPosting() {
+    const target=leverPostingUrl(parseJobGoal(brief.value).url || '');
+    if (!target) {
+      brief.setCustomValidity('Enter a link to a specific job on jobs.lever.co or jobs.eu.lever.co.');
+      brief.reportValidity();
+    }
+    return target;
+  }
+
   const saveGoal=action('Save goal',async()=>{
-    if (brief.reportValidity()) await saveWorkspaceGoal(ctx,brief.value.trim());
+    if (!brief.reportValidity()) return;
+    let value=brief.value.trim();
+    if (mode==='link') {
+      const target=validatedPosting();
+      if (!target) return;
+      value=(drafts.link.prepare?'Prepare application for ':'View job posting ')+target;
+    } else if (drafts.search.prepare!==(parseJobGoal(value).verb==='apply')) {
+      value=describeFilters(drafts.search.prepare);
+    }
+    if (value.length>500) throw Error('Save a goal of up to 500 characters.');
+    await saveWorkspaceGoal(ctx,value);
   },true);
-  const form=el('form',{class:'native-task-editor','aria-labelledby':'application-title'},
+  const form=el('form',{id:'application-form',class:'native-task-editor','aria-labelledby':'application-title'},
     el('div',{class:'native-task-part'},label,brief),
-    el('div',{class:'native-task-settings'},searchFields,hint,preference),
+    el('div',{},searchFields,hint),
     el('div',{class:'native-task-actions'},saveGoal,submit));
   let busy=false;
 
   function remember() {
     sessionStorage.setItem(editorKey,JSON.stringify({
-      mode,goal:searchGoal,role:role.value,location:place.value,limit:limit.value,url:posting,batch:batch.checked
+      mode,goal:drafts.search.text,role:role.value,location:place.value,limit:limit.value,url:drafts.link.text,
+      batch:drafts.search.prepare,linkPrepare:drafts.link.prepare,searchVerb:drafts.search.verb,linkVerb:drafts.link.verb
     }));
   }
 
@@ -85,27 +132,29 @@ export async function applicationsPage(ctx) {
     linkTab.setAttribute('aria-pressed',String(fromLink));
     searchTab.disabled=linkTab.disabled=busy;
     searchFields.hidden=fromLink;
-    if (preference) preference.hidden=fromLink;
+    batch.checked=drafts[mode].prepare;
+    batch.disabled=busy || !canSearch;
+    batch.setAttribute('aria-label',fromLink?'Prepare application for this posting':'Prepare applications for matching roles');
     role.setCustomValidity(role.value.trim().length>120?'Enter a job title of up to 120 characters.':'');
     place.setCustomValidity(place.value.trim().length>100?'Enter a location of up to 100 characters.':'');
-    for (const control of [role,place,limit,batch]) control.disabled=fromLink || busy || !canSearch;
+    for (const control of [role,place,limit]) control.disabled=fromLink || busy || !canSearch;
     saveGoal.disabled=busy || !brief.value.trim();
     submit.disabled=busy || !canSearch || !brief.value.trim();
     submit.setAttribute('aria-busy',String(busy));
     if (!canSearch) hint.textContent='Job search is unavailable in this workspace.';
     else if (fromLink) hint.textContent='Orbit checks this posting on the employer’s Lever board.';
     else hint.textContent='Orbit checks published employer boards for these title and location terms.';
-    if (canSearch && canPrepare && (fromLink || batch.checked)) {
+    if (canSearch && batch.checked) {
       hint.textContent+=' Orbit fills your contact details and adds your saved résumé when supported. You review each form and complete any employer verification.';
     }
-    if (fromLink) caption.textContent=canPrepare ? 'Prepare application' : 'View posting';
+    if (fromLink) caption.textContent=batch.checked ? 'Prepare application' : 'View posting';
     else caption.textContent=canPrepare && batch.checked ? 'Prepare matching applications' : 'Find matching roles';
   }
 
   function select(nextMode) {
     if (mode===nextMode || busy) return;
     mode=nextMode;
-    brief.value=mode==='link'?posting:searchGoal;
+    brief.value=drafts[mode].text;
     brief.setCustomValidity('');
     announce('');
     update();
@@ -114,31 +163,40 @@ export async function applicationsPage(ctx) {
   }
 
   function readGoal(value) {
-    // A posting pasted into the main editor uses the same validated link operation as the link tab.
-    const url=value.match(/https?:\/\/[^\s)）]+/i)?.[0]?.replace(/[.,，。]$/,'');
-    if (url) {
+    const parsed=parseJobGoal(value);
+    if (parsed.url && mode==='search') {
+      drafts.link.prepare=drafts.search.prepare;
+      drafts.link.verb=drafts.search.verb;
       mode='link';
-      posting=url;
-      brief.value=url;
-      return;
     }
-    searchGoal=value;
-    const filters=filtersFromGoal(value);
-    role.value=filters.role;
-    place.value=filters.location;
-    limit.value=String(filters.limit);
+    const draft=drafts[mode];
+    draft.text=value;
+    // A new explicit verb changes the requested operation. Editing other words keeps a manual override.
+    if (parsed.verb && parsed.verb!==draft.verb) {
+      draft.verb=parsed.verb;
+      draft.prepare=canPrepare && parsed.verb==='apply';
+    }
+    if (mode==='search') {
+      role.value=parsed.role;
+      place.value=parsed.location;
+      limit.value=String(parsed.limit);
+    }
   }
 
   searchTab.addEventListener('click',()=>select('search'));
   linkTab.addEventListener('click',()=>select('link'));
+  batch.addEventListener('change',()=>{
+    drafts[mode].prepare=batch.checked;
+    update();
+    remember();
+  });
   form.addEventListener('input',event=>{
     event.target.setCustomValidity('');
-    if (event.target===brief) {
-      if (mode==='link') posting=brief.value;
-      else readGoal(brief.value);
-    } else {
-      searchGoal=describeFilters();
-      brief.value=searchGoal;
+    if (event.target===brief) readGoal(brief.value);
+    else {
+      drafts.search.text=describeFilters(drafts.search.prepare);
+      drafts.search.verb=parseJobGoal(drafts.search.text).verb;
+      brief.value=drafts.search.text;
     }
     update();
     remember();
@@ -146,15 +204,11 @@ export async function applicationsPage(ctx) {
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if (submit.disabled || !form.reportValidity()) return;
-    const prepareApplications=canPrepare && (mode==='link' || batch.checked);
+    const prepareApplications=drafts[mode].prepare;
     let body;
     if (mode==='link') {
-      const target=leverPostingUrl(brief.value);
-      if (!target) {
-        brief.setCustomValidity('Enter a link to a specific job on jobs.lever.co or jobs.eu.lever.co.');
-        brief.reportValidity();
-        return;
-      }
+      const target=validatedPosting();
+      if (!target) return;
       body={goal:(prepareApplications?'Prepare application for ':'View job posting ')+target,url:target,prepareApplications};
     } else {
       const filters={role:role.value.trim(),location:place.value.trim(),limit:limit.valueAsNumber};
@@ -189,7 +243,8 @@ export async function applicationsPage(ctx) {
   const reused=sessionStorage.getItem(reuseKey);
   if (reused && !ctx.signal.aborted) {
     mode='search';
-    batch.checked=canPrepare && /^(?:please\s+)?(?:apply|prepare applications?)\b/i.test(reused);
+    drafts.search.verb=null;
+    drafts.search.prepare=false;
     brief.value=reused;
     readGoal(reused);
     remember();
@@ -205,5 +260,5 @@ export async function applicationsPage(ctx) {
       el('orbit-native-orb',{size:132,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),
       el('h1',{id:'application-title'},'Which role would you like to apply to?'),
       el('p',{},'Paste a Lever posting or describe the role and location. You review the employer form before submission.')),
-    choices,form,activity);
+    choices,form,el('p',{class:'native-task-assurance'},'You’ll review each application on the employer’s site before submitting.'),activity);
 }
