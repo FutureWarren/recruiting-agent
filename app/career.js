@@ -20,6 +20,8 @@ function browser(action,payload,signal){
     window.postMessage({channel:'orbit.apply.request.v1',action,payload,key},location.origin);
   });
 }
+const companyNames={belvederetrading:'Belvedere Trading',wealthfront:'Wealthfront',palantir:'Palantir',ekimetrics:'Ekimetrics',spotify:'Spotify',mtspartners:'MTS Partners',lifescipartners:'LifeSci Partners',duetti:'Duetti',seaportglobal:'Seaport Global',epwealth:'EP Wealth Advisors',arootah:'Arootah','crosscountry-consulting':'CrossCountry Consulting'};
+const named=j=>({...j,company:companyNames[j.company.toLowerCase()]||j.company});
 const real={
   list:async signal=>(await api(base,{signal})).jobs,
   search:async(brief,seen,signal)=>{
@@ -28,7 +30,14 @@ const real={
       const board=new URL(url).pathname.split('/').pop();
       return api('/api/workspace/job-boards/'+encodeURIComponent(board),{signal}).then(list=>({ok:true,json:async()=>list}));
     };
-    return findJobs(parse,fetcher,new Set(seen.map(j=>leverJob(j.url)?.scope)));
+    const found=await findJobs(parse,fetcher,new Set(seen.map(j=>leverJob(j.url)?.scope)));
+    return {...found,jobs:found.jobs.map(named)};
+  },
+  posting:async(j,signal)=>{
+    const url=new URL(j.url),[,company,id]=url.pathname.split('/');
+    const region=url.hostname==='jobs.eu.lever.co'?'eu':'us';
+    const data=await api('/api/workspace/lever-posting/'+region+'/'+encodeURIComponent(company)+'/'+encodeURIComponent(id),{signal});
+    return named({...j,...data});
   },
   save:async(brief,jobs,signal)=>(await api(base,{method:'POST',body:{brief,jobs},signal})).jobs,
   claim:(device,ids,signal)=>api(base+'/claim',{method:'POST',body:{device,ids},signal}),
@@ -95,7 +104,8 @@ export async function career(ctx, ops=real){
       if(direct){
         const urls=value.split(/\s+/), parsed=urls.map(leverJob);
         if(urls.length>10 || parsed.some(j=>!j))throw Error('Paste up to 10 Lever job links, or search by role and city.');
-        matches=[...new Map(parsed.map(j=>[j.scope,j])).values()].filter(j=>!jobs.some(saved=>leverJob(saved.url)?.scope===j.scope));
+        const fresh=[...new Map(parsed.map(j=>[j.scope,j])).values()].filter(j=>!jobs.some(saved=>leverJob(saved.url)?.scope===j.scope));
+        matches=await Promise.all(fresh.map(j=>ops.posting(j,signal)));
       }else{
         const response=await ops.search(value,jobs,signal);
         matches=response.jobs;

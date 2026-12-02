@@ -15,6 +15,7 @@ const ops={
     const res=await findJobs(parsed,async url=>({ok:true,json:async()=>examples.filter(j=>!seen.some(s=>s.url===j.url) && url.includes('/'+j.url.split('/')[3]+'?')).map(j=>({applyUrl:j.url,text:j.title,categories:{location:j.location,commitment:'Internship',team:'Finance'}}))}));
     return {...res,jobs:res.jobs.map(j=>({...j,company:examples.find(e=>e.url===j.url).company}))};
   },
+  posting:async job=>{const sample=examples.find(j=>j.url===job.url);if(!sample)throw Error('Use the example search in this demo. The signed-in desk verifies real Lever links.');return {...job,...sample};},
   save:async(brief,picks)=>{const rows=picks.map(p=>jobs.find(j=>j.url===p.url)||{...p,id:crypto.randomUUID(),brief,state:'saved'});jobs=[...rows,...jobs.filter(j=>!rows.some(r=>r.id===j.id))];save();return rows;},
   claim:async(_device,ids)=>{for(const j of jobs)if(ids.includes(j.id))j.state='assigned';save();},
   browser:async(action,payload)=>{
