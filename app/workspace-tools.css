@@ -80,6 +80,7 @@
 .feature-panel .field { gap: 8px; margin: 0; }
 .feature-panel .field :is(input, textarea) {
   min-height: 42px;
+  border-color: color-mix(in srgb, var(--ink-2) 68%, var(--surface));
   font: inherit;
   font-size: 14px;
   font-weight: 400;
