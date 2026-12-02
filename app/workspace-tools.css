@@ -1,4 +1,11 @@
 /* Workspace tools share the desktop app's material and type tokens. */
+.login-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 20px;
+}
+.login-previews a { padding-block: 4px; }
 .product-topbar {
   gap: clamp(12px, 2.2vw, 32px);
 }
@@ -187,7 +194,8 @@
 }
 @media (max-width: 370px) {
   .product-topbar { padding-inline: 7px; }
-  .product-topbar > .workspace-nav a { font-size: 11px; }
+  .product-topbar > .workspace-nav { margin-left: 0; }
+  .product-topbar > .workspace-nav a { padding-inline: 2px; font-size: 11px; }
   .feature-panel { padding: 16px; }
   .feature-inputs:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
