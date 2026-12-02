@@ -22,6 +22,19 @@ test('routes English and Chinese application instructions while retaining networ
   assert.equal(taskIntent('给这家公司的招聘经理写封邮件 '+job).kind,'outreach');
   assert.equal(taskIntent('帮我投三个金融实习，然后找内推').kind,'jobs');
 });
+test('the public job CTA opens the application sign-in page',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  try {
+    const page=await browser.newPage();
+    await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
+    await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true}}));
+    await page.goto(server.base+'/');
+    await page.getByRole('link',{name:'Start with a job',exact:true}).click();
+    await page.waitForURL(url=>url.pathname==='/app/' && url.hash==='#jobs');
+    await page.getByRole('heading',{name:'Apply to the role. Meet the team.',exact:true}).waitFor();
+    await page.getByText('You approve the employer form and the Gmail draft separately.',{exact:true}).waitFor();
+  } finally {await browser.close();await server.close();}
+});
 test('starts an application from the signed-in composer and restores its referral from task history',async()=>{
   const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
   const search='12345678-0000-4000-8000-000000000001',application='12345678-0000-4000-8000-000000000002',referral='12345678-0000-4000-8000-000000000003';
@@ -44,7 +57,7 @@ test('starts an application from the signed-in composer and restores its referra
       if(path.endsWith('/operations/jobs.search'))return reply(body.previewOnly?{jobs:[job]}:{task:{id:search}});
       if(path.endsWith('/operations/application.submit')){
         assert.equal(body.review,applicationTask.review);
-        applicationTask={...applicationTask,stage:'submitted',receipt:{source:'Lever confirmation page',url:job.url,confirmedAt:new Date().toISOString()}};
+        applicationTask={...applicationTask,status:'queued',stage:'approved',updatedAt:new Date().toISOString()};
         return reply({task:{id:application}});
       }
       if(path.endsWith('/tasks') && req.method()==='POST'){
@@ -64,8 +77,19 @@ test('starts an application from the signed-in composer and restores its referra
     await page.getByLabel('Your task.',{exact:false}).fill(goal);
     await page.getByRole('button',{name:'Prepare matching applications'}).click();
     await page.getByRole('link',{name:'Continue application'}).click();
-    await page.getByRole('button',{name:'Approve and submit this application'}).click();
-    await page.getByRole('button',{name:'Find a referral contact'}).click();
+    const approve=page.getByRole('button',{name:'Approve and submit this application'});
+    await approve.waitFor();
+    // Let the initial 2.5 s poll expire while the worker has finished preparing the form.
+    await new Promise(resolve=>setTimeout(resolve,2700));
+    await approve.click();
+    await page.getByText('Checking the approved submission…',{exact:true}).waitFor();
+    const referralButton=page.getByRole('button',{name:'Find a referral contact'});
+    assert.equal(await referralButton.count(),0);
+    applicationTask={...applicationTask,status:'completed',stage:'submitted',updatedAt:new Date().toISOString(),
+      receipt:{source:'Lever confirmation page',url:job.url,confirmedAt:new Date().toISOString()}};
+    // Only a restarted polling loop can observe this later employer receipt.
+    await page.getByRole('heading',{name:'Application submitted',exact:true}).waitFor({timeout:8000});
+    await referralButton.click();
     await page.waitForURL('**/#task/'+referral);
     await page.goto(server.base+'/app/#history');
     await page.getByRole('link',{name:/Apply to Finance Intern/}).click();
