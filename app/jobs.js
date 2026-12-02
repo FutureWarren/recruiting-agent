@@ -54,6 +54,8 @@ export function legacyJobRequest(owner) {
 
 export function profileJobFilters(profile) {
   const raw=profile?.goal?.trim()||'', pref=profile?.preferences?.trim()||'';
+  const onboarded=raw.match(/^Apply to one (.{1,120}) role(?: in (.{1,100}))?$/);
+  if(onboarded && !pref)return {role:onboarded[1],location:onboarded[2]||'',limit:1};
   // Only prefill when the two editable fields can represent the full saved target.
   const target=raw.match(/^(?:(?:find|apply (?:to|for)|looking for|seeking|i am looking for)\s+)?(?:an?\s+)?(finance|investment banking|equity research|software engineering|software engineer|data analyst|data science|product management|private equity|marketing|design)(?:\s+(internships?|interns?|jobs?|roles?|positions?))?(?:\s+in\s+([a-z .-]{2,44}))?[.!]?$/i);
   const place=/^(?:in\s+)?(new york(?: city)?|nyc|boston|san francisco|seattle|los angeles|chicago|london|remote)[.!]?$/i;
@@ -129,7 +131,7 @@ export function jobTask(ctx,task,refresh){
     action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
   else panel.append(muted(task.reason||'Open this form in desktop Chrome. Choose “Use this application tab” in the Orbit extension, then check the form here.'),
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
-  if(stage==='needs_input' && !ctx.profile?.name)panel.append(link('Add your profile','#profile/'+task.id));
+  if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
   panel.append(link('Back to matching postings','#task/'+task.searchId));
   const title=submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
   return el('div',{class:'job-work'},header(title),panel);

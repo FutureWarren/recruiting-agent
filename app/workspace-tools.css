@@ -6,6 +6,23 @@
   margin-top: 20px;
 }
 .login-previews a { padding-block: 4px; }
+.login-tools {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.login-tools a {
+  border-radius: 7px;
+  padding: 7px 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.login-tools a[aria-current] { background: var(--surface); box-shadow: var(--shadow-sm); color: var(--ink); }
 .product-topbar {
   gap: clamp(12px, 2.2vw, 32px);
 }

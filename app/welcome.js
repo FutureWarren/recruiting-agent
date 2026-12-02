@@ -13,9 +13,9 @@ const steps = [
 function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
-export function welcome(buttons,entry='home') {
-  const applying=['auto-apply','jobs'].includes(entry);
-  const outreach=['outreach','cold-email'].includes(entry);
+export function welcome(buttons,entry='home',auth={}) {
+  const applying=['auto-apply','jobs','setup/auto-apply'].includes(entry);
+  const outreach=['outreach','cold-email','setup/outreach'].includes(entry);
   const headline=applying?'Auto Apply':outreach?'Outreach':'Your Orbit workspace';
   const introduction=applying?'Find an opening or bring a Lever posting. Review your application and track the employer’s receipt.'
     :outreach?'Find people on LinkedIn and review personalized emails before they become Gmail drafts.'
@@ -24,10 +24,16 @@ export function welcome(buttons,entry='home') {
     el('div',{class:'login-brand'},brand('/',34)),
     el('div',{class:'login-story-copy'},el('h1',{},headline),el('p',{},introduction)),
     el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
+  const chooseTool=el('nav',{class:'login-tools','aria-label':'Choose your workspace'},
+    el('a',{href:'#auto-apply','aria-current':applying?'page':null},'Auto Apply'),
+    el('a',{href:'#outreach','aria-current':applying?null:'page'},'Outreach'));
   const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
     el('div',{class:'login-card'},
+      chooseTool,
       el('h2',{id:'welcome-title'},'Log in'),
-      el('p',{class:'login-subtitle'},'Use your Orbit account to open your workspace.'),
+      el('p',{class:'login-subtitle'},auth.linkedinEnabled
+        ? 'Continue with LinkedIn to create an Orbit account or sign in.'+(auth.googleClientId?' Already use Google with Orbit? Sign in with that account.':'')
+        : auth.googleClientId?'Continue with Google to create an Orbit account or sign in.':'Use your Orbit account to open your workspace.'),
       buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
       el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each application and approve each Gmail draft.')),
       el('nav',{class:'login-previews','aria-label':'Product previews'},

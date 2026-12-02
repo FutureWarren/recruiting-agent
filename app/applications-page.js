@@ -262,5 +262,6 @@ export async function applicationsPage(ctx) {
       el('orbit-native-orb',{size:132,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),
       el('h1',{id:'application-title'},'Which role would you like to apply to?'),
       el('p',{},'Search employer job boards or paste a Lever posting.')),
-    form,activity);
+    form,el('nav',{class:'apply-setup-links','aria-label':'Application setup'},
+      link('Application setup','#setup/auto-apply'),link('Connect Chrome','#settings/auto-apply/chrome')),activity);
 }

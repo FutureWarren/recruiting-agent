@@ -1,0 +1,31 @@
+@import url('./outreach-first-run.css');
+.first-run {
+  width: min(100%, 506px);
+  margin: clamp(8px, 5vh, 58px) auto 36px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.first-run > header {text-align:center;}
+.first-run .setup-position {margin:13px 0 9px;color:var(--ink-2);font-size:12px;font-weight:550;}
+.first-run h1 {margin:0;font-size:clamp(28px,4vw,38px);font-weight:570;letter-spacing:-.045em;line-height:1.14;}
+.first-run .setup-description {margin:12px auto 0;max-width:450px;color:var(--ink-2);font-size:15px;line-height:1.55;}
+.first-run-form {margin-top:26px;border:1px solid var(--material-edge);border-radius:16px;background:var(--material-panel);box-shadow:var(--material-shadow);}
+.first-run-fields {padding:22px 24px;}
+.first-run-fields .field:last-child,.first-run-fields > p:last-child {margin-bottom:0;}
+.first-run-fields input,.first-run-fields textarea {max-width:100%;}
+.first-run-fields .field input {min-height:42px;}
+.first-run-fields a,.apply-setup-links a {font-size:13px;}
+.first-run-fields > :first-child {margin-top:0;}
+.first-run-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;border-top:1px solid var(--border);padding:14px 18px;}
+.first-run-actions .primary {margin-left:auto;min-height:40px;}
+.first-run-actions .setup-skip {border:0;padding:7px 4px;background:transparent;color:var(--ink-2);font-size:13px;text-decoration:underline;text-underline-offset:3px;}
+.first-run-fields .setup-summary {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 18px;margin:0;}
+.setup-summary dt {color:var(--ink-2);font-size:13px;}
+.setup-summary dd {min-width:0;margin:0;font-size:14px;overflow-wrap:anywhere;}
+.apply-setup-links {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 20px;margin:16px auto;color:var(--ink-2);}
+.apply-setup-links a {color:inherit;text-underline-offset:3px;}
+@media (max-width:480px) {
+  .first-run {margin-top:0;}
+  .first-run-fields {padding:17px;}
+  .first-run-actions {padding:12px;gap:6px;}
+}

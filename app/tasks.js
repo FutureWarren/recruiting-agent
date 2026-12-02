@@ -1,5 +1,6 @@
 import { jobTask } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
+import { isFirstRunDeferred, readFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -119,6 +120,9 @@ export async function outreachPage(ctx) {
     el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.')));
   else settings.append(muted('You can review the people found and prepare outreach from their results.'));
   if(!profile?.name || !profile?.goal)settings.append(link('Add your background →','#profile'));
+  if(isFirstRunDeferred(ctx,'outreach') && (ctx.firstRunEligible || Number.isInteger(readFirstRun(ctx,'outreach').step))) {
+    settings.append(link('Continue your first alumni search','#setup/outreach'));
+  }
   form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -249,7 +253,7 @@ async function resultView(person, draft, task, ctx) {
   const initials=person.name.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]).join('').toUpperCase();
   const result=el('article',{class:'result-person'},el('header',{class:'result-person-heading'},
     el('span',{class:'native-initials','aria-hidden':'true'},initials),el('div',{},el('h3',{},person.name),role?muted(role):null),
-    el('span',{class:'native-result-tone','data-match':String(matched)},matched?'Matched':'Unverified')));
+    el('span',{class:'native-result-tone','data-match':String(matched)},matched?(task.firstResearch?'School verified':'Matched'):'Unverified')));
   result.append(el('a',{class:'native-profile-link',href:profileUrl,target:'_blank',rel:'noopener noreferrer'},'View LinkedIn profile'));
   result.append(section);
   const networkAction=el('div',{class:'person-actions'},action('Save to My Network',async()=>{
@@ -285,7 +289,7 @@ async function resultView(person, draft, task, ctx) {
     el('div',{class:'review-fields'},field('Company',company),field('Recipient email',recipient)),
     muted('Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.'));
   const writing=el('div',{class:'review-writing'});
-  review.append(el('summary',{},draft ? 'Review saved outreach' : 'Prepare outreach'),
+  review.append(el('summary',{},draft ? 'Review saved outreach' : task.firstResearch ? 'Prepare one personalized draft' : 'Prepare outreach'),
     el('div',{class:'native-message-to'},el('strong',{},'To '+person.name),person.company?' at '+person.company:''),
     address,writing);
   const lookupStatus=el('p',{class:'muted',role:'status','aria-live':'polite'});
@@ -432,7 +436,7 @@ async function resultView(person, draft, task, ctx) {
   return result;
 }
 
-export async function taskView(ctx, id) {
+export async function taskView(ctx, id, verifiedTask=null) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
   let timer,refreshing=false,currentVersion,currentStatus,preparing;
@@ -442,6 +446,7 @@ export async function taskView(ctx, id) {
   }
   const render = async task => {
     if(ctx.signal.aborted)return;
+    ctx.rememberTask?.(task);
     const applicationTask=['web_job_search','web_application'].includes(task.kind);
     container.dataset.product=applicationTask?'auto-apply':'outreach';
     if(applicationTask){
@@ -455,10 +460,17 @@ export async function taskView(ctx, id) {
     const stage=[task.stage,task.errorCode].filter(Boolean).join(' · ').replaceAll('_',' ');
     const orbState=({running:'working',queued:'thinking',completed:'success',failed:'error'})[task.status] ||
       (String(task.status).startsWith('paused_')?'waiting':'idle');
+    const firstResult=Boolean(task.firstResearch && task.status==='completed');
+    const heading=firstResult ? (task.people?.length?'You found your first connection.':'No matching alumni verified yet.') : statusText(task);
     const info=el('section',{class:'task-progress','aria-label':'Task progress'},
-      nativeOrb(118,orbState),el('h1',{},statusText(task)),el('h2',{class:'native-run-goal'},task.goal),
+      nativeOrb(118,orbState),el('h1',{},heading),el('h2',{class:'native-run-goal'},task.goal),
       stage && task.status!=='completed'?el('p',{class:'task-stage'},stage):null);
     const controls=el('div',{class:'actions'});
+    if(firstResult) {
+      if(task.people?.length)info.append(muted('Their education lists '+task.firstResearch.school+'. Review their current role to check your interest in '+task.firstResearch.industry+'.'));
+      else controls.append(link('Try another research task','#setup/outreach','primary'));
+      controls.append(link('Finish for now','#outreach','secondary'));
+    }
     const preparation=task.outreachPreparation;
     if(preparation){
       const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',
@@ -515,6 +527,6 @@ export async function taskView(ctx, id) {
     finally{refreshing=false;schedulePoll();}
   }
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
-  await render((await api(path,{signal:ctx.signal})).task);
+  await render(verifiedTask || (await api(path,{signal:ctx.signal})).task);
   return container;
 }

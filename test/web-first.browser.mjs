@@ -58,7 +58,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(path==='/api/me')return respond({account});
       if(path==='/api/workspace/profile'){if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}return respond({profile});}
       if(path==='/api/profile/resume'){
-        if(method==='PUT')assert.equal(body.attachToOutreach,false);
+        if(method==='PUT')assert.equal(body.attachToOutreach,'preserve');
         return respond({resume:method==='PUT'?{filename:body.filename}:null});
       }
       if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter',qualificationCriteria:criteria,planSignature:'a'.repeat(64)});

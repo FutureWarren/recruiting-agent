@@ -49,7 +49,7 @@ test('Chrome setup returns to the originating task and reads its latest progress
       await title.waitFor();
       assert.equal(new URL(page.url()).hash,'#settings/'+taskId+'/chrome');
       await page.getByText(goal,{exact:true}).waitFor();
-      await page.getByText(/Chrome connected. Open a LinkedIn tab/).waitFor();
+      await page.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
       const back=page.getByRole('link',{name:'Return to this task'});
       assert.equal(await back.getAttribute('href'),'#task/'+taskId);
       assert.equal(await page.getByRole('heading',{name:'Gmail',exact:true}).count(),0);
@@ -161,7 +161,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     });
     await click('button','Connect extension');await page.getByText('Reconnecting to Orbit Browser Connection…',{exact:true}).waitFor();
     browserStatus='Connected';
-    await page.getByText('Chrome connected. Open a LinkedIn tab, open Orbit Browser Connection, and choose Use this LinkedIn tab.',{exact:true}).waitFor();
+    await page.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
     await page.clock.install();
     await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
     const hiddenAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,hiddenAt);
@@ -272,7 +272,8 @@ test('the packaged extension is offered only to its matching preview and device 
     await page.reload();
     await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
     assert.equal(await guide.isVisible(),true);
-    assert.equal(await download.isVisible(),false);
+    assert.equal(await download.isVisible(),true,'An account-level connection does not install the extension in this browser');
+    await page.getByText(/Extension not detected in this browser/).waitFor();
     await page.getByText('Connected · different@example.test',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Mailbox to connect').inputValue(),'different@example.test');
     assert.equal(await page.getByLabel('Read conversation history for replies').isChecked(),true);
@@ -287,5 +288,90 @@ test('the packaged extension is offered only to its matching preview and device 
     await page.getByRole('heading',{name:'Chrome extension'}).waitFor();
     assert.equal(await guide.count(),0);
     assert.deepEqual(errors,[]);
+  }finally{await browser.close();await server.close();}
+});
+
+test('Auto Apply checks local installation separately from the account and preserves its return destination',async()=>{
+  const server=await serve(),browser=await chromium.launch(),context=await browser.newContext(),page=await context.newPage();
+  const extensionId='a'.repeat(32),messages=[],posts=[];
+  const posting='https://jobs.lever.co/northline/573c9326-a09a-41d3-8d37-a6723a971aa8';
+  let status='Connected';
+  try {
+    await page.addInitScript(value=>{
+      sessionStorage.setItem('orbit.web.session.v1',value);
+      window.chrome??={};
+      window.fixtureExtensionMatches=false;
+      Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(id,msg,callback){
+        window.recordChromeMessage(msg.type);
+        if(msg.type==='orbit-installed-ping')return callback({installed:true,extensionId:window.fixtureExtensionMatches?id:'b'.repeat(32)});
+        if(msg.type==='orbit-connect')return callback({error:'Disconnect this browser before pairing it again.'});
+        throw Error('Unexpected extension action');
+      }}});
+    },token);
+    await page.exposeFunction('recordChromeMessage',type=>messages.push(type));
+    await page.route('**/*',route=>{
+      const req=route.request(),url=new URL(req.url()),path=url.pathname;
+      if(url.origin!==server.base)return route.abort();
+      if(!path.startsWith('/api/'))return route.continue();
+      if(req.method()!=='GET')posts.push(path);
+      const json=value=>route.fulfill({json:value});
+      if(path==='/api/workspace/config')return json({enabled:true,extensionId});
+      if(path==='/api/auth/config')return json({accountsEnabled:true});
+      if(path==='/api/me')return json({account:{email:'member@example.test'}});
+      if(path==='/api/workspace/profile')return json({profile:{name:'Avery',savedGoals:[]}});
+      if(path==='/api/workspace/tasks')return json({tasks:[]});
+      if(path==='/api/workspace/tasks/'+taskId)return json({task:{id:taskId,kind:'web_application',goal:'Application at Northline',job:{url:posting}}});
+      if(path==='/api/extension-beta/state')return json({status,browserReady:true,authorizedTabs:{linkedin:1}});
+      if(path==='/api/extension-beta/stop'){status='Stopped';return json({status});}
+      if(path==='/api/extension-beta/offers')return json({code:'fixture-code'});
+      return route.fulfill({status:404,json:{error:'Fixture route missing'}});
+    });
+    await page.goto(server.base+'/app/#settings/auto-apply/chrome');
+    await page.getByRole('heading',{name:'Connect Chrome for Auto Apply'}).waitFor();
+    await page.getByText(/Extension not detected in this browser/).waitFor();
+    await page.getByText('A Chrome extension is connected to this Orbit account.').waitFor();
+    assert.equal(await page.getByRole('link',{name:/LinkedIn|employer form/}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Return to Auto Apply'}).getAttribute('href'),'#auto-apply');
+    assert.equal(await page.getByText('Ready · LinkedIn tab authorized').count(),0);
+    await page.goto(server.base+'/app/#settings/auto-apply/chrome/setup');
+    assert.equal(await page.getByRole('link',{name:'Return to setup'}).getAttribute('href'),'#setup/auto-apply');
+    await page.goto(server.base+'/app/#settings/outreach/chrome');
+    assert.equal(await page.getByRole('link',{name:'Return to Outreach'}).getAttribute('href'),'#outreach');
+    await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
+    assert.equal(await page.getByRole('link',{name:'Open employer form'}).getAttribute('href'),posting+'/apply');
+    await page.getByText(/If “Return to Orbit” opens an earlier Orbit tab/).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Return to this task'}).getAttribute('href'),'#task/'+taskId);
+    const earlierPage=await context.newPage();
+    const earlierUrl=server.base+'/app/#task/3e21568b-f9e2-4b18-9005-3b6cec778127';
+    await earlierPage.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<title>Earlier Orbit task</title>'}));
+    await earlierPage.goto(earlierUrl);
+    await context.route(posting+'/apply',route=>route.fulfill({contentType:'text/html',body:'<title>Employer form</title>'}));
+    await page.bringToFront();
+    const newPage=context.waitForEvent('page');
+    await page.getByRole('link',{name:'Open employer form'}).click();
+    const employer=await newPage;
+    await employer.waitForURL(posting+'/apply');
+    await page.waitForURL(server.base+'/app/#task/'+taskId);
+    await earlierPage.bringToFront();
+    assert.equal(earlierPage.url(),earlierUrl);
+    await page.bringToFront();
+    await page.getByRole('button',{name:'Check authorized form'}).waitFor();
+    await employer.close();await earlierPage.close();
+    await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
+    assert.deepEqual(posts,[]);
+    await page.getByRole('button',{name:'Disconnect Chrome from this account'}).click();
+    await page.getByText('No Chrome connection for this Orbit account.').waitFor();
+    assert.equal(messages.includes('orbit-local-stop'),false);
+    await page.getByRole('button',{name:'Connect extension'}).click();
+    await page.getByText(/Chrome could not complete the connection/).first().waitFor();
+    assert.deepEqual(posts,['/api/extension-beta/stop'],'An unverified local extension must never receive an offer');
+    await page.evaluate(()=>{window.fixtureExtensionMatches=true});
+    await page.getByRole('button',{name:'Refresh connection'}).click();
+    await page.getByText('Orbit Browser Connection is installed in this Chrome profile.').waitFor();
+    await page.getByRole('button',{name:'Connect extension'}).click();
+    await page.getByText(/To switch accounts/).first().waitFor();
+    assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/offers']);
+    assert.equal(messages.filter(type=>type==='orbit-connect').length,1);
+    assert.equal(messages.includes('orbit-local-stop'),false);
   }finally{await browser.close();await server.close();}
 });

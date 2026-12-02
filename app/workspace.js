@@ -4,6 +4,9 @@ import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
 import { applicationsPage } from './applications-page.js';
+import { forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
+import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
+import { applyFirstRun } from './apply-first-run.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 
@@ -67,6 +70,8 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
+    for(const product of ['auto-apply','outreach'])clearFirstRun(state,product);
+    forgetTask(state.owner);
     window.OrbitNetworkingBridge?.clear();
     setSession(''); history.replaceState(null,'','/app/');
     signedOut();
@@ -115,7 +120,8 @@ function renderGuest() {
   if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
-  root.replaceChildren(welcome(buttons,location.hash.slice(1)));
+  const [entry,product]=location.hash.slice(1).split('/');
+  root.replaceChildren(welcome(buttons,entry==='setup'?product:entry,auth));
   document.title='Log in · Orbit';
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
@@ -126,9 +132,19 @@ async function route() {
   if(!root.querySelector('.shell'))shell();
   controller=new AbortController();
   const signal=controller.signal;
-  const [key='home',id,section]=location.hash.slice(1).split('/');
+  const [key='home',id,section,origin]=location.hash.slice(1).split('/');
   const name=key || 'home';
+  const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
+  if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
+  state.viewedTaskId=linkedTask;
   const product=['auto-apply','jobs'].includes(name)?'auto-apply':['outreach','cold-email','home'].includes(name)?'outreach':null;
+  const setupProduct=name==='setup' && ['auto-apply','outreach'].includes(id) ? id : null;
+  if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
+  const pendingResearch=product==='outreach' && readFirstRun(state,product).step===3;
+  if(product && (pendingResearch || (state.firstRunEligible && state.account.onboardingCompleted!==true)) && !isFirstRunDeferred(state,product)){
+    history.replaceState(null,'',location.pathname+location.search+'#setup/'+product);
+    return route();
+  }
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
   const menu=root.querySelector('.account-menu');
@@ -148,21 +164,33 @@ async function route() {
       else a.removeAttribute('aria-current');
     }
   };
-  markProduct(product);
+  markProduct(setupProduct || product);
   for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   announce('');
   main.replaceChildren(muted('Loading…'));
   try {
-    const ctx={...state,signOut,signal};
+    const ctx={...state,signOut,signal,rememberTask(task){
+      if(task?.id===id && !signal.aborted)rememberTask(state.owner,task);
+    },profileSaved(result){
+      state.firstRunEligible=false;
+      if(typeof result.applicationEmail==='string')state.applicationEmail=result.applicationEmail;
+    }};
     let content;
-    if(product==='auto-apply')content=await applicationsPage(ctx);
+    if(setupProduct)resumeFirstRun(ctx,setupProduct);
+    if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
+    else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
+    else if(product==='auto-apply')content=await applicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
-    else if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
+    else if(name==='task' && validTaskId(id)){
+      const verified=state.returnTask?.id===id?state.returnTask:null;
+      state.returnTask=null;
+      content=await taskView(ctx,id,verified);
+    }
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id);
-    else if(name==='settings') content=await settings(ctx,/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id||'')?id:null,section);
+    else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await prompter(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
@@ -201,6 +229,7 @@ async function route() {
     main.focus({preventScroll:true}); window.scrollTo(0,0);
   } catch(error) {
     if(signal.aborted)return;
+    if(name==='task' && [403,404].includes(error.status))forgetTask(state.owner,id);
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
   }
 }
@@ -218,10 +247,26 @@ async function boot() {
     if(revision!==bootVersion)return;
     if(!me.account){setSession('');return signedOut();}
     if(me.token)setSession(me.token);
-    const {profile}=await api('/api/workspace/profile');
+    const {profile,firstRunEligible,applicationEmail}=await api('/api/workspace/profile');
     if(revision!==bootVersion)return;
-    state={config,auth,account:me.account,profile,owner:sessionOwner()};
-    if(!location.hash)history.replaceState(null,'','/app/#outreach');
+    const owner=sessionOwner();
+    state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,
+      applicationEmail:applicationEmail || '',supportsApplicationEmail:typeof applicationEmail==='string'};
+    if(!location.hash && window.OrbitNetworkingBridge?.read()?.goal){
+      history.replaceState(null,'',location.pathname+location.search+'#outreach');
+    }
+    if(!location.hash){
+      const task=await resumableTask(owner);
+      if(revision!==bootVersion)return;
+      if(task && !location.hash){
+        state.returnTask=task;
+        history.replaceState(null,'',location.pathname+location.search+'#task/'+task.id);
+      }
+    }
+    if(!location.hash){
+      const drafts=['auto-apply','outreach'].filter(product=>!isFirstRunDeferred(state,product) && Number.isInteger(readFirstRun(state,product).step));
+      history.replaceState(null,'',location.pathname+location.search+(drafts.length===1?'#setup/'+drafts[0]:'#outreach'));
+    }
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
@@ -238,8 +283,12 @@ window.addEventListener('orbit:signed-out',signedOut);
 window.addEventListener('orbit:profile-updated',async()=>{
   const ownerState=state;
   try {
-    const {profile}=await api('/api/workspace/profile');
-    if(state===ownerState && state)Object.assign(state.profile,profile);
+    const {profile,firstRunEligible,applicationEmail}=await api('/api/workspace/profile');
+    if(state===ownerState && state){
+      Object.assign(state.profile,profile);
+      state.firstRunEligible=firstRunEligible===true;
+      if(typeof applicationEmail==='string')state.applicationEmail=applicationEmail;
+    }
   } catch(error){if(state===ownerState)announce(error.message,true);}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted)void boot();});
