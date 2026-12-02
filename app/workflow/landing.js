@@ -19,7 +19,8 @@ function selectStage(name, focusTab = false) {
   if (focusTab) selected.focus({ preventScroll: true });
 }
 
-function updateTracker() {
+function updateTracker(latestProgress) {
+  document.querySelector('#latest-progress').textContent = latestProgress;
   reviewButton.textContent = applicationReviewed ? 'Marked as reviewed' : 'Mark as reviewed';
   reviewButton.disabled = applicationReviewed;
   draftButton.textContent = draftSaved ? 'Sample draft saved' : 'Save sample draft';
@@ -59,20 +60,20 @@ document.querySelector('.sample-link').addEventListener('click', () => {
 });
 reviewButton.addEventListener('click', () => {
   applicationReviewed = true;
-  updateTracker();
+  updateTracker('Application reviewed');
   selectStage('tracker', true);
   announcement.textContent = 'Sample application marked as reviewed.';
 });
 draftButton.addEventListener('click', () => {
   draftSaved = true;
-  updateTracker();
+  updateTracker('Sample draft saved');
   selectStage('tracker', true);
   announcement.textContent = 'Sample draft saved to this walkthrough.';
 });
 document.querySelector('#reset-sample').addEventListener('click', () => {
   applicationReviewed = false;
   draftSaved = false;
-  updateTracker();
+  updateTracker('Role saved');
   selectStage('job', true);
   announcement.textContent = 'Sample restarted.';
 });
