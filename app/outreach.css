@@ -33,7 +33,7 @@
 .native-start-guide header strong {font-weight:600;}
 .native-start-guide header button {font:inherit;color:var(--ink-2);font-size:12.5px;background:none;padding:0;border:0;}
 .native-start-guide header button:hover {text-decoration:underline;color:var(--ink);}
-.native-guide-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.native-guide-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;}
 .native-guide-options button {display:flex;flex-direction:column;gap:5px;text-align:left;cursor:pointer;padding:12px 13px;border-radius:12px;line-height:1.45;background:var(--surface);color:var(--ink);border:1px solid var(--border);}
 .native-guide-options button:hover {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
 .native-guide-options strong {font-size:13.5px;font-weight:600;}
@@ -156,3 +156,20 @@
   .task-progress {margin:10px auto 14px;}
   .native-people {min-height:0;padding:16px 17px;border:0;border-top:1px solid var(--border);box-shadow:none;}
 }
+
+.job-work { max-width: 760px; margin: 0 auto; }
+.job-card { display: grid; gap: .65rem; margin-block: 1rem; }
+.job-card h3, .job-card p { margin: 0; }
+.job-card a, .job-card button { justify-self: start; }
+.job-filters:not([hidden]) { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: .65rem; }
+.job-filters input { min-width: 0; width: 100%; }
+@media (max-width: 640px) { .job-filters:not([hidden]) { grid-template-columns: 1fr; } }
+
+.task-more-examples summary {cursor:pointer;font-size:12.5px;color:var(--ink-2);}
+.native-start-guide .task-more-examples {margin-top:12px;}
+.task-more-examples .native-examples {justify-content:start;margin:8px 0 0;}
+
+.sample-choices {width:min(100%,680px);margin:20px auto;text-align:left;}
+.sample-choices a {display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--border);background:var(--surface);border-radius:12px;text-decoration:none;color:var(--ink);}
+.sample-choices a:hover,.sample-choices a:focus-visible {border-color:var(--accent);}
+.sample-exits {display:flex;justify-content:center;flex-wrap:wrap;gap:16px;}
