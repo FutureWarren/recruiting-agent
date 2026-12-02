@@ -18,10 +18,9 @@ function parseJobGoal(value) {
   const url=request.match(/https?:\/\/[^\s)）]+/i)?.[0]?.replace(/[.,，。]$/,'');
   if (url) return {verb,url};
 
-  const text=request.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,w=>String(counts[w.toLowerCase()]))
-    .replace(/([一二两三四五六七八九十])(?=[个份])/g,w=>String(counts[w]));
   let role,location,quantity;
-  if (/[\u3400-\u9fff]/.test(text)) {
+  if (/[\u3400-\u9fff]/.test(request)) {
+    const text=request.replace(/([一二两三四五六七八九十])(?=[个份])/g,w=>String(counts[w]));
     const city=text.match(/(?:在)?(纽约|旧金山|波士顿|远程|西雅图|洛杉矶|芝加哥|伦敦)/);
     const cities={纽约:'New York',旧金山:'San Francisco',波士顿:'Boston',远程:'Remote',西雅图:'Seattle',洛杉矶:'Los Angeles',芝加哥:'Chicago',伦敦:'London'};
     location=cities[city?.[1]]||'';
@@ -30,14 +29,14 @@ function parseJobGoal(value) {
       .replace(/\d+\s*[份个]?|岗位|工作|的/g,'').trim();
     for (const [cn,en] of [['软件工程','Software Engineering'],['数据分析','Data Analyst'],['金融','Finance'],['产品经理','Product Manager'],['实习',' Intern']]) role=role.replaceAll(cn,en);
   } else {
-    const description=text.replace(/^(?:please\s+)?(?:apply(?:\s+(?:to|for))?|prepare (?:an? )?applications? for|find|show|recommend|search(?:\s+for)?|view)(?:\s+me)?\s+/i,'');
-    const count=description.match(/^(?:up to\s+)?(\d+|a|an|some)\s+/i);
+    const description=request.replace(/^(?:please\s+)?(?:apply(?:\s+(?:to|for))?|prepare (?:an? )?applications? for|find|show|recommend|search(?:\s+for)?|view)(?:\s+me)?\s+/i,'');
+    const count=description.match(/^(?:up to\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an|some)\s+/i);
     quantity=count?.[1].toLowerCase();
     const parts=description.slice(count?.[0].length || 0).replace(/[.!?]+$/,'').split(/\s+(?:in|near)\s+/i);
     role=parts.shift().replace(/(?:^|\s+)(?:job openings?|jobs?|roles?|positions?|openings?)$/i,'').replace(/\binternships?\b/gi,'intern');
     location=parts.join(' in ').trim();
   }
-  const limit=/^\d+$/.test(quantity)?Number(quantity):quantity==='a' || quantity==='an'?1:3;
+  const limit=/^\d+$/.test(quantity)?Number(quantity):counts[quantity] ?? (quantity==='a' || quantity==='an'?1:3);
   return {verb,role:role.trim(),location,limit};
 }
 
