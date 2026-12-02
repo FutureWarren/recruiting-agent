@@ -1,9 +1,10 @@
 const tabs = Array.from(document.querySelectorAll('.sample-tabs [role="tab"]'));
 const reviewButton = document.querySelector('#review-application');
+const approveButton = document.querySelector('#approve-application');
 const draftButton = document.querySelector('#save-draft');
 const nextButton = document.querySelector('#tracker-next');
 const announcement = document.querySelector('#sample-status');
-let applicationReviewed = false;
+let applicationStage = 'prepared';
 let draftSaved = false;
 
 function selectStage(name, focusTab = false) {
@@ -19,22 +20,29 @@ function selectStage(name, focusTab = false) {
   if (focusTab) selected.focus({ preventScroll: true });
 }
 
-function updateTracker(latestProgress) {
-  document.querySelector('#latest-progress').textContent = latestProgress;
-  reviewButton.textContent = applicationReviewed ? 'Marked as reviewed' : 'Mark as reviewed';
-  reviewButton.disabled = applicationReviewed;
+function updateTracker() {
+  const reviewed = applicationStage === 'reviewed';
+  const submitted = applicationStage === 'submitted';
+  reviewButton.hidden = reviewed || submitted;
+  approveButton.hidden = !reviewed;
+  const approvalNote = document.querySelector('#approval-note');
+  approvalNote.hidden = !reviewed && !submitted;
+  approvalNote.textContent = submitted ? 'Sample receipt · Northline’s Lever form confirmed the application.'
+    : 'Approval is for this exact form and these answers. Try it here to see a sample employer receipt.';
   draftButton.textContent = draftSaved ? 'Sample draft saved' : 'Save sample draft';
   draftButton.disabled = draftSaved;
-  document.querySelector('#application-status').textContent = applicationReviewed ? 'Reviewed by you' : 'Awaiting review';
+  const statuses = { prepared:'Awaiting review', reviewed:'Reviewed · awaiting approval', submitted:'Sample Lever receipt confirmed' };
+  document.querySelector('#application-status').textContent = statuses[applicationStage];
   document.querySelector('#draft-status').textContent = draftSaved ? 'Sample draft saved' : 'Draft ready for review';
 
-  const needsDraft = applicationReviewed && !draftSaved;
-  let nextStep = 'Review your application details on Northline’s site.';
-  if (needsDraft) nextStep = 'Read your introduction to Jordan and save the draft.';
-  if (applicationReviewed && draftSaved) nextStep = 'Your draft is saved. Return to Northline’s site to submit the application when you’re ready.';
+  let nextStep = 'Review the application prepared for Northline.';
+  if (reviewed) nextStep = 'Approve the sample submission when the answers look right.';
+  if (submitted) nextStep = draftSaved ? 'Your sample application receipt and saved draft are both here.'
+    : 'Find a contact at Northline to ask about the role.';
   document.querySelector('#next-step').textContent = nextStep;
-  nextButton.dataset.stage = needsDraft ? 'outreach' : 'application';
-  nextButton.textContent = needsDraft ? 'Review the draft' : 'View application';
+  nextButton.hidden = submitted && draftSaved;
+  nextButton.dataset.stage = submitted ? 'outreach' : 'application';
+  nextButton.textContent = submitted ? 'Find a referral contact' : 'View application';
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -59,21 +67,27 @@ document.querySelector('.sample-link').addEventListener('click', () => {
   selectStage('job', true);
 });
 reviewButton.addEventListener('click', () => {
-  applicationReviewed = true;
-  updateTracker('Application reviewed');
+  applicationStage = 'reviewed';
+  updateTracker();
+  approveButton.focus();
+  announcement.textContent = 'Sample application reviewed. Approval is required to submit.';
+});
+approveButton.addEventListener('click', () => {
+  applicationStage = 'submitted';
+  updateTracker();
   selectStage('tracker', true);
-  announcement.textContent = 'Sample application marked as reviewed.';
+  announcement.textContent = 'Sample application approved. A fictional employer receipt is available.';
 });
 draftButton.addEventListener('click', () => {
   draftSaved = true;
-  updateTracker('Sample draft saved');
+  updateTracker();
   selectStage('tracker', true);
   announcement.textContent = 'Sample draft saved to this walkthrough.';
 });
 document.querySelector('#reset-sample').addEventListener('click', () => {
-  applicationReviewed = false;
+  applicationStage = 'prepared';
   draftSaved = false;
-  updateTracker('Role saved');
+  updateTracker();
   selectStage('job', true);
   announcement.textContent = 'Sample restarted.';
 });
