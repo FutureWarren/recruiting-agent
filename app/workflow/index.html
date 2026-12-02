@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Use Auto Apply to prepare a supported Lever application and Cold Email to draft a personal introduction. Review each before approving it.">
+  <meta name="description" content="Prepare a supported Lever application, check the employer’s receipt, and review a personal referral email for the same role.">
   <title>Auto Apply and Cold Email · Orbit</title>
   <link rel="icon" href="/resume-score/orbit-mark.svg">
   <script src="/app/native-appearance.js"></script>
@@ -30,7 +30,7 @@
     <div class="hero">
       <section class="intro" aria-labelledby="headline">
         <h1 id="headline">Apply to the role.<br><span>Meet the team.</span></h1>
-        <p>Auto Apply prepares a Lever application for your approval. Cold Email finds someone on the team and drafts a personal introduction for you to review.</p>
+        <p>Auto Apply prepares your application. When the employer asks, complete verification and submit on its site. Once Orbit confirms the receipt, use Cold Email to ask someone on the team for a referral.</p>
         <div class="hero-actions">
           <a class="primary-action" href="/app/#jobs">Start with a job</a>
           <a class="sample-link" href="#sample">Try the sample</a>
@@ -64,22 +64,23 @@
           </section>
           <section class="stage" role="tabpanel" id="stage-application" aria-labelledby="tab-application" tabindex="0" hidden>
             <h4>Review your application</h4>
-            <p>In this example, you’ve selected Northline’s Lever form in desktop Chrome. Check the details Orbit prepared from your profile and résumé.</p>
+            <p>You selected Northline’s Lever tab in desktop Chrome. Orbit filled in your name and email and attached your résumé. Review them before completing verification on Northline’s site.</p>
             <dl class="detail-rows">
               <div><dt>Applicant</dt><dd>Alex Morgan</dd></div>
               <div><dt>Email</dt><dd>alex@example.com</dd></div>
               <div><dt>Attached résumé</dt><dd>Alex-Morgan.pdf</dd></div>
             </dl>
-            <p id="approval-note" hidden>Approval is for this exact form and these answers. Try it here to see a sample employer receipt.</p>
+            <p id="approval-note" class="sample-instruction" hidden></p>
             <div class="panel-actions">
               <button type="button" id="review-application" class="sample-action">Mark as reviewed</button>
-              <button type="button" id="approve-application" class="sample-action" hidden>Approve sample submission</button>
+              <button type="button" id="approve-application" class="sample-action" hidden>Simulate employer submission</button>
+              <button type="button" id="check-receipt" class="sample-action" hidden>Check sample employer receipt</button>
               <button type="button" data-stage="tracker" class="quiet-action">View tracker</button>
             </div>
           </section>
           <section class="stage" role="tabpanel" id="stage-outreach" aria-labelledby="tab-outreach" tabindex="0" hidden>
             <div class="contact"><span aria-hidden="true">JL</span><div><h4>Jordan Lee</h4><p>Product Analytics Lead at Northline</p></div></div>
-            <div class="draft"><h5>A question about onboarding at Northline</h5><p>Hi Jordan, I saw the Product Analyst opening. I studied first-week drop-off in a class project. How does your team decide which onboarding changes are worth testing?</p></div>
+            <div class="draft"><h5 id="draft-subject">A question about onboarding at Northline</h5><p id="draft-body">Hi Jordan, I saw the Product Analyst opening. I studied first-week drop-off in a class project. How does your team decide which onboarding changes are worth testing?</p></div>
             <p class="draft-recipient">Draft for your review · jordan@example.com</p>
             <div class="panel-actions">
               <button type="button" id="save-draft" class="sample-action">Save sample draft</button>
@@ -104,8 +105,8 @@
       </section>
     </div>
     <section class="paths" aria-label="Ways to pursue a role">
-      <article><h2>Auto Apply</h2><div><p>Open a supported Lever posting in desktop Chrome and select its application tab in Orbit. Review the form and approve once to submit it. Orbit checks for the employer’s confirmation.</p><a href="/app/#jobs">Open Auto Apply</a></div></article>
-      <article><h2>Cold Email</h2><div><p>Ask someone at the company about the role. Start with a contact search, or find a referral contact after you apply. Review the recipient and message before approving a Gmail draft.</p><a href="/app/#home">Open Cold Email</a></div></article>
+      <article><h2>Auto Apply</h2><div><p>Select a supported Lever application tab in desktop Chrome. Check the name, email and résumé Orbit added. If the employer asks for verification, complete it and submit there, then return to Orbit to check the receipt.</p><a href="/app/#jobs">Open Auto Apply</a></div></article>
+      <article><h2>Cold Email</h2><div><p>From your confirmed application, find someone at the company who can speak to the role. Review the recipient and referral request, then approve the Gmail draft. You decide when to send it.</p><a href="/app/#home">Open Cold Email</a></div></article>
     </section>
   </main>
   <footer class="measure page-foot"><span>Orbit</span><nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/support/">Support</a></nav></footer>

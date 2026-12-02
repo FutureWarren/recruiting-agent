@@ -1,7 +1,12 @@
 const tabs = Array.from(document.querySelectorAll('.sample-tabs [role="tab"]'));
 const reviewButton = document.querySelector('#review-application');
 const approveButton = document.querySelector('#approve-application');
+const receiptButton = document.querySelector('#check-receipt');
 const draftButton = document.querySelector('#save-draft');
+const draftSubject = document.querySelector('#draft-subject');
+const draftBody = document.querySelector('#draft-body');
+const originalSubject = draftSubject.textContent;
+const originalBody = draftBody.textContent;
 const nextButton = document.querySelector('#tracker-next');
 const announcement = document.querySelector('#sample-status');
 let applicationStage = 'prepared';
@@ -21,28 +26,33 @@ function selectStage(name, focusTab = false) {
 }
 
 function updateTracker() {
-  const reviewed = applicationStage === 'reviewed';
-  const submitted = applicationStage === 'submitted';
-  reviewButton.hidden = reviewed || submitted;
-  approveButton.hidden = !reviewed;
+  const confirmed = applicationStage === 'confirmed';
+  reviewButton.hidden = applicationStage !== 'prepared';
+  approveButton.hidden = applicationStage !== 'reviewed';
+  receiptButton.hidden = applicationStage !== 'awaitingReceipt';
   const approvalNote = document.querySelector('#approval-note');
-  approvalNote.hidden = !reviewed && !submitted;
-  approvalNote.textContent = submitted ? 'Sample receipt · Northline’s Lever form confirmed the application.'
-    : 'Approval is for this exact form and these answers. Try it here to see a sample employer receipt.';
+  const stages = {
+    prepared: ['Awaiting review', 'Review the application prepared for Northline.', ''],
+    reviewed: ['Reviewed · your action required', 'Complete verification and submit on Northline’s site.', 'Northline requires you to complete verification and click Submit on its Lever form. The button below simulates that step.'],
+    awaitingReceipt: ['Employer receipt pending', 'Check Northline’s confirmation page from this role.', 'You’re back in Orbit after the sample submission. Check the employer’s confirmation page to verify receipt.'],
+    confirmed: ['Sample Lever receipt confirmed', 'Find a contact at Northline to ask for a referral.', 'Sample receipt · Northline’s Lever confirmation page shows that it received the application.']
+  };
+  const [status, nextStep, instructions] = stages[applicationStage];
+  approvalNote.hidden = !instructions;
+  approvalNote.textContent = instructions;
   draftButton.textContent = draftSaved ? 'Sample draft saved' : 'Save sample draft';
   draftButton.disabled = draftSaved;
-  const statuses = { prepared:'Awaiting review', reviewed:'Reviewed · awaiting approval', submitted:'Sample Lever receipt confirmed' };
-  document.querySelector('#application-status').textContent = statuses[applicationStage];
+  if (!draftSaved) {
+    draftSubject.textContent = confirmed ? 'Product Analyst referral at Northline' : originalSubject;
+    draftBody.textContent = confirmed ? 'Hi Jordan, I applied for Northline’s Product Analyst role. In a class project I studied where customers drop off during onboarding. Would you be open to a short chat about how your team approaches that question? If my background sounds like a fit, I’d appreciate a referral.' : originalBody;
+  }
+  document.querySelector('#application-status').textContent = status;
   document.querySelector('#draft-status').textContent = draftSaved ? 'Sample draft saved' : 'Draft ready for review';
-
-  let nextStep = 'Review the application prepared for Northline.';
-  if (reviewed) nextStep = 'Approve the sample submission when the answers look right.';
-  if (submitted) nextStep = draftSaved ? 'Your sample application receipt and saved draft are both here.'
-    : 'Find a contact at Northline to ask about the role.';
-  document.querySelector('#next-step').textContent = nextStep;
-  nextButton.hidden = submitted && draftSaved;
-  nextButton.dataset.stage = submitted ? 'outreach' : 'application';
-  nextButton.textContent = submitted ? 'Find a referral contact' : 'View application';
+  document.querySelector('#next-step').textContent = confirmed && draftSaved
+    ? 'Your sample application receipt and saved draft are both here.' : nextStep;
+  nextButton.hidden = confirmed && draftSaved;
+  nextButton.dataset.stage = confirmed ? 'outreach' : 'application';
+  nextButton.textContent = confirmed ? 'Find a referral contact' : 'View application';
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -70,13 +80,19 @@ reviewButton.addEventListener('click', () => {
   applicationStage = 'reviewed';
   updateTracker();
   approveButton.focus();
-  announcement.textContent = 'Sample application reviewed. Approval is required to submit.';
+  announcement.textContent = 'Sample application reviewed. Continue on the employer’s form.';
 });
 approveButton.addEventListener('click', () => {
-  applicationStage = 'submitted';
+  applicationStage = 'awaitingReceipt';
+  updateTracker();
+  receiptButton.focus();
+  announcement.textContent = 'Employer submission simulated. Check the receipt to confirm it.';
+});
+receiptButton.addEventListener('click', () => {
+  applicationStage = 'confirmed';
   updateTracker();
   selectStage('tracker', true);
-  announcement.textContent = 'Sample application approved. A fictional employer receipt is available.';
+  announcement.textContent = 'Sample employer receipt confirmed. You can now look for a referral contact.';
 });
 draftButton.addEventListener('click', () => {
   draftSaved = true;

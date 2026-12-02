@@ -63,6 +63,7 @@ button, a { -webkit-tap-highlight-color:transparent; }
 .stage p { margin:8px 0 0; color:var(--ink-2); font-size:14px; line-height:1.55; }
 .stage p > strong { margin-right:4px; color:var(--ink); font-weight:630; }
 .stage .draft-recipient { color:var(--ink-3); font-size:12px; }
+.stage .sample-instruction { margin-top:15px; padding:10px 13px; border-left:2px solid var(--accent); background:var(--accent-soft); color:var(--ink); font-size:13px; }
 .panel-actions { flex-wrap:wrap; gap:2px 17px; margin-top:18px; }
 .sample-action, .quiet-action { justify-content:center; min-height:39px; cursor:pointer; font-size:13px; font-weight:600; }
 .sample-action { gap:10px; border:1px solid transparent; border-radius:8px; padding:8px 13px; color:var(--accent-ink); background:var(--accent-soft); }
