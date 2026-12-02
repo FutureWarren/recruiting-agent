@@ -17,14 +17,16 @@ export async function outreachFirstRun(ctx) {
   const host = el('div', {class:'alumni-first-run'});
   const restored = readFirstRun(ctx, product);
   let expectedProfile = structuredClone(ctx.profile);
+  let needsCompletion = ctx.firstRunEligibleByProduct?.[product] === true;
   const answers = {};
   for (const {key,max} of questions) {
     const stored = restored[key];
     answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? expectedProfile.name || '' : '';
   }
   const missing = questions.findIndex(({key}) => !answers[key].trim());
+  const firstStep = answers.name.trim() ? 1 : 0;
   let step = Number.isInteger(restored.step)
-    ? Math.max(0,Math.min(restored.step, missing < 0 ? 3 : missing)) : 0;
+    ? Math.max(0,Math.min(restored.step, missing < 0 ? 3 : missing)) : firstStep;
   const draftId = restored.draftId || crypto.randomUUID();
   let pending = restored.pending || null;
   let working = false;
@@ -51,17 +53,23 @@ export async function outreachFirstRun(ctx) {
       const emptyProfile = !expectedProfile.name && !expectedProfile.goal && !expectedProfile.preferences;
       const values = { name, goal:emptyProfile ? industry : expectedProfile.goal,
         preferences:emptyProfile ? 'School: '+school : expectedProfile.preferences };
-      if (Object.entries(values).some(([key,value]) => ctx.profile[key] !== value)) {
-        try { expectedProfile = await saveFirstRunProfile(ctx,values,expectedProfile); }
+      if (needsCompletion || Object.entries(values).some(([key,value]) => ctx.profile[key] !== value)) {
+        const save = expected => saveFirstRunProfile(ctx,values,expected,product);
+        try { expectedProfile = await save(expectedProfile); }
         catch (error) {
           if (error.status !== 409) throw error;
           // Another tab may already have saved these same confirmed answers.
           const latest = await api('/api/workspace/profile',{signal:ctx.signal});
           if (Object.entries(values).some(([key,value]) => latest.profile[key] !== value)) throw error;
-          expectedProfile = latest.profile;
-          Object.assign(ctx.profile,latest.profile);
-          ctx.profileSaved?.(latest);
+          if (latest.firstRunEligibleByProduct?.[product] === true) {
+            expectedProfile = await save(latest.profile);
+          } else {
+            expectedProfile = latest.profile;
+            Object.assign(ctx.profile,latest.profile);
+            ctx.profileSaved?.(latest);
+          }
         }
+        needsCompletion = false;
       }
       if (ctx.signal.aborted) return;
       if (!pending) {

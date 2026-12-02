@@ -13,33 +13,29 @@ const steps = [
 function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
-export function welcome(buttons,entry='home',auth={}) {
+export function welcome(buttons,entry='home') {
   const applying=['auto-apply','jobs','setup/auto-apply'].includes(entry);
   const outreach=['outreach','cold-email','setup/outreach'].includes(entry);
   const headline=applying?'Auto Apply':outreach?'Outreach':'Your Orbit workspace';
-  const introduction=applying?'Find an opening or bring a Lever posting. Review your application and track the employer’s receipt.'
-    :outreach?'Find people on LinkedIn and review personalized emails before they become Gmail drafts.'
-    :'Prepare job applications with Auto Apply and get in touch with the team through Outreach.';
-  const story=el('section',{class:'login-story'},
-    el('div',{class:'login-brand'},brand('/',34)),
-    el('div',{class:'login-story-copy'},el('h1',{},headline),el('p',{},introduction)),
-    el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
-  const chooseTool=el('nav',{class:'login-tools','aria-label':'Choose your workspace'},
-    el('a',{href:'#auto-apply','aria-current':applying?'page':null},'Auto Apply'),
-    el('a',{href:'#outreach','aria-current':applying?null:'page'},'Outreach'));
-  const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
+  const introduction=applying?'Find a role and prepare your application for review.'
+    :outreach?'Find people on LinkedIn and prepare a personal introduction.'
+    :'Apply for jobs and connect with people at the companies that interest you.';
+  return el('main',{id:'content',class:'workspace-sign-in',tabindex:'-1'},
     el('div',{class:'login-card'},
-      chooseTool,
-      el('h2',{id:'welcome-title'},'Log in'),
-      el('p',{class:'login-subtitle'},auth.linkedinEnabled
-        ? 'Continue with LinkedIn to create an Orbit account or sign in.'+(auth.googleClientId?' Already use Google with Orbit? Sign in with that account.':'')
-        : auth.googleClientId?'Continue with Google to create an Orbit account or sign in.':'Use your Orbit account to open your workspace.'),
-      buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
-      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each application and approve each Gmail draft.')),
-      el('nav',{class:'login-previews','aria-label':'Product previews'},
-        link('Preview Auto Apply','#preview/jobs','sample-entry'),
-        link('Preview Outreach','#preview/goal','sample-entry'))));
-  return el('main',{id:'content',class:'screen login-screen',tabindex:'-1'},story,account);
+      el('header',{},brand('/',38),el('h1',{},headline),el('p',{},introduction)),
+      el('section',{'aria-labelledby':'welcome-title'},
+        el('h2',{id:'welcome-title'},'Log in'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})),
+      link('Explore sample tasks','#preview/start','sample-entry')));
+}
+export function chooseFirstRun() {
+  const choice=(product,label,description)=>el('a',{href:'#setup/'+product},
+    el('strong',{},label),el('span',{},description));
+  return el('section',{class:'first-run first-run-choice','aria-labelledby':'first-run-title'},
+    el('header',{},el('orbit-native-orb',{size:76,state:'idle','aria-hidden':'true'}),
+      el('h1',{id:'first-run-title'},'What would you like to do first?')),
+    el('nav',{class:'native-guide-options sample-choices','aria-label':'Choose a tool'},
+      choice('auto-apply','Auto Apply','Find a role and prepare an application.'),
+      choice('outreach','Outreach','Find alumni and draft an introduction.')));
 }
 function evidenceRow(label,value,source) {
   return el('div',{class:'example-evidence'},el('dt',{},label),

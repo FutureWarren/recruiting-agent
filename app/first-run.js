@@ -43,9 +43,12 @@ export function leaveFirstRun(ctx, product, { keepDraft = false, destination = '
   deferFirstRun(ctx, product);
   location.hash = destination;
 }
-export async function saveFirstRunProfile(ctx, values, expectedProfile = ctx.profile) {
+export async function saveFirstRunProfile(ctx, values, expectedProfile = ctx.profile, product) {
+  // Earlier workspace APIs reject fields they don't recognize.
+  const body = { ...values, expectedProfile };
+  if (product && ctx.firstRunEligibleByProduct) body.onboardingProduct = product;
   const result = await api('/api/workspace/profile', {
-    method: 'PUT', signal: ctx.signal, body: { ...values, expectedProfile }
+    method: 'PUT', signal: ctx.signal, body
   });
   if (!ctx.signal.aborted) {
     Object.assign(ctx.profile, result.profile);

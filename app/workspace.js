@@ -1,5 +1,6 @@
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
+import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewBrowserSession, restoreBrowserSession } from './browser-session.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
@@ -10,9 +11,10 @@ import { applyFirstRun } from './apply-first-run.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 
-import { brand, welcome, sampleTask } from './welcome.js';
+import { brand, chooseFirstRun, welcome, sampleTask } from './welcome.js';
 
 const root=document.getElementById('workspace');
+const productKeys=['auto-apply','outreach'];
 const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
@@ -46,7 +48,8 @@ function signedOut() {
 }
 
 async function signOut() {
-  if(signingOut)return;
+  if(signingOut || !state)return;
+  const startingState=state, version=browserSessionVersion();
   signingOut=true;
   try {
     // Revoke the tracker cookie as well. Its logout route uses cookie CSRF
@@ -55,10 +58,14 @@ async function signOut() {
       if([401,403,404,503].includes(error.status))return null;
       throw error;
     });
+    if(state!==startingState || browserSessionVersion()!==version)return;
     if(me?.csrf) {
       const response=await fetch('/api/tracker/logout',{method:'POST',credentials:'same-origin',headers:{'X-Tracker-CSRF':me.csrf},redirect:'error'});
       if(!response.ok)throw Error('Tracker sign-out failed. Try again to sign out of both sessions.');
     }
+    if(state!==startingState || browserSessionVersion()!==version)return;
+    if(startingState.config.browserSessionEnabled)await endBrowserSession(startingState.owner,version);
+    if(state!==startingState)return;
     window.google?.accounts?.id?.disableAutoSelect();
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner);
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.apply');
@@ -85,10 +92,11 @@ function sessionOwner() {
   return owner;
 }
 function shell() {
-  const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#outreach'),
+  const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#home'),
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
-    link('Auto Apply','#auto-apply'),link('Outreach','#outreach'));
+    el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'),
+    el('a',{href:'#outreach','data-product':'outreach'},'Outreach'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
   nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
   const menu=el('details',{class:'account-menu'});
@@ -121,9 +129,23 @@ function renderGuest() {
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
   const [entry,product]=location.hash.slice(1).split('/');
-  root.replaceChildren(welcome(buttons,entry==='setup'?product:entry,auth));
+  root.replaceChildren(welcome(buttons,entry==='setup'?product:entry));
   document.title='Log in · Orbit';
-  if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
+  if(auth.googleClientId)void googleButton(google,auth.googleClientId,()=>boot(true),e=>announce(e.message,true)).catch(e=>announce(e.message,true));
+}
+function hasGuideDraft(product) {
+  return Number.isInteger(readFirstRun(state,product).step);
+}
+function shouldOpenGuide(product) {
+  if(isFirstRunDeferred(state,product))return false;
+  const eligible=state.firstRunEligibleByProduct?.[product] ?? state.firstRunEligible;
+  return hasGuideDraft(product) || (eligible && state.account.onboardingCompleted!==true);
+}
+function homeDestination() {
+  const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
+  if(drafts.length===1)return 'setup/'+drafts[0];
+  if(productKeys.every(shouldOpenGuide))return 'home';
+  return shouldOpenGuide('outreach')?'auto-apply':'outreach';
 }
 async function route() {
   controller?.abort();
@@ -137,11 +159,15 @@ async function route() {
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
-  const product=['auto-apply','jobs'].includes(name)?'auto-apply':['outreach','cold-email','home'].includes(name)?'outreach':null;
-  const setupProduct=name==='setup' && ['auto-apply','outreach'].includes(id) ? id : null;
+  const home=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
+  if(home?.startsWith('setup/')){
+    history.replaceState(null,'',location.pathname+location.search+'#'+home);
+    return route();
+  }
+  const product=['auto-apply','jobs'].includes(name)?'auto-apply':['outreach','cold-email'].includes(name)?'outreach':productKeys.includes(home)?home:null;
+  const setupProduct=name==='setup' && productKeys.includes(id) ? id : null;
   if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
-  const pendingResearch=product==='outreach' && readFirstRun(state,product).step===3;
-  if(product && (pendingResearch || (state.firstRunEligible && state.account.onboardingCompleted!==true)) && !isFirstRunDeferred(state,product)){
+  if(product && shouldOpenGuide(product)){
     history.replaceState(null,'',location.pathname+location.search+'#setup/'+product);
     return route();
   }
@@ -160,7 +186,9 @@ async function route() {
   const productLinks=root.querySelectorAll('.product-nav a');
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
-      if(a.hash==='#'+selected)a.setAttribute('aria-current',insideTask?'location':'page');
+      const tool=a.dataset.product;
+      a.setAttribute('href',(setupProduct?'#setup/':'#')+tool);
+      if(tool===selected)a.setAttribute('aria-current',insideTask?'location':'page');
       else a.removeAttribute('aria-current');
     }
   };
@@ -174,7 +202,8 @@ async function route() {
     const ctx={...state,signOut,signal,rememberTask(task){
       if(task?.id===id && !signal.aborted)rememberTask(state.owner,task);
     },profileSaved(result){
-      state.firstRunEligible=false;
+      state.firstRunEligible=result.firstRunEligible===true;
+      state.firstRunEligibleByProduct=result.firstRunEligibleByProduct;
       if(typeof result.applicationEmail==='string')state.applicationEmail=result.applicationEmail;
     }};
     let content;
@@ -183,6 +212,7 @@ async function route() {
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
     else if(product==='auto-apply')content=await applicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
+    else if(home==='home')content=chooseFirstRun();
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;
@@ -233,24 +263,33 @@ async function route() {
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
   }
 }
-async function boot() {
+async function boot(providerSignIn=false) {
   const revision=++bootVersion;
   if(!session() && location.hash.split('/')[0]==='#preview' && !location.search){renderSample();return;}
   try {
-    await finishLinkedIn();
+    const linkedInSignIn=await finishLinkedIn();
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
     publicAuth=auth;
-    if(!session()) { await route();return; }
+    if(config.browserSessionEnabled)await restoreBrowserSession(providerSignIn===true || linkedInSignIn===true);
+    if(revision!==bootVersion)return;
+    if(!session()) {
+      controller?.abort();prepController?.abort();state=null;
+      await route();return;
+    }
     const me=await api('/api/me');
     if(revision!==bootVersion)return;
     if(!me.account){setSession('');return signedOut();}
-    if(me.token)setSession(me.token);
-    const {profile,firstRunEligible,applicationEmail}=await api('/api/workspace/profile');
+    if(me.token){
+      if(config.browserSessionEnabled)await renewBrowserSession(me.token);
+      else setSession(me.token);
+    }
+    if(revision!==bootVersion)return;
+    const {profile,firstRunEligible,firstRunEligibleByProduct,applicationEmail}=await api('/api/workspace/profile');
     if(revision!==bootVersion)return;
     const owner=sessionOwner();
-    state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,
+    state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,firstRunEligibleByProduct,
       applicationEmail:applicationEmail || '',supportsApplicationEmail:typeof applicationEmail==='string'};
     if(!location.hash && window.OrbitNetworkingBridge?.read()?.goal){
       history.replaceState(null,'',location.pathname+location.search+'#outreach');
@@ -264,15 +303,14 @@ async function boot() {
       }
     }
     if(!location.hash){
-      const drafts=['auto-apply','outreach'].filter(product=>!isFirstRunDeferred(state,product) && Number.isInteger(readFirstRun(state,product).step));
-      history.replaceState(null,'',location.pathname+location.search+(drafts.length===1?'#setup/'+drafts[0]:'#outreach'));
+      history.replaceState(null,'',location.pathname+location.search+'#'+homeDestination());
     }
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
   } catch(error) {
     if(revision!==bootVersion)return;
-    root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',boot,true))));
+    root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',()=>boot(),true))));
   }
 }
 document.querySelector('.skip').addEventListener('click',event=>{
@@ -280,16 +318,18 @@ document.querySelector('.skip').addEventListener('click',event=>{
 });
 window.addEventListener('hashchange',route);
 window.addEventListener('orbit:signed-out',signedOut);
+observeBrowserSession(()=>{setSession('');signedOut();});
 window.addEventListener('orbit:profile-updated',async()=>{
   const ownerState=state;
   try {
-    const {profile,firstRunEligible,applicationEmail}=await api('/api/workspace/profile');
+    const {profile,firstRunEligible,firstRunEligibleByProduct,applicationEmail}=await api('/api/workspace/profile');
     if(state===ownerState && state){
       Object.assign(state.profile,profile);
       state.firstRunEligible=firstRunEligible===true;
+      state.firstRunEligibleByProduct=firstRunEligibleByProduct;
       if(typeof applicationEmail==='string')state.applicationEmail=applicationEmail;
     }
   } catch(error){if(state===ownerState)announce(error.message,true);}
 });
-window.addEventListener('pageshow',event=>{if(event.persisted)void boot();});
+window.addEventListener('pageshow',event=>{if(event.persisted)signedOut();});
 void boot();

@@ -18,14 +18,18 @@ main:focus{outline:none}
 .brand{display:inline-flex;align-items:center;gap:9px;border:0;color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.025em;text-decoration:none;white-space:nowrap}
 orbit-native-orb{display:inline-flex;flex:none;vertical-align:middle}
 orbit-native-demo{display:block}
-#workspace>.login-screen{min-height:100dvh;height:auto}
-.login-account{min-width:0}
-.login-story-copy h1,.login-story-copy p,.login-card h2,.login-card p{margin-bottom:0}
-.login-actions{display:grid;gap:9px;margin-top:26px}
+.workspace-sign-in{display:grid;min-height:100dvh;place-items:center;padding:24px 16px;background:var(--material-stage)}
+.workspace-sign-in .login-card{width:min(100%,420px);min-width:0}
+.workspace-sign-in .brand{width:fit-content}
+.workspace-sign-in h1{font:600 clamp(28px,5vw,36px)/1.1 var(--font-sans);letter-spacing:-.045em;margin:20px 0 8px}
+.workspace-sign-in header p{color:var(--ink-2);font-size:14px;line-height:1.55;margin:0}
+.workspace-sign-in section{border-top:1px solid var(--border);margin-top:22px;padding-top:18px}
+.workspace-sign-in .login-card h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.workspace-sign-in .sample-entry{display:inline-block;margin-top:18px;color:var(--ink-2)}
+.login-actions{display:grid;gap:9px;margin-top:14px}
 .login-actions .primary,.login-actions .secondary{width:100%;min-height:36px}
 .google-action{width:100%;min-height:40px}
 .sample-entry{font-size:13px;font-weight:550}
-.login-card .login-how-it-works{margin-bottom:16px}
 .shell,.sample-wrap{min-height:100dvh;background:var(--material-stage)}
 .web-topbar{display:flex;align-items:center;gap:12px;height:58px;padding:0 27px 0 clamp(20px,6.9vw,88px);border-bottom:1px solid var(--border);position:relative;z-index:5}
 .workspace-nav{display:flex;align-items:center;gap:2px;margin-left:auto}
@@ -130,19 +134,6 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
   .example-evidence{grid-template-columns:1fr;gap:2px}
   .setup,.composer-foot{flex-direction:column;align-items:flex-start}
 }
-@media(max-width:900px){
-  #workspace>.login-screen{display:flex;flex-direction:column;align-items:stretch;overflow:visible}
-  #workspace .login-story{padding:22px 22px 0;overflow:visible}
-  #workspace .login-story-copy{margin-top:16px}
-  #workspace .login-story-copy h1{font-size:clamp(30px,6vw,44px);max-width:600px}
-  #workspace .login-story-copy p{font-size:14px;margin-top:10px}
-  #workspace .login-account{padding:18px 20px 30px;display:block;overflow:visible}
-  #workspace .login-card{max-width:560px;margin:auto;padding:23px}
-  #workspace .login-demo{margin:18px 0 0}
-  #workspace .login-demo .hero-loop{margin:auto}
-}
-@media(max-width:600px){
-  #workspace .login-demo{display:none}
-  #workspace .login-story{border-right:0}
-  #workspace .login-card .login-how-it-works{margin-top:15px}
+@media(max-width:480px){
+  #workspace .workspace-sign-in .login-card{padding:24px}
 }

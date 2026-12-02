@@ -56,7 +56,10 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(path==='/api/auth/google'){assert.equal(body.idToken,'local-fixture');return respond({token,account});}
       if(req.headers().authorization!=='Bearer '+token)return respond({error:'sign in'},401);
       if(path==='/api/me')return respond({account});
-      if(path==='/api/workspace/profile'){if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}return respond({profile});}
+      if(path==='/api/workspace/profile'){
+        if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}
+        return respond({profile,firstRunEligible:!profile.name && !task,firstRunEligibleByProduct:{'auto-apply':true,outreach:!task}});
+      }
       if(path==='/api/profile/resume'){
         if(method==='PUT')assert.equal(body.attachToOutreach,'preserve');
         return respond({resume:method==='PUT'?{filename:body.filename}:null});
@@ -110,6 +113,8 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
+    await page.getByRole('main').getByRole('link',{name:/Outreach/}).click();
+    await page.getByRole('button',{name:'I have something specific in mind'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Your name').fill('Test Student');
     await page.getByLabel('Recruiting goal').fill('Build a network');

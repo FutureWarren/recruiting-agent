@@ -18,6 +18,7 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
   await context.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
   let page=await context.newPage();
   const calls=[], planRequests=[], taskRequests=[], unexpected=[];
+  const firstRunEligibleByProduct={'auto-apply':true,outreach:true};
   let profile={name:'',goal:'',preferences:'',savedGoals:[]},task;
   await context.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method();
@@ -31,13 +32,15 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
     if(path==='/api/workspace/outreach-preparation/pending')return send({id:null});
     if(path==='/api/workspace/profile'){
       if(method==='PUT'){
-        const {expectedProfile,...values}=req.postDataJSON();
+        const {expectedProfile,onboardingProduct,...values}=req.postDataJSON();
         if(Object.keys(profile).some(key=>JSON.stringify(expectedProfile[key])!==JSON.stringify(profile[key]))) {
           return send({error:'The profile has changed.'},409);
         }
+        assert.equal(onboardingProduct,'outreach');
+        firstRunEligibleByProduct[onboardingProduct]=false;
         Object.assign(profile,values);
       }
-      return send({profile,firstRunEligible:!profile.name});
+      return send({profile,firstRunEligible:!profile.name,firstRunEligibleByProduct});
     }
     if(path==='/api/workspace/tasks' && method==='GET')return send({tasks:task?[task]:[]});
     if(path==='/api/workspace/plan'){
@@ -61,7 +64,11 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
     if(path==='/api/workspace/tasks/'+id+'/outreach')return send({drafts:[]});
     unexpected.push([path,method]);return send({},404);
   });
-  await page.goto(server.base+'/app/');
+  await page.goto(server.base+'/app/#home');
+  const main=page.getByRole('main');
+  await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+  await main.getByRole('link',{name:/Auto Apply/}).waitFor();
+  await main.getByRole('link',{name:/Outreach/}).click();
   await page.getByRole('heading',{name:'What’s your name?'}).waitFor();
   await page.getByLabel('Your name',{exact:true}).fill('Sam Example');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
@@ -109,6 +116,21 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
   assert.equal(taskRequests.length,3);
   assert.deepEqual(taskRequests[2],taskRequests[0]);
   assert.deepEqual(unexpected,[]);
+  const writesAfterResearch=[...calls];
   await page.getByRole('link',{name:'Finish for now'}).click();
   await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await page.reload();
+  const repeat=page.getByRole('main').locator('a[href="#setup/outreach"]');
+  await repeat.waitFor();
+  const products=page.getByRole('navigation',{name:'Workspace tools'});
+  await products.getByRole('link',{name:'Auto Apply',exact:true}).click();
+  await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
+  assert.equal(await page.getByLabel('Your name').inputValue(),'Sam Example');
+  await page.goto(server.base+'/app/#outreach');
+  await repeat.click();
+  await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Sam Example');
+  assert.deepEqual(calls,writesAfterResearch);
+  assert.deepEqual(unexpected,[]);
 });

@@ -62,7 +62,7 @@ export async function network(ctx) {
     if(!hasRows && term)empty.append(el('section',{class:'network-empty'},el('h2',{},'No contacts match your search'),action('Clear search',()=>{query.value='';return fetchPage();},true)));
     if(!hasRows && !term)empty.append(el('section',{class:'network-empty'},el('orbit-native-orb',{size:42,'aria-hidden':'true'}),
       el('h2',{},'Save your first contact'),muted('Start a networking task, then choose Save to My Network on a person you want to follow up with.'),
-      el('div',{class:'actions'},link('Start a networking task','#home','primary'),link('Review existing tasks','#history','secondary'))));
+      el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
     next.replaceChildren(...(reply.nextCursor?[action('Load more',()=>fetchPage(reply.nextCursor),true)]:[]));
   };
   form.addEventListener('submit',event=>{event.preventDefault();fetchPage().catch(e=>{if(!ctx.signal.aborted)announce(e.message,true);});});

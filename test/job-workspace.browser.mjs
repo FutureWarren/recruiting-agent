@@ -17,18 +17,52 @@ async function checkMobileNavigation(page) {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page fits the viewport');
 }
 
-test('old workspace links retain product-specific sign-in and previews',async()=>{
+test('neutral and product links show the same sign-in and open the two sample journeys',async()=>{
   const server=await serve(),browser=await chromium.launch();
   try {
-    const page=await browser.newPage();
+    const page=await browser.newPage({viewport:{width:360,height:760}});
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>{
+      window.google={accounts:{id:{initialize(){},renderButton(container,{width}){
+        const button=document.createElement('button');
+        button.textContent='Continue with Google';
+        button.style.width=width+'px';
+        container.append(button);
+      }}}};
+    });
     await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
-    await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true}}));
-    for(const [route,name] of [['jobs','Auto Apply'],['cold-email','Outreach']]) {
-      await page.goto(server.base+'/app/#'+route);
-      await page.getByRole('heading',{name,exact:true}).waitFor();
+    await page.route('**/api/auth/config',route=>route.fulfill({json:{
+      accountsEnabled:true,linkedinEnabled:true,googleClientId:'fixture'
+    }}));
+    for(const [hash,headline] of [['','Your Orbit workspace'],['#jobs','Auto Apply'],['#cold-email','Outreach'],
+      ['#auto-apply','Auto Apply'],['#outreach','Outreach']]) {
+      await page.goto(server.base+'/app/'+hash);
       await page.getByRole('heading',{name:'Log in',exact:true}).waitFor();
-      assert.equal(await page.getByRole('link',{name:'Preview Auto Apply'}).getAttribute('href'),'#preview/jobs');
-      assert.equal(await page.getByRole('link',{name:'Preview Outreach'}).getAttribute('href'),'#preview/goal');
+      await page.getByRole('heading',{level:1,name:headline,exact:true}).waitFor();
+      const signIn=page.getByRole('button',{name:'Continue with LinkedIn',exact:true});
+      const googleSignIn=page.getByRole('button',{name:'Continue with Google',exact:true});
+      const samples=page.getByRole('link',{name:'Explore sample tasks'});
+      await signIn.waitFor();
+      await googleSignIn.waitFor();
+      await samples.waitFor();
+      assert.equal(await page.locator('orbit-native-demo').count(),0);
+      assert.equal(await page.getByRole('link',{name:'Auto Apply',exact:true}).count(),0);
+      assert.equal(await page.getByRole('link',{name:'Outreach',exact:true}).count(),0);
+      assert.equal(await page.locator('a[href^="#preview/"]').count(),1);
+      assert.equal(await samples.getAttribute('href'),'#preview/start');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      for(const action of [signIn,googleSignIn,samples]) {
+        const box=await action.boundingBox();
+        assert.ok(box.x>=0 && box.x+box.width<=360,'Mobile sign-in and sample links fit on screen');
+      }
+    }
+    await page.getByRole('link',{name:'Explore sample tasks'}).click();
+    for(const [label,hash] of [['Auto Apply','#preview/jobs'],['Outreach','#preview/goal']]) {
+      const sample=page.getByRole('link',{name:new RegExp('^'+label)});
+      assert.equal(await sample.getAttribute('href'),hash);
+      await sample.click();
+      await page.getByRole('heading',{name:label,exact:true}).waitFor();
+      await page.getByRole('link',{name:'Explore both workflows'}).click();
     }
   } finally {await browser.close();await server.close();}
 });

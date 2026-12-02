@@ -28,6 +28,7 @@ export async function finishLinkedIn() {
     flowId:pending.flowId, verifier:pending.verifier, code:params.get('code')
   }});
   setSession(reply.token);
+  return true;
 }
 
 export async function googleButton(element, clientId, onLogin, onError) {

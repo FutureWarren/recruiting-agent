@@ -1,6 +1,6 @@
 import { jobTask } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
-import { isFirstRunDeferred, readFirstRun } from './first-run.js';
+import { deferFirstRun, readFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -120,9 +120,6 @@ export async function outreachPage(ctx) {
     el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.')));
   else settings.append(muted('You can review the people found and prepare outreach from their results.'));
   if(!profile?.name || !profile?.goal)settings.append(link('Add your background →','#profile'));
-  if(isFirstRunDeferred(ctx,'outreach') && (ctx.firstRunEligible || Number.isInteger(readFirstRun(ctx,'outreach').step))) {
-    settings.append(link('Continue your first alumni search','#setup/outreach'));
-  }
   form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -180,7 +177,9 @@ export async function outreachPage(ctx) {
   return el('div',{class:'outreach-home outreach-page'},
     el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'Who would you like to email?'),
       el('p',{id:'outreach-audience-help'},'Describe the people you want to meet and what you’d like to ask.')),
-    choices,form,el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity);
+    choices,form,el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),
+    el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
+      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity);
 }
 
 export async function historyView(ctx) {
@@ -188,9 +187,14 @@ export async function historyView(ctx) {
   const jobsEnabled=ctx.config.capabilities?.job_search?.status==='Integrated';
   const showSaved=()=>{
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
-      el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);location.hash='outreach';},true),
+      el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{
+          sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);
+          deferFirstRun(ctx,'outreach');
+          location.hash='outreach';
+        },true),
         jobsEnabled?action('Use in Auto Apply',()=>{
           sessionStorage.setItem('orbit.web.reuse-application.'+ctx.owner,value);
+          deferFirstRun(ctx,'auto-apply');
           location.hash='auto-apply';
         },true):null,
         action('Remove',async()=>{

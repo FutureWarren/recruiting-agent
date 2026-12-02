@@ -1,4 +1,4 @@
-// Sessions are tab scoped. The API always authenticates the caller independently.
+// Each tab presents its own bearer to the API after reconciling the browser session.
 const SESSION_KEY = 'orbit.web.session.v1';
 export const session = () => sessionStorage.getItem(SESSION_KEY) || '';
 export function setSession(value) {

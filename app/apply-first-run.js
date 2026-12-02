@@ -111,7 +111,7 @@ export function applyFirstRun(ctx) {
         await saveFirstRunProfile(ctx, {
           name: draft.name.trim(), goal: newProfile ? goal : expected.goal || '',
           preferences: expected.preferences || '', ...emailValues()
-        }, expected);
+        }, expected, product);
         if (ctx.signal.aborted) return;
         let editor;
         try { editor = JSON.parse(sessionStorage.getItem(editorKey)) || {}; } catch { editor = {}; }
