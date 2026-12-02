@@ -7,7 +7,7 @@ const { serve } = await import('./static-server.mjs');
 const id='c498deab-361a-4c7b-aba2-35003cc3de52';
 const profileUrl='https://www.linkedin.com/in/example-alum';
 
-test('Outreach onboarding resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+test('A returning unfinished alumni intake resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
   const server=await serve();
   t.after(()=>server.close());
   const browser=await chromium.launch();
@@ -64,11 +64,8 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
     if(path==='/api/workspace/tasks/'+id+'/outreach')return send({drafts:[]});
     unexpected.push([path,method]);return send({},404);
   });
-  await page.goto(server.base+'/app/#home');
+  await page.goto(server.base+'/app/#details/outreach');
   const main=page.getByRole('main');
-  await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
-  await main.getByRole('link',{name:/Auto Apply/}).waitFor();
-  await main.getByRole('link',{name:/Outreach/}).click();
   await page.getByRole('heading',{name:'What’s your name?'}).waitFor();
   await page.getByLabel('Your name',{exact:true}).fill('Sam Example');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
@@ -123,13 +120,13 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
   const repeat=page.getByRole('main').locator('a[href="#setup/outreach"]');
   await repeat.waitFor();
   const products=page.getByRole('navigation',{name:'Workspace tools'});
-  await products.getByRole('link',{name:'Auto Apply',exact:true}).click();
+  await page.goto(server.base+'/app/#details/auto-apply');
   await page.getByLabel('Job title').fill('Design fellow');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
   assert.equal(await page.getByLabel('Your name').inputValue(),'Sam Example');
   await page.goto(server.base+'/app/#outreach');
-  await repeat.click();
+  await page.goto(server.base+'/app/#details/outreach');
   await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
   await page.getByRole('button',{name:'Back',exact:true}).click();
   assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Sam Example');

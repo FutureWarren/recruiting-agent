@@ -40,6 +40,6 @@ export function applyProfileTransfer(ctx, fromSetup) {
   });
   return el('details', { class: 'extension-guide' },
     el('summary', {}, 'Use these details in Orbit Apply'),
-    muted('Download your name and application email for the Orbit Apply extension. Its saved answers and résumés stay in Chrome. Website tasks use the separate Orbit Browser Connection above.'),
+    muted('Download your name and application email for the Orbit Apply extension. In the side panel, choose Apply → Your application profile to review them. Saved application answers and local résumés stay in this Chrome profile.'),
     form);
 }

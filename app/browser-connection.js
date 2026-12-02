@@ -1,3 +1,4 @@
+import { platformGuide } from './platform-guide.js';
 import { markBrowserHandoff } from './task-return.js';
 import { api } from './api.js';
 import { el, action, muted, link, announce } from './ui.js';
@@ -10,18 +11,18 @@ const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 function extensionMessage(extensionId,type,extra={}) {
   const runtime=window.chrome?.runtime;
   if(!/^[a-p]{32}$/.test(extensionId) || !runtime?.sendMessage) {
-    throw Error('Open this page in desktop Chrome and reload it after installing Orbit Browser Connection.');
+    throw Error('Open this page in desktop Chrome and reload it after installing Orbit Apply.');
   }
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),type==='orbit-connect'?25000:4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
-        if(runtime.lastError) return reject(Error('Orbit Browser Connection could not be reached. Check that it is enabled in this Chrome profile and reload this page.'));
-        if(type==='orbit-installed-ping' && response?.installed===true && response.extensionId===extensionId) return resolve();
+        if(runtime.lastError) return reject(Error('Orbit Apply could not be reached. Check that it is enabled in this Chrome profile and reload this page.'));
+        if(type==='orbit-installed-ping' && response?.installed===true && response.extensionId===extensionId) return resolve(response);
         if(type==='orbit-connect' && response?.connected===true) return resolve();
         if(response?.error==='Disconnect this browser before pairing it again.') {
-          return reject(Error('This Chrome profile already has an Orbit connection. To switch accounts, open Orbit Browser Connection, choose Disconnect account, then connect here again.'));
+          return reject(Error('This Chrome profile already has an Orbit connection. To switch accounts, open Orbit Apply, choose Disconnect account, then connect here again.'));
         }
         reject(Error('Chrome could not complete the connection. Open the extension to check its status, then try again.'));
       });
@@ -32,7 +33,7 @@ function extensionMessage(extensionId,type,extra={}) {
 }
 
 function previewInstallation() {
-  const download=el('a',{href:'/app/assets/orbit-browser.zip',download:'orbit-browser.zip'},'Download Orbit Browser Connection');
+  const download=el('a',{href:'/app/assets/orbit-apply-preview.zip',download:'orbit-apply-preview.zip'},'Download Orbit Apply for staging');
   return el('details',{class:'extension-guide'},el('summary',{},'Install the preview extension'),
     el('ol',{},
       el('li',{},download,' and unzip the file on the computer where you use Chrome.'),
@@ -52,7 +53,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const icon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'↗');
   const section=el('section',{class:'service-section'},el('div',{class:'service-heading'},icon,el('h2',{},'Chrome extension')));
   const accountState=el('p',{class:'connection-state',role:'status'},'Checking account connection…');
-  const installation=el('p',{class:'muted',role:'status'},'Looking for Orbit Browser Connection in this browser…');
+  const installation=el('p',{class:'muted',role:'status'},'Looking for Orbit Apply in this browser…');
   const hint=muted('');
   const guide=packaged?previewInstallation():null;
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
@@ -109,7 +110,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }),true);
   disconnect.hidden=true;
   const refreshButton=action('Refresh connection',()=>refresh(true),true);
-  let installed,justPaired=false,status='',pending,timer,interval=12000,installRequest;
+  let hasPanel=false,installed,justPaired=false,status='',pending,timer,interval=12000,installRequest;
 
   async function changeConnection(change) {
     if(connect.disabled || disconnect.disabled)return;
@@ -118,9 +119,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   function showInstall(found) {
     if(guide && found!==installed)guide.open=!found;
-    if(guide && taskId)guide.hidden=found;
+    if(guide && taskId)guide.hidden=found && hasPanel;
     installed=found;
-    installation.textContent=found?'Orbit Browser Connection is installed in this Chrome profile.':
+    installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
       packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':
         'Extension not detected in this browser. Load the extension supplied by your workspace in desktop Chrome, then reload this page.';
     updateConnect();
@@ -132,7 +133,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   function checkInstall() {
     if(!installRequest)installRequest=Promise.resolve().then(()=>extensionMessage(extensionId,'orbit-installed-ping'))
-      .then(()=>true,()=>false).then(found=>{if(!ctx.signal.aborted)showInstall(found);})
+      .then(result=>{hasPanel=result.orbitApplyPanel===true;return true;},()=>false).then(found=>{if(!ctx.signal.aborted)showInstall(found);})
       .finally(()=>{installRequest=null;});
     return installRequest;
   }
@@ -153,9 +154,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(target)target.className=online && !linkedInReady?'primary':'secondary';
     if(scoped)connect.className=online?'secondary':'primary';
     const detail=apply
-      ? posting?'In this employer form, open Orbit Browser Connection and choose “Use this application tab”. Choose “Check authorized form” on this task after authorizing the tab.'
+      ? posting?'In this employer form, open Orbit Apply and choose “Use this application tab”. Choose “Check authorized form” on this task after authorizing the tab.'
         :'After you choose a role in Auto Apply, open its employer form in the connected Chrome profile and choose “Use this application tab” in the extension.'
-      :'In the connected Chrome profile, open a signed-in LinkedIn tab. Open Orbit Browser Connection from the Extensions menu and choose “Use this LinkedIn tab”.';
+      :'In the connected Chrome profile, open a signed-in LinkedIn tab. Open Orbit Apply from the Extensions menu and choose “Use this LinkedIn tab”.';
     let message,help;
     if(linkedInReady) {
       message='Ready · LinkedIn tab authorized';
@@ -165,14 +166,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       message='A Chrome extension is connected to this Orbit account.';
       help=!apply && data.authorizedTabs?.linkedin>0?'The selected LinkedIn tab is being checked. If LinkedIn asks for verification, finish it in that tab and authorize the tab again.':detail;
     } else if(waiting) {
-      message='Reconnecting to Orbit Browser Connection…';
+      message='Reconnecting to Orbit Apply…';
       help='Open the Chrome profile you previously connected and keep it online. Orbit checks again automatically.';
     } else {
       message='No Chrome connection for this Orbit account.';
       help=installed===false?'After installing, reload this page and choose Connect extension. Your task stays here.':'Choose Connect extension in the Chrome profile you want to use.';
     }
     if(accountState.textContent!==message)accountState.textContent=message;
-    if(taskId && online && !linkedInReady)help+=' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
+    if(taskId && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Outreach for tab controls and your search.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
     if(hint.textContent!==help)hint.textContent=help;
     accountState.dataset.phase=(linkedInReady || (apply && online))?'ready':online || waiting?'waiting':'idle';
     icon.textContent=online?'✓':'↗';
@@ -213,6 +214,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   section.append(el('div',{class:'actions'},resume,target,connect,next,refreshButton,manage?null:disconnect));
   if(manage){manage.hidden=true;manage.append(disconnect);section.append(manage);}
   if(apply && !taskId)section.append(applyProfileTransfer(ctx,fromSetup));
+  if(scoped)section.append(platformGuide(taskId,product || 'outreach',2));
   if(extensionId) {
     window.addEventListener('focus',()=>void refresh(true),{signal:ctx.signal});
     document.addEventListener('visibilitychange',()=>{

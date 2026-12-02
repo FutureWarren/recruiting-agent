@@ -7,11 +7,12 @@ import { outreachPage, historyView, taskView } from './tasks.js';
 import { applicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
+import { firstOpportunity } from './first-opportunity.js';
 import { applyFirstRun } from './apply-first-run.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 
-import { brand, chooseFirstRun, welcome, sampleTask } from './welcome.js';
+import { brand, welcome, sampleTask } from './welcome.js';
 
 const root=document.getElementById('workspace');
 const productKeys=['auto-apply','outreach'];
@@ -81,7 +82,7 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     localStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
-    for(const product of ['auto-apply','outreach'])clearFirstRun(state,product);
+    for(const product of ['auto-apply','outreach','opportunity'])clearFirstRun(state,product);
     localStorage.removeItem('orbit.web.apply-target.'+state.owner);
     clearBrowserHandoff(state.owner);
     forgetTask(state.owner);
@@ -130,12 +131,19 @@ function renderSample() {
 }
 function renderGuest() {
   if(!publicAuth)return;
+  if(new URLSearchParams(location.search).has('panel') && self!==top){
+    root.replaceChildren(el('main',{id:'content',class:'workspace-sign-in'},card(h('Sign in to Orbit'),
+      muted('Sign in once in this Chrome profile, then return to your panel.'),
+      el('a',{href:'/app/#outreach',target:'_blank',rel:'noopener',class:'primary'},'Sign in to Orbit'),
+      action('Check sign-in',()=>boot(),true))));
+    return;
+  }
   const auth=publicAuth, buttons=el('div',{class:'login-actions'}), google=el('div',{class:'google-action'});
   if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
   const [entry,product]=location.hash.slice(1).split('/');
-  root.replaceChildren(welcome(buttons,entry==='setup'?product:entry));
+  root.replaceChildren(welcome(buttons,['start','setup','details'].includes(entry)?product:entry));
   document.title='Log in · Orbit';
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,()=>boot(true),e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
@@ -143,14 +151,17 @@ function hasGuideDraft(product) {
   return Number.isInteger(readFirstRun(state,product).step);
 }
 function shouldOpenGuide(product) {
-  if(isFirstRunDeferred(state,product))return false;
+  const intake=readFirstRun(state,'opportunity');
+  if(intake.completed || intake.dismissed || isFirstRunDeferred(state,product))return false;
   const eligible=state.firstRunEligibleByProduct?.[product] ?? (state.firstRunEligible && state.account.onboardingCompleted!==true);
   return hasGuideDraft(product) || eligible;
 }
 function homeDestination() {
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
   if(drafts.length===1)return 'setup/'+drafts[0];
-  if(productKeys.every(shouldOpenGuide))return 'home';
+  const draft=readFirstRun(state,'opportunity');
+  if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
+  if(productKeys.every(shouldOpenGuide))return 'start';
   return shouldOpenGuide('outreach')?'auto-apply':'outreach';
 }
 async function route() {
@@ -166,15 +177,18 @@ async function route() {
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
   const home=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
-  if(home?.startsWith('setup/')){
+  if(home?.startsWith('setup/') || home?.startsWith('start')){
     history.replaceState(null,'',location.pathname+location.search+'#'+home);
     return route();
   }
   const product=['auto-apply','jobs'].includes(name)?'auto-apply':['outreach','cold-email'].includes(name)?'outreach':productKeys.includes(home)?home:null;
-  const setupProduct=name==='setup' && productKeys.includes(id) ? id : null;
+  const explicitSetup=productKeys.includes(id) && (name==='setup' || name==='details');
+  const setupProduct=explicitSetup && (name==='details' || hasGuideDraft(id)) ? id : null;
+  const intro=name==='start' || name==='choose' || (explicitSetup && !setupProduct);
+  const introProduct=intro ? (id==='outreach'?'outreach':'auto-apply') : null;
   if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
   if(product && shouldOpenGuide(product)){
-    history.replaceState(null,'',location.pathname+location.search+'#setup/'+product);
+    history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
@@ -207,13 +221,13 @@ async function route() {
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
       const tool=a.dataset.product;
-      const openSetup=setupProduct && (tool===setupProduct || hasGuideDraft(tool) || state.firstRunEligibleByProduct?.[tool]!==false);
-      a.setAttribute('href',(openSetup?'#setup/':'#')+tool);
+      const prefix=intro ? '#start/' : setupProduct && (tool===setupProduct || hasGuideDraft(tool)) ? '#setup/' : '#';
+      a.setAttribute('href',prefix+tool);
       if(tool===selected)a.setAttribute('aria-current',insideTask?'location':'page');
       else a.removeAttribute('aria-current');
     }
   };
-  markProduct(setupProduct || product);
+  markProduct(introProduct || setupProduct || product);
   for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
@@ -228,19 +242,34 @@ async function route() {
       if(typeof result.applicationEmail==='string')state.applicationEmail=result.applicationEmail;
     }};
     let content;
+    if(name==='panel' && id==='outreach'){
+      const pending=await resumableTask(state.owner,true) || await resumableTask(state.owner);
+      if(signal.aborted)return;
+      const answers=readFirstRun(ctx,'opportunity');
+      let destination=pending?.kind==='web_people_search'?'task/'+pending.id:null;
+      if(!destination && validTaskId(answers.peopleTaskId)){
+        try {const {task}=await api('/api/workspace/tasks/'+answers.peopleTaskId,{signal});
+          if(task?.id===answers.peopleTaskId && task.kind==='web_people_search')destination='task/'+task.id;
+        }catch(e){if(![403,404].includes(e.status))throw e;}
+      }
+      if(signal.aborted)return;
+      history.replaceState(null,'',location.pathname+location.search+'#'+(destination || 'outreach'));
+      return route();
+    }
     if(setupProduct)resumeFirstRun(ctx,setupProduct);
-    if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
+    if(intro)content=firstOpportunity(ctx,introProduct);
+    else if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
     else if(product==='auto-apply')content=await applicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
-    else if(home==='home' || name==='choose')content=chooseFirstRun(name==='choose');
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;
       content=await taskView(ctx,id,verified);
     }
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
-    else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id);
+    else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id,section);
+    else if(name==='profile' && id==='resume')content=await profileView(ctx,null,'resume');
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await prompter(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
@@ -313,15 +342,18 @@ async function boot(providerSignIn=false) {
     const owner=sessionOwner();
     state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,firstRunEligibleByProduct,
       applicationEmail:applicationEmail || '',supportsApplicationEmail:typeof applicationEmail==='string'};
-    if((providerSignIn || linkedInSignIn) && ['', '#home'].includes(location.hash) && !window.OrbitNetworkingBridge?.read()?.goal
-      && !productKeys.some(p=>hasGuideDraft(p)) && productKeys.every(shouldOpenGuide)){
-      history.replaceState(null,'',location.pathname+location.search+'#choose');
-    }
     if(!location.hash && window.OrbitNetworkingBridge?.read()?.goal){
       history.replaceState(null,'',location.pathname+location.search+'#outreach');
     }
     if(!location.hash){
-      const task=await resumableTask(owner,true) || await resumableTask(owner);
+      let task=await resumableTask(owner,true) || await resumableTask(owner);
+      const intake=readFirstRun(state,'opportunity');
+      if(!task && validTaskId(intake.taskId)){
+        try {
+          const result=await api('/api/workspace/tasks/'+intake.taskId);
+          if(result.task?.id===intake.taskId)task=result.task;
+        } catch { /* History remains available if a previous result cannot be opened. */ }
+      }
       if(revision!==bootVersion)return;
       if(task && !location.hash){
         state.returnTask=task;

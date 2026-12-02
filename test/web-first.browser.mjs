@@ -113,8 +113,8 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
-    await page.getByRole('main').getByRole('link',{name:/Outreach/}).click();
-    await page.getByRole('button',{name:'I have something specific in mind'}).click();
+    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
+    await page.getByRole('button',{name:'Write a custom search'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Your name').fill('Test Student');
     await page.getByLabel('Recruiting goal').fill('Build a network');

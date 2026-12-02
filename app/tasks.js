@@ -1,4 +1,5 @@
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
+import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
@@ -260,6 +261,11 @@ async function resultView(person, draft, task, ctx) {
     el('span',{class:'native-initials','aria-hidden':'true'},initials),el('div',{},el('h3',{},person.name),role?muted(role):null),
     el('span',{class:'native-result-tone','data-match':String(matched)},matched?(task.firstResearch?'School verified':'Matched'):'Unverified')));
   result.append(el('a',{class:'native-profile-link',href:profileUrl,target:'_blank',rel:'noopener noreferrer'},'View LinkedIn profile'));
+  if(person.company?.trim()){
+    const careers=new URL('https://www.google.com/search');
+    careers.searchParams.set('q',person.company.trim()+' official careers open positions');
+    result.append(el('a',{class:'native-profile-link',href:careers.href,target:'_blank',rel:'noopener noreferrer'},'Search for openings at '+person.company.trim()+' ↗'));
+  }
   result.append(section);
   const networkAction=el('div',{class:'person-actions'},action('Save to My Network',async()=>{
     const requestId=await resultKey('tracker',task.id,profileUrl);
@@ -535,7 +541,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       el('header',{class:'native-people-title'},el('h2',{},'People found'),el('span',{},String(people.length))),
       ...(people.length ? people : [muted(task.status==='completed' ? 'No matching profiles were returned.' : 'Confirmed profiles will appear here.')]));
     const back=task.sourceApplicationId ? link('Back to application','#task/'+task.sourceApplicationId,'task-history-link') : link('← Task history','#history','task-history-link');
-    container.replaceChildren(el('div',{class:'native-run-main'},back,info),results);
+    container.replaceChildren(el('div',{class:'native-run-main'},back,info),results,platformGuide(task.id,'outreach',2));
     currentVersion=versionOf(task); currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
