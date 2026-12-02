@@ -110,3 +110,44 @@ test('an employer receipt unlocks the linked referral, and Gmail approval and pr
     assert.deepEqual(unexpected, []);
   } finally { await browser.close(); await server.close(); }
 });
+
+test('an employer-verified form can be checked for a receipt without submitting it from Orbit', async () => {
+  const server=await serve(),browser=await chromium.launch();
+  const searchId='671bbfaa-89f2-492b-95d0-1b90c292b4e1',requests=[];
+  const record={id:applicationId,kind:'web_application',job,searchId,goal:'Apply to '+job.title,status:'completed',stage:'manual_submit',
+    summary:'Alex · alex@example.test',receipt:null};
+  try{
+    const page=await browser.newPage();
+    await page.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
+    await page.route('**/api/**',route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      const reply=json=>route.fulfill({json});
+      if(req.method()==='POST'){
+        requests.push([path,req.postDataJSON()]);
+        return reply({task:{id:applicationId}});
+      }
+      if(path.endsWith('/workspace/config'))return reply({enabled:true});
+      if(path.endsWith('/auth/config'))return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'alex@example.test'}});
+      if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex'}});
+      if(path===tasks+'/'+applicationId)return reply({task:record});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto(server.base+'/app/#task/'+applicationId);
+    await page.getByRole('heading',{name:'Finish your application on the employer’s site'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Approve and submit this application'}).count(),0);
+    const check=page.getByRole('button',{name:'I submitted on the employer site · check receipt'});
+    const before=await check.elementHandle();
+    await check.click();
+    await page.waitForFunction(node=>!node.isConnected,before);
+    await check.waitFor();
+    assert.deepEqual(requests,[['/api/workspace/operations/application.fill',{searchId,url:job.url}]]);
+    assert.equal(await page.getByRole('button',{name:'Find a referral contact'}).count(),0);
+    record.stage='submitted';
+    record.receipt={url:job.url,confirmedAt:'2026-12-02T15:00:00Z',source:'Lever confirmation page'};
+    await check.click();
+    await page.getByRole('button',{name:'Find a referral contact'}).waitFor();
+    assert.equal(requests.length,2);
+    assert.deepEqual(requests[0],requests[1]);
+  }finally{await browser.close();await server.close();}
+});
