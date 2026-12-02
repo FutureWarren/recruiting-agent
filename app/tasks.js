@@ -1,4 +1,4 @@
-import { jobComposer, jobTask, postingIntent } from './jobs.js';
+import { jobComposer, jobTask, postingIntent, suggestedPostings } from './jobs.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -159,7 +159,7 @@ export async function home(ctx) {
       if(submitting)return;
       goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
     },jobsEnabled),form,
-    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity);
+    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),jobsEnabled?suggestedPostings(ctx):null,activity);
   const reuse=sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
   if(reuse){ goal.value=reuse; keywords.value=''; sessionStorage.removeItem('orbit.web.reuse.'+ctx.owner); }
   syncEditor();

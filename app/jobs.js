@@ -63,10 +63,52 @@ export function jobComposer() {
       requestId=saved?.signature===next?saved.requestId:crypto.randomUUID();
       signature=next;sessionStorage.setItem(key,JSON.stringify({signature,requestId}));
     }
-    const {task}=await api('/api/workspace/operations/jobs.search',{method:'POST',body:{...body,requestId},signal:ctx.signal});
+    const {task,applicationId}=await api('/api/workspace/operations/jobs.search',{method:'POST',body:{...body,requestId},signal:ctx.signal});
     sessionStorage.removeItem(key);signature=null;
-    location.hash='task/'+task.id;
+    location.hash='task/'+(applicationId||task.id);
   }};
+}
+
+const recentSuggestions=new WeakMap();
+export function suggestedPostings(ctx) {
+  const section=el('section',{class:'native-recent',hidden:true,'aria-label':'Matching openings'});
+  const raw=ctx.profile?.goal?.trim()||'', pref=ctx.profile?.preferences?.trim()||'';
+  // Recommend only from an explicit, simple target. Richer preferences belong in
+  // the editable composer so silently dropping a condition never widens a search.
+  const target=raw.match(/^(?:(?:find|apply (?:to|for)|looking for|seeking|i am looking for)\s+)?(?:an?\s+)?(finance|investment banking|equity research|software engineering|software engineer|data analyst|data science|product management|private equity|marketing|design)(?:\s+(internships?|interns?|jobs?|roles?|positions?))?(?:\s+in\s+([a-z .-]{2,44}))?[.!]?$/i);
+  const place=/^(?:in\s+)?(new york(?: city)?|nyc|boston|san francisco|seattle|los angeles|chicago|london|remote)[.!]?$/i;
+  const location=target?.[3]?.trim().replace(/\.$/,'')||pref.match(place)?.[1]||'';
+  if(!target || (pref && !place.test(pref)) || (location && !place.test(location)) ||
+    (pref && target[3] && pref.match(place)[1].toLowerCase()!==location.toLowerCase()))return section;
+  const role=target[1]+(/^intern/i.test(target[2]||'')?' intern':'');
+  const signature=JSON.stringify([role,location]);
+  const filters={role,location,limit:2},goal='Find '+role+' roles'+(location?' in '+location:'');
+  const render=jobs=>{
+    if(ctx.signal.aborted || !jobs.length)return;
+    section.hidden=false;
+    section.replaceChildren(el('header',{},el('h2',{},'Openings for your goal')),
+      muted([role,location].filter(Boolean).join(' · ')));
+    for(const job of jobs){
+      const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
+        el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer'},'View employer posting ↗'));
+      if(ctx.config.capabilities?.auto_fill?.status==='Integrated'){
+        const requestId=crypto.randomUUID();
+        row.append(action('Prepare this application',async()=>{
+          const result=await op('jobs.search',{goal:'Apply to '+job.title+' at '+job.company,url:job.url,requestId,prepareApplications:true});
+          if(!ctx.signal.aborted)window.location.hash='task/'+(result.applicationId||result.task.id);
+        }));
+      }
+      section.append(row);
+    }
+  };
+  const cached=recentSuggestions.get(ctx.profile);
+  if(cached?.signature===signature && Date.now()-cached.time<600_000){render(cached.jobs);return section;}
+  api('/api/workspace/operations/jobs.search',{method:'POST',body:{requestId:crypto.randomUUID(),goal,filters,previewOnly:true},signal:ctx.signal})
+    .then(({jobs})=>{
+      if(ctx.signal.aborted || !Array.isArray(jobs))return;
+      recentSuggestions.set(ctx.profile,{signature,time:Date.now(),jobs});render(jobs);
+    }).catch(()=>{});
+  return section;
 }
 
 const op=(operation,body)=>api('/api/workspace/operations/'+operation,{method:'POST',body});

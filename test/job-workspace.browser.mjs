@@ -30,7 +30,7 @@ test('starts an application from the signed-in composer and restores its referra
       if(path.endsWith('/auth/config'))return reply({accountsEnabled:true});
       if(path==='/api/me')return reply({account:{email:'student@example.com'}});
       if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex',goal:'Finance',preferences:'',savedGoals:[]}});
-      if(path.endsWith('/operations/jobs.search'))return reply({task:{id:search}});
+      if(path.endsWith('/operations/jobs.search'))return reply(body.previewOnly?{jobs:[job]}:{task:{id:search}});
       if(path.endsWith('/operations/application.submit')){
         assert.equal(body.review,applicationTask.review);
         applicationTask={...applicationTask,stage:'submitted',receipt:{source:'Lever confirmation page',confirmedAt:new Date().toISOString()}};
@@ -48,6 +48,8 @@ test('starts an application from the signed-in composer and restores its referra
     });
     const page=await ctx.newPage();
     await page.goto(server.base+'/app/#home');
+    await page.getByRole('heading',{name:'Openings for your goal'}).waitFor();
+    assert.equal(requests.filter(r=>r.path.endsWith('/operations/jobs.search') && !r.body.previewOnly).length,0);
     await page.getByLabel('Your task.',{exact:false}).fill(goal);
     await page.getByRole('button',{name:'Prepare matching applications'}).click();
     await page.getByRole('link',{name:'Continue application'}).click();
@@ -58,7 +60,7 @@ test('starts an application from the signed-in composer and restores its referra
     await page.getByRole('link',{name:/Apply to Finance Intern/}).click();
     await page.reload();
     assert.equal(await page.getByRole('link',{name:'Open referral task'}).getAttribute('href'),'#task/'+referral);
-    const saved=requests.filter(r=>r.path.endsWith('/operations/jobs.search'));
+    const saved=requests.filter(r=>r.path.endsWith('/operations/jobs.search') && !r.body.previewOnly);
     assert.equal(saved.length,1);assert.deepEqual(saved[0].body.filters,{role:'finance intern',location:'New York',limit:3});
     assert.equal(saved[0].body.prepareApplications,true);
     assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,1);
