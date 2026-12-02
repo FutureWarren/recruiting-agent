@@ -13,23 +13,23 @@ const steps = [
 function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
-export function welcome(buttons) {
+export function welcome(buttons, opportunity=false) {
   const story=el('section',{class:'login-story'},
     el('div',{class:'login-brand'},brand('/',34)),
-    el('div',{class:'login-story-copy'},el('h1',{},'Meet the right people without living on LinkedIn.'),
-      el('p',{},'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
+    el('div',{class:'login-story-copy'},el('h1',{},opportunity?'Apply to the role. Meet the team.':'Meet the right people without living on LinkedIn.'),
+      el('p',{},opportunity?'Save the opening, keep track of your application and find someone at the company.':'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
     el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
   const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
     el('div',{class:'login-card'},
       el('h2',{id:'welcome-title'},'Get started'),
-      el('p',{class:'login-subtitle'},'One sign-in keeps your tasks and credits together.'),
+      el('p',{class:'login-subtitle'},opportunity?'Sign in to open your opportunities.':'One sign-in keeps your tasks and credits together.'),
       buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
       el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each email before Orbit creates a Gmail draft.')),
       el('ol',{class:'login-how-it-works','aria-label':'How Orbit works'},
-        el('li',{},'Describe who you want to meet.'),
+        el('li',{},opportunity?'Save a job posting to your workspace.':'Describe who you want to meet.'),
         el('li',{},'Choose the LinkedIn tab Orbit can use for research.'),
         el('li',{},'Review the profile evidence and edit your draft.')),
-      link('Explore a sample task →','#preview/goal','sample-entry')));
+      opportunity?link('Explore the workflow','/app/workflow/','sample-entry'):link('Explore a sample task →','#preview/goal','sample-entry')));
   return el('main',{id:'content',class:'screen login-screen',tabindex:'-1'},story,account);
 }
 function evidenceRow(label,value,source) {

@@ -102,7 +102,7 @@ test('an account can save a job, record its status and review a linked networkin
       }
       if (path === tasks && method === 'GET') return respond({ tasks: task ? [task] : [] });
       if (path === tasks && method === 'POST') {
-        task = { id: taskId, ...body, people: [], status: 'queued', stage: 'authorization', confirmedDraftCount: 0, createdAt: '2026-12-01T15:01:00Z', updatedAt: '2026-12-01T15:01:00Z' };
+        task = { id: taskId, ...body, people: [], status: 'queued', stage: 'authorization', approvedDraftCount: 0, confirmedDraftCount: 0, createdAt: '2026-12-01T15:01:00Z', updatedAt: '2026-12-01T15:01:00Z' };
         opportunity = { ...opportunity, taskId };
         return respond({ task }, 201);
       }
@@ -166,11 +166,22 @@ test('an account can save a job, record its status and review a linked networkin
     await linkedTask.first().waitFor();
     await page.getByText('Ready for your review', { exact: true }).waitFor();
     assert.equal(await page.getByText('Gmail draft saved', { exact: true }).count(), 0);
+    task = { ...task, approvedDraftCount: 1 };
+    await page.getByText(/approved.*(check|await|pending|verif|confirm)/i).first().waitFor();
+    assert.equal(await page.getByText('Ready for your review', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Review email' }).count(), 0);
+    assert.equal(await page.getByText('Gmail draft saved', { exact: true }).count(), 0);
     task = { ...task, confirmedDraftCount: 1 };
     await page.getByText('Gmail draft saved', { exact: true }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'View draft receipt' }).getAttribute('href'), '#task/' + taskId);
     await page.getByText('Record application status', { exact: true }).click();
     assert.equal(await status.inputValue(), 'applied');
+    await page.getByRole('link', { name: 'All opportunities' }).click();
+    await page.getByRole('heading', { name: 'Your opportunities' }).waitFor();
+    await page.getByRole('link', { name: new RegExp(posting.role) }).click();
+    await page.waitForURL(url => url.hash === detailHash);
+    await page.getByText('Gmail draft saved', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: posting.role, exact: true }).waitFor();
     assert.deepEqual(writes.map(({ path, method }) => [method, path]), [
       ['POST', opportunities], ['PATCH', opportunities + '/' + opportunity.id], ['POST', '/api/workspace/plan'], ['POST', tasks]
     ]);

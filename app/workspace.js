@@ -5,11 +5,12 @@ import { h, el, card, link, action, announce, muted } from './ui.js';
 import { home, historyView, taskView } from './tasks.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
+import { opportunities, opportunityView, opportunityForNetworking } from './opportunities.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
 
 const root=document.getElementById('workspace');
-const pages={home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
+const pages={opportunities:['Opportunities',opportunities],home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
 
@@ -56,7 +57,10 @@ async function signOut() {
       if(!response.ok)throw Error('Tracker sign-out failed. Try again to sign out of both sessions.');
     }
     window.google?.accounts?.id?.disableAutoSelect();
-    sessionStorage.removeItem('orbit.web.pending-task.'+state.owner);
+    const pendingPrefix='orbit.web.pending-task.'+state.owner;
+    for(const key of Object.keys(sessionStorage)){
+      if(key===pendingPrefix || key.startsWith(pendingPrefix+'.'))sessionStorage.removeItem(key);
+    }
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
     window.OrbitNetworkingBridge?.clear();
     setSession(''); history.replaceState(null,'','/app/');
@@ -74,7 +78,7 @@ function shell() {
   const bar=el('header',{class:'simple-top-bar web-topbar'},brand('#home'),
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
+  nav.append(link('Opportunities','#opportunities'),link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
   const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
@@ -103,7 +107,7 @@ function renderGuest() {
   if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
   if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
-  root.replaceChildren(welcome(buttons));
+  root.replaceChildren(welcome(buttons,['#opportunities','#opportunity','#opportunity-network'].includes(location.hash.split('/')[0])));
   document.title='Get started · Orbit';
   if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
 }
@@ -116,7 +120,7 @@ async function route() {
   const signal=controller.signal;
   const [key='home',id,section]=location.hash.slice(1).split('/');
   const name=key || 'home';
-  const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
+  const active=['opportunity','opportunity-network'].includes(name)?'opportunities':name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
   const menu=root.querySelector('.account-menu');
   if(menu) {
@@ -136,7 +140,14 @@ async function route() {
   try {
     const ctx={...state,signOut,signal};
     let content;
-    if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
+    if(name==='opportunity' && /^[\da-f-]{36}$/i.test(id || '')) content=await opportunityView(ctx,id);
+    else if(name==='opportunity-network' && /^[\da-f-]{36}$/i.test(id || '')){
+      const opportunity=await opportunityForNetworking(ctx,id);
+      if(signal.aborted)return;
+      if(opportunity.taskId){location.replace('#task/'+opportunity.taskId);return;}
+      content=await home(ctx,opportunity);
+    }
+    else if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='settings') content=await settings(ctx,/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id||'')?id:null,section);
     else if(name==='prompter') content=await prompter(ctx);

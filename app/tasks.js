@@ -45,13 +45,15 @@ export function taskRow(task) {
     statusMark(task));
 }
 
-export async function home(ctx) {
-  const { tasks } = await api(taskBase);
+export async function home(ctx, opportunity=null) {
+  const { tasks } = opportunity ? {tasks:[]} : await api(taskBase,{signal:ctx.signal});
   const intent = window.OrbitNetworkingBridge?.read();
-  const key = 'orbit.web.pending-task.' + ctx.owner;
+  const key = 'orbit.web.pending-task.' + ctx.owner + (opportunity ? '.'+opportunity.id : '');
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(key)); } catch {}
-  const goal = area(saved?.goal || intent?.goal || '', {
+  const suggestedGoal=opportunity ? 'Find someone who currently works at '+opportunity.company+
+    '. I am interested in the '+opportunity.role+' role and would like a short career conversation.' : intent?.goal;
+  const goal = area(saved?.goal || suggestedGoal || '', {
     id:'task-brief','aria-label':'Your task. What would you like Orbit to research?',
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',required:true,maxlength:500,rows:3
   });
@@ -124,13 +126,13 @@ export async function home(ctx) {
       if(prepare.checked && !ctx.profile?.name)throw Error('Save your profile before asking Orbit to prepare outreach.');
       if(prepare.checked && !planned?.qualificationCriteria.length)throw Error('Include a role, employer, school or location in your goal and use its suggested plan.');
       if (saved?.goal!==value || saved?.query!==query || saved?.planSignature!==planned?.planSignature || Boolean(saved?.prepareOutreach)!==prepare.checked) {
-        saved={goal:value,query,requestId:crypto.randomUUID(),...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
+        saved={goal:value,query,requestId:crypto.randomUUID(),...(opportunity?{opportunityId:opportunity.id}:{}),...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
       }
       sessionStorage.setItem(key,JSON.stringify(saved));
       const { task } = await api(taskBase,{method:'POST',body:saved});
       if (!form.isConnected) return;
       sessionStorage.removeItem(key);
-      window.OrbitNetworkingBridge?.clear();
+      if(!opportunity)window.OrbitNetworkingBridge?.clear();
       location.hash='task/'+task.id;
     } catch (error) { if(form.isConnected) announce(error.message,true); }
     finally {submitting=false;syncEditor();}
@@ -139,14 +141,15 @@ export async function home(ctx) {
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
     tasks.length ? el('div',{class:'native-task-list'},...tasks.slice(0,3).map(taskRow)) : muted('Your first task will live here, with its people and results.'));
   const container = el('div',{class:'outreach-home'},
-    el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'What should Orbit do?'),
-      el('p',{},'Start with an example, or describe your goal in your own words.')),
-    taskExamples(tasks.length,ctx.owner,text=>{
+    opportunity ? el('p',{class:'op-context'},link(opportunity.role+' · '+opportunity.company,'#opportunity/'+opportunity.id)) : null,
+    el('header',{class:'native-task-intro'},nativeOrb(opportunity?96:132),el('h1',{},opportunity?'Find someone at '+opportunity.company:'What should Orbit do?'),
+      el('p',{},opportunity?'Review your goal. You can ask Orbit to prepare one email for a verified match.':'Start with an example, or describe your goal in your own words.')),
+    opportunity ? null : taskExamples(tasks.length,ctx.owner,text=>{
       if(submitting)return;
       goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
     }),form,
-    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity);
-  const reuse=sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
+    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),opportunity?null:activity);
+  const reuse=!opportunity && sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
   if(reuse){ goal.value=reuse; keywords.value=''; sessionStorage.removeItem('orbit.web.reuse.'+ctx.owner); }
   syncEditor();
   return container;
@@ -444,7 +447,7 @@ export async function taskView(ctx, id) {
     const results=el('section',{class:'native-people','aria-label':'Search results'},
       el('header',{class:'native-people-title'},el('h2',{},'People found'),el('span',{},String(people.length))),
       ...(people.length ? people : [muted(task.status==='completed' ? 'No matching profiles were returned.' : 'Confirmed profiles will appear here.')]));
-    container.replaceChildren(el('div',{class:'native-run-main'},link('← Task history','#history','task-history-link'),info),results);
+    container.replaceChildren(el('div',{class:'native-run-main'},task.opportunityId?link('Back to opportunity','#opportunity/'+task.opportunityId,'task-history-link'):link('← Task history','#history','task-history-link'),info),results);
     currentVersion=task.updatedAt; currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
