@@ -24,6 +24,17 @@ const ops={
       for(const {id} of payload.jobs){const j=jobs.find(j=>j.id===id);if(j){j.state='preparing';j.finishAt=Date.now()+1100;}}
       save();setTimeout(()=>window.dispatchEvent(new Event('focus')),1300);return {opened:true};
     }
+    if(action==='focus'){
+      const job=jobs.find(j=>j.id===payload.id && j.state==='review');
+      if(!job)return {};
+      const dialog=el('dialog',{},el('h2',{},'One answer is missing'),muted('Simulated employer form · '+job.company));
+      const month=el('select',{},el('option',{value:''},'Choose a month'),el('option',{},'May'),el('option',{},'June'),el('option',{},'July'));
+      dialog.append(el('label',{},'When could you start? ',month),action('Complete demo application',()=>{
+        if(!month.value){month.focus();return;}
+        job.state='confirmed';save();dialog.close();
+      }),action('Back',()=>dialog.close(),true));
+      document.body.append(dialog);dialog.showModal();await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));dialog.remove();return {opened:true};
+    }
     if(action==='read')return {reports:jobs.filter(j=>j.finishAt && j.finishAt<=Date.now()).map(j=>({id:j.id,state:j.url.includes('/duetti/')?'review':'confirmed'}))};
   },
   report:async(_device,reports)=>{for(const r of reports){const j=jobs.find(j=>j.id===r.id);if(j){j.state=r.state;delete j.finishAt;}}save();},

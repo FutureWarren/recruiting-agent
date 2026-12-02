@@ -3,7 +3,7 @@ import {el,h,card,input,field,action,link,muted,announce} from './ui.js';
 import {leverJob,findJobs,interpretBrief} from './apply-jobs.mjs';
 
 const base='/api/workspace/applications';
-const statuses={saved:'Saved to your account',assigned:'Waiting for Chrome approval',preparing:'Filling application',review:'Needs your attention',unconfirmed:'Submitted · awaiting receipt',confirmed:'Employer receipt confirmed',already:'Previously marked submitted'};
+const statuses={saved:'Saved to your account',assigned:'Waiting for Chrome approval',preparing:'Filling application',review:'Needs your attention',unconfirmed:'Submission attempted · awaiting receipt',confirmed:'Employer receipt confirmed',already:'Previously marked submitted'};
 function browser(action,payload,signal){
   return new Promise((resolve,reject)=>{
     const key=crypto.randomUUID();
@@ -59,7 +59,7 @@ const real={
 
 export async function career(ctx, ops=real){
   const signal=ctx.signal;
-  let jobs=await ops.list(signal), revision=0, device=null, searching=false, syncing=false;
+  let lastLaunch=[], jobs=await ops.list(signal), revision=0, device=null, searching=false, syncing=false;
   const brief=input('',{maxlength:1000,required:true,placeholder:'Apply to 3 finance internships in New York'});
   const submit=el('button',{type:'submit',class:'primary'},'Find jobs');
   const results=el('div',{class:'career-results'}), activity=el('div',{class:'career-activity'});
@@ -76,13 +76,20 @@ export async function career(ctx, ops=real){
     if(!device){await detect();if(!device)throw Error('Your jobs are saved. Open this workspace in desktop Chrome with the matching Orbit companion, then continue.');}
     await ops.claim(device,rows.map(j=>j.id),signal);
     await ops.browser('open',{email:ctx.account.email,jobs:rows.map(({id,url})=>({id,url}))},signal);
-    summary.textContent='Confirm this selection in Chrome. Your results will appear here.';
+    lastLaunch=rows.map(j=>j.id);
+    summary.textContent='Your selection is ready. Confirm in Chrome to start.';
     jobs=await ops.list(signal);render();
   };
   const launchButton=(label,run)=>{const b=action(label,run);b.dataset.orbitApplyLaunch='';return b;};
   function render(){
     if(signal.aborted)return;
     activity.replaceChildren();
+    const batch=jobs.filter(j=>lastLaunch.includes(j.id));
+    if(batch.length && batch.every(j=>!['saved','assigned','preparing'].includes(j.state))){
+      const received=batch.filter(j=>j.state==='confirmed').length,review=batch.filter(j=>j.state==='review').length;
+      const unsure=batch.filter(j=>j.state==='unconfirmed').length,prior=batch.filter(j=>j.state==='already').length;
+      summary.textContent=[received&&received+' confirmed by employers',review&&review+' needing your attention',unsure&&unsure+' awaiting receipts',prior&&prior+' previously submitted'].filter(Boolean).join(' · ')+'.';
+    }
     if(!jobs.length){activity.append(muted('Your saved jobs and employer receipts will appear here.'));return;}
     for(const job of jobs){
       const details=el('div',{},el('a',{href:job.url,target:'_blank',rel:'noopener'},display(job)),el('small',{},[job.company,job.location].filter(Boolean).join(' · ')));
@@ -90,7 +97,10 @@ export async function career(ctx, ops=real){
       if(eligible(job))actions.append(launchButton('Continue in Chrome',()=>launch([job])));
       if(job.state==='confirmed'||job.state==='already'){
         actions.append(action('Find a referral contact',()=>ops.referral(job,ctx),true));
-      } else if(job.state==='review')actions.append(muted('Open the original application in Orbit for Chrome to finish the missing fields.'));
+      } else if(job.state==='review')actions.append(launchButton('Finish missing fields',async()=>{
+        await ops.browser('focus',{email:ctx.account.email,id:job.id},signal);
+        jobs=await ops.list(signal);render();
+      }));
       const row=el('article',{class:'row career-row'},details,el('div',{},el('span',{class:'status'},statuses[job.state]||job.state),actions));
       activity.append(row);
     }
