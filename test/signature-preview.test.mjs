@@ -32,7 +32,9 @@ test('Existing download and mobile handoff entrypoints remain intact',async()=>{
     const original=execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
     assert.equal(await read(file),original,file);
   }
-  assert.equal((after.match(/data-orbit-download/g)||[]).length,(before.match(/data-orbit-download/g)||[]).length);
+  const downloads = html => [...html.matchAll(/<a\b[^>]*\bid="([^"]+)" data-orbit-download[^>]*>[^<]*/g)];
+  assert.deepEqual(downloads(after).map(match => match[0]), downloads(before).filter(match => match[1] !== 'nav-download').map(match => match[0]));
+  assert.match(after, /id="nav-download" data-orbit-workspace href="https:\/\/web-first-preview-staging\.up\.railway\.app\/app\/">Try Orbit /);
   assert.ok(after.includes('id="resume-embed-frame"'));
   assert.ok(!after.includes('class="resume-first"'));
 });

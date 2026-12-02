@@ -61,7 +61,8 @@ test('Commercial and mobile services are byte-identical to the original prefix',
 });
 test('Original legal, limitations, mobile handoff and native looping approved demo retained', () => {
   for (const text of ['not endorsements or verified offer outcomes', 'not a performance guarantee', 'not confirmed sends', 'Prepared for your review. Not sent.', 'Windows installer is currently unsigned', '/privacy/', '/terms/', '/unsubscribe/', '/media/orbit-demo-light-20261108.mp4', 'id="mobile-handoff-form"', 'id="mobile-handoff-success"']) assert.ok(html.includes(text), text);
-  assert.equal((html.match(/<a\b[^>]*\bdata-orbit-download\b/g) || []).length, 3);
+  assert.deepEqual([...html.matchAll(/id="([^"]+)" data-orbit-download/g)].map(match => match[1]), ['dl-btn', 'dl-btn-final']);
+  assert.match(html, /id="nav-download" data-orbit-workspace href="https:\/\/web-first-preview-staging\.up\.railway\.app\/app\/">Try Orbit <span aria-hidden="true">↗<\/span>/);
   assert.equal((html.match(/id="hero-demo"/g) || []).length, 1);
   assert.match(html, /id="hero-demo"[^>]*muted autoplay loop playsinline/);
   assert.doesNotMatch(html, /share\.descript\.com|<iframe[^>]*id="hero-demo"/);
