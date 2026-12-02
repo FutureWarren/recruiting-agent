@@ -9,6 +9,7 @@ test('routes English and Chinese application instructions while retaining networ
   assert.deepEqual(postingIntent('Apply to three finance internships in New York and find referral contacts'),
     {apply:true,role:'finance intern',location:'New York',limit:3});
   assert.deepEqual(postingIntent('帮我在纽约投三个金融实习'),{apply:true,role:'Finance Intern',location:'New York',limit:3});
+  assert.equal(postingIntent('https://www.linkedin.com/in/sample-person/'),null);
   assert.equal(postingIntent('Find NYU alumni in finance for coffee chats'),null);
 });
 test('starts an application from the signed-in composer and restores its referral from task history',async()=>{

@@ -8,8 +8,16 @@ export function postingIntent(value){
     .replace(/\s+(?:and|then)\s+(?:find|draft|prepare|ask|reach out).*(?:referral|email|contact|employee|alumn).*/i,'')
     .replace(/[，,。]?\s*(?:再|然后)(?:帮我)?(?:找|写|联系|准备).*(?:内推|邮件|联系人|校友).*/,'');
   const url=value.match(/https?:\/\/[^\s)）]+/i)?.[0]?.replace(/[.,，。]$/,'');
-  if(url && (/\b(apply|job|posting|internship)\b|投递|申请|岗位/i.test(value) || /^https?:\/\//i.test(value)))
-    return {url,apply:!/\b(show|find|recommend)\b|推荐/i.test(value)};
+  if(url){
+    let posting=false;
+    try {
+      const u=new URL(url);
+      posting=/^(jobs(?:\.eu)?\.lever\.co|(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io|[\w.-]+\.myworkdayjobs\.com|jobs\.ashbyhq\.com)$/.test(u.hostname)
+        || (['linkedin.com','www.linkedin.com'].includes(u.hostname) && u.pathname.startsWith('/jobs/'));
+    }catch{}
+    if(posting || /^(?:please\s+)?apply\b|^(?:请帮我|帮我|请)?(?:投递|申请)/i.test(value))
+      return {url,apply:!/\b(show|find|recommend)\b|推荐/i.test(value)};
+  }
   const apply=/^(?:please\s+)?apply\b|^(?:请帮我|帮我|请)?(?:在[\u3400-\u9fff]{2,5})?(?:申请|投递|投)/i.test(value);
   if(!apply && !/^(?:please\s+)?(?:find|recommend|show|search)(?:\s+me)?\b.*\b(?:jobs?|roles?|positions?|internships?|openings?)\b|^(?:帮我|请)?(?:推荐|找).*(?:岗位|实习|工作)/i.test(value))return null;
   let role='',location='';
