@@ -114,7 +114,7 @@ async function route() {
   if(!root.querySelector('.shell'))shell();
   controller=new AbortController();
   const signal=controller.signal;
-  const [key='home',id]=location.hash.slice(1).split('/');
+  const [key='home',id,section]=location.hash.slice(1).split('/');
   const name=key || 'home';
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
@@ -138,7 +138,7 @@ async function route() {
     let content;
     if(name==='task' && /^[\da-f-]{36}$/i.test(id || '')) content=await taskView(ctx,id);
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
-    else if(name==='settings') content=await settings(ctx,/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id||'')?id:null);
+    else if(name==='settings') content=await settings(ctx,/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id||'')?id:null,section);
     else if(name==='prompter') content=await prompter(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));

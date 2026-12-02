@@ -393,7 +393,7 @@ export async function taskView(ctx, id) {
       ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']],
       ['stop','Stop',['queued','running','paused_user','paused_browser','paused_attention']]
     ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
-    if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings'));
+    if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
     if(controls.childElementCount)info.append(controls);
     let people=[];
     if(task.people?.length) {
@@ -409,7 +409,7 @@ export async function taskView(ctx, id) {
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
   };
   let currentVersion, currentStatus, preparing;
-  await render((await api(path)).task);
+  await render((await api(path,{signal:ctx.signal})).task);
   // Re-render only changed task state; completed outreach forms retain user edits.
   const poll=async()=>{
     if(!container.isConnected || ctx.signal.aborted || (!preparing && ['completed','stopped','failed'].includes(currentStatus))) return;

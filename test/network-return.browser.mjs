@@ -9,6 +9,84 @@ const {serve}=await import('./static-server.mjs');
 const token='fixture.'+Buffer.from(JSON.stringify({sub:'network-fixture'})).toString('base64url')+'.test';
 const taskId='69e7006e-616d-4754-aa39-646f8977afa9',contactId='99caa55e-38e8-4a41-a580-7ab97a2a184c';
 
+test('Chrome setup returns to the originating task and reads its latest progress',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  try {
+    for(const viewport of [{width:1160,height:800},{width:390,height:844}]) {
+      const context=await browser.newContext({viewport}),page=await context.newPage();
+      const device=viewport.width<500?'mobile':'desktop';
+      const goal='Find product designers working in climate technology';
+      const task={id:taskId,goal,status:'paused_browser',stage:'authorization',people:[]};
+      const otherId='52afbc5c-f305-4527-a020-732db20bfd6c';
+      const writes=[],errors=[];
+      let browserReady=false,taskReads=0;
+      page.on('pageerror',error=>errors.push(error.message));
+      await context.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
+      await context.route('**/*',route=>{
+        const req=route.request(),url=new URL(req.url()),path=url.pathname;
+        if(url.origin!==server.base)return route.abort();
+        if(!path.startsWith('/api/'))return route.continue();
+        if(req.method()!=='GET')writes.push(path);
+        const json=value=>route.fulfill({json:value});
+        if(path==='/api/workspace/config')return json({enabled:true,extensionId:'a'.repeat(32)});
+        if(path==='/api/auth/config')return json({accountsEnabled:true});
+        if(path==='/api/me')return json({account:{email:'member@example.test'}});
+        if(path==='/api/workspace/profile')return json({profile:{name:'Fixture member',savedGoals:[]}});
+        if(path==='/api/workspace/tasks')return json({tasks:[{...task,id:otherId,goal:'Research analyst roles'},task]});
+        if(path==='/api/workspace/tasks/'+taskId){taskReads++;return json({task});}
+        if(path==='/api/workspace/tasks/'+taskId+'/resume' && req.method()==='POST'){
+          task.status='running';task.stage='searching';return json({task});
+        }
+        if(path==='/api/extension-beta/state')return json({status:'Connected',browserReady,agentReady:true,authorizedTabs:{linkedin:browserReady?1:0}});
+        return route.fulfill({status:404,json:{error:'Not found'}});
+      });
+      await page.goto(server.base+'/app/#history');
+      await page.getByRole('link',{name:new RegExp(goal)}).click();
+      await page.getByRole('heading',{name:'Waiting for Chrome',exact:true}).waitFor();
+      const open=page.getByRole('link',{name:'Review your browser connection'});
+      if(device==='desktop'){await open.focus();await page.keyboard.press('Enter');}else await open.click();
+      const title=page.getByRole('heading',{name:'Chrome setup for your task'});
+      await title.waitFor();
+      assert.equal(new URL(page.url()).hash,'#settings/'+taskId+'/chrome');
+      await page.getByText(goal,{exact:true}).waitFor();
+      await page.getByText(/Chrome connected. Open a LinkedIn tab/).waitFor();
+      const back=page.getByRole('link',{name:'Return to this task'});
+      assert.equal(await back.getAttribute('href'),'#task/'+taskId);
+      assert.equal(await page.getByRole('heading',{name:'Gmail',exact:true}).count(),0);
+      await page.reload();await title.waitFor();
+      browserReady=true;
+      if(device==='desktop'){task.status='running';task.stage='searching';}
+      await page.getByRole('button',{name:'Refresh connection'}).click();
+      await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      const capture=async name=>{
+        if(!process.env.ORBIT_SCREENSHOT_DIR)return;
+        await mkdir(process.env.ORBIT_SCREENSHOT_DIR,{recursive:true});
+        await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,name+'-'+device+'.png')});
+      };
+      await capture('chrome-setup-ready');
+      const before=taskReads;
+      if(device==='desktop'){await back.focus();await page.keyboard.press('Enter');}else await back.click();
+      await page.getByRole('heading',{name:device==='desktop'?'Searching':'Waiting for Chrome',exact:true}).waitFor();
+      assert.equal(new URL(page.url()).hash,'#task/'+taskId);
+      assert.ok(taskReads>before);
+      assert.deepEqual(writes,[]);
+      if(device==='mobile') {
+        await page.getByRole('button',{name:'Resume',exact:true}).click();
+        await page.getByRole('heading',{name:'Searching',exact:true}).waitFor();
+      } else assert.equal(await page.getByRole('button',{name:'Resume',exact:true}).count(),0);
+      await capture('chrome-return-task');
+      await page.goto(server.base+'/app/#settings/'+otherId+'/chrome');
+      await page.getByRole('heading',{name:'Task unavailable'}).waitFor();
+      assert.equal(await page.getByRole('link',{name:'Return to this task'}).count(),0);
+      await page.getByRole('link',{name:'Open task history'}).click();
+      await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
+      assert.deepEqual(writes,device==='mobile'?['/api/workspace/tasks/'+taskId+'/resume']:[]);assert.deepEqual(errors,[]);
+      await context.close();
+    }
+  }finally{await browser.close();await server.close();}
+});
+
 test('workspace Gmail return and contact actions stay in context on desktop and mobile',async()=>{
   const server=await serve(),browser=await chromium.launch();
   const context=await browser.newContext({viewport:{width:1150,height:850}}),page=await context.newPage();

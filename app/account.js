@@ -76,7 +76,17 @@ function appearanceSettings(appearance) {
   return el('section',{class:'card settings-card'},el('h2',{},'Appearance'),muted('Follow your system theme, or choose a theme for Orbit.'),choices);
 }
 
-export async function settings(ctx,taskId) {
+export async function settings(ctx,taskId,section) {
+  const chromeSetup=section==='chrome' && Boolean(taskId);
+  let task;
+  if(chromeSetup) {
+    try {
+      ({task}=await api('/api/workspace/tasks/'+encodeURIComponent(taskId),{signal:ctx.signal}));
+    } catch(error) {
+      if(error.status!==403 && error.status!==404)throw error;
+      return el('div',{class:'connection-page'},h('Task unavailable'),link('Open task history','#history','secondary'));
+    }
+  }
   const chromeIcon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'in');
   const browser=el('section',{class:'service-section'},el('div',{class:'service-heading'},chromeIcon,el('h2',{},'Chrome extension')));
   const state=el('p',{class:'connection-state',role:'status'},'Checking browser connection…');
@@ -84,8 +94,8 @@ export async function settings(ctx,taskId) {
   const extId=ctx.config.extensionId || '';
   const guide=location.origin===previewOrigin && extId===previewExtensionId ? previewInstallation() : null;
   const linkedIn=el('a',{href:'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',hidden:true},'Open LinkedIn in a new tab');
-  const nextTask=link(taskId?'Return to this task':'Open workspace',taskId?'#task/'+taskId:'#home');
-  nextTask.hidden=true;
+  const nextTask=link(taskId?'Return to this task':'Open workspace',taskId?'#task/'+taskId:'#home',chromeSetup?'secondary':null);
+  nextTask.hidden=!chromeSetup;
   const connect=action('Connect extension',async()=>{
     if(!extId)throw Error('An extension ID has not been configured for this workspace.');
     await extensionMessage(extId,'orbit-installed-ping');
@@ -112,7 +122,8 @@ export async function settings(ctx,taskId) {
       disconnect.hidden=!connected && !waiting;
       connect.hidden=connected;
       linkedIn.hidden=!connected || ready;
-      nextTask.hidden=!ready || data.agentReady===false;
+      if(chromeSetup)nextTask.className=ready && data.agentReady!==false?'primary':'secondary';
+      else nextTask.hidden=!ready || data.agentReady===false;
       if (guide && initialState && (connected || waiting)) guide.open=false;
       initialState=false;
       let message='Chrome is not connected.';
@@ -121,13 +132,13 @@ export async function settings(ctx,taskId) {
       if(ready) {
         message='Ready · LinkedIn tab authorized';
         detail=data.agentReady===false?'Your tab is authorized. Networking searches are currently paused in this workspace.'
-          :'Keep that Chrome tab open while Orbit researches people. You can now start or resume a networking task.';
+          :chromeSetup?'Keep the LinkedIn tab open. Return to your task to see its progress.':'Keep that Chrome tab open while Orbit researches people. You can now start or resume a networking task.';
       } else if(connected && data.authorizedTabs?.linkedin>0) {
         message='Checking the authorized LinkedIn tab…';
         detail='Keep the selected tab open. If LinkedIn asks for verification, finish it in that tab and authorize the tab again.';
       } else if(connected) {
         message='Chrome connected. Open a LinkedIn tab, open Orbit Browser Connection, and choose Use this LinkedIn tab.';
-        detail='Use a tab where you are signed in to LinkedIn. Find Orbit Browser Connection in the Chrome Extensions menu.';
+        detail=chromeSetup?'After choosing your tab, use Return to Orbit in the extension or switch back to this page.':'Use a tab where you are signed in to LinkedIn. Find Orbit Browser Connection in the Chrome Extensions menu.';
       } else if(waiting) {
         message='Reconnecting to Orbit Browser Connection…';
         detail='Open the Chrome profile where you installed Orbit and keep it online. This page checks the connection automatically.';
@@ -149,9 +160,12 @@ export async function settings(ctx,taskId) {
   if(guide)browser.append(guide);
   const refreshButton=action('Refresh connection',refresh,true);
   refreshButton.hidden=!extId;
-  browser.append(el('div',{class:'actions'},connect,refreshButton,disconnect,linkedIn,nextTask));
+  browser.append(el('div',{class:'actions'},connect,linkedIn,nextTask,refreshButton,disconnect));
   if(extId)void poll();
   else {state.textContent='Chrome pairing is unavailable.';hint.textContent='An extension has not been configured for this workspace.';connect.disabled=true;}
+
+  if(chromeSetup)return el('div',{class:'connection-page'},
+    h('Chrome setup for your task',task.goal),el('div',{class:'card settings-card service-sheet'},browser));
 
   const gmailState=el('p',{class:'connection-state',role:'status'},'Checking mailbox…');
   const gmailHint=muted('Connect the mailbox where you want Orbit to create drafts you approve.');
