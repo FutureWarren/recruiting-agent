@@ -1,7 +1,7 @@
-// The isolated preview has its own landing page and retains the public tools.
+// The isolated preview adds the workspace to the public marketing site.
 // Keep its API traffic on the website origin so staging never falls back to a
 // production API embedded in a legacy marketing script.
-import { cp, copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 
@@ -29,7 +29,6 @@ export async function installWebWorkspace(staging) {
       if(next!==original)await writeFile(path,next);
     }
   }
-  await copyFile(join(staging,'app/workflow/index.html'),join(staging,'index.html'));
   await adapt(staging);
   await build({
     entryPoints: ['src/workspace-native/native-appearance.ts', 'src/workspace-native/native-ui.tsx'],

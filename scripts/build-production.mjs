@@ -51,7 +51,6 @@ try {
   };
   let homepage = publicPath(await readFile('preview/continuum/index.html', 'utf8'))
     .replace('<meta name="theme-color" content="#f5f5f0">', '<meta name="theme-color" content="#090a0e">');
-  await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
   for (const page of pages) {
     const original = await readFile(`${page}/index.html`, 'utf8');
     let html = publicPath(await readFile(`preview/continuum/${page}/index.html`, 'utf8'));
@@ -63,7 +62,12 @@ try {
     if (!html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
     await writeFile(join(staging, page, 'index.html'), await versionAssets(html));
   }
-  if (webFirst) await installWebWorkspace(staging);
+  if (webFirst) {
+    await installWebWorkspace(staging);
+    homepage = homepage.replace(/(data-orbit-workspace href=")[^"]+"/, '$1/app/"');
+  }
+  // Version the homepage against the final assets, including staging's same-origin services.
+  await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
   const files = [];
   async function collect(dir, prefix = '') {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
