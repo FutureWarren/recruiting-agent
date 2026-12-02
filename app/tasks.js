@@ -1,3 +1,4 @@
+import { jobComposer, jobTask, postingIntent } from './jobs.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -7,12 +8,13 @@ const labels = {
   paused_browser:'Waiting for Chrome', completed:'Completed', failed:'Failed', stopped:'Stopped'
 };
 const taskBase = '/api/workspace/tasks';
-const statusText = task => labels[task.status] || task.status;
+const statusText = task => task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
+  ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
 const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
 
 // The short guide and example row are the two entry states of Desktop's CampaignStart.
-function taskExamples(taskCount,owner,select) {
+function taskExamples(taskCount,owner,select,jobsEnabled) {
   const key='orbit.web.new-task-guide.'+owner;
   let compact=taskCount>2 || localStorage.getItem(key)==='1';
   const container=el('div',{});
@@ -21,11 +23,12 @@ function taskExamples(taskCount,owner,select) {
     ['Find boutique firms','Leaders at small firms who might bring you onto their team.','Find founders, partners and managing directors at boutique investment banking, private equity or venture capital firms with 1-50 employees.'],
     ['Write my own','Say who, where and why — e.g. “NYU alumni in investment banking in New York, for coffee chats.”','']
   ];
+  if(jobsEnabled)options.splice(1,0,['Apply to roles','Choose a role, location and number of applications.','Apply to 3 finance internships in New York']);
   function render(){
     if(compact)container.replaceChildren(el('div',{class:'native-examples',role:'group','aria-label':'Task examples'},
       el('span',{},'Try an example'),...options.map(option=>choice(option,false))));
     else container.replaceChildren(el('section',{class:'native-start-guide','aria-label':'Ways to start'},
-      el('header',{},el('strong',{},taskCount?'What would you like to do next?':'Three ways to start'),
+      el('header',{},el('strong',{},taskCount?'What would you like to do next?':(jobsEnabled?'Ways to start':'Three ways to start')),
         el('button',{type:'button',onclick:()=>{compact=true;localStorage.setItem(key,'1');render();}},'Got it')),
       el('div',{class:'native-guide-options'},...options.map(option=>choice(option,true)))));
   }
@@ -47,6 +50,8 @@ export function taskRow(task) {
 
 export async function home(ctx) {
   const { tasks } = await api(taskBase);
+  const jobsEnabled=ctx.config.capabilities?.job_search?.status==='Integrated';
+  const jobs=jobComposer();
   const intent = window.OrbitNetworkingBridge?.read();
   const key = 'orbit.web.pending-task.' + ctx.owner;
   let saved;
@@ -98,9 +103,13 @@ export async function home(ctx) {
     Object.assign(ctx.profile,profile); announce('Goal saved to Task history.');
   },true);
   let submitting=false;
-  const syncEditor=()=>{const empty=!goal.value.trim();settings.hidden=empty;submit.disabled=empty || submitting;saveGoal.disabled=empty || submitting;};
+  const jobIntent=()=>postingIntent(goal.value.trim());
+  const syncEditor=()=>{const empty=!goal.value.trim(),intent=jobIntent();settings.hidden=empty||Boolean(intent);
+    keywords.required=!intent && !ctx.config.plannerEnabled;
+    submit.firstChild.textContent=intent?(intent.apply?'Prepare matching applications':'Find matching jobs'):'Start networking task';
+    jobs.update(intent,goal.value.trim());submit.disabled=empty || submitting;saveGoal.disabled=empty || submitting;};
   goal.addEventListener('input',syncEditor);
-  form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
+  form.append(settings,jobs.panel,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -108,6 +117,11 @@ export async function home(ctx) {
     if (!value) return goal.focus();
     submitting=true;syncEditor();
     try {
+      const intent=jobIntent();
+      if(intent){
+        if(!jobsEnabled)throw Error('Job applications are unavailable in this workspace.');
+        await jobs.start(value,intent,ctx);return;
+      }
       let query=keywords.value.trim();
       if(!query && ctx.config.plannerEnabled) {
         try {
@@ -144,7 +158,7 @@ export async function home(ctx) {
     taskExamples(tasks.length,ctx.owner,text=>{
       if(submitting)return;
       goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
-    }),form,
+    },jobsEnabled),form,
     el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity);
   const reuse=sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
   if(reuse){ goal.value=reuse; keywords.value=''; sessionStorage.removeItem('orbit.web.reuse.'+ctx.owner); }
@@ -404,6 +418,12 @@ export async function taskView(ctx, id) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
   const render = async task => {
+    if(['web_job_search','web_application'].includes(task.kind)){
+      currentVersion=task.updatedAt;currentStatus=task.status;preparing=false;
+      container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input'].includes(task.stage)?'Action needed':statusText(task);
+      container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      return;
+    }
     container.dataset.orbitState=statusText(task);
     const stage=[task.stage,task.errorCode].filter(Boolean).join(' · ').replaceAll('_',' ');
     const orbState=({running:'working',queued:'thinking',completed:'success',failed:'error'})[task.status] ||

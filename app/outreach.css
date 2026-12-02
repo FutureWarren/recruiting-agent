@@ -156,3 +156,11 @@
   .task-progress {margin:10px auto 14px;}
   .native-people {min-height:0;padding:16px 17px;border:0;border-top:1px solid var(--border);box-shadow:none;}
 }
+
+.job-work { max-width: 760px; margin: 0 auto; }
+.job-card { display: grid; gap: .65rem; margin-block: 1rem; }
+.job-card h3, .job-card p { margin: 0; }
+.job-card a, .job-card button { justify-self: start; }
+.job-filters:not([hidden]) { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: .65rem; }
+.job-filters input { min-width: 0; width: 100%; }
+@media (max-width: 640px) { .job-filters:not([hidden]) { grid-template-columns: 1fr; } }

@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {postingIntent} from '../app/jobs.js';
+process.env.SITE_TEST_ROOT='dist-web';
+const {serve}=await import('./static-server.mjs');
+
+test('routes English and Chinese application instructions while retaining networking goals',()=>{
+  assert.deepEqual(postingIntent('Apply to three finance internships in New York and find referral contacts'),
+    {apply:true,role:'finance intern',location:'New York',limit:3});
+  assert.deepEqual(postingIntent('帮我在纽约投三个金融实习'),{apply:true,role:'Finance Intern',location:'New York',limit:3});
+  assert.equal(postingIntent('Find NYU alumni in finance for coffee chats'),null);
+});
+test('starts an application from the signed-in composer and restores its referral from task history',async()=>{
+  const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
+  const search='12345678-0000-4000-8000-000000000001',application='12345678-0000-4000-8000-000000000002',referral='12345678-0000-4000-8000-000000000003';
+  const goal='Apply to three finance internships in New York',job={title:'Finance Intern',company:'Northline',location:'New York',url:'https://jobs.lever.co/northline/'+application};
+  const requests=[];
+  const searchTask={id:search,kind:'web_job_search',stage:'job_results',status:'completed',goal,jobs:[job],applications:[{url:job.url,id:application}]};
+  let applicationTask={id:application,kind:'web_application',status:'completed',stage:'ready',goal:'Apply to Finance Intern at Northline',searchId:search,
+    job,review:'b'.repeat(64),summary:'Alex · student@example.com · resume.pdf'};
+  const people={id:referral,status:'paused_browser',stage:'authorization',goal:'Find a current employee at Northline',people:[]};
+  try{
+    await ctx.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'student'}))+'.fixture'));
+    await ctx.route('**/api/**',async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname,body=req.postDataJSON();
+      const reply=json=>route.fulfill({json});
+      requests.push({path,method:req.method(),body});
+      if(path.endsWith('/workspace/config'))return reply({enabled:true,plannerEnabled:false,outreachPreparationEnabled:false,capabilities:{job_search:{status:'Integrated'},auto_fill:{status:'Integrated'}}});
+      if(path.endsWith('/auth/config'))return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'student@example.com'}});
+      if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex',goal:'Finance',preferences:'',savedGoals:[]}});
+      if(path.endsWith('/operations/jobs.search'))return reply({task:{id:search}});
+      if(path.endsWith('/operations/application.submit')){
+        assert.equal(body.review,applicationTask.review);
+        applicationTask={...applicationTask,stage:'submitted',receipt:{source:'Lever confirmation page',confirmedAt:new Date().toISOString()}};
+        return reply({task:{id:application}});
+      }
+      if(path.endsWith('/tasks') && req.method()==='POST'){
+        assert.equal(body.sourceApplicationId,application);
+        applicationTask.referralId=referral;return reply({task:people});
+      }
+      if(path.endsWith('/tasks'))return reply({tasks:[applicationTask]});
+      if(path.endsWith('/'+search))return reply({task:searchTask});
+      if(path.endsWith('/'+application))return reply({task:applicationTask});
+      if(path.endsWith('/'+referral))return reply({task:people});
+      return route.fulfill({status:404,json:{}});
+    });
+    const page=await ctx.newPage();
+    await page.goto(server.base+'/app/#home');
+    await page.getByLabel('Your task.',{exact:false}).fill(goal);
+    await page.getByRole('button',{name:'Prepare matching applications'}).click();
+    await page.getByRole('link',{name:'Continue application'}).click();
+    await page.getByRole('button',{name:'Approve and submit this application'}).click();
+    await page.getByRole('button',{name:'Find a referral contact'}).click();
+    await page.waitForURL('**/#task/'+referral);
+    await page.goto(server.base+'/app/#history');
+    await page.getByRole('link',{name:/Apply to Finance Intern/}).click();
+    await page.reload();
+    assert.equal(await page.getByRole('link',{name:'Open referral task'}).getAttribute('href'),'#task/'+referral);
+    const saved=requests.filter(r=>r.path.endsWith('/operations/jobs.search'));
+    assert.equal(saved.length,1);assert.deepEqual(saved[0].body.filters,{role:'finance intern',location:'New York',limit:3});
+    assert.equal(saved[0].body.prepareApplications,true);
+    assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,1);
+    await page.goto(server.base+'/app/#preview/jobs');
+    await page.getByRole('link',{name:'View sample application receipt'}).click();
+    await page.getByRole('link',{name:'Read the referral email'}).click();
+    await page.getByRole('heading',{name:'Review your referral email'}).waitFor();
+  }finally{await browser.close();await server.close();}
+});

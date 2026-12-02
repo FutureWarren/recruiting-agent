@@ -1,0 +1,118 @@
+import { api } from './api.js';
+import { el, field, input, action, muted, link } from './ui.js';
+
+export function postingIntent(value){
+  const numbers={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
+  value=value.trim().replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,w=>String(numbers[w.toLowerCase()]))
+    .replace(/([一二两三四五六七八九十])(?=[个份])/g,w=>String(numbers[w]))
+    .replace(/\s+(?:and|then)\s+(?:find|draft|prepare|ask|reach out).*(?:referral|email|contact|employee|alumn).*/i,'')
+    .replace(/[，,。]?\s*(?:再|然后)(?:帮我)?(?:找|写|联系|准备).*(?:内推|邮件|联系人|校友).*/,'');
+  const url=value.match(/https?:\/\/[^\s)）]+/i)?.[0]?.replace(/[.,，。]$/,'');
+  if(url && (/\b(apply|job|posting|internship)\b|投递|申请|岗位/i.test(value) || /^https?:\/\//i.test(value)))
+    return {url,apply:!/\b(show|find|recommend)\b|推荐/i.test(value)};
+  const apply=/^(?:please\s+)?apply\b|^(?:请帮我|帮我|请)?(?:在[\u3400-\u9fff]{2,5})?(?:申请|投递|投)/i.test(value);
+  if(!apply && !/^(?:please\s+)?(?:find|recommend|show|search)(?:\s+me)?\b.*\b(?:jobs?|roles?|positions?|internships?|openings?)\b|^(?:帮我|请)?(?:推荐|找).*(?:岗位|实习|工作)/i.test(value))return null;
+  let role='',location='';
+  const count=value.match(/\b(\d+)\b|(\d+)\s*[个份]/);
+  if(/[\u3400-\u9fff]/.test(value)){
+    const parts=value.match(/(?:在)?(纽约|旧金山|波士顿|远程|西雅图|洛杉矶|芝加哥|伦敦)/);
+    const cities={纽约:'New York',旧金山:'San Francisco',波士顿:'Boston',远程:'Remote',西雅图:'Seattle',洛杉矶:'Los Angeles',芝加哥:'Chicago',伦敦:'London'};
+    location=cities[parts?.[1]]||'';
+    role=value.replace(parts?.[0]||'\0','').replace(/^(?:请帮我|帮我|请)?(?:推荐|找|申请|投递|投)(?:给我)?/,'').replace(/\d+\s*[份个]?|岗位|工作|的/g,'').trim();
+    for(const [cn,en] of [['软件工程','Software Engineering'],['数据分析','Data Analyst'],['金融','Finance'],['产品经理','Product Manager'],['实习',' Intern']])role=role.replaceAll(cn,en);
+  }else{
+    const parts=value.replace(/^(?:please\s+)?(?:apply(?:\s+(?:for|to))?|find|show|recommend|search(?:\s+for)?)(?:\s+me)?\s*/i,'')
+      .replace(/^(?:up to\s+)?(?:\d+|a|an|some)\s+/i,'').replace(/[.!?]+$/,'').split(/\s+(?:in|near)\s+/i);
+    role=parts.shift().replace(/\b(?:job openings?|jobs?|roles?|positions?|openings?)\b/gi,'').replace(/\binternships?\b/gi,'intern').trim();
+    location=parts.join(' in ').trim();
+  }
+  return {apply,role:role.trim(),location,limit:count?Number(count[1]||count[2]):3};
+}
+
+export function jobComposer() {
+  const role=input('',{maxlength:120}),place=input('',{maxlength:100}),limit=input('3',{type:'number',min:1,max:10});
+  const fields=el('div',{class:'job-filters'},field('Role or title keywords',role),field('Location',place),field('Number of roles',limit));
+  const hint=muted('');
+  const panel=el('div',{hidden:true},fields,hint);
+  let last,requestId,signature;
+  return {panel,update(intent,value){
+    panel.hidden=!intent;
+    if(!intent)return;
+    fields.hidden=Boolean(intent.url);
+    if(value!==last && !intent.url){role.value=intent.role;place.value=intent.location;limit.value=String(intent.limit);}
+    last=value;
+    hint.textContent=intent.url?'Orbit checks this posting on the employer’s Lever board.':
+      'Orbit checks published employer boards for these title and location terms.';
+    if(intent.apply)hint.textContent+=' Orbit prepares matching applications using your profile and résumé. You review each employer form before submission.';
+  },async start(goal,intent,ctx){
+    let selection;
+    if(intent.url){
+      let u;
+      try{u=new URL(intent.url);}catch{}
+      if(!u || !['https://jobs.lever.co','https://jobs.eu.lever.co'].includes(u.origin))throw Error('Paste a specific Lever posting. Other employers can be found with a title and location.');
+      selection={url:intent.url};
+    }else{
+      if(!role.value.trim()){role.focus();throw Error('Enter a job title or role to search for.');}
+      if(!limit.value || !limit.reportValidity())throw Error('Choose between 1 and 10 roles.');
+      selection={filters:{role:role.value.trim(),location:place.value.trim(),limit:Number(limit.value)}};
+    }
+    const body={goal,...selection,prepareApplications:intent.apply && ctx.config.capabilities?.auto_fill?.status==='Integrated'};
+    const next=JSON.stringify(body),key='orbit.web.job-request.'+ctx.owner;
+    if(signature!==next){
+      let saved;try{saved=JSON.parse(sessionStorage.getItem(key));}catch{}
+      requestId=saved?.signature===next?saved.requestId:crypto.randomUUID();
+      signature=next;sessionStorage.setItem(key,JSON.stringify({signature,requestId}));
+    }
+    const {task}=await api('/api/workspace/operations/jobs.search',{method:'POST',body:{...body,requestId},signal:ctx.signal});
+    sessionStorage.removeItem(key);signature=null;
+    location.hash='task/'+task.id;
+  }};
+}
+
+const op=(operation,body)=>api('/api/workspace/operations/'+operation,{method:'POST',body});
+function employerLink(job){
+  return el('a',{href:job.url+'/apply',target:'_blank',rel:'noopener noreferrer',class:'btn btn-secondary'},'Open employer form ↗');
+}
+export function jobTask(ctx,task,refresh){
+  const next=async result=>{
+    if(ctx.signal.aborted)return;
+    if(location.hash==='#task/'+result.task.id)await refresh();
+    else location.hash='task/'+result.task.id;
+  };
+  const header=(title)=>el('div',{class:'native-run-main'},link('← Task history','#history','task-history-link'),
+    el('section',{class:'task-progress'},el('orbit-native-orb',{size:94,state:task.stage==='submitted'?'success':'idle','aria-hidden':'true'}),
+      el('h1',{},title),el('p',{},task.goal)));
+  if(task.kind==='web_job_search'){
+    const jobs=task.jobs||[];
+    const section=el('section',{class:'native-people','aria-label':'Matching postings'},el('h2',{},jobs.length+' matching '+(jobs.length===1?'posting':'postings')));
+    if(task.boards?.length)section.append(muted('Employer boards · '+task.boards.join(', ')));
+    if(task.unavailable?.length)section.append(muted('Could not check · '+task.unavailable.join(', ')));
+    if(task.limited)section.append(muted('Large boards are limited to their first 100 published postings.'));
+    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#home'));
+    for(const job of jobs){
+      const app=task.applications?.find(a=>a.url===job.url);
+      const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
+        el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer'},'View original posting ↗'));
+      if(app)row.append(link(app.stage==='submitted'?'View application receipt →':'Continue application →','#task/'+app.id,'btn btn-primary'));
+      else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
+      section.append(row);
+    }
+    return el('div',{class:'job-work'},header('Job search results'),section);
+  }
+  const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
+  const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
+  const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
+  if(stage==='submitted' && task.receipt){
+    panel.append(muted(task.receipt.source+' · '+new Date(task.receipt.confirmedAt).toLocaleString()),el('h3',{},'Ask for a referral'),
+      muted(ctx.config.outreachPreparationEnabled?'Orbit can find a current employee and prepare a referral email for review. A newly discovered address costs 3 credits. Saving the Gmail draft costs 5.':'Orbit can look for a current employee at '+job.company+' using your authorized LinkedIn tab.'),
+      task.referralId?link('Open referral task →','#task/'+task.referralId):action('Find a referral contact',async()=>next(await api('/api/workspace/tasks',{method:'POST',body:{sourceApplicationId:task.id}}))));
+  }else if(busy)panel.append(muted(stage==='approved'||stage==='attempted'?'Checking the approved submission…':'Preparing the employer form…'));
+  else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',check,true));
+  else if(stage==='ready')panel.append(muted(task.summary),muted('Review the answers in your authorized employer tab. Approval applies once to this exact form.'),
+    action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
+  else panel.append(muted(task.reason||'Open this form in desktop Chrome. Choose “Use this application tab” in the Orbit extension, then check the form here.'),
+    employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
+  panel.append(link('Back to matching postings','#task/'+task.searchId));
+  const title=stage==='submitted'?'Application submitted':stage==='attempted'?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  return el('div',{class:'job-work'},header(title),panel);
+}
