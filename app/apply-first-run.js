@@ -1,8 +1,9 @@
+import { readComposer, writeComposer } from './composer-draft.js';
 import { api } from './api.js';
 import { applicationContact, firstRunStep, leaveFirstRun, readApplicationContact, readFirstRun, rememberApplicationContact, saveFirstRunProfile, writeFirstRun } from './first-run.js';
 import { profileJobFilters } from './jobs.js';
 import { resumeEditor } from './resume-editor.js';
-import { el, field, input, link, muted } from './ui.js';
+import { el, field, input, muted } from './ui.js';
 
 const product = 'auto-apply';
 const goalFor = (role, location) => 'Apply to one ' + role + ' role' + (location ? ' in ' + location : '');
@@ -11,9 +12,10 @@ export function applyFirstRun(ctx) {
   const saved = readFirstRun(ctx, product);
   const defaults = profileJobFilters(ctx.profile);
   const draft = {
-    step: Math.max(1, Math.min(4, Number(saved.step) || 1)),
+    version: 2,
+    step: saved.version === 2 ? saved.step : ({1:2,2:1,3:3,4:4}[saved.step] || 1),
     customEmail: saved.customEmail === true,
-    name: saved.name ?? ctx.profile.name ?? '',
+    name: saved.name ?? (ctx.profile.name || readFirstRun(ctx, 'outreach').name || ''),
     role: saved.role ?? defaults?.role ?? '',
     location: saved.location ?? defaults?.location ?? ''
   };
@@ -22,13 +24,16 @@ export function applyFirstRun(ctx) {
   const accountContact = email.value;
   const tabContact = readApplicationContact(ctx);
   email.value = tabContact ?? (draft.customEmail ? '' : accountContact);
-  let returnStep = draft.customEmail && !tabContact && draft.name.trim() && draft.role.trim() ? Math.max(2, draft.step) : 2;
-  if (!draft.name.trim() || !email.value.trim()) draft.step = 1;
-  else if (!draft.role.trim() && draft.step > 2) draft.step = 2;
+  let afterContact = saved.afterContact===4 ? 4 : 3;
+  if (!draft.role.trim()) draft.step = 1;
+  else if (draft.step > 2 && (!draft.name.trim() || !email.value.trim())) {
+    afterContact = draft.step;
+    draft.step = 2;
+  }
 
   const container = el('div', {});
   const editorKey = 'orbit.web.auto-apply-editor.' + ctx.owner;
-  function store() { writeFirstRun(ctx, product, draft); }
+  function store() { writeFirstRun(ctx, product, { ...draft, afterContact }); }
   function go(step) {
     draft.step = step;
     store();
@@ -37,8 +42,8 @@ export function applyFirstRun(ctx) {
     window.scrollTo(0, 0);
   }
   function pause() {
-    if (!sessionStorage.getItem(editorKey)) {
-      sessionStorage.setItem(editorKey, JSON.stringify({ mode: 'search', goal: '', role: '', location: '', limit: 1, batch: false }));
+    if (!readComposer(editorKey)) {
+      writeComposer(editorKey, { mode: 'search', goal: '', role: draft.role, location: draft.location, limit: 1, batch: false });
     }
     leaveFirstRun(ctx, product, { keepDraft: true });
   }
@@ -54,6 +59,16 @@ export function applyFirstRun(ctx) {
   function show() {
     const options = { product: 'Auto Apply', step: draft.step, total: 4, onBack: draft.step > 1 ? () => go(draft.step - 1) : null };
     if (draft.step === 1) {
+      const role = detail('role', 'Job title', { required: true, maxlength: 120, placeholder: 'e.g. Product analyst' });
+      const place = detail('location', 'Location (optional)', { maxlength: 100, placeholder: 'City, region or remote' });
+      options.title = 'What jobs should Orbit apply for?';
+      options.description = 'Start with one job title. Orbit will look for a matching opening on employer job boards.';
+      options.content = [role.field, place.field];
+      options.onNext = () => {
+        if (!draft.role.trim()) { role.control.setCustomValidity('Enter a job title.'); role.control.reportValidity(); return; }
+        go(2);
+      };
+    } else if (draft.step === 2) {
       const name = detail('name', 'Your name', { autocomplete: 'name', required: true, maxlength: 160 });
       options.title = 'What name goes on your applications?';
       options.description = 'Use the name and contact email you want employers to see.';
@@ -61,24 +76,15 @@ export function applyFirstRun(ctx) {
       options.onNext = () => {
         if (!draft.name.trim()) { name.control.setCustomValidity('Enter your name.'); name.control.reportValidity(); return; }
         if (!email.value.trim() || !email.reportValidity()) return;
-        go(returnStep);
-        returnStep = 2;
+        go(afterContact);
+        afterContact = 3;
       };
       options.skipLabel = 'Search roles without setup';
       options.onSkip = pause;
-    } else if (draft.step === 2) {
-      const role = detail('role', 'Job title', { required: true, maxlength: 120, placeholder: 'e.g. Product analyst' });
-      const place = detail('location', 'Location (optional)', { maxlength: 100, placeholder: 'City, region or remote' });
-      options.title = 'Which role are you looking for?';
-      options.description = 'You can change this search before checking employer job boards.';
-      options.content = [role.field, place.field];
-      options.onNext = () => {
-        if (!draft.role.trim()) { role.control.setCustomValidity('Enter a job title.'); role.control.reportValidity(); return; }
-        go(3);
-      };
     } else if (draft.step === 3) {
       const resume = resumeEditor(ctx, { application: true });
       options.title = 'Would you like to add a resume?';
+      options.description = 'Add your résumé once. Orbit can reuse it when you prepare an application.';
       options.content = resume.fields;
       options.nextLabel = 'Continue';
       const chooseFile = () => {
@@ -102,8 +108,7 @@ export function applyFirstRun(ctx) {
       api('/api/profile/resume', { signal: ctx.signal }).then(({ resume }) => {
         if (!ctx.signal.aborted) resumeState.textContent = resume?.filename || 'None on file';
       }).catch(() => { if (!ctx.signal.aborted) resumeState.textContent = 'Could not check resume status'; });
-      options.content = [summary, muted('Connect Chrome when you want Orbit to fill an employer form.'),
-        link('Connect Chrome', '#settings/auto-apply/chrome/setup')];
+      options.content = [summary, muted('Next, review your search and prepare one application. Orbit will ask for Chrome when it needs the employer form.')];
       options.nextLabel = 'Save and open Auto Apply';
       options.onNext = async () => {
         const role = draft.role.trim(), place = draft.location.trim(), goal = goalFor(role, place);
@@ -113,11 +118,11 @@ export function applyFirstRun(ctx) {
           preferences: expected.preferences || '', ...emailValues()
         }, expected, product);
         if (ctx.signal.aborted) return;
-        let editor;
-        try { editor = JSON.parse(sessionStorage.getItem(editorKey)) || {}; } catch { editor = {}; }
+        localStorage.setItem('orbit.web.apply-target.' + ctx.owner, JSON.stringify({ role, location: place, limit: 1 }));
+        const editor = readComposer(editorKey) || {};
         // Preserve an open posting and both mode-specific drafts. The reviewed target becomes the search tab.
-        sessionStorage.setItem(editorKey, JSON.stringify({ ...editor, mode: editor.mode === 'link' ? 'link' : 'search',
-          role, location: place, limit: 1, goal, batch: true, searchVerb: 'apply' }));
+        writeComposer(editorKey, { ...editor, mode: editor.mode === 'link' ? 'link' : 'search',
+          role, location: place, limit: 1, goal, batch: true, searchVerb: 'apply' });
         leaveFirstRun(ctx, product);
       };
     }
@@ -132,6 +137,7 @@ export function applyFirstRun(ctx) {
     rememberApplicationContact(ctx, email.value);
     store();
   });
+  store();
   show();
   return container;
 }

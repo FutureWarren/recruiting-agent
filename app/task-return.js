@@ -2,6 +2,17 @@ import { api } from './api.js';
 
 export const validTaskId = id => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id || '');
 const keyFor = owner => 'orbit.web.last-task.' + owner;
+const handoffKey = owner => 'orbit.web.browser-task.' + owner;
+export function markBrowserHandoff(owner,id) {
+  if (owner && validTaskId(id)) localStorage.setItem(handoffKey(owner),id);
+}
+export function browserHandoff(owner) {
+  const id=localStorage.getItem(handoffKey(owner));
+  return validTaskId(id) ? id : null;
+}
+export function clearBrowserHandoff(owner,id) {
+  if (!id || browserHandoff(owner)===id) localStorage.removeItem(handoffKey(owner));
+}
 const activeStates = new Set(['queued','running','paused_user','paused_browser','paused_attention']);
 const applicationSteps = new Set(['preparing','needs_input','ready','approved','manual_submit','attempted']);
 
@@ -26,20 +37,21 @@ export function forgetTask(owner, id) {
 export function rememberTask(owner, task) {
   if (!validTaskId(task?.id)) return;
   if (needsAttention(task)) localStorage.setItem(keyFor(owner), task.id);
-  else forgetTask(owner, task.id);
+  else { forgetTask(owner, task.id); clearBrowserHandoff(owner,task.id); }
 }
 
-export async function resumableTask(owner) {
-  const key = keyFor(owner), id = localStorage.getItem(key);
+export async function resumableTask(owner, handoff=false) {
+  const key = handoff ? handoffKey(owner) : keyFor(owner), id = localStorage.getItem(key);
+  const clear = handoff ? clearBrowserHandoff : forgetTask;
   if (!id) return null;
-  if (!validTaskId(id)) { forgetTask(owner,id); return null; }
+  if (!validTaskId(id)) { clear(owner,id); return null; }
   try {
     const { task } = await api('/api/workspace/tasks/' + id);
     if (localStorage.getItem(key) !== id) return null;
     if (task?.id === id && needsAttention(task)) return task;
-    forgetTask(owner,id);
+    clear(owner,id);
   } catch (error) {
-    if ([403,404].includes(error.status)) forgetTask(owner,id);
+    if ([403,404].includes(error.status)) clear(owner,id);
     // A temporary error should leave the user's signed-in workspace and retry pointer available.
   }
   return null;

@@ -19,16 +19,16 @@ export function welcome(buttons,entry='home') {
   const headline=applying?'Auto Apply':outreach?'Outreach':'Your Orbit workspace';
   const introduction=applying?'Find a role and prepare your application for review.'
     :outreach?'Find people on LinkedIn and prepare a personal introduction.'
-    :'Apply for jobs and connect with people at the companies that interest you.';
+    :'One Orbit account gives you Auto Apply and Outreach. Choose where to start after you sign in.';
   return el('main',{id:'content',class:'workspace-sign-in',tabindex:'-1'},
     el('div',{class:'login-card'},
       el('header',{},brand('/',38),el('h1',{},headline),el('p',{},introduction)),
       el('section',{'aria-labelledby':'welcome-title'},
-        el('h2',{id:'welcome-title'},'Log in'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})),
+        el('h2',{id:'welcome-title'},'Log in'),el('p',{},'New to Orbit? Continue below to create your account.'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})),
       link('Explore sample tasks','#preview/start','sample-entry')));
 }
-export function chooseFirstRun() {
-  const choice=(product,label,description)=>el('a',{href:'#setup/'+product},
+export function chooseFirstRun(useWorkspaceRoutes=false) {
+  const choice=(product,label,description)=>el('a',{href:(useWorkspaceRoutes?'#':'#setup/')+product},
     el('strong',{},label),el('span',{},description));
   return el('section',{class:'first-run first-run-choice','aria-labelledby':'first-run-title'},
     el('header',{},el('orbit-native-orb',{size:76,state:'idle','aria-hidden':'true'}),

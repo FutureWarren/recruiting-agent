@@ -103,31 +103,28 @@ test('new applicant without provider email reviews their own address, job target
     await chooseApply.click();
     await page.waitForURL('**/#setup/auto-apply');
     const name = page.getByLabel('Your name'), contact = page.getByLabel('Application email');
+    await page.getByLabel('Job title').fill('Climate policy fellow');
+    await page.getByLabel('Location (optional)').fill('Montréal');
+    await button('Continue').click();
     await name.fill('Alex Applicant');
     await button('Continue').click();
     assert.equal(await contact.evaluate(node => node.validity.valueMissing),true);
     await contact.fill(email);
-    await button('Continue').click();
-    await page.getByLabel('Job title').fill('Climate policy fellow');
-    await page.getByLabel('Location (optional)').fill('Montréal');
     await button('Back').click();
-    assert.equal(await contact.inputValue(),email);
+    assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
     await button('Continue').click();
     await page.reload();
     assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(email));
-    await button('Back').click();
     assert.equal(await name.inputValue(),'Alex Applicant');
     assert.equal(await contact.inputValue(),email);
-    await button('Continue').click();
-    assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
     await button('Continue').click();
     await page.getByLabel('PDF or Word document').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-fixture')});
     await button('Upload and continue').click();
     await page.getByText('resume.pdf',{exact:true}).waitFor();
     assert.equal(await page.getByText(email,{exact:true}).count(),1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.getByRole('link',{name:'Connect Chrome',exact:true}).click();
-    await page.getByRole('link',{name:'Return to setup'}).click();
+    assert.equal(await page.getByRole('link',{name:'Connect Chrome',exact:true}).count(),0);
+    await page.reload();
     await page.getByRole('heading',{name:'Review your application details'}).waitFor();
     await page.getByText('resume.pdf',{exact:true}).waitFor();
     assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume']);
@@ -159,6 +156,8 @@ test('skip searches immediately, resumes only the current account, and preserves
   const { page, button } = f;
   try {
     await f.signIn('#jobs');
+    await page.getByLabel('Job title').fill('Business designer');
+    await button('Continue').click();
     await page.getByLabel('Your name').fill('Sam');
     await button('Search roles without setup').click();
     await page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
@@ -168,14 +167,12 @@ test('skip searches immediately, resumes only the current account, and preserves
     assert.equal(await page.getByLabel('Your name').inputValue(),'Sam');
     await page.evaluate(other => sessionStorage.setItem('orbit.web.session.v1',other),token('other'));
     await page.reload();
-    assert.equal(await page.getByLabel('Your name').inputValue(),'');
+    assert.equal(await page.getByLabel('Job title').inputValue(),'');
     await page.evaluate(previous => sessionStorage.setItem('orbit.web.session.v1',previous),token('student'));
     f.data.profile = {name:'Sam',goal:'Talk with product leaders',preferences:'Prefer a short note',savedGoals:['Previous search']};
     f.data.firstRunEligible = false;
     await page.reload();
     assert.equal(await page.getByLabel('Application email').inputValue(),'provider@example.test');
-    await button('Continue').click();
-    await page.getByLabel('Job title').fill('Business designer');
     await button('Continue').click();
     await page.getByText('On file · existing.pdf',{exact:true}).waitFor();
     await button('Skip resume').click();
@@ -198,8 +195,7 @@ test('an existing profile can reopen setup and switch between both unfinished gu
   const outreachTab = products.getByRole('link',{name:'Outreach',exact:true});
   await f.signIn('#auto-apply');
   await main.getByRole('link',{name:'Application setup',exact:true}).click();
-  await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
-  await button('Continue').click();
+  await page.getByRole('heading',{name:'What jobs should Orbit apply for?'}).waitFor();
   const role = page.getByLabel('Job title',{exact:true});
   await role.fill('Service designer');
 
@@ -245,19 +241,17 @@ test('an applicant can add a missing email from an existing task and return with
 });
 
 
-test('a custom employer email survives Chrome setup reload and requires confirmation in a reopened browser tab', async () => {
+test('a custom employer email survives review reload and requires confirmation in a reopened browser tab', async () => {
   const f = await fixture({account:{email:'login@example.test'}});
   try {
     await f.signIn('#auto-apply');
+    await f.page.getByLabel('Job title').fill('Product researcher');
+    await f.button('Continue').click();
     await f.page.getByLabel('Your name').fill('Alex');
     await f.page.getByLabel('Application email').fill('applications@example.test');
     await f.button('Continue').click();
-    await f.page.getByLabel('Job title').fill('Product researcher');
-    await f.button('Continue').click();
     await f.button('Skip resume').click();
-    await f.page.getByRole('link',{name:'Connect Chrome',exact:true}).click();
     await f.page.reload();
-    await f.page.getByRole('link',{name:'Return to setup'}).click();
     await f.page.getByText('applications@example.test',{exact:true}).waitFor();
     assert.equal(await f.page.locator('#content').getByText('login@example.test',{exact:true}).count(),0);
     assert.ok(!(await f.page.evaluate(() => JSON.stringify(localStorage))).includes('applications@example.test'));
@@ -362,9 +356,9 @@ test('applicant is asked to review a concurrent contact change before saving the
   const f = await fixture({account:{email:'login@example.test'},applicationEmail:'current@example.test'});
   try {
     await f.signIn('#auto-apply');
-    await f.page.getByLabel('Your name').fill('Sam');
-    await f.button('Continue').click();
     await f.page.getByLabel('Job title').fill('Designer');
+    await f.button('Continue').click();
+    await f.page.getByLabel('Your name').fill('Sam');
     await f.button('Continue').click();
     await f.button('Skip resume').click();
     f.data.applicationEmail = 'changed@example.test';

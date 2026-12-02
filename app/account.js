@@ -47,11 +47,12 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const application=task?.kind==='web_application';
   const browser=browserConnection(ctx,{
     taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,
-    applicationUrl:application?task.job?.url:null,fromSetup
+    applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup
   });
   if(chromeSetup){
+    if(task)ctx.rememberTask?.(task);
     const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Auto Apply':'Connect Chrome for Outreach';
-    return el('div',{class:'connection-page'},h(title,task?.goal),el('div',{class:'card settings-card service-sheet'},browser));
+    return el('div',{class:'connection-page','data-product':task?(application?'auto-apply':'outreach'):product},h(title,task?.goal),el('div',{class:'card settings-card service-sheet'},browser));
   }
 
   const gmailState=el('p',{class:'connection-state',role:'status'},'Checking mailbox…');

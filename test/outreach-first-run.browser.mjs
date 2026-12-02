@@ -124,6 +124,8 @@ test('Outreach onboarding resumes, lets the user edit or defer, and requires a f
   await repeat.waitFor();
   const products=page.getByRole('navigation',{name:'Workspace tools'});
   await products.getByRole('link',{name:'Auto Apply',exact:true}).click();
+  await page.getByLabel('Job title').fill('Design fellow');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
   assert.equal(await page.getByLabel('Your name').inputValue(),'Sam Example');
   await page.goto(server.base+'/app/#outreach');

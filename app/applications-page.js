@@ -1,3 +1,4 @@
+import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { legacyJobRequest, leverPostingUrl, profileJobFilters, requestJobSearch } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { recentTasks, taskRow } from './tasks.js';
@@ -45,11 +46,12 @@ export async function applicationsPage(ctx) {
   const editorKey='orbit.web.auto-apply-editor.'+ctx.owner;
   const requestKey='orbit.web.auto-apply-request.'+ctx.owner;
   const reuseKey='orbit.web.reuse-application.'+ctx.owner;
-  let saved;
-  try { saved=JSON.parse(sessionStorage.getItem(editorKey)); } catch {}
+  const saved=readComposer(editorKey);
   const previous=legacyJobRequest(ctx.owner);
   const previousBody=previous?.body;
-  const defaults=previousBody?.filters || profileJobFilters(ctx.profile);
+  let firstTarget;
+  try { firstTarget=JSON.parse(localStorage.getItem('orbit.web.apply-target.'+ctx.owner)); } catch {}
+  const defaults=previousBody?.filters || firstTarget || profileJobFilters(ctx.profile);
   const canSearch=ctx.config.capabilities?.job_search?.status==='Integrated';
   const canPrepare=ctx.config.capabilities?.auto_fill?.status==='Integrated';
   const useExample=!saved && !previousBody && !defaults && canSearch && canPrepare;
@@ -57,7 +59,7 @@ export async function applicationsPage(ctx) {
   const role=input(saved?.role ?? initial?.role,{required:true,maxlength:120,placeholder:'e.g. Finance intern'});
   const place=input(saved?.location ?? initial?.location,{maxlength:100,placeholder:'Any location'});
   const limit=input(saved?.limit ?? initial?.limit ?? '3',{type:'number',min:1,max:10,step:1,required:true});
-  const searchPrepare=canPrepare && (saved?.batch ?? (useExample || Boolean(previousBody?.filters && previousBody.prepareApplications)));
+  const searchPrepare=canPrepare && (saved?.batch ?? (useExample || (!previousBody && Boolean(firstTarget)) || Boolean(previousBody?.filters && previousBody.prepareApplications)));
   const linkPrepare=canPrepare && (saved?.linkPrepare ?? (previousBody?.url ? previousBody.prepareApplications : true));
   const batch=input('',{type:'checkbox','aria-labelledby':'apply-option-title'});
   const searchFields=el('div',{class:'job-filters'},
@@ -119,10 +121,10 @@ export async function applicationsPage(ctx) {
   let busy=false;
 
   function remember() {
-    sessionStorage.setItem(editorKey,JSON.stringify({
+    writeComposer(editorKey,{
       mode,goal:drafts.search.text,role:role.value,location:place.value,limit:limit.value,url:drafts.link.text,
       batch:drafts.search.prepare,linkPrepare:drafts.link.prepare,searchVerb:drafts.search.verb,linkVerb:drafts.link.verb
-    }));
+    });
   }
 
   function update() {
@@ -232,7 +234,7 @@ export async function applicationsPage(ctx) {
         ? await requestJobSearch(ctx,previousBody,previous.key)
         : await requestJobSearch(ctx,body,requestKey);
       if (id && !ctx.signal.aborted) {
-        sessionStorage.removeItem(editorKey);
+        clearComposer(editorKey);
         location.hash='task/'+encodeURIComponent(id);
       }
     } catch (error) {

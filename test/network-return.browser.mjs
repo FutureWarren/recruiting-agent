@@ -360,6 +360,7 @@ test('Auto Apply checks local installation separately from the account and prese
     await employer.close();await earlierPage.close();
     await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
     assert.deepEqual(posts,[]);
+    await page.getByText('Connection options',{exact:true}).click();
     await page.getByRole('button',{name:'Disconnect Chrome from this account'}).click();
     await page.getByText('No Chrome connection for this Orbit account.').waitFor();
     assert.equal(messages.includes('orbit-local-stop'),false);
