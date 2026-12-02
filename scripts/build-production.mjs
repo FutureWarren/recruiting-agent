@@ -64,7 +64,10 @@ try {
   }
   if (webFirst) {
     await installWebWorkspace(staging);
-    homepage = homepage.replace(/(data-orbit-workspace href=")[^"]+"/, '$1/app/"');
+    homepage = homepage.replace(
+      /(<a class="nav-download" id="nav-download") data-orbit-download[^>]*>Get Orbit /,
+      '$1 data-orbit-workspace href="/app/">Try Orbit '
+    );
   }
   // Version the homepage against the final assets, including staging's same-origin services.
   await writeFile(join(staging, 'index.html'), await versionAssets(homepage));

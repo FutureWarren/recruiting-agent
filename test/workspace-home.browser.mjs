@@ -5,13 +5,12 @@ import { chromium, devices } from 'playwright';
 process.env.SITE_TEST_ROOT ??= 'dist-web';
 const { serve } = await import('./static-server.mjs');
 const workspaceHostedHere = process.env.SITE_TEST_ROOT === 'dist-web';
-const publicWorkspace = 'https://web-first-preview-staging.up.railway.app/app/';
 const installer = 'https://example.test/Orbit-1.2.3-arm64.dmg';
 const release = [{ tag_name: 'v1.2.3', assets: [{
   name: 'Orbit-1.2.3-arm64.dmg', browser_download_url: installer, size: 125829120
 }] }];
 
-test('the existing marketing homepage opens the workspace only from its navigation button', async t => {
+test('the existing marketing homepage offers the workspace exclusively in the isolated build', async t => {
   const server = await serve();
   t.after(() => server.close());
   const browser = await chromium.launch();
@@ -31,7 +30,10 @@ test('the existing marketing homepage opens the workspace only from its navigati
         if (url.hostname === 'api.github.com') return route.fulfill({ json: release });
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
         if (url.origin === server.base) return route.continue();
-        if (url.href === publicWorkspace) return route.fulfill({ contentType: 'text/html', body: '<title>Workspace</title>' });
+        if (url.href === installer) return route.fulfill({
+          headers: { 'Content-Disposition': 'attachment; filename="Orbit-1.2.3-arm64.dmg"' },
+          contentType: 'application/octet-stream', body: 'fixture'
+        });
         return route.abort();
       });
 
@@ -55,11 +57,24 @@ test('the existing marketing homepage opens the workspace only from its navigati
         assert.match(await hero.locator('#dl-meta').innerText(), /Version 1\.2\.3/);
       }
 
-      const action = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Try Orbit', exact: true });
-      const url = workspaceHostedHere ? server.base + '/app/' : publicWorkspace;
-      assert.equal(await action.getAttribute('href'), workspaceHostedHere ? '/app/' : publicWorkspace);
-      await Promise.all([page.waitForURL(url), action.click()]);
-      if (workspaceHostedHere) await page.locator('#workspace').waitFor({ state: 'attached' });
+      const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+      if (workspaceHostedHere) {
+        const action = nav.getByRole('link', { name: 'Try Orbit', exact: true });
+        assert.equal(await action.getAttribute('href'), '/app/');
+        await Promise.all([page.waitForURL(server.base + '/app/'), action.click()]);
+        await page.locator('#workspace').waitFor({ state: 'attached' });
+      } else {
+        const action = nav.locator('#nav-download[data-orbit-download]');
+        assert.match(await action.innerText(), /Get Orbit/);
+        assert.equal(await action.getAttribute('href'), await download.getAttribute('href'));
+        if (device.isMobile) {
+          await action.click();
+          await page.locator('#mobile-handoff-modal.is-open').waitFor({ state: 'visible' });
+        } else {
+          const [file] = await Promise.all([page.waitForEvent('download'), action.click()]);
+          assert.equal(file.suggestedFilename(), 'Orbit-1.2.3-arm64.dmg');
+        }
+      }
     });
   }
 });
