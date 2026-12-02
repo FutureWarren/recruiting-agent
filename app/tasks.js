@@ -435,11 +435,18 @@ async function resultView(person, draft, task, ctx) {
 export async function taskView(ctx, id) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
+  let timer,refreshing=false,currentVersion,currentStatus,preparing;
+  function schedulePoll(){
+    if(!ctx.signal.aborted && !timer && !refreshing && (preparing || !['completed','stopped','failed'].includes(currentStatus)))
+      timer=setTimeout(poll,2500);
+  }
   const render = async task => {
+    if(ctx.signal.aborted)return;
     if(['web_job_search','web_application'].includes(task.kind)){
       currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
       container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input'].includes(task.stage)?'Action needed':statusText(task);
       container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      schedulePoll();
       return;
     }
     container.dataset.orbitState=statusText(task);
@@ -489,22 +496,23 @@ export async function taskView(ctx, id) {
     currentVersion=versionOf(task); currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
+    schedulePoll();
   };
   // A linked email can progress after the employer has confirmed the application.
   const versionOf=task=>task.kind==='web_application' ? JSON.stringify([task.updatedAt,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,task.confirmedDraftCount]) : task.updatedAt;
-  let currentVersion, currentStatus, preparing;
+  async function poll(){
+    timer=undefined;
+    if(ctx.signal.aborted || !container.isConnected)return;
+    refreshing=true;
+    try {
+      if(!document.hidden){
+        const {task}=await api(path,{signal:ctx.signal});
+        if(!ctx.signal.aborted && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]')))await render(task);
+      }
+    }catch(error){if(!ctx.signal.aborted)announce('Progress refresh failed. Retrying when connected.',true);}
+    finally{refreshing=false;schedulePoll();}
+  }
+  ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   await render((await api(path,{signal:ctx.signal})).task);
-  // Re-render only changed task state; completed outreach forms retain user edits.
-  const poll=async()=>{
-    if(!container.isConnected || ctx.signal.aborted || (!preparing && ['completed','stopped','failed'].includes(currentStatus))) return;
-    if (!document.hidden) {
-      try {
-        const { task }=await api(path,{signal:ctx.signal});
-        if (!ctx.signal.aborted && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]'))) await render(task);
-      } catch(error) { if (!ctx.signal.aborted) announce('Progress refresh failed. Retrying when connected.',true); }
-    }
-    if (!ctx.signal.aborted) setTimeout(poll,2500);
-  };
-  setTimeout(poll,2500);
   return container;
 }
