@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {taskIntent} from '../app/task-intent.js';
 import {postingIntent} from '../app/jobs.js';
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
@@ -11,6 +12,15 @@ test('routes English and Chinese application instructions while retaining networ
   assert.deepEqual(postingIntent('帮我在纽约投三个金融实习'),{apply:true,role:'Finance Intern',location:'New York',limit:3});
   assert.equal(postingIntent('https://www.linkedin.com/in/sample-person/'),null);
   assert.equal(postingIntent('Find NYU alumni in finance for coffee chats'),null);
+  const job='https://jobs.lever.co/northline/11111111-1111-4111-8111-111111111111';
+  assert.equal(taskIntent('Email an NYU alum about this opening '+job).kind,'outreach');
+  assert.equal(taskIntent('Find alumni to ask about internships and draft an email').kind,'outreach');
+  assert.equal(taskIntent('Find alumni to ask about internships').kind,'people');
+  assert.equal(taskIntent("Find NYU alumni but don't draft an email").kind,'people');
+  for(const text of ['Find analyst jobs in Boston','Find jobs for analysts','Apply to two finance internships and then find alumni',job])assert.equal(taskIntent(text).kind,'jobs');
+  assert.equal(taskIntent('帮我联系纽约做 VC 的 NYU 校友').kind,'outreach');
+  assert.equal(taskIntent('给这家公司的招聘经理写封邮件 '+job).kind,'outreach');
+  assert.equal(taskIntent('帮我投三个金融实习，然后找内推').kind,'jobs');
 });
 test('starts an application from the signed-in composer and restores its referral from task history',async()=>{
   const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
@@ -71,4 +81,49 @@ test('starts an application from the signed-in composer and restores its referra
     await page.getByRole('link',{name:'Read the referral email'}).click();
     await page.getByRole('heading',{name:'Review your referral email'}).waitFor();
   }finally{await browser.close();await server.close();}
+});
+
+test('cold outreach starts a people task directly and keeps email preparation under the student’s control',async()=>{
+  const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
+  const created=[],operations=[],id='32000000-0000-4000-8000-000000000001';
+  const personGoal='帮我联系纽约做 VC 的 NYU 校友，约一次 coffee chat';
+  const criteria=[{field:'education',value:'NYU'}];
+  try{
+    await ctx.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'student'}))+'.fixture'));
+    await ctx.route('**/api/**',async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname,body=req.postDataJSON(),reply=json=>route.fulfill({json});
+      if(path.endsWith('/workspace/config'))return reply({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true,capabilities:{job_search:{status:'Integrated'},auto_fill:{status:'Integrated'}}});
+      if(path.endsWith('/auth/config'))return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'student@example.com'}});
+      if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex',goal:'Meet NYU alumni',preferences:'',savedGoals:[]}});
+      if(path.endsWith('/workspace/outreach-preparation/pending'))return reply({id:null});
+      if(path.includes('/operations/')){operations.push(path);return reply({jobs:[]});}
+      if(path.endsWith('/workspace/plan'))return reply({query:'NYU venture capital New York',qualificationCriteria:criteria,planSignature:'a'.repeat(64)});
+      if(path.endsWith('/tasks') && req.method()==='POST'){created.push(body);return reply({task:{id}});}
+      if(path.endsWith('/tasks'))return reply({tasks:[]});
+      if(path.endsWith('/'+id))return reply({task:{id,status:'paused_browser',goal:personGoal,people:[]}});
+      return route.fulfill({status:404,json:{}});
+    });
+    const page=await ctx.newPage();await page.goto(server.base+'/app/#home');
+    const direct=page.getByRole('button',{name:/^Cold outreach/}),jobs=page.getByRole('button',{name:/^Apply to roles/});
+    const prepare=page.getByLabel('Find an email and prepare outreach for one verified match');
+    await direct.click();assert.equal(await prepare.isChecked(),true);
+    await jobs.click();await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
+    assert.equal(await prepare.isChecked(),false);
+    await page.getByLabel('Your task.',{exact:false}).fill(personGoal);assert.equal(await prepare.isChecked(),true);
+    await prepare.uncheck();await page.getByLabel('Your task.',{exact:false}).fill(personGoal+'。');
+    assert.equal(await prepare.isChecked(),false);
+    await direct.click();await page.getByText(/newly obtained email costs 3 credits/).waitFor();
+    assert.equal(created.length,0);
+    await page.getByRole('button',{name:'Find a match and draft an email'}).click();
+    await page.waitForURL('**/#task/'+id);
+    assert.equal(created.length,1);assert.equal(created[0].prepareOutreach,true);assert.deepEqual(created[0].qualificationCriteria,criteria);
+    assert.equal(created[0].sourceApplicationId,undefined);assert.deepEqual(operations,[]);
+    await page.goto(server.base+'/app/#preview/start');
+    await page.getByRole('link',{name:/^Cold outreach/}).click();
+    await page.getByRole('link',{name:/View profile evidence/}).click();await page.getByRole('link',{name:/View Gmail review/}).click();
+    await page.getByRole('heading',{name:'Review this email'}).waitFor();
+    await page.getByRole('link',{name:'Explore both workflows'}).click();
+    await page.getByRole('link',{name:/^Apply to roles/}).click();await page.waitForURL('**/#preview/jobs');
+  } finally {await browser.close();await server.close();}
 });

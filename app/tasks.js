@@ -1,4 +1,5 @@
-import { jobComposer, jobTask, postingIntent, suggestedPostings } from './jobs.js';
+import { jobComposer, jobTask, suggestedPostings } from './jobs.js';
+import { taskIntent } from './task-intent.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -14,23 +15,30 @@ const statusMark = task => el('span',{class:'task-status', 'data-state':task.sta
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
 
 // The short guide and example row are the two entry states of Desktop's CampaignStart.
-function taskExamples(taskCount,owner,select,jobsEnabled) {
+function taskExamples(taskCount,owner,select,jobsEnabled,preparationEnabled) {
   const key='orbit.web.new-task-guide.'+owner;
   let compact=taskCount>2 || localStorage.getItem(key)==='1';
   const container=el('div',{});
-  const options=[
-    ['Build my network','Coffee chats with people in the fields you care about.','Find alumni from my university for coffee chats: Analysts, Associates and VPs.'],
-    ['Find boutique firms','Leaders at small firms who might bring you onto their team.','Find founders, partners and managing directors at boutique investment banking, private equity or venture capital firms with 1-50 employees.'],
-    ['Write my own','Say who, where and why — e.g. “NYU alumni in investment banking in New York, for coffee chats.”','']
+  const actions=[
+    preparationEnabled
+      ? ['Cold outreach','Find the right person on LinkedIn and draft a personal email.','Find NYU alumni working in venture capital in New York and draft a cold email asking for a coffee chat.']
+      : ['Find people','Find LinkedIn profiles to review for outreach.','Find NYU alumni working in venture capital in New York.']
   ];
-  if(jobsEnabled)options.splice(1,0,['Apply to roles','Choose a role, location and number of applications.','Apply to 3 finance internships in New York']);
+  if(jobsEnabled)actions.push(['Apply to roles','Find openings or start with a posting you already have.','Apply to 3 finance internships in New York']);
+  const examples=[
+    ['Build my network','Coffee chats with people in your field.','Find alumni from my university for coffee chats: Analysts, Associates and VPs.'],
+    ['Find boutique firms','Leaders at small firms.','Find founders, partners and managing directors at boutique investment banking, private equity or venture capital firms with 1-50 employees.'],
+    ['Write my own','Describe your goal.','']
+  ];
   function render(){
-    if(compact)container.replaceChildren(el('div',{class:'native-examples',role:'group','aria-label':'Task examples'},
-      el('span',{},'Try an example'),...options.map(option=>choice(option,false))));
+    const more=el('details',{class:'task-more-examples'},el('summary',{},'More examples'),
+      el('div',{class:'native-examples'},...examples.map(option=>choice(option,false))));
+    if(compact)container.replaceChildren(el('div',{class:'native-examples',role:'group','aria-label':'Ways to start'},
+      ...actions.map(option=>choice(option,false)),more));
     else container.replaceChildren(el('section',{class:'native-start-guide','aria-label':'Ways to start'},
-      el('header',{},el('strong',{},taskCount?'What would you like to do next?':(jobsEnabled?'Ways to start':'Three ways to start')),
+      el('header',{},el('strong',{},taskCount?'What would you like to do next?':'Start a task'),
         el('button',{type:'button',onclick:()=>{compact=true;localStorage.setItem(key,'1');render();}},'Got it')),
-      el('div',{class:'native-guide-options'},...options.map(option=>choice(option,true)))));
+      el('div',{class:'native-guide-options'},...actions.map(option=>choice(option,true))),more));
   }
   function choice([label,description,text],expanded){
     return el('button',{type:'button',onclick:()=>select(text)},
@@ -103,12 +111,22 @@ export async function home(ctx) {
     Object.assign(ctx.profile,profile); announce('Goal saved to Task history.');
   },true);
   let submitting=false;
-  const jobIntent=()=>postingIntent(goal.value.trim());
-  const syncEditor=()=>{const empty=!goal.value.trim(),intent=jobIntent();settings.hidden=empty||Boolean(intent);
+  const intentForGoal=()=>taskIntent(goal.value.trim());
+  let previousKind=saved?.goal===goal.value.trim()?intentForGoal().kind:null;
+  const suggestions=jobsEnabled?suggestedPostings(ctx):null;
+  const suggestionArea=el('div',{},suggestions);
+  const syncEditor=()=>{const empty=!goal.value.trim(),{kind,posting:intent}=intentForGoal();
+    if(kind!==previousKind){
+      if(kind==='outreach' || previousKind==='outreach' || kind==='jobs')prepare.checked=kind==='outreach' && ctx.config.outreachPreparationEnabled;
+      previousKind=kind;
+    }
+    suggestionArea.hidden=!empty && kind!=='jobs';
+    settings.hidden=empty||Boolean(intent);
     keywords.required=!intent && !ctx.config.plannerEnabled;
-    submit.firstChild.textContent=intent?(intent.apply?'Prepare matching applications':'Find matching jobs'):'Start networking task';
+    submit.firstChild.textContent=intent?(intent.apply?'Prepare matching applications':'Find matching jobs'):(kind==='outreach' && prepare.checked?'Find a match and draft an email':'Start networking task');
     jobs.update(intent,goal.value.trim());submit.disabled=empty || submitting;saveGoal.disabled=empty || submitting;};
   goal.addEventListener('input',syncEditor);
+  prepare.addEventListener('change',syncEditor);
   form.append(settings,jobs.panel,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -117,7 +135,7 @@ export async function home(ctx) {
     if (!value) return goal.focus();
     submitting=true;syncEditor();
     try {
-      const intent=jobIntent();
+      const {posting:intent}=intentForGoal();
       if(intent){
         if(!jobsEnabled)throw Error('Job applications are unavailable in this workspace.');
         await jobs.start(value,intent,ctx);return;
@@ -157,9 +175,9 @@ export async function home(ctx) {
       el('p',{},'Start with an example, or describe your goal in your own words.')),
     taskExamples(tasks.length,ctx.owner,text=>{
       if(submitting)return;
-      goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
-    },jobsEnabled),form,
-    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),jobsEnabled?suggestedPostings(ctx):null,activity);
+      previousKind=null;goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
+    },jobsEnabled,ctx.config.outreachPreparationEnabled),form,
+    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity,suggestionArea);
   const reuse=sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
   if(reuse){ goal.value=reuse; keywords.value=''; sessionStorage.removeItem('orbit.web.reuse.'+ctx.owner); }
   syncEditor();
