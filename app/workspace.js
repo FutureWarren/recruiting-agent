@@ -5,7 +5,7 @@ import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
 import { applicationsPage } from './applications-page.js';
-import { forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
+import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { applyFirstRun } from './apply-first-run.js';
 import { profileView, settings, billing } from './account.js';
@@ -71,13 +71,19 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.apply');
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email');
     sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
+    localStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
+    localStorage.removeItem('orbit.web.job-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
+    localStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
+    localStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
     for(const product of ['auto-apply','outreach'])clearFirstRun(state,product);
+    localStorage.removeItem('orbit.web.apply-target.'+state.owner);
+    clearBrowserHandoff(state.owner);
     forgetTask(state.owner);
     window.OrbitNetworkingBridge?.clear();
     setSession(''); history.replaceState(null,'','/app/');
@@ -138,8 +144,8 @@ function hasGuideDraft(product) {
 }
 function shouldOpenGuide(product) {
   if(isFirstRunDeferred(state,product))return false;
-  const eligible=state.firstRunEligibleByProduct?.[product] ?? state.firstRunEligible;
-  return hasGuideDraft(product) || (eligible && state.account.onboardingCompleted!==true);
+  const eligible=state.firstRunEligibleByProduct?.[product] ?? (state.firstRunEligible && state.account.onboardingCompleted!==true);
+  return hasGuideDraft(product) || eligible;
 }
 function homeDestination() {
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
@@ -181,13 +187,28 @@ async function route() {
     menu.querySelector('summary').title=identity;
     menu.querySelector('.account-name').textContent=identity;
   }
+  const handoffNotice=el('aside',{class:'browser-handoff',hidden:true,'aria-label':'Browser task'});
+  root.querySelector('.browser-handoff')?.remove();
+  main.before(handoffNotice);
+  function showHandoff() {
+    const pending=browserHandoff(state.owner);
+    handoffNotice.hidden=!pending || pending===linkedTask;
+    if(handoffNotice.hidden)return;
+    const back=link('Continue the task you connected in Chrome','#task/'+pending);
+    back.addEventListener('click',()=>clearBrowserHandoff(state.owner,pending));
+    handoffNotice.replaceChildren(back);
+  }
+  window.addEventListener('focus',showHandoff,{signal});
+  window.addEventListener('storage',showHandoff,{signal});
+  showHandoff();
   const routeState=document.getElementById('route-state');
   routeState.hidden=true;
   const productLinks=root.querySelectorAll('.product-nav a');
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
       const tool=a.dataset.product;
-      a.setAttribute('href',(setupProduct?'#setup/':'#')+tool);
+      const openSetup=setupProduct && (tool===setupProduct || hasGuideDraft(tool) || state.firstRunEligibleByProduct?.[tool]!==false);
+      a.setAttribute('href',(openSetup?'#setup/':'#')+tool);
       if(tool===selected)a.setAttribute('aria-current',insideTask?'location':'page');
       else a.removeAttribute('aria-current');
     }
@@ -212,7 +233,7 @@ async function route() {
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
     else if(product==='auto-apply')content=await applicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
-    else if(home==='home')content=chooseFirstRun();
+    else if(home==='home' || name==='choose')content=chooseFirstRun(name==='choose');
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;
@@ -242,6 +263,7 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
+    if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
       const updateStatus=()=>{
         const status=content.dataset.orbitState;
@@ -259,7 +281,7 @@ async function route() {
     main.focus({preventScroll:true}); window.scrollTo(0,0);
   } catch(error) {
     if(signal.aborted)return;
-    if(name==='task' && [403,404].includes(error.status))forgetTask(state.owner,id);
+    if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
   }
 }
@@ -291,11 +313,15 @@ async function boot(providerSignIn=false) {
     const owner=sessionOwner();
     state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,firstRunEligibleByProduct,
       applicationEmail:applicationEmail || '',supportsApplicationEmail:typeof applicationEmail==='string'};
+    if((providerSignIn || linkedInSignIn) && ['', '#home'].includes(location.hash) && !window.OrbitNetworkingBridge?.read()?.goal
+      && !productKeys.some(p=>hasGuideDraft(p)) && productKeys.every(shouldOpenGuide)){
+      history.replaceState(null,'',location.pathname+location.search+'#choose');
+    }
     if(!location.hash && window.OrbitNetworkingBridge?.read()?.goal){
       history.replaceState(null,'',location.pathname+location.search+'#outreach');
     }
     if(!location.hash){
-      const task=await resumableTask(owner);
+      const task=await resumableTask(owner,true) || await resumableTask(owner);
       if(revision!==bootVersion)return;
       if(task && !location.hash){
         state.returnTask=task;

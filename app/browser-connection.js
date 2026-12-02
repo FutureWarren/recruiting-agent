@@ -1,3 +1,4 @@
+import { markBrowserHandoff } from './task-return.js';
 import { api } from './api.js';
 import { el, action, muted, link, announce } from './ui.js';
 import { leverPostingUrl } from './jobs.js';
@@ -40,7 +41,7 @@ function previewInstallation() {
       el('li',{},'Reload this Orbit page, then choose ',el('strong',{},'Connect extension'),'.')));
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=false}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false}={}) {
   const extensionId=ctx.config.extensionId || '';
   const packaged=location.origin===previewOrigin && extensionId===previewExtensionId;
   const apply=product==='auto-apply';
@@ -54,6 +55,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
   const installation=el('p',{class:'muted',role:'status'},'Looking for Orbit Browser Connection in this browser…');
   const hint=muted('');
   const guide=packaged?previewInstallation():null;
+  const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
     : el('a',{href:'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open LinkedIn in a new tab');
@@ -62,11 +64,24 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
     // The popup can focus the workspace tab where this Chrome profile was first paired.
     // Leave this tab on its own task when the user opens a new tab to grant access.
     if(taskId)target.addEventListener('click',event=>{
-      if(!event.defaultPrevented && event.button===0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)location.hash=returnHash;
+      if(!event.defaultPrevented && event.button===0) {
+        markBrowserHandoff(ctx.owner,taskId);
+        if(!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)location.hash=returnHash;
+      }
     });
   }
   const next=link(nextLabel,returnHash,'secondary');
   next.hidden=!scoped;
+  const resume=action('Continue this search',async()=>{
+    const path='/api/workspace/tasks/'+taskId;
+    const {task}=await api(path,{signal:ctx.signal});
+    if(task?.id!==taskId || ctx.signal.aborted)return;
+    if(task.status==='paused_browser')await api(path+'/resume',{method:'POST',body:{},signal:ctx.signal});
+    if(!ctx.signal.aborted)location.hash=returnHash;
+  });
+  resume.hidden=true;
+  const failure=el('p',{class:'connection-error',role:'alert',hidden:true});
+
   const connect=action('Connect extension',()=>changeConnection(async()=>{
     try {
       await extensionMessage(extensionId,'orbit-installed-ping');
@@ -76,12 +91,12 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
       if(ctx.signal.aborted)return;
       await extensionMessage(extensionId,'orbit-connect',{code});
     } catch(error) {
-      if(!ctx.signal.aborted){hint.textContent=error.message;throw error;}
+      if(!ctx.signal.aborted){failure.hidden=false;failure.textContent=error.message;}
       return;
     }
     if(ctx.signal.aborted)return;
     justPaired=true;
-    announce('Chrome connected to this Orbit account. Checking the connection…');
+    announce('');
     await refreshStateAfterAction();
   }));
   const disconnect=action('Disconnect Chrome from this account',()=>changeConnection(async()=>{
@@ -98,11 +113,12 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
 
   async function changeConnection(change) {
     if(connect.disabled || disconnect.disabled)return;
-    connect.disabled=true;disconnect.disabled=true;
+    failure.hidden=true;connect.disabled=true;disconnect.disabled=true;
     try { await change(); } finally {connect.disabled=false;disconnect.disabled=false;}
   }
   function showInstall(found) {
     if(guide && found!==installed)guide.open=!found;
+    if(guide && taskId)guide.hidden=found;
     installed=found;
     installation.textContent=found?'Orbit Browser Connection is installed in this Chrome profile.':
       packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':
@@ -111,7 +127,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
   }
   function updateConnect() {
     const active=status==='Connected' || status==='Reconnecting';
-    connect.hidden=active && (justPaired || !installed);
+    connect.hidden=(packaged && installed===false) || (active && (justPaired || !installed));
     connect.textContent=active?'Connect this Chrome profile':'Connect extension';
   }
   function checkInstall() {
@@ -127,10 +143,15 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
     if(!online && !waiting)justPaired=false;
     interval=waiting?2200:online?4500:12000;
     disconnect.hidden=!online && !waiting;
+    if(manage)manage.hidden=disconnect.hidden;
     updateConnect();
     if(target)target.hidden=!online || linkedInReady;
     next.hidden=!scoped && (!linkedInReady || data.agentReady===false);
-    next.className=linkedInReady && data.agentReady!==false?'primary':'secondary';
+    const researchReady=linkedInReady && data.agentReady!==false;
+    resume.hidden=!(taskId && taskStatus==='paused_browser' && researchReady);
+    next.className=researchReady && resume.hidden?'primary':'secondary';
+    if(target)target.className=online && !linkedInReady?'primary':'secondary';
+    if(scoped)connect.className=online?'secondary':'primary';
     const detail=apply
       ? posting?'In this employer form, open Orbit Browser Connection and choose “Use this application tab”. Choose “Check authorized form” on this task after authorizing the tab.'
         :'After you choose a role in Auto Apply, open its employer form in the connected Chrome profile and choose “Use this application tab” in the extension.'
@@ -148,14 +169,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
       help='Open the Chrome profile you previously connected and keep it online. Orbit checks again automatically.';
     } else {
       message='No Chrome connection for this Orbit account.';
-      help='Choose Connect extension in the Chrome profile you want to use.';
+      help=installed===false?'After installing, reload this page and choose Connect extension. Your task stays here.':'Choose Connect extension in the Chrome profile you want to use.';
     }
     if(accountState.textContent!==message)accountState.textContent=message;
-    if(taskId && online && !linkedInReady)help+=' If “Return to Orbit” opens an earlier Orbit tab, switch back to this one to continue this task.';
+    if(taskId && online && !linkedInReady)help+=' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
     if(hint.textContent!==help)hint.textContent=help;
-    accountState.dataset.phase=linkedInReady?'ready':online || waiting?'waiting':'idle';
-    icon.textContent=linkedInReady?'✓':'↗';
-    icon.classList.toggle('connected',linkedInReady);
+    accountState.dataset.phase=(linkedInReady || (apply && online))?'ready':online || waiting?'waiting':'idle';
+    icon.textContent=online?'✓':'↗';
+    icon.classList.toggle('connected',online);
   }
   function refresh(withInstall=false) {
     clearTimeout(timer);
@@ -168,8 +189,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
         status='';accountState.textContent='Account connection could not be checked.';
         accountState.dataset.phase='waiting';hint.textContent=error.message;
         if(target)target.hidden=true;
+        resume.hidden=true;
         next.hidden=!scoped;next.className='secondary';
         icon.textContent='↗';icon.classList.remove('connected');disconnect.hidden=true;
+        if(manage)manage.hidden=true;
         updateConnect();
       }
     }).finally(()=>{
@@ -182,11 +205,16 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,fromSetup=f
     await pending;
     await refresh();
   }
-  section.append(accountState,installation,hint);
+  if(scoped)section.append(muted(apply
+    ? 'Orbit uses Chrome to prepare the employer form you select. Your application stays open here while you connect.'
+    : 'Orbit uses the LinkedIn tab you select to verify people for this search. Your search stays open here while you connect.'));
+  section.append(accountState,installation,hint,failure);
   if(guide)section.append(guide);
-  section.append(el('div',{class:'actions'},connect,target,next,refreshButton,disconnect));
-  if(apply)section.append(applyProfileTransfer(ctx,fromSetup));
+  section.append(el('div',{class:'actions'},resume,target,connect,next,refreshButton,manage?null:disconnect));
+  if(manage){manage.hidden=true;manage.append(disconnect);section.append(manage);}
+  if(apply && !taskId)section.append(applyProfileTransfer(ctx,fromSetup));
   if(extensionId) {
+    window.addEventListener('focus',()=>void refresh(true),{signal:ctx.signal});
     document.addEventListener('visibilitychange',()=>{
       clearTimeout(timer);
       if(!document.hidden)void refresh(true);

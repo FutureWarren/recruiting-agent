@@ -99,6 +99,9 @@ export function firstRunStep({ product, step, total, title, description, content
   return el('section', { class: 'first-run', 'aria-labelledby': 'first-run-title' },
     el('header', {}, el('orbit-native-orb', { size: 76, state: 'idle', 'aria-hidden': 'true' }),
       el('p', { class: 'setup-position' }, product + ' · ' + step + ' of ' + total),
+      el('div', { class:'alumni-progress', role:'progressbar', 'aria-label':'Onboarding question',
+        'aria-valuemin':1, 'aria-valuemax':total, 'aria-valuenow':step },
+        ...Array.from({length:total},(_,i)=>el('span',{'data-complete':String(i<step)}))),
       el('h1', { id: 'first-run-title', tabindex: '-1' }, title),
       description ? el('p', { class: 'setup-description' }, description) : null),
     form);

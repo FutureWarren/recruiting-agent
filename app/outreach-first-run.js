@@ -21,7 +21,7 @@ export async function outreachFirstRun(ctx) {
   const answers = {};
   for (const {key,max} of questions) {
     const stored = restored[key];
-    answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? expectedProfile.name || '' : '';
+    answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? (expectedProfile.name || readFirstRun(ctx, 'auto-apply').name || '') : '';
   }
   const missing = questions.findIndex(({key}) => !answers[key].trim());
   const firstStep = answers.name.trim() ? 1 : 0;
@@ -97,9 +97,9 @@ export async function outreachFirstRun(ctx) {
     const question = questions[step], content = [];
     let control;
     const descriptions = [
-      'Orbit will use your name when you choose to introduce yourself.',
-      'Enter the full school name as it appears on LinkedIn.',
-      'Pick an industry for your search or type your own.',
+      'We’ll use your name when you choose to introduce yourself.',
+      'Start with someone who went to your school. Enter its name as it appears on LinkedIn.',
+      'Pick one to start. You can explore other industries anytime.',
       'Orbit will look for one person whose LinkedIn education lists '+answers.school.trim()+
         '. '+answers.industry.trim()+' guides the search. You can review their current work in the result.'
     ];
@@ -119,7 +119,7 @@ export async function outreachFirstRun(ctx) {
         ...['Your name','School','Industry'].map((label,index) => el('div',{},el('dt',{},label),
           el('dd',{},answers[questions[index].key].trim()),
           el('button',{type:'button','aria-label':'Change '+label,onclick:() => move(index)},'Edit')))),
-        el('p',{class:'muted'},'This research uses your selected LinkedIn tab. It looks up no email addresses and sends no messages.'));
+        el('p',{class:'muted'},'Orbit needs a signed-in LinkedIn tab to check education and current work. If Chrome needs connecting, you’ll do that next. This first task only researches profiles.'));
     }
     const section = firstRunStep({product:'Outreach',step:step+1,total:4,title:question?.title || 'Ready to meet your first connection?',
       description:descriptions[step],content,nextLabel:question?'Continue':'Yes, start research',
@@ -128,10 +128,6 @@ export async function outreachFirstRun(ctx) {
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }
         move(step+1);
       },onBack:step ? () => move(step-1) : undefined,onSkip:defer});
-    const progress=el('div',{class:'alumni-progress',role:'progressbar','aria-label':'Onboarding question',
-      'aria-valuemin':1,'aria-valuemax':4,'aria-valuenow':step+1},
-      ...[0,1,2,3].map(index=>el('span',{'data-complete':String(index<=step)})));
-    section.querySelector('.setup-position').after(progress);
     section.append(el('footer',{class:'alumni-custom'},
       el('p',{},'No résumé needed. You can complete your profile later.'),
       el('button',{type:'button',class:'setup-skip',onclick:defer},'I have something specific in mind')));

@@ -1,3 +1,4 @@
+import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
@@ -53,7 +54,7 @@ export async function outreachPage(ctx) {
   const handoff=window.OrbitNetworkingBridge?.read()?.goal;
   // Old #home and #cold-email submissions can each have a retry receipt.
   const legacy=readEditor(oldKey), pending=readEditor(key);
-  const editor=readEditor(editorKey);
+  const editor=readComposer(editorKey);
   const restored=editor || pending || legacy;
   const initialGoal=reusedGoal || handoff || restored?.goal || '';
   const sameGoal=restored?.goal===initialGoal ? restored : null;
@@ -94,8 +95,8 @@ export async function outreachPage(ctx) {
       : plan ? 'Add a role, employer, school or location to your goal to verify a match.' : '';
   }
   function rememberEditor() {
-    sessionStorage.setItem(editorKey,JSON.stringify({goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,
-      ...(plan?{qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature}:{})}));
+    writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,
+      ...(plan?{qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature}:{})});
   }
   async function preparePlan(value) {
     const version=++revision;
@@ -149,7 +150,7 @@ export async function outreachPage(ctx) {
       const {task}=await api(taskBase,{method:'POST',body});
       if(signal.aborted)return;
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
-      sessionStorage.removeItem(key);sessionStorage.removeItem(editorKey);
+      sessionStorage.removeItem(key);clearComposer(editorKey);
       location.hash='task/'+encodeURIComponent(task.id);
     } catch(error){if(!signal.aborted)announce(error.message,true);}
     finally {submitting=false;renderForm();}
@@ -444,6 +445,27 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
   let timer,refreshing=false,currentVersion,currentStatus,preparing;
+  const browserStatus=el('p',{class:'task-browser-status',role:'status'});
+  let checkingBrowser=false, lastBrowserCheck=0;
+  async function checkBrowser(){
+    if(checkingBrowser || document.hidden || !browserStatus.isConnected || !ctx.config.extensionId)return;
+    checkingBrowser=true;lastBrowserCheck=Date.now();
+    try {
+      const data=await api('/api/extension-beta/state',{signal:ctx.signal});
+      if(ctx.signal.aborted || !browserStatus.isConnected)return;
+      const apply=container.dataset.product==='auto-apply';
+      const connected=data.status==='Connected';
+      const ready=connected && data.browserReady===true && data.authorizedTabs?.linkedin>0 && data.agentReady!==false;
+      browserStatus.textContent=apply && connected
+        ? 'Chrome connected. Select this employer form in the extension, then check the authorized form here.'
+        : !apply && ready ? 'LinkedIn is ready. Choose Resume to continue this search.'
+        : connected ? 'Select your signed-in LinkedIn tab in Orbit Browser Connection to continue this search.'
+        : 'Connect Chrome to continue with '+(apply?'this employer form.':'this LinkedIn search.');
+    } catch { if(!ctx.signal.aborted)browserStatus.textContent='Chrome status is unavailable. Open the connection to check again.'; }
+    finally { checkingBrowser=false; }
+  }
+  window.addEventListener('focus',checkBrowser,{signal:ctx.signal});
+  document.addEventListener('visibilitychange',checkBrowser,{signal:ctx.signal});
   function schedulePoll(){
     if(!ctx.signal.aborted && !timer && !refreshing && (preparing || !['completed','stopped','failed'].includes(currentStatus)))
       timer=setTimeout(poll,2500);
@@ -457,6 +479,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
       currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
       container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input','manual_submit'].includes(task.stage)?'Action needed':statusText(task);
       container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      if(task.kind==='web_application' && task.stage==='needs_input' && ctx.config.extensionId)
+        container.querySelector('.job-card')?.prepend(browserStatus);
       schedulePoll();
       return;
     }
@@ -500,6 +524,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       ['stop','Stop',['queued','running','paused_user','paused_browser','paused_attention']]
     ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
     if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
+    if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
     if(controls.childElementCount)info.append(controls);
     let people=[];
     if(task.people?.length) {
@@ -522,6 +547,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     timer=undefined;
     if(ctx.signal.aborted || !container.isConnected)return;
     refreshing=true;
+    if(Date.now()-lastBrowserCheck>9000)void checkBrowser();
     try {
       if(!document.hidden){
         const {task}=await api(path,{signal:ctx.signal});
@@ -532,5 +558,6 @@ export async function taskView(ctx, id, verifiedTask=null) {
   }
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   await render(verifiedTask || (await api(path,{signal:ctx.signal})).task);
+  requestAnimationFrame(checkBrowser);
   return container;
 }
