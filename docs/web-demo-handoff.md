@@ -15,6 +15,16 @@ Use this branch as a starting point for a new design branch. The shared sign-in 
 
 Use `npm ci`, `npm run build:web` and `npm run test:web` when changing the web app. The frozen-demo packager below accepts the approved artifact only. Publish subsequent design iterations to their own preview so this baseline can still be compared or restored.
 
+## Package the next account-enabled staging release
+
+Build `dist-web` from a clean checkout of the intended website commit and run the Web tests. The existing Future staging packager takes the full approved backend SHA, the full website SHA, the built site directory and a new output directory. It verifies the website manifest and each asset before copying the site into the Docker build context.
+
+```sh
+python3 scripts/web-first/staging/package.py "$BACKEND_SHA" "$WEB_SHA" "$WEB_BUILD/dist-web" "$NEW_CONTEXT"
+```
+
+Run the command in the Future checkout matching the approved backend revision. Upload the combined context to Railway service `web-first-preview` in the staging environment. For that release, clear the service's temporary start-command override so the packaged image starts with its default `node backend/dist/index.js`. Clearing it on the older image would serve the older bundled site. After rollout, verify that `/site-release.json` reports the intended website commit, check the served files against its SHA-256 hashes, and open `/app/#auto-apply` and `/app/#outreach`.
+
 ## Reproduce the frozen demo
 
 Download `orbit-web-workspace-baseline.zip` from the [GitHub prerelease](https://github.com/FutureWarren/recruiting-agent/releases/tag/demo/web-workspace-20261202). Its SHA-256 is `c046c01803ab33fb5c5ad10a417828cb321b099c27352d828d74c52952cf8575`. Extract it, then pass the directory containing `site-release.json` to the packager. It checks the source manifest and every listed asset before writing the demo. The output has its own manifest identifying original and adapted files.

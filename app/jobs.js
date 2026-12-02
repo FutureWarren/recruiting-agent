@@ -9,37 +9,57 @@ export function leverPostingUrl(value) {
   return posting ? url.origin+'/'+posting[1].toLowerCase()+'/'+posting[2].toLowerCase() : null;
 }
 
-function pendingJobRequests(key) {
+function pendingJobRequests(storage, key) {
   let saved;
-  try { saved=JSON.parse(sessionStorage.getItem(key)); } catch {}
-  if (Array.isArray(saved)) return saved;
-  return saved?.signature && saved?.requestId ? [saved] : [];
+  try { saved=JSON.parse(storage.getItem(key)); } catch {}
+  return (Array.isArray(saved) ? saved : [saved]).filter(item=>item?.signature && item.requestId);
+}
+
+// Serialize reservations across tabs, but never hold the lock while waiting for the API.
+function editPendingRequests(ctx, key, edit) {
+  const update=()=>{
+    ctx.signal.throwIfAborted();
+    const requests=pendingJobRequests(localStorage,key);
+    for (const older of pendingJobRequests(sessionStorage,key)) {
+      if (!requests.some(item=>item.signature===older.signature)) requests.push(older);
+    }
+    const result=edit(requests);
+    if (requests.length) localStorage.setItem(key,JSON.stringify(requests));
+    else localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+    return result;
+  };
+  return navigator.locks ? navigator.locks.request(key,{signal:ctx.signal},update) : update();
 }
 
 export async function requestJobSearch(ctx, body, key) {
   const signature=JSON.stringify(body);
-  const requests=pendingJobRequests(key);
-  let entry=requests.find(item=>item?.signature===signature && item.requestId);
-  if (!entry) {
-    entry={signature,requestId:crypto.randomUUID()};
-    sessionStorage.setItem(key,JSON.stringify([...requests,entry]));
-  }
+  const entry=await editPendingRequests(ctx,key,requests=>{
+    const existing=requests.find(item=>item.signature===signature);
+    if (existing) return existing;
+    const reserved={signature,requestId:crypto.randomUUID()};
+    requests.push(reserved);
+    return reserved;
+  });
   const {task,applicationId}=await api('/api/workspace/operations/jobs.search',{
     method:'POST',body:{...body,requestId:entry.requestId},signal:ctx.signal
   });
   if (ctx.signal.aborted) return null;
   const id=applicationId || task?.id;
   if (!id) throw Error('Orbit could not open this search. Try again.');
-  const remaining=pendingJobRequests(key).filter(item=>item?.requestId!==entry.requestId);
-  if (remaining.length) sessionStorage.setItem(key,JSON.stringify(remaining));
-  else sessionStorage.removeItem(key);
+  await editPendingRequests(ctx,key,requests=>{
+    const index=requests.findIndex(item=>item.requestId===entry.requestId);
+    if (index>=0) requests.splice(index,1);
+  });
   return id;
 }
 
 // Older composer submissions recorded their exact body and request ID before sending.
-export function legacyJobRequest(owner) {
-  const key='orbit.web.job-request.'+owner;
-  const entry=pendingJobRequests(key).at(-1);
+export async function legacyJobRequest(ctx, currentKey) {
+  const key='orbit.web.job-request.'+ctx.owner;
+  // Move a previous release's tab-only receipt before this tab can close.
+  if (sessionStorage.getItem(currentKey)) await editPendingRequests(ctx,currentKey,()=>{});
+  const entry=await editPendingRequests(ctx,key,requests=>requests.at(-1));
   if (!entry?.requestId) return null;
   try {
     const {goal,url,filters,prepareApplications}=JSON.parse(entry.signature);

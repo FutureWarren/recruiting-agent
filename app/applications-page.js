@@ -47,7 +47,7 @@ export async function applicationsPage(ctx) {
   const requestKey='orbit.web.auto-apply-request.'+ctx.owner;
   const reuseKey='orbit.web.reuse-application.'+ctx.owner;
   const saved=readComposer(editorKey);
-  const previous=legacyJobRequest(ctx.owner);
+  const previous=await legacyJobRequest(ctx,requestKey);
   const previousBody=previous?.body;
   let firstTarget;
   try { firstTarget=JSON.parse(localStorage.getItem('orbit.web.apply-target.'+ctx.owner)); } catch {}
@@ -81,7 +81,7 @@ export async function applicationsPage(ctx) {
   }
 
   let mode=(saved ? saved.mode==='link' : Boolean(previousBody?.url)) ? 'link' : 'search';
-  const searchGoal=saved?.goal ?? (useExample ? example : !saved && previousBody?.filters ? previousBody.goal : describeFilters(searchPrepare));
+  const searchGoal=saved?.goal || (useExample ? example : !saved && previousBody?.filters ? previousBody.goal : describeFilters(searchPrepare));
   const posting=saved?.url ?? previousBody?.url ?? '';
   const drafts={
     search:{text:searchGoal,prepare:searchPrepare,verb:saved?.searchVerb ?? parseJobGoal(searchGoal).verb},

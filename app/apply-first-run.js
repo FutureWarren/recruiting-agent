@@ -42,8 +42,11 @@ export function applyFirstRun(ctx) {
     window.scrollTo(0, 0);
   }
   function pause() {
-    if (!readComposer(editorKey)) {
-      writeComposer(editorKey, { mode: 'search', goal: '', role: draft.role, location: draft.location, limit: 1, batch: false });
+    const editor = readComposer(editorKey);
+    const role = draft.role.trim();
+    if (role || !editor) {
+      writeComposer(editorKey, { ...editor, mode: 'search', role, location: draft.location.trim(),
+        goal: '', limit: 1, batch: false, searchVerb: 'search' });
     }
     leaveFirstRun(ctx, product, { keepDraft: true });
   }

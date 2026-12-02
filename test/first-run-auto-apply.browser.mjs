@@ -397,3 +397,117 @@ test('a fresh Resume Score or Face Match goal takes precedence over first-run se
     } finally { await f.close(); }
   }
 });
+
+test('skipping the profile submits the role and location directly as a search', async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const { page, button } = f;
+  let submitted;
+  await page.route('**/api/workspace/operations/jobs.search', route => {
+    submitted = route.request().postDataJSON();
+    f.data.task = { id:jobId, kind:'web_job_search', status:'completed', goal:submitted.goal, jobs:[] };
+    return route.fulfill({json:{task:f.data.task}});
+  });
+  await f.signIn('#auto-apply');
+  await page.getByLabel('Job title').fill('Product analyst');
+  await page.getByLabel('Location (optional)').fill('New York');
+  await button('Search roles without setup').click();
+  await page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+  assert.match(await page.getByLabel('Your task',{exact:true}).inputValue(),/Product analyst.*New York/);
+  const find = button('Find matching roles');
+  assert.equal(await find.isEnabled(),true);
+  await find.click();
+  await page.waitForURL('**/#task/'+jobId);
+  assert.deepEqual(submitted.filters,{role:'Product analyst',location:'New York',limit:1});
+  assert.equal(submitted.prepareApplications,false);
+  assert.deepEqual(f.writes,[]);
+});
+
+test('a committed search with a lost receipt reopens the same task after its tab closes', async t => {
+  const f = await fixture({firstRunEligible:false});
+  t.after(f.close);
+  const receipts = new Map(), requests = [];
+  await f.page.context().route('**/api/workspace/operations/jobs.search', route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (!receipts.has(body.requestId)) receipts.set(body.requestId,crypto.randomUUID());
+    // Model an idempotent API that commits before its first response is lost.
+    const task = {id:receipts.get(body.requestId),kind:'web_job_search',status:'completed',goal:body.goal,jobs:[]};
+    return requests.length===1 ? route.abort('connectionreset') : route.fulfill({json:{task}});
+  });
+  await f.page.context().route(/\/api\/workspace\/tasks\/[\da-f-]{36}$/, route => {
+    const id = new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill({json:{task:{id,kind:'web_job_search',status:'completed',goal:'Find a role',jobs:[]}}});
+  });
+  await f.signIn('#auto-apply');
+  await f.page.getByLabel('Your task',{exact:true}).fill('Find one design role in Boston');
+  await f.button('Find matching roles').click();
+  await f.page.locator('#notice.error').waitFor();
+  const firstId = receipts.get(requests[0].requestId);
+  await f.page.close();
+  const reopened = await f.open();
+  await f.signIn('#auto-apply',reopened);
+  assert.equal(await reopened.getByLabel('Your task',{exact:true}).inputValue(),'Find one design role in Boston');
+  await reopened.getByRole('button',{name:'Find matching roles',exact:true}).click();
+  await reopened.getByRole('heading',{name:'Job search results'}).waitFor();
+  assert.deepEqual(requests[1],requests[0]);
+  assert.equal(receipts.size,1);
+  assert.equal(new URL(reopened.url()).hash,'#task/'+firstId);
+
+  // Once the receipt has been delivered, an intentional new search is independent.
+  await reopened.getByRole('link',{name:'← Auto Apply'}).click();
+  await reopened.getByLabel('Your task',{exact:true}).fill('Find one design role in Boston');
+  await reopened.getByRole('button',{name:'Find matching roles',exact:true}).click();
+  await reopened.getByRole('heading',{name:'Job search results'}).waitFor();
+  assert.equal(receipts.size,2);
+  assert.notEqual(requests[2].requestId,requests[0].requestId);
+  assert.equal(new URL(reopened.url()).hash,'#task/'+receipts.get(requests[2].requestId));
+});
+
+test('a tab-only request and an old skipped draft survive upgrading and closing the tab', async t => {
+  const f = await fixture({firstRunEligible:false});
+  t.after(f.close);
+  const filters = {role:'Research analyst',location:'Chicago',limit:1};
+  const oldBody = {goal:'Legacy search for one research analyst',filters,prepareApplications:false};
+  const requestId = crypto.randomUUID();
+  await f.signIn('#auto-apply');
+  await f.page.getByLabel('Your task',{exact:true}).waitFor();
+  await f.page.evaluate(({filters,oldBody,requestId}) => {
+    localStorage.setItem('orbit.web.auto-apply-editor.student',JSON.stringify({mode:'search',goal:'',...filters,batch:false}));
+    sessionStorage.setItem('orbit.web.job-request.student',JSON.stringify({signature:JSON.stringify(oldBody),requestId}));
+  },{filters,oldBody,requestId});
+  await f.page.reload();
+  await f.page.getByLabel('Your task',{exact:true}).waitFor();
+  await f.page.close();
+  const next = await f.open();
+  let sent;
+  await next.route('**/api/workspace/operations/jobs.search',route => {
+    sent = route.request().postDataJSON();
+    f.data.task = {id:jobId,kind:'web_job_search',status:'completed',goal:sent.goal,jobs:[]};
+    return route.fulfill({json:{task:f.data.task}});
+  });
+  await f.signIn('#auto-apply',next);
+  assert.match(await next.getByLabel('Your task',{exact:true}).inputValue(),/Research analyst.*Chicago/);
+  await next.getByRole('button',{name:'Find matching roles',exact:true}).click();
+  await next.getByRole('heading',{name:'Job search results'}).waitFor();
+  assert.deepEqual(sent,{...oldBody,requestId});
+});
+
+test('two open tabs reserve one request ID for the same pending search', async t => {
+  const f = await fixture({firstRunEligible:false});
+  t.after(f.close);
+  const tabs = [f.page,await f.open()];
+  const requests = [];
+  await f.page.context().route('**/api/workspace/operations/jobs.search',async route => {
+    requests.push(route.request().postDataJSON());
+    await route.abort('connectionreset');
+  });
+  await Promise.all(tabs.map(async tab => {
+    await f.signIn('#auto-apply',tab);
+    await tab.getByLabel('Your task',{exact:true}).fill('Find one design role in Boston');
+  }));
+  await Promise.all(tabs.map(tab=>tab.getByRole('button',{name:'Find matching roles',exact:true}).click()));
+  await Promise.all(tabs.map(tab=>tab.locator('#notice.error').waitFor()));
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[0],requests[1]);
+});
