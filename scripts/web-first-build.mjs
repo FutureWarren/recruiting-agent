@@ -3,6 +3,7 @@
 // production API embedded in a legacy marketing script.
 import { cp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { build } from 'esbuild';
 
 export async function installWebWorkspace(staging) {
   await cp('app',join(staging,'app'),{recursive:true});
@@ -30,6 +31,18 @@ export async function installWebWorkspace(staging) {
     }
   }
   await adapt(staging);
+  await build({
+    entryPoints: ['src/workspace-native/native-appearance.ts', 'src/workspace-native/native-ui.tsx'],
+    outdir: join(staging, 'app'),
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    jsx: 'automatic',
+    target: 'es2022',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    minify: true,
+    legalComments: 'linked'
+  });
 }
 
 function webHome(source) {
