@@ -14,29 +14,25 @@ function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
 export function welcome(buttons,entry='home') {
-  const applying=entry==='jobs';
-  const stories={
-    jobs:['Apply to the role. Meet the team.','Start with a Lever posting or describe a role. Review the application, then find someone who works at the company.'],
-    'cold-email':['Who would you like to email?','Sign in to describe who you want to reach. Orbit researches a match and prepares an email for you to review.']
-  };
-  const [headline,introduction]=Object.hasOwn(stories,entry)?stories[entry]:
-    ['Meet the right people without living on LinkedIn.','Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.'];
+  const applying=['auto-apply','jobs'].includes(entry);
+  const outreach=['outreach','cold-email'].includes(entry);
+  const headline=applying?'Auto Apply':outreach?'Outreach':'Your Orbit workspace';
+  const introduction=applying?'Find an opening or bring a Lever posting. Review your application and track the employer’s receipt.'
+    :outreach?'Find people on LinkedIn and review personalized emails before they become Gmail drafts.'
+    :'Prepare job applications with Auto Apply and get in touch with the team through Outreach.';
   const story=el('section',{class:'login-story'},
     el('div',{class:'login-brand'},brand('/',34)),
     el('div',{class:'login-story-copy'},el('h1',{},headline),el('p',{},introduction)),
     el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
   const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
     el('div',{class:'login-card'},
-      el('h2',{id:'welcome-title'},'Get started'),
-      el('p',{class:'login-subtitle'},'One sign-in keeps your tasks and credits together.'),
+      el('h2',{id:'welcome-title'},'Log in'),
+      el('p',{class:'login-subtitle'},'Use your Orbit account to open your workspace.'),
       buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
-      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},applying?'You approve the employer form and the Gmail draft separately.':'You review each email before Orbit creates a Gmail draft.')),
-      el('ol',{class:'login-how-it-works','aria-label':'How Orbit works'},
-        el('li',{},applying?'Choose a role and connect its application tab in Chrome.':'Describe who you want to meet.'),
-        el('li',{},applying?'Check your answers and approve this application.':'Choose the LinkedIn tab Orbit can use for research.'),
-        el('li',{},applying?'After the employer confirms, find a contact and review your email.':'Review the profile evidence and edit your draft.')),
-      link('Preview cold outreach →','#preview/goal','sample-entry'),
-      link('Preview a job application →','#preview/jobs','sample-entry')));
+      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each application and approve each Gmail draft.')),
+      el('nav',{class:'login-previews','aria-label':'Product previews'},
+        link('Preview Auto Apply','#preview/jobs','sample-entry'),
+        link('Preview Outreach','#preview/goal','sample-entry'))));
   return el('main',{id:'content',class:'screen login-screen',tabindex:'-1'},story,account);
 }
 function evidenceRow(label,value,source) {

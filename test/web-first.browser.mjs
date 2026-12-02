@@ -18,8 +18,8 @@ const now=()=>new Date().toISOString();
 test('staging homepage, free tools and pricing lead to the workspace, production APIs excluded',async()=>{
   const built=async name=>readFile(new URL('../dist-web/'+name,import.meta.url),'utf8');
   const homepage=await built('index.html');
-  assert.equal(homepage,await built('app/workflow/index.html'));
-  assert.match(homepage,/href="\/app\/#jobs"/);
+  assert.match(homepage,/Your Personal AI/);
+  assert.match(homepage,/href="\/app\/"[^>]*>Try Orbit/);
   assert.match(await built('pricing/index.html'),/href="\/app\/#billing">Choose/);
   assert.match(await built('start/networking-intent.js'),/return '\/app\/\?'/);
   assert.doesNotMatch(await built('face-match/index.html'),/<script[^>]+email-nudge\.js/);
@@ -110,6 +110,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
+    await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Your name').fill('Test Student');
     await page.getByLabel('Recruiting goal').fill('Build a network');
     const resumeInput=page.getByLabel('PDF or Word');
@@ -120,11 +121,11 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('button',{name:'Upload resume'}).click();
     await page.getByText('On file · resume.pdf').waitFor();
     await page.getByRole('button',{name:'Save profile'}).click();
-    await page.getByLabel('What would you like Orbit to research?').fill('Meet a recruiter at Test Co');
+    await page.getByLabel('Who do you want to reach?').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save goal'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
     await page.getByLabel('Find an email and prepare outreach for one verified match').check();
-    await page.getByRole('button',{name:'Start networking task'}).click();
+    await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
     await page.getByText('Outreach is ready for your review.').waitFor({timeout:18000});
@@ -150,7 +151,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByText(result.name,{exact:true}).waitFor();
     await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
-    assert.equal(await page.getByLabel('What would you like Orbit to research?').inputValue(),'Meet a recruiter at Test Co');
+    assert.equal(await page.getByLabel('Who do you want to reach?').inputValue(),'Meet a recruiter at Test Co');
     const activated=await verifyArchivedContactInNetwork(page,{snapshot:'a'.repeat(64),installId:draftId});
     assert.equal(activated.contactId,'test-archived-contact');
     await page.setViewportSize({width:360,height:760});
@@ -192,7 +193,7 @@ test('a sample task opens without an account and shows evidence and draft on sma
     await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
     await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true,linkedinEnabled:true}}));
     await page.getByRole('link',{name:'← Back to sign in'}).click();
-    await page.getByRole('heading',{name:'Get started'}).waitFor();
+    await page.getByRole('heading',{name:'Log in'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(writes,[]);
   } finally {await browser.close();await server.close();}
