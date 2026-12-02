@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:https';
+import { createHash, X509Certificate } from 'node:crypto';
 import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT='dist-web';
@@ -14,40 +18,56 @@ if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined stagin
 test('one installed Orbit Apply extension keeps its local profile and restores Outreach without a website tab',async t=>{
   const server=await serve();t.after(server.close);
   const dir=resolve(root);
-  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
-    args:['--disable-extensions-except='+dir,'--load-extension='+dir]});
-  t.after(()=>context.close());
-  const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker',{timeout:15000});
-  assert.equal(new URL(worker.url()).host,extension);
   const accountToken='fixture.'+Buffer.from(JSON.stringify({sub:'panel-member'})).toString('base64url')+'.fixture';
   const id='c498deab-361a-4c7b-aba2-35003cc3de52';
   const task={id,kind:'web_people_search',goal:'Research Example University alumni',status:'paused_browser',people:[]};
-  let framedSession=false;
-  await context.route(origin+'/**',async route=>{
-    const req=route.request(),path=new URL(req.url()).pathname;
-    const reply=json=>route.fulfill({json});
+  const hostname=new URL(origin).hostname;
+  const tls=await mkdtemp(resolve(tmpdir(),'orbit-panel-tls-'));
+  t.after(()=>rm(tls,{recursive:true,force:true}));
+  const keyFile=resolve(tls,'key.pem'),certFile=resolve(tls,'cert.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+hostname,
+    '-addext','subjectAltName=DNS:'+hostname,'-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
+  const cert=await readFile(certFile),key=await readFile(keyFile);
+  const pin=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
+  let hadPanelSession=false;
+  const fixture=createServer({key,cert},async(req,res)=>{
+    const path=new URL(req.url,origin).pathname;
+    function reply(json,status=200){res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(json));}
+    if(path==='/fixture-sign-in'){
+      res.setHeader('set-cookie','member_session=isolated-qa; Path=/; HttpOnly; Secure; SameSite=Strict');
+      return reply({ok:true});
+    }
     if(!path.startsWith('/api/')){
-      const response=await fetch(server.base+path);
-      return route.fulfill({status:response.status,contentType:response.headers.get('content-type'),body:Buffer.from(await response.arrayBuffer())});
+      const upstream=await fetch(server.base+path);
+      res.writeHead(upstream.status,{'content-type':upstream.headers.get('content-type') || 'application/octet-stream'});
+      return res.end(Buffer.from(await upstream.arrayBuffer()));
     }
     if(path==='/api/workspace/config')return reply({enabled:true,browserSessionEnabled:true,agentEnabled:true,extensionId:extension});
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
     if(path==='/api/workspace/browser-session'){
-      const headers=await req.allHeaders();
-      assert.match(headers.cookie || '',/member_session=/);
-      if(req.frame().parentFrame())framedSession=true;
-      return reply({token:accountToken});
+      const signedIn=req.headers.cookie?.split('; ').includes('member_session=isolated-qa');
+      if(signedIn && req.headers.referer?.includes('panel=1'))hadPanelSession=true;
+      return reply({token:signedIn?accountToken:null});
     }
-    assert.equal(req.headers().authorization,'Bearer '+accountToken);
+    if(req.headers.authorization!=='Bearer '+accountToken)return reply({},401);
     if(path==='/api/me')return reply({account:{}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'Alex',goal:'',preferences:'',savedGoals:[]},firstRunEligible:false});
     if(path==='/api/workspace/tasks/'+id)return reply({task});
     if(path==='/api/workspace/tasks')return reply({tasks:[task]});
     if(path==='/api/extension-beta/state')return reply({status:'Stopped'});
-    return route.fulfill({status:404,json:{}});
+    return reply({},404);
   });
-  await context.addCookies([{name:'member_session',value:'isolated-qa',url:origin,httpOnly:true,secure:true,sameSite:'Strict'}]);
+  await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
+  t.after(()=>{fixture.closeAllConnections();fixture.close();});
+  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+    args:['--disable-extensions-except='+dir,'--load-extension='+dir,'--no-proxy-server',
+      '--host-resolver-rules=MAP '+hostname+' 127.0.0.1:'+fixture.address().port,
+      '--ignore-certificate-errors-spki-list='+pin]});
+  t.after(()=>context.close());
+  const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker',{timeout:15000});
+  assert.equal(new URL(worker.url()).host,extension);
   const site=await context.newPage();
+  await site.goto(origin+'/fixture-sign-in');
   await site.goto(origin+'/app/#task/'+id);
   await site.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
   const detected=await site.evaluate(id=>chrome.runtime.sendMessage(id,{type:'orbit-installed-ping'}),extension);
@@ -59,7 +79,7 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
   await panel.getByRole('button',{name:'Outreach',exact:true}).click();
   const workspace=panel.frameLocator('iframe[title="Orbit research workspace"]');
   await workspace.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
-  assert.equal(framedSession,true);
+  assert.equal(hadPanelSession,true);
   if(process.env.ORBIT_PANEL_SHOTS){
     await mkdir(process.env.ORBIT_PANEL_SHOTS,{recursive:true});
     await panel.screenshot({path:resolve(process.env.ORBIT_PANEL_SHOTS,'Outreach-panel.png'),animations:'disabled'});
