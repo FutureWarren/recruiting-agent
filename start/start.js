@@ -5,14 +5,23 @@ const errorBox=document.getElementById('form-error'),submit=document.getElementB
 const sourceParams=['source','utm_source','utm_medium','utm_campaign','utm_content'];
 const query=new URLSearchParams(location.search);
 const preservedIntent=window.OrbitNetworkingBridge?.read?.() || null;
-const networkingIntent=preservedIntent &&
+// Public role context only. Keep it out of attribution and visit telemetry.
+let appliedRole=null;
+if(query.get('source')==='auto_apply'){
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const clean=(k,n)=>(hash.get(k)||'').replace(/[<>\u0000-\u001f]/g,' ').trim().slice(0,n);
+ const company=clean('company',80),role=clean('role',120);
+ if(company)appliedRole={source:'auto_apply',company,goal:'Find people at '+company+(role?' working on '+role:''),
+   detail:'Find relevant team members or alumni and prepare a referral outreach draft for my review.'};
+}
+const networkingIntent=appliedRole || (preservedIntent &&
  query.get('source')===preservedIntent.source && query.get('utm_campaign')==='networking_activation'
- ? preservedIntent : null;
+ ? preservedIntent : null);
 if(networkingIntent){
  document.body.classList.add('is-networking');
  const preview=document.getElementById('networking-prep');
  const goal=document.getElementById('networking-prep-goal');
- const briefGoal=networkingIntent.source==='resume_evaluation'&&networkingIntent.company
+ const briefGoal=appliedRole?appliedRole.goal:networkingIntent.source==='resume_evaluation'&&networkingIntent.company
    ?'Find alumni at '+networkingIntent.company
    :networkingIntent.source==='face_match'&&networkingIntent.industry
      ?'Find alumni in '+networkingIntent.industry
@@ -32,8 +41,8 @@ if(networkingIntent){
  const back=document.getElementById('start-back');
  if(back){
    back.hidden=false;
-   back.href=networkingIntent.source==='face_match'?'/face-match/':'/resume-score/';
-   back.textContent=networkingIntent.source==='face_match'?'← Back to Face Match':'← Back to Resume Evaluation';
+   back.href=appliedRole?'/apply/':networkingIntent.source==='face_match'?'/face-match/':'/resume-score/';
+   back.textContent=appliedRole?'← Back to Auto Apply':networkingIntent.source==='face_match'?'← Back to Face Match':'← Back to Resume Evaluation';
  }
 }
 const attribution=Object.fromEntries(sourceParams.map(k=>[k,(query.get(k)||'').slice(0,120)]));
