@@ -10,6 +10,7 @@ const origin='https://web-first-preview-staging.up.railway.app';
 const extensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 const id='a1252400-ab44-4011-a8bf-c4bbad7ca612';
 const posting='https://jobs.lever.co/fixture/'+id;
+const searchId='b1252400-ab44-4011-a8bf-c4bbad7ca612';
 for(const product of ['auto-apply','outreach']){
   test(product+' keeps the first task through login, installation, a failed pairing, reload and reopening',async t=>{
     const server=await serve(), browser=await chromium.launch();
@@ -22,7 +23,7 @@ for(const product of ['auto-apply','outreach']){
     const profile={name:'',goal:'',preferences:'',savedGoals:[]};
     const token='fixture.'+Buffer.from(JSON.stringify({sub:'first-'+product})).toString('base64url')+'.fixture';
     await ctx.exposeFunction('fixtureExtension',type=>{
-      if(type==='orbit-installed-ping')return installed?{installed:true,extensionId}:{};
+      if(type==='orbit-installed-ping')return installed?{installed:true,extensionId,orbitApplyPanel:true}:{};
       if(type==='orbit-connect' && installed && !rejectPair){paired=true;return {connected:true};}
       return {error:'Pairing failed'};
     });
@@ -60,11 +61,24 @@ for(const product of ['auto-apply','outreach']){
       if(path==='/api/workspace/plan')return json({goal:'Meet a New York University alum in Technology',query:'New York University Technology',
         qualificationCriteria:[{field:'education',value:'New York University'}],planSignature:'f'.repeat(64)});
       if(path==='/api/workspace/tasks' && req.method()==='GET')return json({tasks:task?[task]:[]});
-      if(path==='/api/workspace/operations/jobs.search' || (path==='/api/workspace/tasks' && req.method()==='POST')){
+      if(path==='/api/workspace/operations/jobs.search'){
+        const body=req.postDataJSON();
+        assert.equal(body.prepareApplications,false);
+        assert.deepEqual(body.filters,{role:'Product analyst',location:'',limit:1});
         starts++;
-        task=product==='auto-apply'?{id,searchId:id,kind:'web_application',goal:req.postDataJSON().goal,job:{url:posting,title:'Product analyst',company:'Example Co'},status:'paused_attention',stage:'needs_input'}
-          :{id,goal:req.postDataJSON().goal,kind:'web_people_search',stage:'authorization',status:'paused_browser',people:[]};
-        return json({task,applicationId:product==='auto-apply'?id:undefined});
+        task={id:searchId,kind:'web_job_search',status:'completed',goal:body.goal,jobs:[{url:posting,title:'Product analyst',company:'Example Co'}]};
+        return json({task});
+      }
+      if(path==='/api/workspace/tasks/'+searchId)return json({task});
+      if(path==='/api/workspace/operations/application.fill'){
+        task={id,searchId,kind:'web_application',goal:'Prepare the Product analyst application',job:{url:posting,title:'Product analyst',company:'Example Co'},status:'paused_attention',stage:'needs_input'};
+        return json({task});
+      }
+      if(path==='/api/workspace/tasks' && req.method()==='POST'){
+        starts++;
+        const body=req.postDataJSON();assert.ok(!body.prepareOutreach);assert.deepEqual(body.firstResearch,{school:'New York University',industry:'Technology'});
+        task={id,goal:body.goal,kind:'web_people_search',stage:'authorization',status:'paused_browser',people:[]};
+        return json({task});
       }
       if(path==='/api/workspace/tasks/'+id)return json({task});
       if(path==='/api/workspace/tasks/'+id+'/resume'){
@@ -83,25 +97,28 @@ for(const product of ['auto-apply','outreach']){
     await page.goto(origin+'/app/'+(product==='auto-apply'?'':'#outreach'));
     await button('Use test account').click();
     if(product==='auto-apply'){
-      await page.getByRole('main').getByRole('link',{name:/Auto Apply/}).click();
-      await page.getByLabel('Job title').fill('Product analyst');
-      await page.getByLabel('Location (optional)').fill('New York');
+      await page.getByLabel('Field or job title').fill('Product analyst');
+      await page.getByLabel('Your school (optional)').fill('New York University');
       await capture('first-task');
-      await button('Continue').click();
-      await page.getByLabel('Your name',{exact:true}).fill('Alex Morgan');await button('Continue').click();
-      await button('Skip resume').click();await button('Save and open Auto Apply').click();
-      await button('Prepare applications').click();
+      await button('Find my first opportunity').click();
+      await page.getByRole('heading',{name:'Job search results'}).waitFor();
+      await button('Find New York University alumni here').waitFor();
+      await capture('first-result');
+      await page.getByText('Using Orbit · profile, résumé and Chrome').waitFor();
+      await button('Résumé').click();
+      await page.getByRole('link',{name:'Add my résumé'}).waitFor();
+      await capture('guide');
+      await button('Prepare application').click();
       await page.getByRole('link',{name:'Chrome connection'}).click();
     }else{
-      await page.getByLabel('Your name',{exact:true}).fill('Alex Morgan');await button('Continue').click();
-      await page.getByLabel('Your university').fill('New York University');await button('Continue').click();
-      await button('Technology').click();
+      await page.getByLabel('Field or job title').fill('Technology');
+      await page.getByLabel('Your school',{exact:true}).fill('New York University');
       await capture('first-task');
-      await button('Yes, start research').click();
+      await button('Find alumni at New York University').click();
       await page.getByRole('link',{name:'Review your browser connection'}).click();
     }
     const originalGoal=task.goal;
-    await page.getByRole('link',{name:'Download Orbit Browser Connection'}).waitFor();
+    await page.getByRole('link',{name:'Download Orbit Apply for staging'}).waitFor();
     await capture('install');
     await page.reload();
     await page.getByText(originalGoal,{exact:true}).waitFor();

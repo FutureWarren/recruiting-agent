@@ -88,20 +88,7 @@ test('new applicant without provider email reviews their own address, job target
   const { page, button } = f;
   const email = 'applicant@example.test';
   try {
-    await f.signIn('');
-    const main = page.getByRole('main');
-    await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
-    const chooseApply = main.getByRole('link',{name:/Auto Apply/});
-    const chooseOutreach = main.getByRole('link',{name:/Outreach/});
-    const viewport = page.viewportSize();
-    for (const option of [chooseApply,chooseOutreach]) {
-      await option.waitFor();
-      const box = await option.boundingBox();
-      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=viewport.width && box.y+box.height<=viewport.height,
-        'Both product choices are on screen before scrolling');
-    }
-    await chooseApply.click();
-    await page.waitForURL('**/#setup/auto-apply');
+    await f.signIn('#details/auto-apply');
     const name = page.getByLabel('Your name'), contact = page.getByLabel('Application email');
     await page.getByLabel('Job title').fill('Climate policy fellow');
     await page.getByLabel('Location (optional)').fill('Montréal');
@@ -141,7 +128,7 @@ test('new applicant without provider email reviews their own address, job target
     assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
     assert.equal(await page.getByLabel('Location',{exact:true}).inputValue(),'Montréal');
     const tools = page.getByRole('navigation',{name:'Workspace tools'});
-    await tools.getByRole('link',{name:'Outreach',exact:true}).click();
+    await page.goto(f.base+'/app/#details/outreach');
     await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
     await button('Back').click();
     assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Alex Applicant');
@@ -155,7 +142,7 @@ test('skip searches immediately, resumes only the current account, and preserves
   const f = await fixture({account:{email:'provider@example.test'},resume:{filename:'existing.pdf',attachToOutreach:true}});
   const { page, button } = f;
   try {
-    await f.signIn('#jobs');
+    await f.signIn('#details/auto-apply');
     await page.getByLabel('Job title').fill('Business designer');
     await button('Continue').click();
     await page.getByLabel('Your name').fill('Sam');
@@ -184,43 +171,23 @@ test('skip searches immediately, resumes only the current account, and preserves
   } finally { await f.close(); }
 });
 
-test('an existing profile can reopen setup and switch between both unfinished guides from the product tabs', async t => {
-  const f = await fixture({account:{email:'alex@example.test',onboardingCompleted:true},firstRunEligible:false,
-    profile:{...emptyProfile(),name:'Alex',goal:'Meet designers'}});
+test('one intake keeps shared answers when switching products, reloading or reopening', async t => {
+  const f=await fixture();
   t.after(f.close);
-  const {page, button} = f;
-  const main = page.getByRole('main');
-  const products = page.getByRole('navigation',{name:'Workspace tools'});
-  const applyTab = products.getByRole('link',{name:'Auto Apply',exact:true});
-  const outreachTab = products.getByRole('link',{name:'Outreach',exact:true});
-  await f.signIn('#auto-apply');
-  await main.getByRole('link',{name:'Application setup',exact:true}).click();
-  await page.getByRole('heading',{name:'What jobs should Orbit apply for?'}).waitFor();
-  const role = page.getByLabel('Job title',{exact:true});
-  await role.fill('Service designer');
-
-  await outreachTab.click();
-  await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
-  assert.equal(await outreachTab.getAttribute('aria-current'),'page');
-  const university = page.getByLabel('Your university');
-  await university.fill('Example University');
-  await applyTab.click();
-  assert.equal(await role.inputValue(),'Service designer');
-  assert.equal(await applyTab.getAttribute('aria-current'),'page');
-  await outreachTab.click();
-  assert.equal(await university.inputValue(),'Example University');
-  assert.deepEqual(f.writes,[]);
-
-  await page.goto(f.base+'/app/');
-  await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
-  const chooseApply = main.locator('a[href="#setup/auto-apply"]');
-  await chooseApply.waitFor();
-  await main.locator('a[href="#setup/outreach"]').click();
-  assert.equal(await university.inputValue(),'Example University');
-  await button('Skip for now').click();
-  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
-  await main.getByRole('link',{name:'Continue your first alumni search'}).click();
-  assert.equal(await university.inputValue(),'Example University');
+  await f.signIn('');
+  const interests=f.page.getByLabel('Field or job title');
+  await interests.fill('Service designer');
+  await f.page.getByLabel('Your school (optional)').fill('Example University');
+  await f.page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
+  assert.equal(await interests.inputValue(),'Service designer');
+  assert.equal(await f.page.getByLabel('Your school',{exact:true}).inputValue(),'Example University');
+  await f.page.reload();
+  assert.equal(await interests.inputValue(),'Service designer');
+  await f.page.close();
+  const tab=await f.open();
+  await f.signIn('',tab);
+  await tab.getByRole('button',{name:'Find alumni at Example University'}).waitFor();
+  assert.equal(await tab.getByLabel('Your name').count(),0);
   assert.deepEqual(f.writes,[]);
 });
 
@@ -244,7 +211,7 @@ test('an applicant can add a missing email from an existing task and return with
 test('a custom employer email survives review reload and requires confirmation in a reopened browser tab', async () => {
   const f = await fixture({account:{email:'login@example.test'}});
   try {
-    await f.signIn('#auto-apply');
+    await f.signIn('#details/auto-apply');
     await f.page.getByLabel('Job title').fill('Product researcher');
     await f.button('Continue').click();
     await f.page.getByLabel('Your name').fill('Alex');
@@ -355,7 +322,7 @@ test('task continuation honors the account and the outstanding Gmail review coun
 test('applicant is asked to review a concurrent contact change before saving their profile', async () => {
   const f = await fixture({account:{email:'login@example.test'},applicationEmail:'current@example.test'});
   try {
-    await f.signIn('#auto-apply');
+    await f.signIn('#details/auto-apply');
     await f.page.getByLabel('Job title').fill('Designer');
     await f.button('Continue').click();
     await f.page.getByLabel('Your name').fill('Sam');
@@ -364,7 +331,7 @@ test('applicant is asked to review a concurrent contact change before saving the
     f.data.applicationEmail = 'changed@example.test';
     await f.button('Save and open Auto Apply').click();
     await f.page.getByText(/Your profile changed in another session/).waitFor();
-    assert.equal(new URL(f.page.url()).hash,'#setup/auto-apply');
+    assert.equal(new URL(f.page.url()).hash,'#details/auto-apply');
     assert.equal(f.data.profile.name,'');
     await f.page.reload();
     await f.page.getByText('changed@example.test',{exact:true}).waitFor();
@@ -408,7 +375,7 @@ test('skipping the profile submits the role and location directly as a search', 
     f.data.task = { id:jobId, kind:'web_job_search', status:'completed', goal:submitted.goal, jobs:[] };
     return route.fulfill({json:{task:f.data.task}});
   });
-  await f.signIn('#auto-apply');
+  await f.signIn('#details/auto-apply');
   await page.getByLabel('Job title').fill('Product analyst');
   await page.getByLabel('Location (optional)').fill('New York');
   await button('Search roles without setup').click();
@@ -510,4 +477,35 @@ test('two open tabs reserve one request ID for the same pending search', async t
   await Promise.all(tabs.map(tab=>tab.locator('#notice.error').waitFor()));
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0],requests[1]);
+});
+
+test('first job result hands the exact company and school to a research-only search',async t=>{
+  const f=await fixture();t.after(f.close);
+  const applied=[];
+  const resultId='e4fb5af0-efcc-43c3-8d0a-b4b652345379';
+  await f.page.route('**/api/workspace/operations/jobs.search',route=>{
+    const b=route.request().postDataJSON();assert.equal(b.prepareApplications,false);
+    f.data.task={id:jobId,kind:'web_job_search',status:'completed',goal:b.goal,jobs:[posting]};
+    return route.fulfill({json:{task:f.data.task}});
+  });
+  await f.page.route('**/api/workspace/tasks',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{tasks:[]}});
+    applied.push(route.request().postDataJSON());
+    return route.fulfill({json:{task:{id:resultId}}});
+  });
+  await f.page.route('**/api/workspace/tasks/'+resultId,route=>route.fulfill({json:{task:{id:resultId,kind:'web_people_search',status:'paused_browser',goal:applied[0].goal,people:[]}}}));
+  await f.signIn('#choose');
+  await f.page.getByLabel('Field or job title').fill('Climate policy');
+  await f.page.getByLabel('Your school (optional)').fill('Example University');
+  await f.button('Find my first opportunity').click();
+  await f.page.getByRole('heading',{name:posting.title}).waitFor();
+  assert.equal(await f.page.getByRole('link',{name:'Open employer form'}).getAttribute('href'),posting.url+'/apply');
+  await f.button('Find Example University alumni here').click();
+  await f.page.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+  assert.equal(applied.length,1);
+  assert.deepEqual(applied[0],{goal:'Find Example University alumni at Fixture',query:'Example University Fixture',requestId:applied[0].requestId});
+  assert.equal(new URL(f.page.url()).hash,'#task/'+resultId);
+  await f.page.goto(f.base+'/app/?panel=1#panel/outreach');
+  await f.page.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+  assert.equal(new URL(f.page.url()).hash,'#task/'+resultId);
 });

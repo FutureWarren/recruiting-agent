@@ -190,3 +190,5 @@
   .product-topbar > .workspace-nav { margin-left: 0; }
   .product-topbar > .workspace-nav a { padding-inline: 2px; font-size: 11px; }
 }
+.extension-workspace .product-topbar { display:flex; min-height:40px; height:auto; padding:3px 10px; }
+.extension-workspace .product-topbar > .brand,.extension-workspace .product-topbar > .product-nav { display:none; }

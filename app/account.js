@@ -1,17 +1,19 @@
 import { api } from './api.js';
 import { resumeEditor } from './resume-editor.js';
-import { applicationContact, saveFirstRunProfile } from './first-run.js';
+import { applicationContact, readFirstRun, saveFirstRunProfile } from './first-run.js';
 import { browserConnection } from './browser-connection.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
-export async function profileView(ctx,applicationId=null) {
+export async function profileView(ctx,applicationId=null,section=null) {
   const expectedProfile=structuredClone(ctx.profile);
-  const name=input(ctx.profile.name,{required:true, maxlength:160});
+  const name=input(ctx.profile.name || ctx.account.name || ctx.account.displayName,{required:true, maxlength:160});
   const { email, emailValues }=applicationContact(ctx,Boolean(applicationId));
-  const goal=area(ctx.profile.goal,{maxlength:2000,rows:3,placeholder:'What roles or teams interest you?'});
-  const preferences=area(ctx.profile.preferences,{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
-  const resumeBlock=el('section',{class:'card settings-card'},el('h2',{},'Resume'),...resumeEditor(ctx).fields);
-  return el('div',{class:'connection-page'},applicationId ? link('Back to application','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
+  const intake=readFirstRun(ctx,'opportunity');
+  const goal=area(ctx.profile.goal || intake.interest,{maxlength:2000,rows:3,placeholder:'What roles or teams interest you?'});
+  const preferences=area(ctx.profile.preferences || (intake.school?'School: '+intake.school:''),{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
+  const resumeBlock=el('section',{class:'card settings-card',id:'profile-resume'},el('h2',{},'Resume'),...resumeEditor(ctx).fields);
+  if(section==='resume')requestAnimationFrame(()=>{if(!ctx.signal.aborted)resumeBlock.querySelector('input[type=file]')?.focus();});
+  return el('div',{class:'connection-page'},applicationId ? link('Back to task','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
     h('Your recruiting profile','Orbit uses your details to prepare applications and personalize outreach.'),
     el('div',{class:'profile-columns'},el('section',{class:'card settings-card'},el('h2',{},'Personal details'),field('Your name',name),field('Application email',email),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
       if(!name.reportValidity() || !email.reportValidity() || !goal.reportValidity()) return;

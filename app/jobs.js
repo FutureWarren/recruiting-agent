@@ -1,4 +1,6 @@
-import { api } from './api.js';
+import { platformGuide } from './platform-guide.js';
+import { readFirstRun, writeFirstRun } from './first-run.js';
+import { api, resultKey } from './api.js';
 import { el, action, muted, link } from './ui.js';
 
 export function leverPostingUrl(value) {
@@ -117,16 +119,34 @@ export function jobTask(ctx,task,refresh){
     if(task.boards?.length)section.append(muted('Employer boards · '+task.boards.join(', ')));
     if(task.unavailable?.length)section.append(muted('Could not check · '+task.unavailable.join(', ')));
     if(task.limited)section.append(muted('Large boards are limited to their first 100 published postings.'));
-    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#auto-apply'));
+    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#start/auto-apply'),link('Find people in this field','#start/outreach'));
     for(const job of jobs){
       const app=task.applications?.find(a=>a.url===job.url);
       const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
         el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer'},'View original posting ↗'));
+      const selectedPosting=leverPostingUrl(job.url);
+      if(selectedPosting && readFirstRun(ctx,'opportunity').taskId===task.id){
+        row.append(el('a',{href:selectedPosting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'btn btn-primary'},'Open employer form ↗'),
+          muted('On the employer page, open Orbit Apply in the Chrome toolbar and choose Apply.'),
+          link('Set up Orbit Apply','#settings/auto-apply/chrome'));
+      }
       if(app)row.append(link(app.stage==='submitted'?'View application receipt →':'Continue application →','#task/'+app.id,'btn btn-primary'));
       else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
+      if(job.company && ctx.config.agentEnabled!==false){
+        const school=readFirstRun(ctx,'opportunity').school?.trim() || ctx.profile?.preferences?.match(/^School: ([^\n]+)$/)?.[1] || '';
+        row.append(action(school?'Find '+school+' alumni here':'Find people at '+job.company,async()=>{
+          const goal=school?'Find '+school+' alumni at '+job.company:'Find people working at '+job.company;
+          const query=[school,job.company].filter(Boolean).join(' ');
+          const requestId=await resultKey('people-at-posting',task.id,JSON.stringify([job.url,school]));
+          const result=await api('/api/workspace/tasks',{method:'POST',signal:ctx.signal,body:{goal,query,requestId}});
+          if(ctx.signal.aborted || !result.task?.id)return;
+          writeFirstRun(ctx,'opportunity',{...readFirstRun(ctx,'opportunity'),peopleTaskId:result.task.id});
+          await next(result);
+        },true));
+      }
       section.append(row);
     }
-    return el('div',{class:'job-work'},header('Job search results'),section);
+    return el('div',{class:'job-work'},header('Job search results'),section,platformGuide(task.id,'auto-apply'));
   }
   const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
   const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
@@ -154,5 +174,5 @@ export function jobTask(ctx,task,refresh){
   if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
   panel.append(link('Back to matching postings','#task/'+task.searchId));
   const title=submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
-  return el('div',{class:'job-work'},header(title),panel);
+  return el('div',{class:'job-work'},header(title),panel,platformGuide(task.id,'auto-apply',1));
 }

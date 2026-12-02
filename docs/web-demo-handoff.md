@@ -17,6 +17,16 @@ Use `npm ci`, `npm run build:web` and `npm run test:web` when changing the web a
 
 ## Package the next account-enabled staging release
 
+The unified first-run preview uses the approved **Orbit Apply 0.9.x** package in the Chrome side panel. Produce an internal combined package from a built Apply edition ZIP. The packager retains the native Apply and Tracker screens and adds the account-enabled Outreach workspace plus explicit tab authorization. Its fixed key and backend origins are for the existing staging connection. Use a separate Chrome profile for internal acceptance.
+
+```sh
+python3 scripts/package-apply-preview.py "$APPLY_EDITION_ZIP" /tmp/orbit-apply-preview.zip
+ORBIT_APPLY_PREVIEW_ZIP=/tmp/orbit-apply-preview.zip npm run build:web
+npm run test:web
+```
+
+The combined staging package should appear at `dist-web/app/assets/orbit-apply-preview.zip`. Unpack it for `ORBIT_APPLY_STORE_ROOT=/path/to/unpacked node --test test/unified-panel.browser.mjs`. This check requires full Chromium with unpacked extensions enabled. It exercises the real extension and an isolated workspace API.
+
 Build `dist-web` from a clean checkout of the intended website commit and run the Web tests. The existing Future staging packager takes the full approved backend SHA, the full website SHA, the built site directory and a new output directory. It verifies the website manifest and each asset before copying the site into the Docker build context.
 
 ```sh

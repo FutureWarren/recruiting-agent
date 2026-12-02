@@ -159,7 +159,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
         callback(msg.type==='orbit-installed-ping'?{installed:true,extensionId:id}:{connected:true});
       }}});
     });
-    await click('button','Connect extension');await page.getByText('Reconnecting to Orbit Browser Connection…',{exact:true}).waitFor();
+    await click('button','Connect extension');await page.getByText('Reconnecting to Orbit Apply…',{exact:true}).waitFor();
     browserStatus='Connected';
     await page.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
     await page.clock.install();
@@ -234,9 +234,9 @@ test('the packaged extension is offered only to its matching preview and device 
     });
     await page.goto(preview+'/settings-fixture');
     const guide=page.getByText('Install the preview extension',{exact:true});
-    const download=page.getByRole('link',{name:'Download Orbit Browser Connection'});
+    const download=page.getByRole('link',{name:'Download Orbit Apply for staging'});
     await download.waitFor();
-    assert.equal(await download.getAttribute('href'),'/app/assets/orbit-browser.zip');
+    assert.equal(await download.getAttribute('href'),'/app/assets/orbit-apply-preview.zip');
     assert.equal(await page.locator('.extension-guide ol li').count(),3);
     await page.getByText('Gmail is not connected.',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -369,7 +369,7 @@ test('Auto Apply checks local installation separately from the account and prese
     assert.deepEqual(posts,['/api/extension-beta/stop'],'An unverified local extension must never receive an offer');
     await page.evaluate(()=>{window.fixtureExtensionMatches=true});
     await page.getByRole('button',{name:'Refresh connection'}).click();
-    await page.getByText('Orbit Browser Connection is installed in this Chrome profile.').waitFor();
+    await page.getByText('The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.').waitFor();
     await page.getByRole('button',{name:'Connect extension'}).click();
     await page.getByText(/To switch accounts/).first().waitFor();
     assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/offers']);
