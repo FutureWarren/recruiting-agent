@@ -31,7 +31,7 @@ export async function profileView(ctx) {
       if(!name.reportValidity() || !goal.reportValidity()) return;
       const { profile }=await api('/api/workspace/profile',{method:'PUT',body:{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),expectedProfile}});
       if(ctx.signal.aborted)return;
-      Object.assign(ctx.profile,profile); announce('Profile saved.'); location.hash='home';
+      Object.assign(ctx.profile,profile); announce('Profile saved.'); location.hash=window.OrbitNetworkingBridge?.read()?'home':'career';
     })),resumeBlock);
 }
 

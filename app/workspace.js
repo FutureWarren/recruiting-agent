@@ -1,3 +1,4 @@
+import { career } from './career.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
@@ -8,7 +9,7 @@ import { toolsView, prompter } from './tools.js';
 
 const root=document.getElementById('workspace');
 const brand=()=>el('a',{href:'/',class:'brand'},el('img',{src:'/resume-score/orbit-mark.svg',alt:'',width:32,height:32}),'Orbit');
-const pages={home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
+const pages={career:['Recruiting desk',career],home:['Workspace',home],history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, bootVersion=0, signingOut=false;
 
@@ -81,7 +82,7 @@ async function route() {
   controller?.abort(); controller=new AbortController();
   const signal=controller.signal;
   const [key='home',id]=location.hash.slice(1).split('/');
-  const name=key || 'home';
+  const name=key || 'career';
   const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
   const main=document.getElementById('content');
   for(const a of root.querySelectorAll('nav a')) {
@@ -138,7 +139,7 @@ async function boot() {
         if(auth.linkedinEnabled)buttons.append(muted('Existing Google-linked accounts can also sign in with Google.'));
         buttons.append(google);
       }
-      root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Welcome to Orbit','Sign in to plan your search, meet people and review your outreach.'),buttons,
+      root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Welcome to Orbit','Sign in to apply for jobs, find referral contacts and review outreach.'),buttons,link('Try the interactive demo','/app/demo/'),
         el('p',{id:'notice',role:'status'}))));
       if(auth.googleClientId)void googleButton(google,auth.googleClientId,boot,e=>announce(e.message,true)).catch(e=>announce(e.message,true));
       return;
@@ -150,7 +151,7 @@ async function boot() {
     const {profile}=await api('/api/workspace/profile');
     if(revision!==bootVersion)return;
     state={config,auth,account:me.account,profile,owner:sessionOwner()};
-    if(!location.hash && !profile.name)history.replaceState(null,'','/app/#profile');
+    if(!location.hash)history.replaceState(null,'',!profile.name?'/app/#profile':window.OrbitNetworkingBridge?.read()?'/app/#home':'/app/#career');
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();

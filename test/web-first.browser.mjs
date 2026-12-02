@@ -59,6 +59,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(path==='/api/profile/resume'){return respond({resume:method==='PUT'?{filename:body.filename}:null});}
       if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter',qualificationCriteria:criteria,planSignature:'a'.repeat(64)});
       if(path==='/api/workspace/outreach-preparation/pending')return respond({id:task?.status==='completed' && task.outreachPreparation?.status==='requested'?taskId:null});
+      if(path==='/api/workspace/applications')return respond({jobs:[]});
       if(path==='/api/workspace/tasks'){
         if(method==='GET')return respond({tasks:task?[task]:[]});
         assert.equal(body.query,'Test Co recruiter');assert.deepEqual(body.qualificationCriteria,criteria);
@@ -112,6 +113,8 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('button',{name:'Upload resume'}).click();
     await page.getByText('On file · resume.pdf').waitFor();
     await page.getByRole('button',{name:'Save profile'}).click();
+    await page.getByRole('heading',{name:'Where should Orbit apply?'}).waitFor();
+    await page.locator('nav a[href="#home"]').click();
     await page.getByLabel('What would you like Orbit to research?').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save goal'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
