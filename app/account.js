@@ -8,7 +8,8 @@ export async function profileView(ctx) {
   const preferences=area(ctx.profile.preferences,{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
   const resumeBlock=el('section',{class:'card settings-card'},el('h2',{},'Resume'));
   const resumeState=muted('Reading your resume status…');
-  const file=input('',{type:'file',accept:'.pdf,.doc,.docx'});
+  const file=input('',{type:'file',accept:'.pdf,.doc,.docx','aria-describedby':'resume-writing-help'});
+  const writingHelp=el('p',{id:'resume-writing-help',class:'muted'},'For personalized drafts, choose a PDF with selectable text or a DOCX with typed text. Orbit keeps image-only scans and older DOC files on file and writes from your profile. Uploading provides writing context only, with no email attachment.');
   const types={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
   const upload=action('Upload resume',async()=>{
     const selected=file.files[0];
@@ -24,7 +25,7 @@ export async function profileView(ctx) {
     const { resume }=await api('/api/profile/resume',{method:'PUT',body:{filename:selected.name,contentType:type,dataBase64,attachToOutreach:false,talentPoolConsent:false}});
     resumeState.textContent='On file · '+resume.filename; file.value=''; announce('Resume uploaded.');
   },true);
-  resumeBlock.append(resumeState,field('PDF or Word document · up to 5 MB',file),upload);
+  resumeBlock.append(resumeState,field('PDF or Word document · up to 5 MB',file),writingHelp,upload);
   api('/api/profile/resume',{signal:ctx.signal}).then(data=>{resumeState.textContent=data.resume ? 'On file · '+data.resume.filename : 'You can add a resume to your account.';}).catch(error=>{resumeState.textContent=error.message;});
   return el('div',{class:'connection-page'},link('‹ Settings','#settings','settings-back'),
     h('Your recruiting profile','Orbit uses your background and preferences to personalize outreach.'),

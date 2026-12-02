@@ -56,7 +56,10 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
       if(req.headers().authorization!=='Bearer '+token)return respond({error:'sign in'},401);
       if(path==='/api/me')return respond({account});
       if(path==='/api/workspace/profile'){if(method==='PUT'){const {expectedProfile,...values}=body;Object.assign(profile,values);}return respond({profile});}
-      if(path==='/api/profile/resume'){return respond({resume:method==='PUT'?{filename:body.filename}:null});}
+      if(path==='/api/profile/resume'){
+        if(method==='PUT')assert.equal(body.attachToOutreach,false);
+        return respond({resume:method==='PUT'?{filename:body.filename}:null});
+      }
       if(path==='/api/workspace/plan')return respond({query:'Test Co recruiter',qualificationCriteria:criteria,planSignature:'a'.repeat(64)});
       if(path==='/api/workspace/outreach-preparation/pending')return respond({id:task?.status==='completed' && task.outreachPreparation?.status==='requested'?taskId:null});
       if(path==='/api/workspace/tasks'){
@@ -108,7 +111,11 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
     await page.getByLabel('Your name').fill('Test Student');
     await page.getByLabel('Recruiting goal').fill('Build a network');
-    await page.getByLabel('PDF or Word').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
+    const resumeInput=page.getByLabel('PDF or Word');
+    const help=await page.locator('#'+await resumeInput.getAttribute('aria-describedby')).innerText();
+    assert.match(help,/selectable text.*DOCX.*typed text.*image-only scans.*DOC files.*your profile.*no email attachment/i);
+    assert.equal(await resumeInput.getAttribute('accept'),'.pdf,.doc,.docx');
+    await resumeInput.setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
     await page.getByRole('button',{name:'Upload resume'}).click();
     await page.getByText('On file · resume.pdf').waitFor();
     await page.getByRole('button',{name:'Save profile'}).click();
