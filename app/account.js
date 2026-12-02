@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
-export async function profileView(ctx) {
+export async function profileView(ctx,applicationId=null) {
   const expectedProfile=structuredClone(ctx.profile);
   const name=input(ctx.profile.name,{required:true, maxlength:160});
   const goal=area(ctx.profile.goal,{required:true,maxlength:1000,rows:3,placeholder:'What roles or teams interest you?'});
@@ -27,13 +27,13 @@ export async function profileView(ctx) {
   },true);
   resumeBlock.append(resumeState,field('PDF or Word document · up to 5 MB',file),writingHelp,upload);
   api('/api/profile/resume',{signal:ctx.signal}).then(data=>{resumeState.textContent=data.resume ? 'On file · '+data.resume.filename : 'You can add a resume to your account.';}).catch(error=>{resumeState.textContent=error.message;});
-  return el('div',{class:'connection-page'},link('‹ Settings','#settings','settings-back'),
+  return el('div',{class:'connection-page'},applicationId ? link('Back to application','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
     h('Your recruiting profile','Orbit uses your background and preferences to personalize outreach.'),
     el('div',{class:'profile-columns'},el('section',{class:'card settings-card'},el('h2',{},'Personal details'),field('Your name',name),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
       if(!name.reportValidity() || !goal.reportValidity()) return;
       const { profile }=await api('/api/workspace/profile',{method:'PUT',body:{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),expectedProfile}});
       if(ctx.signal.aborted)return;
-      Object.assign(ctx.profile,profile); announce('Profile saved.'); location.hash='home';
+      Object.assign(ctx.profile,profile); announce('Profile saved.'); location.hash=applicationId?'task/'+applicationId:'home';
     })),resumeBlock));
 }
 
@@ -53,7 +53,7 @@ function extensionMessage(extensionId,type,extra={}) {
 const previewOrigin='https://web-first-preview-staging.up.railway.app';
 const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 
-function previewInstallation() {
+function previewInstallation(application=false) {
   const download=el('a',{href:'/app/assets/orbit-browser.zip',download:'orbit-browser.zip'},'Download Orbit Browser Connection');
   return el('details',{class:'extension-guide',open:true},
     el('summary',{},'Install the preview extension'),
@@ -62,8 +62,8 @@ function previewInstallation() {
       el('li',{},'In Chrome, enter ',el('code',{},'chrome://extensions'),' in the address bar. Turn on ',
         el('strong',{},'Developer mode'),', choose ',el('strong',{},'Load unpacked'),', and select the extracted folder containing ',
         el('code',{},'manifest.json'),'.'),
-      el('li',{},'Reload this page and choose ',el('strong',{},'Connect extension'),'. In a signed-in LinkedIn tab, open the Chrome Extensions menu, select ',
-        el('strong',{},'Orbit Browser Connection'),', then ',el('strong',{},'Use this LinkedIn tab'),'.')));
+      el('li',{},'Reload this page and choose ',el('strong',{},'Connect extension'),application?'. In the employer form tab, open the Chrome Extensions menu, select ':'. In a signed-in LinkedIn tab, open the Chrome Extensions menu, select ',
+        el('strong',{},'Orbit Browser Connection'),', then ',el('strong',{},application?'Use this application tab':'Use this LinkedIn tab'),'.')));
 }
 
 function appearanceSettings(appearance) {
@@ -88,13 +88,14 @@ export async function settings(ctx,taskId,section) {
       return el('div',{class:'connection-page'},h('Task unavailable'),link('Open task history','#history','secondary'));
     }
   }
+  const applicationUrl=task?.kind==='web_application'?task.job?.url:null;
   const chromeIcon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'in');
   const browser=el('section',{class:'service-section'},el('div',{class:'service-heading'},chromeIcon,el('h2',{},'Chrome extension')));
   const state=el('p',{class:'connection-state',role:'status'},'Checking browser connection…');
-  const hint=muted('Orbit uses a LinkedIn tab you choose in Chrome to research people.');
+  const hint=muted(applicationUrl?'Choose this employer’s application tab in the Orbit extension.':'Orbit uses a LinkedIn tab you choose in Chrome to research people.');
   const extId=ctx.config.extensionId || '';
-  const guide=location.origin===previewOrigin && extId===previewExtensionId ? previewInstallation() : null;
-  const linkedIn=el('a',{href:'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',hidden:true},'Open LinkedIn in a new tab');
+  const guide=location.origin===previewOrigin && extId===previewExtensionId ? previewInstallation(Boolean(applicationUrl)) : null;
+  const linkedIn=el('a',{href:applicationUrl?applicationUrl+'/apply':'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',hidden:true},applicationUrl?'Open employer form':'Open LinkedIn in a new tab');
   const nextTask=link(taskId?'Return to this task':'Open workspace',taskId?'#task/'+taskId:'#home',chromeSetup?'secondary':null);
   nextTask.hidden=!chromeSetup;
   const connect=action('Connect extension',async()=>{
@@ -102,7 +103,7 @@ export async function settings(ctx,taskId,section) {
     await extensionMessage(extId,'orbit-installed-ping');
     const { code }=await api('/api/extension-beta/offers',{method:'POST',body:{extensionId:extId}});
     await extensionMessage(extId,'orbit-connect',{code});
-    await pending?.catch(()=>{});await refresh();announce('Chrome connected. Choose the LinkedIn tab to authorize in the extension.');
+    await pending?.catch(()=>{});await refresh();announce(applicationUrl?'Chrome connected. Choose the application tab in the extension.':'Chrome connected. Choose the LinkedIn tab to authorize in the extension.');
   });
   const disconnect=action('Disconnect Chrome',async()=>{
     await api('/api/extension-beta/stop',{method:'POST',body:{}});
@@ -118,7 +119,7 @@ export async function settings(ctx,taskId,section) {
     if(pending)return pending;
     pending=api('/api/extension-beta/state',{signal:ctx.signal}).then(data=>{
       if(ctx.signal.aborted)return;
-      const connected=data.status==='Connected', waiting=data.status==='Reconnecting', ready=connected && data.browserReady===true;
+      const connected=data.status==='Connected', waiting=data.status==='Reconnecting', ready=!applicationUrl && connected && data.browserReady===true;
       interval=waiting?2200:connected?4500:12000;
       disconnect.hidden=!connected && !waiting;
       connect.hidden=connected;
@@ -128,9 +129,12 @@ export async function settings(ctx,taskId,section) {
       if (guide && initialState && (connected || waiting)) guide.open=false;
       initialState=false;
       let message='Chrome is not connected.';
-      let detail=guide?'Orbit can read people-search results and profiles in the LinkedIn tab you choose.'
+      let detail=applicationUrl?'Connect the extension, then choose the employer form for this application.':guide?'Orbit can read people-search results and profiles in the LinkedIn tab you choose.'
         :'Load Orbit Browser Connection, the extension supplied by your workspace administrator, in desktop Chrome. Then connect it to this Orbit account.';
-      if(ready) {
+      if(applicationUrl && connected) {
+        message='Chrome connected. Open this employer form and choose Use this application tab in Orbit.';
+        detail='Keep the employer tab open. Return to this task to check the form.';
+      } else if(ready) {
         message='Ready · LinkedIn tab authorized';
         detail=data.agentReady===false?'Your tab is authorized. Networking searches are currently paused in this workspace.'
           :chromeSetup?'Keep the LinkedIn tab open. Return to your task to see its progress.':'Keep that Chrome tab open while Orbit researches people. You can now start or resume a networking task.';

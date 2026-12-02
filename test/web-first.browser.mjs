@@ -19,7 +19,7 @@ test('staging homepage, free tools and pricing lead to the workspace, production
   const built=async name=>readFile(new URL('../dist-web/'+name,import.meta.url),'utf8');
   const homepage=await built('index.html');
   assert.equal(homepage,await built('app/workflow/index.html'));
-  assert.match(homepage,/href="\/app\/#opportunities"/);
+  assert.match(homepage,/href="\/app\/#jobs"/);
   assert.match(await built('pricing/index.html'),/href="\/app\/#billing">Choose/);
   assert.match(await built('start/networking-intent.js'),/return '\/app\/\?'/);
   assert.doesNotMatch(await built('face-match/index.html'),/<script[^>]+email-nudge\.js/);

@@ -13,30 +13,31 @@ const steps = [
 function masthead() {
   return el('header',{class:'simple-top-bar web-topbar'},brand(),link('Help & support','/support/','topbar-help'));
 }
-export function welcome(buttons, opportunity=false) {
+export function welcome(buttons,applying=false) {
   const story=el('section',{class:'login-story'},
     el('div',{class:'login-brand'},brand('/',34)),
-    el('div',{class:'login-story-copy'},el('h1',{},opportunity?'Apply to the role. Meet the team.':'Meet the right people without living on LinkedIn.'),
-      el('p',{},opportunity?'Save the opening, keep track of your application and find someone at the company.':'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
+    el('div',{class:'login-story-copy'},el('h1',{},applying?'Apply to the role. Meet the team.':'Meet the right people without living on LinkedIn.'),
+      el('p',{},applying?'Start with a Lever posting or describe a role. Review the application, then find someone who works at the company.':'Your career goal is enough to get started. Orbit finds people worth meeting. No résumé, long prompts, or complicated setup.')),
     el('div',{class:'login-demo'},el('orbit-native-demo',{'aria-hidden':'true'})));
   const account=el('section',{class:'login-account','aria-labelledby':'welcome-title'},
     el('div',{class:'login-card'},
       el('h2',{id:'welcome-title'},'Get started'),
-      el('p',{class:'login-subtitle'},opportunity?'Sign in to open your opportunities.':'One sign-in keeps your tasks and credits together.'),
+      el('p',{class:'login-subtitle'},'One sign-in keeps your tasks and credits together.'),
       buttons,el('p',{id:'notice',role:'status','aria-live':'polite'}),
-      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},'You review each email before Orbit creates a Gmail draft.')),
+      el('div',{class:'login-privacy'},el('span',{'aria-hidden':'true'},'✓'),el('p',{},applying?'You approve the employer form and the Gmail draft separately.':'You review each email before Orbit creates a Gmail draft.')),
       el('ol',{class:'login-how-it-works','aria-label':'How Orbit works'},
-        el('li',{},opportunity?'Save a job posting to your workspace.':'Describe who you want to meet.'),
-        el('li',{},'Choose the LinkedIn tab Orbit can use for research.'),
-        el('li',{},'Review the profile evidence and edit your draft.')),
-      opportunity?link('Explore the workflow','/app/workflow/','sample-entry'):link('Explore a sample task →','#preview/goal','sample-entry')));
+        el('li',{},applying?'Choose a role and connect its application tab in Chrome.':'Describe who you want to meet.'),
+        el('li',{},applying?'Check your answers and approve this application.':'Choose the LinkedIn tab Orbit can use for research.'),
+        el('li',{},applying?'After the employer confirms, find a contact and review your email.':'Review the profile evidence and edit your draft.')),
+      link('Preview cold outreach →','#preview/goal','sample-entry'),
+      link('Preview a job application →','#preview/jobs','sample-entry')));
   return el('main',{id:'content',class:'screen login-screen',tabindex:'-1'},story,account);
 }
 function evidenceRow(label,value,source) {
   return el('div',{class:'example-evidence'},el('dt',{},label),
     el('dd',{},el('strong',{},value),el('span',{},source)));
 }
-const sampleGoal='Find a climate research analyst in New York who I can ask about starting a career in energy research.';
+const sampleGoal='Find a climate research analyst in New York and draft a cold email asking how they started in energy research.';
 const sampleOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,'aria-hidden':'true'});
 function nextStep(label,href) {
   return link(label,href,'btn btn-primary sample-next');
@@ -70,11 +71,45 @@ function reviewView(key,back) {
   return el('div',{class:'sample-results'},el('section',{class:'sample-review'},sampleOrb(70,evidence?'idle':'waiting'),
     el('h1',{},evidence?'Profile evidence':'Review this email'),el('details',{class:'sample-goal-disclosure'},el('summary',{},'Goal'),el('p',{},sampleGoal)),panel),peoplePanel());
 }
+function applicationSample(key,back) {
+  const company='Northline Energy',role='Equity Research Intern';
+  const goal='Apply to one equity research internship in New York.';
+  const title=key==='jobs'?'What should Orbit do?':key==='form'?'Review your application':key==='application'?'Application submitted':'Review your referral email';
+  const panel=el('section',{class:'sample-read-card'},el('h2',{},key==='jobs'?role:key==='form'?'Application details':key==='application'?'Employer confirmation':'To Jordan Lee · jordan@example.com'));
+  if(key==='jobs')panel.append(el('p',{},company+' · New York'),el('p',{},'The employer lists an internship on its equity research team in New York.'),
+    nextStep('Review the sample application →','#preview/form'));
+  else if(key==='form')panel.append(el('p',{},role+' · '+company),el('dl',{},
+    evidenceRow('Applicant','Alex Morgan','alex@example.com'),evidenceRow('Résumé','Alex-Morgan.pdf','Attached to the employer form')),
+    el('p',{},'In a live task, you can check or edit the employer form. Approval applies to this posting and these answers.'),
+    nextStep('Approve sample application →','#preview/application'));
+  else if(key==='application')panel.append(el('p',{},company+' confirmed receipt of the '+role+' application.'),el('h3',{},'Ask someone on the team'),
+    el('p',{},'Jordan Lee works in research at Northline. Orbit has prepared a referral request for your review.'),nextStep('Read the referral email →','#preview/referral'));
+  else panel.append(el('p',{},'A question about Northline’s research internship'),el('p',{},'Hi Jordan,'),
+    el('p',{},'I applied for the Equity Research Intern role in New York. I saw that you cover energy at Northline. My class project looked at how electricity demand affects utilities. Would you be open to a quick chat about the team? If the background fits, I’d appreciate a referral.'),
+    el('p',{},'Thanks, Alex'),nextStep(back+' →','#home'));
+  return el('section',{class:'sample-composer'},sampleOrb(96,key==='application'?'success':'idle'),el('h1',{},title),
+    el('p',{class:'sample-subtitle'},goal),panel);
+}
 export function sampleTask(signedIn=false) {
   const back=signedIn?'Back to workspace':'Back to sign in';
-  const key=steps.find(step=>step.key===location.hash.split('/')[1])?.key || 'goal';
+  const applicationSteps=[{key:'jobs',label:'Job search'},{key:'form',label:'Review form'},{key:'application',label:'Application receipt'},{key:'referral',label:'Referral email'}];
+  const selected=location.hash.split('/')[1];
+  if(selected==='start'){
+    const header=masthead();
+    header.lastChild.remove();
+    header.append(el('span',{class:'sample-label'},'Sample tasks · Fictional data'));
+    return el('div',{class:'sample-wrap'},header,
+      el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
+        el('section',{class:'sample-composer'},sampleOrb(112),el('h1',{},'What should Orbit do?'),
+          el('div',{class:'native-guide-options sample-choices'},
+            el('a',{href:'#preview/goal'},el('strong',{},'Cold outreach'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
+            el('a',{href:'#preview/jobs'},el('strong',{},'Apply to roles'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))))));
+  }
+  const application=applicationSteps.some(step=>step.key===selected);
+  const sequence=application?applicationSteps:steps;
+  const key=sequence.find(step=>step.key===location.hash.split('/')[1])?.key || 'goal';
   const nav=el('nav',{'aria-label':'Sample task steps',class:'sample-steps'});
-  for(const step of steps) {
+  for(const step of sequence) {
     const a=link(step.label,'#preview/'+step.key);
     if(step.key===key)a.setAttribute('aria-current','step');
     nav.append(a);
@@ -84,6 +119,6 @@ export function sampleTask(signedIn=false) {
   header.append(el('span',{class:'sample-label'},'Sample task · Fictional data'),nav);
   return el('div',{class:'sample-wrap'},header,
     el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
-      key==='goal'?sampleGoalView():reviewView(key,back),
-      link('← '+back,'#home','sample-back')));
+      application?applicationSample(key,back):key==='goal'?sampleGoalView():reviewView(key,back),
+      el('div',{class:'sample-exits'},link('← '+back,'#home','sample-back'),link('Explore both workflows','#preview/start','sample-back'))));
 }

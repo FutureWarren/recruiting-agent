@@ -1,3 +1,5 @@
+import { jobComposer, jobTask, suggestedPostings } from './jobs.js';
+import { taskIntent } from './task-intent.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -7,27 +9,36 @@ const labels = {
   paused_browser:'Waiting for Chrome', completed:'Completed', failed:'Failed', stopped:'Stopped'
 };
 const taskBase = '/api/workspace/tasks';
-const statusText = task => labels[task.status] || task.status;
+const statusText = task => task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
+  ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
 const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
 
 // The short guide and example row are the two entry states of Desktop's CampaignStart.
-function taskExamples(taskCount,owner,select) {
+function taskExamples(taskCount,owner,select,jobsEnabled,preparationEnabled) {
   const key='orbit.web.new-task-guide.'+owner;
   let compact=taskCount>2 || localStorage.getItem(key)==='1';
   const container=el('div',{});
-  const options=[
-    ['Build my network','Coffee chats with people in the fields you care about.','Find alumni from my university for coffee chats: Analysts, Associates and VPs.'],
-    ['Find boutique firms','Leaders at small firms who might bring you onto their team.','Find founders, partners and managing directors at boutique investment banking, private equity or venture capital firms with 1-50 employees.'],
-    ['Write my own','Say who, where and why — e.g. “NYU alumni in investment banking in New York, for coffee chats.”','']
+  const actions=[
+    preparationEnabled
+      ? ['Cold outreach','Find the right person on LinkedIn and draft a personal email.','Find NYU alumni working in venture capital in New York and draft a cold email asking for a coffee chat.']
+      : ['Find people','Find LinkedIn profiles to review for outreach.','Find NYU alumni working in venture capital in New York.']
+  ];
+  if(jobsEnabled)actions.push(['Apply to roles','Find openings or start with a posting you already have.','Apply to 3 finance internships in New York']);
+  const examples=[
+    ['Build my network','Coffee chats with people in your field.','Find alumni from my university for coffee chats: Analysts, Associates and VPs.'],
+    ['Find boutique firms','Leaders at small firms.','Find founders, partners and managing directors at boutique investment banking, private equity or venture capital firms with 1-50 employees.'],
+    ['Write my own','Describe your goal.','']
   ];
   function render(){
-    if(compact)container.replaceChildren(el('div',{class:'native-examples',role:'group','aria-label':'Task examples'},
-      el('span',{},'Try an example'),...options.map(option=>choice(option,false))));
+    const more=el('details',{class:'task-more-examples'},el('summary',{},'More examples'),
+      el('div',{class:'native-examples'},...examples.map(option=>choice(option,false))));
+    if(compact)container.replaceChildren(el('div',{class:'native-examples',role:'group','aria-label':'Ways to start'},
+      ...actions.map(option=>choice(option,false)),more));
     else container.replaceChildren(el('section',{class:'native-start-guide','aria-label':'Ways to start'},
-      el('header',{},el('strong',{},taskCount?'What would you like to do next?':'Three ways to start'),
+      el('header',{},el('strong',{},taskCount?'What would you like to do next?':'Start a task'),
         el('button',{type:'button',onclick:()=>{compact=true;localStorage.setItem(key,'1');render();}},'Got it')),
-      el('div',{class:'native-guide-options'},...options.map(option=>choice(option,true)))));
+      el('div',{class:'native-guide-options'},...actions.map(option=>choice(option,true))),more));
   }
   function choice([label,description,text],expanded){
     return el('button',{type:'button',onclick:()=>select(text)},
@@ -45,15 +56,15 @@ export function taskRow(task) {
     statusMark(task));
 }
 
-export async function home(ctx, opportunity=null) {
-  const { tasks } = opportunity ? {tasks:[]} : await api(taskBase,{signal:ctx.signal});
+export async function home(ctx,applying=false) {
+  const { tasks } = await api(taskBase,{signal:ctx.signal});
+  const jobsEnabled=ctx.config.capabilities?.job_search?.status==='Integrated';
+  const jobs=jobComposer();
   const intent = window.OrbitNetworkingBridge?.read();
-  const key = 'orbit.web.pending-task.' + ctx.owner + (opportunity ? '.'+opportunity.id : '');
+  const key = 'orbit.web.pending-task.' + ctx.owner + (applying ? '.apply' : '');
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(key)); } catch {}
-  const suggestedGoal=opportunity ? 'Find someone who currently works at '+opportunity.company+
-    '. I am interested in the '+opportunity.role+' role and would like a short career conversation.' : intent?.goal;
-  const goal = area(saved?.goal || suggestedGoal || '', {
+  const goal = area(saved?.goal || (applying ? 'Apply to one software engineer role' : intent?.goal) || '', {
     id:'task-brief','aria-label':'Your task. What would you like Orbit to research?',
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',required:true,maxlength:500,rows:3
   });
@@ -100,9 +111,23 @@ export async function home(ctx, opportunity=null) {
     Object.assign(ctx.profile,profile); announce('Goal saved to Task history.');
   },true);
   let submitting=false;
-  const syncEditor=()=>{const empty=!goal.value.trim();settings.hidden=empty;submit.disabled=empty || submitting;saveGoal.disabled=empty || submitting;};
+  const intentForGoal=()=>taskIntent(goal.value.trim());
+  let previousKind=saved?.goal===goal.value.trim()?intentForGoal().kind:null;
+  const suggestions=jobsEnabled?suggestedPostings(ctx):null;
+  const suggestionArea=el('div',{},suggestions);
+  const syncEditor=()=>{const empty=!goal.value.trim(),{kind,posting:intent}=intentForGoal();
+    if(kind!==previousKind){
+      if(kind==='outreach' || previousKind==='outreach' || kind==='jobs')prepare.checked=kind==='outreach' && ctx.config.outreachPreparationEnabled;
+      previousKind=kind;
+    }
+    suggestionArea.hidden=!empty && kind!=='jobs';
+    settings.hidden=empty||Boolean(intent);
+    keywords.required=!intent && !ctx.config.plannerEnabled;
+    submit.firstChild.textContent=intent?(intent.apply?'Prepare matching applications':'Find matching jobs'):(kind==='outreach' && prepare.checked?'Find a match and draft an email':'Start networking task');
+    jobs.update(intent,goal.value.trim());submit.disabled=empty || submitting;saveGoal.disabled=empty || submitting;};
   goal.addEventListener('input',syncEditor);
-  form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
+  prepare.addEventListener('change',syncEditor);
+  form.append(settings,jobs.panel,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -110,6 +135,11 @@ export async function home(ctx, opportunity=null) {
     if (!value) return goal.focus();
     submitting=true;syncEditor();
     try {
+      const {posting:intent}=intentForGoal();
+      if(intent){
+        if(!jobsEnabled)throw Error('Job applications are unavailable in this workspace.');
+        await jobs.start(value,intent,ctx);return;
+      }
       let query=keywords.value.trim();
       if(!query && ctx.config.plannerEnabled) {
         try {
@@ -126,13 +156,13 @@ export async function home(ctx, opportunity=null) {
       if(prepare.checked && !ctx.profile?.name)throw Error('Save your profile before asking Orbit to prepare outreach.');
       if(prepare.checked && !planned?.qualificationCriteria.length)throw Error('Include a role, employer, school or location in your goal and use its suggested plan.');
       if (saved?.goal!==value || saved?.query!==query || saved?.planSignature!==planned?.planSignature || Boolean(saved?.prepareOutreach)!==prepare.checked) {
-        saved={goal:value,query,requestId:crypto.randomUUID(),...(opportunity?{opportunityId:opportunity.id}:{}),...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
+        saved={goal:value,query,requestId:crypto.randomUUID(),...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
       }
       sessionStorage.setItem(key,JSON.stringify(saved));
       const { task } = await api(taskBase,{method:'POST',body:saved});
       if (!form.isConnected) return;
       sessionStorage.removeItem(key);
-      if(!opportunity)window.OrbitNetworkingBridge?.clear();
+      window.OrbitNetworkingBridge?.clear();
       location.hash='task/'+task.id;
     } catch (error) { if(form.isConnected) announce(error.message,true); }
     finally {submitting=false;syncEditor();}
@@ -141,15 +171,14 @@ export async function home(ctx, opportunity=null) {
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
     tasks.length ? el('div',{class:'native-task-list'},...tasks.slice(0,3).map(taskRow)) : muted('Your first task will live here, with its people and results.'));
   const container = el('div',{class:'outreach-home'},
-    opportunity ? el('p',{class:'op-context'},link(opportunity.role+' · '+opportunity.company,'#opportunity/'+opportunity.id)) : null,
-    el('header',{class:'native-task-intro'},nativeOrb(opportunity?96:132),el('h1',{},opportunity?'Find someone at '+opportunity.company:'What should Orbit do?'),
-      el('p',{},opportunity?'Review your goal. You can ask Orbit to prepare one email for a verified match.':'Start with an example, or describe your goal in your own words.')),
-    opportunity ? null : taskExamples(tasks.length,ctx.owner,text=>{
+    el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},applying?'Which role would you like to apply to?':'What should Orbit do?'),
+      el('p',{},applying?'Paste a Lever posting or describe the role and location. You review the employer form before submission.':'Start with an example, or describe your goal in your own words.')),
+    taskExamples(tasks.length,ctx.owner,text=>{
       if(submitting)return;
-      goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
-    }),form,
-    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),opportunity?null:activity);
-  const reuse=!opportunity && sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
+      previousKind=null;goal.value=text;keywords.value='';prepare.checked=false;goal.dispatchEvent(new Event('input'));goal.focus();
+    },jobsEnabled,ctx.config.outreachPreparationEnabled),form,
+    el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),activity,suggestionArea);
+  const reuse=!applying && sessionStorage.getItem('orbit.web.reuse.'+ctx.owner);
   if(reuse){ goal.value=reuse; keywords.value=''; sessionStorage.removeItem('orbit.web.reuse.'+ctx.owner); }
   syncEditor();
   return container;
@@ -407,6 +436,12 @@ export async function taskView(ctx, id) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
   const render = async task => {
+    if(['web_job_search','web_application'].includes(task.kind)){
+      currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
+      container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input'].includes(task.stage)?'Action needed':statusText(task);
+      container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      return;
+    }
     container.dataset.orbitState=statusText(task);
     const stage=[task.stage,task.errorCode].filter(Boolean).join(' · ').replaceAll('_',' ');
     const orbState=({running:'working',queued:'thinking',completed:'success',failed:'error'})[task.status] ||
@@ -419,7 +454,9 @@ export async function taskView(ctx, id) {
     if(preparation){
       const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',
         awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
-      if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
+      if(task.approvedDraftCount>task.confirmedDraftCount)info.append(muted('Email approved · Gmail confirmation pending'));
+      else if(task.confirmedDraftCount>0)info.append(muted('Gmail confirmed the saved draft.'));
+      else if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
       else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
       const emailFailure=preparationEmailMessage(preparation);
       if(emailFailure)info.append(muted(emailFailure));
@@ -447,11 +484,14 @@ export async function taskView(ctx, id) {
     const results=el('section',{class:'native-people','aria-label':'Search results'},
       el('header',{class:'native-people-title'},el('h2',{},'People found'),el('span',{},String(people.length))),
       ...(people.length ? people : [muted(task.status==='completed' ? 'No matching profiles were returned.' : 'Confirmed profiles will appear here.')]));
-    container.replaceChildren(el('div',{class:'native-run-main'},task.opportunityId?link('Back to opportunity','#opportunity/'+task.opportunityId,'task-history-link'):link('← Task history','#history','task-history-link'),info),results);
-    currentVersion=task.updatedAt; currentStatus=task.status;
+    const back=task.sourceApplicationId ? link('Back to application','#task/'+task.sourceApplicationId,'task-history-link') : link('← Task history','#history','task-history-link');
+    container.replaceChildren(el('div',{class:'native-run-main'},back,info),results);
+    currentVersion=versionOf(task); currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
   };
+  // A linked email can progress after the employer has confirmed the application.
+  const versionOf=task=>task.kind==='web_application' ? JSON.stringify([task.updatedAt,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,task.confirmedDraftCount]) : task.updatedAt;
   let currentVersion, currentStatus, preparing;
   await render((await api(path,{signal:ctx.signal})).task);
   // Re-render only changed task state; completed outreach forms retain user edits.
@@ -460,7 +500,7 @@ export async function taskView(ctx, id) {
     if (!document.hidden) {
       try {
         const { task }=await api(path,{signal:ctx.signal});
-        if (!ctx.signal.aborted && task.updatedAt!==currentVersion && (preparing || !container.querySelector('details[open]'))) await render(task);
+        if (!ctx.signal.aborted && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]'))) await render(task);
       } catch(error) { if (!ctx.signal.aborted) announce('Progress refresh failed. Retrying when connected.',true); }
     }
     if (!ctx.signal.aborted) setTimeout(poll,2500);
