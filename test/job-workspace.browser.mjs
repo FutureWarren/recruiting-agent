@@ -1,46 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {taskIntent} from '../app/task-intent.js';
-import {postingIntent} from '../app/jobs.js';
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
 
-test('routes English and Chinese application instructions while retaining networking goals',()=>{
-  assert.deepEqual(postingIntent('Apply to three finance internships in New York and find referral contacts'),
-    {apply:true,role:'finance intern',location:'New York',limit:3});
-  assert.deepEqual(postingIntent('帮我在纽约投三个金融实习'),{apply:true,role:'Finance Intern',location:'New York',limit:3});
-  assert.equal(postingIntent('https://www.linkedin.com/in/sample-person/'),null);
-  assert.equal(postingIntent('Find NYU alumni in finance for coffee chats'),null);
-  const job='https://jobs.lever.co/northline/11111111-1111-4111-8111-111111111111';
-  assert.equal(taskIntent('Email an NYU alum about this opening '+job).kind,'outreach');
-  assert.equal(taskIntent('Find alumni to ask about internships and draft an email').kind,'outreach');
-  assert.equal(taskIntent('Find alumni to ask about internships').kind,'people');
-  assert.equal(taskIntent("Find NYU alumni but don't draft an email").kind,'people');
-  for(const text of ['Find analyst jobs in Boston','Find jobs for analysts','Apply to two finance internships and then find alumni',job])assert.equal(taskIntent(text).kind,'jobs');
-  assert.equal(taskIntent('帮我联系纽约做 VC 的 NYU 校友').kind,'outreach');
-  assert.equal(taskIntent('给这家公司的招聘经理写封邮件 '+job).kind,'outreach');
-  assert.equal(taskIntent('帮我投三个金融实习，然后找内推').kind,'jobs');
-});
-test('the public job CTA opens the application sign-in page',async()=>{
+async function checkMobileNavigation(page) {
+  const products=page.getByRole('navigation',{name:'Workspace tools'});
+  for(const name of ['Auto Apply','Outreach']) {
+    const link=products.getByRole('link',{name,exact:true});
+    const visible=await link.evaluate(node=>{
+      const bounds=node.getBoundingClientRect();
+      return bounds.width>0 && bounds.left>=0 && bounds.right<=innerWidth;
+    });
+    assert.ok(visible,name+' is reachable on mobile');
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page fits the viewport');
+}
+
+test('old workspace links retain product-specific sign-in and previews',async()=>{
   const server=await serve(),browser=await chromium.launch();
   try {
     const page=await browser.newPage();
     await page.route('**/api/workspace/config',route=>route.fulfill({json:{enabled:true}}));
     await page.route('**/api/auth/config',route=>route.fulfill({json:{accountsEnabled:true}}));
-    await page.goto(server.base+'/');
-    await page.getByRole('link',{name:'Start with a job',exact:true}).click();
-    await page.waitForURL(url=>url.pathname==='/app/' && url.hash==='#jobs');
-    await page.getByRole('heading',{name:'Apply to the role. Meet the team.',exact:true}).waitFor();
-    await page.getByText('You approve the employer form and the Gmail draft separately.',{exact:true}).waitFor();
+    for(const [route,name] of [['jobs','Auto Apply'],['cold-email','Outreach']]) {
+      await page.goto(server.base+'/app/#'+route);
+      await page.getByRole('heading',{name,exact:true}).waitFor();
+      await page.getByRole('heading',{name:'Log in',exact:true}).waitFor();
+      assert.equal(await page.getByRole('link',{name:'Preview Auto Apply'}).getAttribute('href'),'#preview/jobs');
+      assert.equal(await page.getByRole('link',{name:'Preview Outreach'}).getAttribute('href'),'#preview/goal');
+    }
   } finally {await browser.close();await server.close();}
 });
 
-test('the Cold Email link resumes its editable goal after sign-in and keeps it scoped to the account and entry',async()=>{
+test('product navigation on mobile preserves separate editors and filters recent tasks by product',async()=>{
   const server=await serve(), browser=await chromium.launch();
   const token=owner=>'fixture.'+Buffer.from(JSON.stringify({sub:owner})).toString('base64url')+'.fixture';
   try {
-    const page=await browser.newPage();
+    const page=await browser.newPage({viewport:{width:360,height:760}});
     page.setDefaultTimeout(6000);
     await page.addInitScript(()=>{
       window.google={accounts:{id:{
@@ -57,49 +54,71 @@ test('the Cold Email link resumes its editable goal after sign-in and keeps it s
       if(request.method()!=='GET')mutations.push(path);
       if(path==='/api/me')return reply({account:{email:'sample@example.test'}});
       if(path==='/api/workspace/profile')return reply({profile:{name:'Sample',goal:'Meet alumni'}});
-      if(path==='/api/workspace/tasks')return reply({tasks:[]});
+      if(path==='/api/workspace/tasks')return reply({tasks:[
+        {id:'12000000-0000-4000-8000-000000000001',goal:'Meet a climate researcher',status:'completed'},
+        {id:'12000000-0000-4000-8000-000000000002',kind:'web_application',goal:'Apply for a climate researcher role',stage:'ready',status:'completed'}
+      ]});
       if(path==='/api/workspace/outreach-preparation/pending')return reply({id:null});
       return route.fulfill({status:404,json:{}});
     });
-    await page.goto(server.base+'/');
-    assert.equal(await page.getByRole('link',{name:'Open Cold Email',exact:true}).getAttribute('href'),'/app/#cold-email');
-    await page.getByRole('link',{name:'Cold Email',exact:true}).click();
+    await page.goto(server.base+'/app/#cold-email');
     await page.getByRole('button',{name:'Test sign-in'}).click();
-    const goal=page.getByLabel('Your task.',{exact:false});
+    const goal=page.getByLabel('Who do you want to reach?');
     const prepare=page.getByLabel('Find an email and prepare outreach for one verified match');
-    await page.getByRole('button',{name:'Find a match and draft an email'}).waitFor();
+    const products=page.getByRole('navigation',{name:'Workspace tools'});
+    const outreach=products.getByRole('link',{name:'Outreach',exact:true});
+    const apply=products.getByRole('link',{name:'Auto Apply',exact:true});
+    const role=page.getByLabel('Role or title keywords');
+    const personRow=page.getByRole('link',{name:/Meet a climate researcher/});
+    const jobRow=page.getByRole('link',{name:/Apply for a climate researcher role/});
+    await page.getByRole('heading',{name:'Outreach',exact:true}).waitFor();
     assert.equal(new URL(page.url()).hash,'#cold-email');
-    const example=await goal.inputValue();
-    assert.match(example,/draft a cold email/i);
+    assert.equal(await outreach.getAttribute('aria-current'),'page');
+    assert.equal(await goal.inputValue(),'');
+    assert.equal(await page.getByRole('button',{name:'Find a match and draft an email'}).isDisabled(),true);
     await page.getByText(/newly obtained email costs 3 credits.*5 credits/).waitFor();
-    const edited='Find NYU alumni at Northline and draft an email asking about product analytics.';
+    await personRow.waitFor();assert.equal(await jobRow.count(),0);
+    await checkMobileNavigation(page);
+    const edited='Find a Northline researcher and ask about product analytics.';
     await goal.fill(edited);
     await prepare.uncheck();
+    await apply.click();
+    await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#auto-apply');
+    assert.equal(await apply.getAttribute('aria-current'),'page');
+    assert.equal(await goal.count(),0);
+    await jobRow.waitFor();assert.equal(await personRow.count(),0);
+    assert.equal(await role.inputValue(),'');
+    await role.fill('Product analytics');
+    await checkMobileNavigation(page);
+    await outreach.click();
+    assert.equal(await goal.inputValue(),edited);
+    assert.equal(await prepare.isChecked(),false);
     await page.reload();
     assert.equal(await goal.inputValue(),edited);
     assert.equal(await prepare.isChecked(),false);
-    await page.goto(server.base+'/app/#home');
-    await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
-    assert.equal(await goal.inputValue(),'');
     await page.goto(server.base+'/app/#jobs');
-    await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
-    assert.match(await goal.inputValue(),/^Apply/);
+    assert.equal(await role.inputValue(),'Product analytics');
+    await page.getByRole('link',{name:'Task history',exact:true}).click();
+    await personRow.waitFor();await jobRow.waitFor();
+    await page.goto(server.base+'/app/#home');
+    assert.equal(await goal.inputValue(),edited);
     await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('second'));
-    await page.goto(server.base+'/app/#cold-email');
     await page.reload();
-    await page.getByRole('button',{name:'Find a match and draft an email'}).waitFor();
-    assert.equal(await goal.inputValue(),example);
-    await page.getByRole('button',{name:/^Apply to roles/}).click();
-    await page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
-    await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
+    assert.equal(await goal.inputValue(),'');
+    assert.equal(await prepare.isChecked(),true);
+    await apply.click();
+    assert.equal(await role.inputValue(),'');
     await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('first'));
     await page.reload();
+    assert.equal(await role.inputValue(),'Product analytics');
+    await outreach.click();
     assert.equal(await goal.inputValue(),edited);
     assert.equal(await prepare.isChecked(),false);
     assert.deepEqual(mutations,[]);
   } finally {await browser.close();await server.close();}
 });
-test('starts an application from the signed-in composer and restores its referral from task history',async()=>{
+test('Auto Apply searches structured roles, confirms a reviewed application and restores the referral from history',async()=>{
   const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
   const search='12345678-0000-4000-8000-000000000001',application='12345678-0000-4000-8000-000000000002',referral='12345678-0000-4000-8000-000000000003';
   const goal='Apply to three finance internships in New York',job={title:'Finance Intern',company:'Northline',location:'New York',url:'https://jobs.lever.co/northline/'+application};
@@ -135,14 +154,22 @@ test('starts an application from the signed-in composer and restores its referra
       return route.fulfill({status:404,json:{}});
     });
     const page=await ctx.newPage();
-    await page.goto(server.base+'/app/#home');
-    await page.getByRole('heading',{name:'Openings for your goal'}).waitFor();
-    assert.equal(requests.filter(r=>r.path.endsWith('/operations/jobs.search') && !r.body.previewOnly).length,0);
-    await page.getByLabel('Your task.',{exact:false}).fill(goal);
+    page.setDefaultTimeout(6500);
+    await page.goto(server.base+'/app/#jobs');
+    const apply=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Auto Apply',exact:true});
+    const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true});
+    await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+    await page.getByLabel('Role or title keywords').fill('finance intern');
+    await page.getByLabel('Location',{exact:true}).fill('New York');
+    await page.getByLabel('Number of roles').fill('3');
+    await page.getByLabel('Prepare applications for matching roles').check();
+    assert.equal(requests.filter(r=>r.method!=='GET').length,0);
     await page.getByRole('button',{name:'Prepare matching applications'}).click();
     await page.getByRole('link',{name:'Continue application'}).click();
     const approve=page.getByRole('button',{name:'Approve and submit this application'});
     await approve.waitFor();
+    assert.equal(await apply.getAttribute('aria-current'),'location');
+    assert.ok(!requests.some(r=>r.path.endsWith('/tasks') && r.method==='POST'));
     // Let the initial 2.5 s poll expire while the worker has finished preparing the form.
     await new Promise(resolve=>setTimeout(resolve,2700));
     await approve.click();
@@ -155,13 +182,17 @@ test('starts an application from the signed-in composer and restores its referra
     await page.getByRole('heading',{name:'Application submitted',exact:true}).waitFor({timeout:8000});
     await referralButton.click();
     await page.waitForURL('**/#task/'+referral);
-    await page.goto(server.base+'/app/#history');
+    await page.getByRole('heading',{name:'Waiting for Chrome',exact:true}).waitFor();
+    assert.equal(await outreach.getAttribute('aria-current'),'location');
+    await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('link',{name:/Apply to Finance Intern/}).click();
     await page.reload();
     assert.equal(await page.getByRole('link',{name:'Open referral task'}).getAttribute('href'),'#task/'+referral);
     const saved=requests.filter(r=>r.path.endsWith('/operations/jobs.search') && !r.body.previewOnly);
     assert.equal(saved.length,1);assert.deepEqual(saved[0].body.filters,{role:'finance intern',location:'New York',limit:3});
     assert.equal(saved[0].body.prepareApplications,true);
+    assert.equal(requests.filter(r=>r.path.endsWith('/tasks') && r.method==='POST').length,1);
+    assert.ok(!requests.some(r=>r.path.endsWith('/workspace/plan')));
     assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,1);
     await page.goto(server.base+'/app/#preview/jobs');
     await page.getByRole('link',{name:'Review the sample application'}).click();
@@ -174,7 +205,7 @@ test('starts an application from the signed-in composer and restores its referra
 test('cold outreach starts a people task directly and keeps email preparation under the student’s control',async()=>{
   const server=await serve(),browser=await chromium.launch(),ctx=await browser.newContext();
   const created=[],operations=[],id='32000000-0000-4000-8000-000000000001';
-  const personGoal='帮我联系纽约做 VC 的 NYU 校友，约一次 coffee chat';
+  const personGoal='Apply to finance internships in New York, then meet alumni from NYU for a coffee chat';
   const criteria=[{field:'education',value:'NYU'}];
   try{
     await ctx.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'student'}))+'.fixture'));
@@ -192,26 +223,87 @@ test('cold outreach starts a people task directly and keeps email preparation un
       if(path.endsWith('/'+id))return reply({task:{id,status:'paused_browser',goal:personGoal,people:[]}});
       return route.fulfill({status:404,json:{}});
     });
-    const page=await ctx.newPage();await page.goto(server.base+'/app/#home');
-    const direct=page.getByRole('button',{name:/^Cold outreach/}),jobs=page.getByRole('button',{name:/^Apply to roles/});
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(6500);
+    await page.goto(server.base+'/app/#outreach');
+    const goal=page.getByLabel('Who do you want to reach?');
     const prepare=page.getByLabel('Find an email and prepare outreach for one verified match');
-    await direct.click();assert.equal(await prepare.isChecked(),true);
-    await jobs.click();await page.getByRole('button',{name:'Prepare matching applications'}).waitFor();
+    await goal.fill(personGoal);
+    assert.equal(await prepare.isChecked(),true);
+    await prepare.uncheck();await goal.fill(personGoal+'.');
     assert.equal(await prepare.isChecked(),false);
-    await page.getByLabel('Your task.',{exact:false}).fill(personGoal);assert.equal(await prepare.isChecked(),true);
-    await prepare.uncheck();await page.getByLabel('Your task.',{exact:false}).fill(personGoal+'。');
-    assert.equal(await prepare.isChecked(),false);
-    await direct.click();await page.getByText(/newly obtained email costs 3 credits/).waitFor();
+    assert.equal(await page.getByLabel('Role or title keywords').count(),0);
     assert.equal(created.length,0);
+    await page.getByRole('button',{name:'Find people',exact:true}).click();
+    await page.getByRole('heading',{name:'Waiting for Chrome',exact:true}).waitFor();
+    assert.equal(created[0].prepareOutreach,undefined);
+    assert.equal(created[0].goal,personGoal+'.');
+    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
+    await goal.fill(personGoal);
+    await prepare.check();
+    await page.getByText(/newly obtained email costs 3 credits/).waitFor();
     await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.waitForURL('**/#task/'+id);
-    assert.equal(created.length,1);assert.equal(created[0].prepareOutreach,true);assert.deepEqual(created[0].qualificationCriteria,criteria);
-    assert.equal(created[0].sourceApplicationId,undefined);assert.deepEqual(operations,[]);
+    assert.equal(created.length,2);assert.equal(created[1].prepareOutreach,true);
+    assert.deepEqual(created[1].qualificationCriteria,criteria);assert.equal(created[1].sourceApplicationId,undefined);
+    assert.deepEqual(operations,[]);
     await page.goto(server.base+'/app/#preview/start');
     await page.getByRole('link',{name:/^Cold outreach/}).click();
     await page.getByRole('link',{name:/View profile evidence/}).click();await page.getByRole('link',{name:/View Gmail review/}).click();
     await page.getByRole('heading',{name:'Review this email'}).waitFor();
     await page.getByRole('link',{name:'Explore both workflows'}).click();
     await page.getByRole('link',{name:/^Apply to roles/}).click();await page.waitForURL('**/#preview/jobs');
+  } finally {await browser.close();await server.close();}
+});
+
+test('a pasted Lever posting resumes after a failed request and opens the application for review',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  const applicationId='1c45a900-0000-4000-8000-000000000001',searchId='1c45a900-0000-4000-8000-000000000002';
+  const url='https://jobs.eu.lever.co/example/'+applicationId;
+  const posting={url,title:'Climate analyst',company:'Example',location:'London'};
+  const writes=[];
+  try {
+    const page=await browser.newPage();
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'applicant'}))+'.fixture'));
+    await page.route('**/api/**',route=>{
+      const request=route.request(),path=new URL(request.url()).pathname;
+      if(request.method()==='POST')writes.push({path,body:request.postDataJSON()});
+      const reply=json=>route.fulfill({json});
+      if(path==='/api/workspace/config')return reply({enabled:true,capabilities:{job_search:{status:'Integrated'},auto_fill:{status:'Integrated'}}});
+      if(path==='/api/auth/config')return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'applicant@example.test'}});
+      if(path==='/api/workspace/profile')return reply({profile:{name:'Alex',goal:'',preferences:'',savedGoals:[]}});
+      if(path==='/api/workspace/tasks')return reply({tasks:[]});
+      if(path==='/api/workspace/operations/jobs.search'){
+        if(writes.length===1)return route.fulfill({status:503,json:{error:'Try the posting again.'}});
+        return reply({task:{id:searchId},applicationId});
+      }
+      if(path==='/api/workspace/tasks/'+applicationId)return reply({task:{id:applicationId,searchId,kind:'web_application',
+        status:'completed',stage:'ready',job:posting,summary:'Review the employer form.',review:'b'.repeat(64)}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto(server.base+'/app/#auto-apply');
+    await page.getByRole('button',{name:'Paste a job link'}).click();
+    const target=page.getByLabel('Lever job URL');
+    const prepare=page.getByRole('button',{name:'Prepare application',exact:true});
+    await target.fill('https://jobs.lever.co/example');
+    await prepare.click();
+    assert.equal(await target.evaluate(node=>node.validity.customError),true);
+    assert.equal(writes.length,0);
+    await target.fill(url+'/apply?ref=campus');
+    await prepare.click();
+    await page.getByText('Try the posting again.').waitFor();
+    await page.reload();
+    assert.equal(await target.inputValue(),url+'/apply?ref=campus');
+    await prepare.click();
+    await page.getByRole('heading',{name:'Review your application'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#task/'+applicationId);
+    assert.equal(writes.length,2);
+    assert.deepEqual(writes[1],writes[0]);
+    assert.equal(writes[0].path,'/api/workspace/operations/jobs.search');
+    assert.equal(writes[0].body.url,url);
+    assert.equal(writes[0].body.prepareApplications,true);
+    assert.match(writes[0].body.requestId,/^[a-f0-9-]{36}$/i);
   } finally {await browser.close();await server.close();}
 });
