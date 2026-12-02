@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Orbit">
+  <title>Orbit</title>
+  <!--
+    Mark plus wordmark. The gap between them is 88 — a little under half the
+    mark's height — and it is not negotiable: closer and the dot crowds the O,
+    wider and they stop reading as one lockup.
+
+    The wordmark here is set live in a geometric sans so this file stays
+    editable. The DEFINITIVE wordmark must be converted to outlines once the
+    typeface is bought, so it renders identically on a machine that has never
+    heard of it. See docs/BRAND.md.
+  -->
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#111111" stroke-width="16"/>
+  <circle cx="69.5" cy="28.2" r="24" fill="#5B4CE6"/>
+  <text x="266" y="138"
+        font-family="Poppins, 'Inter Tight', Inter, 'Helvetica Neue', Arial, sans-serif"
+        font-size="132" font-weight="700" letter-spacing="-4" fill="#111111">Orbit</text>
+</svg>

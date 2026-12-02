@@ -30,7 +30,7 @@ const publicPath = html => html
   .replaceAll('/preview/continuum/', '/');
 try {
   // Existing business services are copied unchanged. Admin is not redesigned.
-  for (const dir of [...pages, 'admin', 'docs']) await cp(dir, join(staging, dir), { recursive: true });
+  for (const dir of [...pages, 'admin', 'docs', 'apply']) await cp(dir, join(staging, dir), { recursive: true });
   for (const file of ['CNAME', 'robots.txt', 'sitemap.xml', 'home.css', 'home.js', 'mobile.css', 'mobile.js', 'site.css']) await copy(file);
   for (const file of await readdir('media')) {
     if (/\.(mp4|jpg|png|svg|webp)$/.test(file)) await copy(`media/${file}`);
