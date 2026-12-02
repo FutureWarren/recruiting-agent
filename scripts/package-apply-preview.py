@@ -52,6 +52,8 @@ for filename in ['background.js','people.js','application.js','profile.js','conf
         source = data.decode()
         before, marker, handlers = source.partition('chrome.runtime.onMessage.addListener(')
         if not marker: parser.error('Missing internal message handler.')
+        handlers = replace_once(handlers, "sender.url !== chrome.runtime.getURL('popup.html')",
+                                "sender.frameId > 0 || sender.url?.split('#', 1)[0] !== chrome.runtime.getURL('popup.html')")
         for event in ['status','stop','authorize','application','revoke','return-to-workspace']:
             handlers = replace_once(handlers,"msg?.type === '"+event+"'" if "msg?.type === '"+event+"'" in handlers else "msg?.type==='"+event+"'",
                                   "msg?.type === 'orbit-panel-"+event+"'")

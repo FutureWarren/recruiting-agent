@@ -15,6 +15,7 @@ import { toolsView, prompter } from './tools.js';
 import { brand, welcome, sampleTask } from './welcome.js';
 
 const root=document.getElementById('workspace');
+if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['auto-apply','outreach'];
 const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};

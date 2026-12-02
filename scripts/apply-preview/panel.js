@@ -24,6 +24,7 @@ async function refresh(){
   try {
     const s=await message('status');
     if(rev!==generation || panel.hidden)return;
+    if(typeof s?.paired!=='boolean')throw Error('Connection status unavailable.');
     setup.hidden=Boolean(s?.paired);disconnect.hidden=!s?.paired;release.hidden=!s?.selected;
     const isJob=s?.applicationHere;
     choose.textContent=isJob?'Use this application tab':'Use this LinkedIn tab';

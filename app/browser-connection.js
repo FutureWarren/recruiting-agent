@@ -43,6 +43,13 @@ function previewInstallation() {
 }
 
 export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false}={}) {
+  if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
+    const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
+    return el('section',{class:'service-section'},el('h2',{},'Connect this Chrome profile'),
+      muted('Open secure setup in a browser tab to pair once. Then choose your LinkedIn or employer tab in Orbit Apply and continue your task here.'),
+      el('a',{href:'/app/'+setupHash,target:'_blank',rel:'noopener',class:'primary'},'Open Chrome setup'),
+      taskId && link('Return to this task','#task/'+encodeURIComponent(taskId),'secondary'));
+  }
   const extensionId=ctx.config.extensionId || '';
   const packaged=location.origin===previewOrigin && extensionId===previewExtensionId;
   const apply=product==='auto-apply';
