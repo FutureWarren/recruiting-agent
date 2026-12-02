@@ -65,7 +65,8 @@ test('starts an application from the signed-in composer and restores its referra
     assert.equal(saved[0].body.prepareApplications,true);
     assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,1);
     await page.goto(server.base+'/app/#preview/jobs');
-    await page.getByRole('link',{name:'View sample application receipt'}).click();
+    await page.getByRole('link',{name:'Review the sample application'}).click();
+    await page.getByRole('link',{name:'Approve sample application'}).click();
     await page.getByRole('link',{name:'Read the referral email'}).click();
     await page.getByRole('heading',{name:'Review your referral email'}).waitFor();
   }finally{await browser.close();await server.close();}

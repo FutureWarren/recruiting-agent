@@ -74,10 +74,14 @@ function reviewView(key,back) {
 function applicationSample(key,back) {
   const company='Northline Energy',role='Equity Research Intern';
   const goal='Apply to one equity research internship in New York.';
-  const title=key==='jobs'?'What should Orbit do?':key==='application'?'Application submitted':'Review your referral email';
-  const panel=el('section',{class:'sample-read-card'},el('h2',{},key==='jobs'?role:key==='application'?'Employer confirmation':'To Jordan Lee · jordan@example.com'));
+  const title=key==='jobs'?'What should Orbit do?':key==='form'?'Review your application':key==='application'?'Application submitted':'Review your referral email';
+  const panel=el('section',{class:'sample-read-card'},el('h2',{},key==='jobs'?role:key==='form'?'Application details':key==='application'?'Employer confirmation':'To Jordan Lee · jordan@example.com'));
   if(key==='jobs')panel.append(el('p',{},company+' · New York'),el('p',{},'The employer lists an internship on its equity research team in New York.'),
-    nextStep('View sample application receipt →','#preview/application'));
+    nextStep('Review the sample application →','#preview/form'));
+  else if(key==='form')panel.append(el('p',{},role+' · '+company),el('dl',{},
+    evidenceRow('Applicant','Alex Morgan','alex@example.com'),evidenceRow('Résumé','Alex-Morgan.pdf','Attached to the employer form')),
+    el('p',{},'In a live task, you can check or edit the employer form. Approval applies to this posting and these answers.'),
+    nextStep('Approve sample application →','#preview/application'));
   else if(key==='application')panel.append(el('p',{},company+' confirmed receipt of the '+role+' application.'),el('h3',{},'Ask someone on the team'),
     el('p',{},'Jordan Lee works in research at Northline. Orbit has prepared a referral request for your review.'),nextStep('Read the referral email →','#preview/referral'));
   else panel.append(el('p',{},'A question about Northline’s research internship'),el('p',{},'Hi Jordan,'),
@@ -88,7 +92,7 @@ function applicationSample(key,back) {
 }
 export function sampleTask(signedIn=false) {
   const back=signedIn?'Back to workspace':'Back to sign in';
-  const applicationSteps=[{key:'jobs',label:'Job search'},{key:'application',label:'Application receipt'},{key:'referral',label:'Referral email'}];
+  const applicationSteps=[{key:'jobs',label:'Job search'},{key:'form',label:'Review form'},{key:'application',label:'Application receipt'},{key:'referral',label:'Referral email'}];
   const selected=location.hash.split('/')[1];
   const application=applicationSteps.some(step=>step.key===selected);
   const sequence=application?applicationSteps:steps;
