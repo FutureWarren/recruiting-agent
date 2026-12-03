@@ -6,9 +6,9 @@ import { applicationProfileEditor } from './application-profile.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx,applicationId=null,section=null) {
-  const expectedProfile=structuredClone(ctx.profile);
+  let expectedProfile=structuredClone(ctx.profile);
   const name=input(ctx.profile.name || ctx.account.name || ctx.account.displayName,{required:true, maxlength:160});
-  const { email, emailValues }=applicationContact(ctx,Boolean(applicationId));
+  let { email, emailValues }=applicationContact(ctx,Boolean(applicationId));
   const intake=readFirstRun(ctx,'opportunity');
   const goal=area(ctx.profile.goal || intake.interest,{maxlength:2000,rows:3,placeholder:'What roles or teams interest you?'});
   const preferences=area(ctx.profile.preferences || (intake.school?'School: '+intake.school:''),{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
@@ -21,7 +21,15 @@ export async function profileView(ctx,applicationId=null,section=null) {
       await saveFirstRunProfile(ctx,{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),...emailValues()},expectedProfile);
       if(ctx.signal.aborted)return;
       announce('Profile saved.'); location.hash=applicationId?'task/'+applicationId:'home';
-    })),resumeBlock),ctx.config.releaseId?applicationProfileEditor(ctx):null);
+    })),resumeBlock),ctx.config.releaseId?applicationProfileEditor(ctx,{onCleared:async()=>{
+      const current=await api('/api/workspace/profile',{signal:ctx.signal});
+      if(ctx.signal.aborted)return;
+      Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
+      ctx.applicationEmail=current.applicationEmail || '';ctx.profileSaved?.(current);
+      name.value=current.profile.name || '';
+      const contact=applicationContact(ctx,Boolean(applicationId));
+      email.replaceWith(contact.email);email=contact.email;emailValues=contact.emailValues;
+    }}):null);
 }
 
 function appearanceSettings(appearance) {

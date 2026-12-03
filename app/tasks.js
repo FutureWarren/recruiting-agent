@@ -404,7 +404,7 @@ async function resultView(person, draft, task, ctx) {
     confirmed=true;
     approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
-    receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'. Nothing was sent.';
+    receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'.';
     if(ctx.config.gmailSendEnabled && draftId && requestId && !sendReview){
       sendReview=reviewedSend(ctx,{taskId:task.id,draftRequestId:requestId,draftId,mailbox:expectedMailbox,
         recipient:recipient.value,subject:subject.value,body:body.value});

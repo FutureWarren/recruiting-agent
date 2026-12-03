@@ -41,6 +41,7 @@ test('shared application details preserve conflicts and send only an account/ver
     assert.equal(call.path,'/api/workspace/application-profile');
     if(call.method==='PUT'){
       assert.equal(call.body.expectedVersion,2);
+      assert.equal(call.body.consent,true);
       assert.deepEqual(Object.keys(call.body.profile),profileFields);
       assert.ok(!Object.hasOwn(call.body.profile,'citizenship'));
       if(conflict)return {status:409,json:{error:'version_conflict'}};
@@ -59,11 +60,11 @@ test('shared application details preserve conflicts and send only an account/ver
   const first=f.page.getByLabel('Application first name',{exact:true}),sync=f.page.getByRole('button',{name:'Review in Orbit for Chrome'});
   await first.waitFor();assert.equal(await first.inputValue(),'Alex');
   await first.fill('Alex Reviewed');assert.equal(await sync.isDisabled(),true);
-  await f.page.getByRole('button',{name:'Save application details'}).click();
+  await f.page.getByRole('button',{name:'Save and share application details'}).click();
   await f.page.getByText(/Your application details changed elsewhere/).waitFor();
   assert.equal(await first.inputValue(),'Alex Reviewed');assert.equal(await sync.isDisabled(),true);
-  conflict=false;await f.page.getByRole('button',{name:'Save application details'}).click();
-  await f.page.getByText('Application details saved to your Orbit account.').waitFor();
+  conflict=false;await f.page.getByRole('button',{name:'Save and share application details'}).click();
+  await f.page.getByText(/Application details saved to your Orbit account/).waitFor();
   await sync.click();
   await f.page.getByText(/Ready to review in Orbit for Chrome/).waitFor();
   assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:3}]);
@@ -71,6 +72,70 @@ test('shared application details preserve conflicts and send only an account/ver
   await f.page.getByRole('button',{name:'Reload saved details'}).click();
   await f.page.getByText(/could not verify these application details/).waitFor();
   assert.equal(await first.inputValue(),'Alex Reviewed');
+});
+
+test('account deletion requires confirmation, pauses sharing and does not send a local Chrome clearing command',async t=>{
+  let profile={accountId:'owner',version:5,profile:{firstName:'Alex'},profileSyncEnabled:true};
+  let jobs=[{id:applicationId,source:'extension_saved_application',company:'Example Capital',title:'Analyst'}];
+  const f=await fixture(t,call=>{
+    if(call.path==='/api/workspace/application-profile'){
+      if(call.method==='DELETE'){
+        assert.deepEqual(call.body,{expectedVersion:5,consent:true});
+        profile={accountId:'owner',version:6,profile:{},profileSyncEnabled:false};
+      }
+      if(call.method==='PUT'){
+        assert.equal(call.body.consent,true);assert.equal(call.body.expectedVersion,6);
+        profile={accountId:'owner',version:7,profile:call.body.profile,profileSyncEnabled:true};
+      }
+      return {json:profile};
+    }
+    if(call.path==='/api/workspace/applications'){
+      if(call.method==='DELETE'){assert.deepEqual(call.body,{consent:true});jobs=[];return {json:{deleted:true,applicationSyncEnabled:false}};}
+      return {json:{applications:jobs,applicationSyncEnabled:true}};
+    }
+  });
+  await f.page.evaluate(async()=>{
+    window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(){throw Error('Account deletion must not clear the local extension.');}}});
+    const {applicationProfileEditor}=await import('/app/application-profile.js');
+    const {savedApplications}=await import('/app/saved-applications.js');
+    document.getElementById('root').append(applicationProfileEditor(window.testContext),savedApplications(window.testContext));
+  });
+  await f.page.getByText('Application details shared with Chrome',{exact:true}).click();
+  const clear=f.page.getByRole('button',{name:'Clear account application details'}),sync=f.page.getByRole('button',{name:'Review in Orbit for Chrome'});
+  await clear.waitFor();
+  f.page.once('dialog',dialog=>dialog.dismiss());await clear.click();
+  assert.equal(f.requests.filter(call=>call.method==='DELETE').length,0);
+  f.page.once('dialog',dialog=>dialog.accept());await clear.click();
+  await f.page.getByText(/Account application details cleared/).waitFor();
+  assert.equal(await f.page.getByLabel('Application first name',{exact:true}).inputValue(),'');
+  assert.equal(await sync.isDisabled(),true);
+  await f.page.getByLabel('Application first name',{exact:true}).fill('Reviewed again');
+  await f.page.getByRole('button',{name:'Save and share application details'}).click();
+  await f.page.getByText(/Profile sharing is enabled/).waitFor();
+  assert.equal(await sync.isEnabled(),true);
+  await f.page.getByText('Jobs saved in Chrome',{exact:true}).click();
+  await f.page.getByRole('heading',{name:'Analyst',exact:true}).waitFor();
+  f.page.once('dialog',dialog=>dialog.accept());
+  await f.page.getByRole('button',{name:'Clear shared application history'}).click();
+  await f.page.getByText(/Shared application history cleared/).waitFor();
+  assert.equal(await f.page.getByRole('link',{name:'Find people for this job'}).count(),0);
+  assert.equal(f.requests.filter(call=>call.method==='DELETE').length,2);
+});
+
+test('the embedded workspace opens a top-level application profile before the native review bridge',async t=>{
+  const f=await fixture(t,()=>({json:{accountId:'owner',version:1,profile:{firstName:'Alex'},profileSyncEnabled:true}}));
+  await f.page.evaluate(async()=>{
+    const iframe=document.createElement('iframe');iframe.title='Isolated embedded workspace';
+    document.getElementById('root').append(iframe);
+    iframe.contentDocument.body.innerHTML='<main id="profile"></main>';
+    iframe.contentWindow.testContext=window.testContext;
+    await iframe.contentWindow.eval("import('/app/application-profile.js').then(({applicationProfileEditor})=>document.getElementById('profile').append(applicationProfileEditor(window.testContext)))");
+  });
+  const frame=f.page.frameLocator('iframe');
+  await frame.getByText('Application details shared with Chrome',{exact:true}).click();
+  const open=frame.getByRole('link',{name:'Open application details in a browser tab'});
+  await open.waitFor();assert.equal(await open.getAttribute('target'),'_blank');assert.equal(await open.getAttribute('href'),'/app/#profile');
+  assert.equal(await frame.getByRole('button',{name:'Review in Orbit for Chrome'}).count(),0);
 });
 
 test('a mismatched installed release never becomes Ready even when another account device reports connected',async t=>{
