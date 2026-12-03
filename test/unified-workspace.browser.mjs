@@ -1,19 +1,21 @@
 // These browser tests exercise real Web modules with isolated API/Chrome fixtures.
 // They do not assert live Gmail delivery, employer submission or LinkedIn access.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import nodeTest from 'node:test';
 import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT='dist-web';
 const { serve }=await import('./static-server.mjs');
+const test=(name,run)=>nodeTest(name,{timeout:30000},run);
 const releaseId='0.10.0-rc.1',extensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 const taskId='d1252400-ab44-4011-a8bf-c4bbad7ca612',draftRequestId='d2252400-ab44-4011-a8bf-c4bbad7ca612';
 const contactId='d3252400-ab44-4011-a8bf-c4bbad7ca612',applicationId='d4252400-ab44-4011-a8bf-c4bbad7ca612';
 const profileFields=['firstName','lastName','email','phone','city','school','major','graduationYear','linkedin','github','portfolio','degree','country','state'];
 
 async function fixture(t,dispatch){
-  const server=await serve();t.after(server.close);
-  const browser=await chromium.launch();t.after(()=>browser.close());
+  const server=await serve();let browser;
+  t.after(async()=>{await browser?.close();await server.close();});
+  browser=await chromium.launch();
   const context=await browser.newContext(),page=await context.newPage();
   page.setDefaultTimeout(6000);
   const requests=[];
@@ -126,10 +128,15 @@ test('the embedded workspace opens a top-level application profile before the na
   const f=await fixture(t,()=>({json:{accountId:'owner',version:1,profile:{firstName:'Alex'},profileSyncEnabled:true}}));
   await f.page.evaluate(async()=>{
     const iframe=document.createElement('iframe');iframe.title='Isolated embedded workspace';
+    const loaded=new Promise(resolve=>iframe.onload=resolve);
+    iframe.src=location.origin+'/component-fixture?embedded=1';
     document.getElementById('root').append(iframe);
-    iframe.contentDocument.body.innerHTML='<main id="profile"></main>';
-    iframe.contentWindow.testContext=window.testContext;
-    await iframe.contentWindow.eval("import('/app/application-profile.js').then(({applicationProfileEditor})=>document.getElementById('profile').append(applicationProfileEditor(window.testContext)))");
+    await loaded;
+  });
+  const embedded=f.page.frames().find(frame=>frame.parentFrame());
+  await embedded.evaluate(async()=>{
+    const {applicationProfileEditor}=await import('/app/application-profile.js');
+    document.getElementById('root').append(applicationProfileEditor(parent.testContext));
   });
   const frame=f.page.frameLocator('iframe');
   await frame.getByText('Application details shared with Chrome',{exact:true}).click();
