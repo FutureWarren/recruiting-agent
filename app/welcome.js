@@ -74,8 +74,8 @@ function applicationSample(key,back) {
     nextStep('Review the sample application →','#preview/form'));
   else if(key==='form')panel.append(el('p',{},role+' · '+company),el('dl',{},
     evidenceRow('Applicant','Alex Morgan','alex@example.com'),evidenceRow('Résumé','Alex-Morgan.pdf','Attached to the employer form')),
-    el('p',{},'In a live task, you can check or edit the employer form. Approval applies to this posting and these answers.'),
-    nextStep('Approve sample application →','#preview/application'));
+    el('p',{},'In a live task, you review the answers and submit on the employer’s website. Orbit reads the employer confirmation before marking the application submitted.'),
+    nextStep('View sample employer confirmation →','#preview/application'));
   else if(key==='application')panel.append(el('p',{},company+' confirmed receipt of the '+role+' application.'),el('h3',{},'Ask someone on the team'),
     el('p',{},'Jordan Lee works in research at Northline. Orbit has prepared a referral request for your review.'),nextStep('Read the referral email →','#preview/referral'));
   else panel.append(el('p',{},'A question about Northline’s research internship'),el('p',{},'Hi Jordan,'),

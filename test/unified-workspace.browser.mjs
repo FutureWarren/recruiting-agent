@@ -1,0 +1,193 @@
+// These browser tests exercise real Web modules with isolated API/Chrome fixtures.
+// They do not assert live Gmail delivery, employer submission or LinkedIn access.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chromium } from 'playwright';
+
+process.env.SITE_TEST_ROOT='dist-web';
+const { serve }=await import('./static-server.mjs');
+const releaseId='0.10.0-rc.1',extensionId='iklepcigjgjccemdfajanmnkpogbnmma';
+const taskId='d1252400-ab44-4011-a8bf-c4bbad7ca612',draftRequestId='d2252400-ab44-4011-a8bf-c4bbad7ca612';
+const contactId='d3252400-ab44-4011-a8bf-c4bbad7ca612',applicationId='d4252400-ab44-4011-a8bf-c4bbad7ca612';
+const profileFields=['firstName','lastName','email','phone','city','school','major','graduationYear','linkedin','github','portfolio','degree','country','state'];
+
+async function fixture(t,dispatch){
+  const server=await serve();t.after(server.close);
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const context=await browser.newContext(),page=await context.newPage();
+  page.setDefaultTimeout(6000);
+  const requests=[];
+  await context.route('**/component-fixture*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><p id="notice" role="alert"></p><main id="root"></main></body></html>'}));
+  await context.route('**/api/**',async route=>{
+    const req=route.request(),path=new URL(req.url()).pathname;
+    const call={path,method:req.method(),body:req.postDataJSON()};requests.push(call);
+    const response=await dispatch?.(call);
+    if(response?.abort)return route.abort();
+    return route.fulfill({status:response?.status || 200,json:response?.json ?? {}});
+  });
+  await page.goto(server.base+'/component-fixture');
+  await page.evaluate(({releaseId,extensionId})=>{
+    sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'owner'}))+'.test');
+    window.testContext={owner:'owner',account:{email:'alex@example.test'},profile:{name:'Alex',goal:'Research'},
+      signal:new AbortController().signal,config:{enabled:true,releaseId,extensionId}};
+  },{releaseId,extensionId});
+  return {page,context,requests,server};
+}
+
+test('shared application details preserve conflicts and send only an account/version request to Chrome',async t=>{
+  let snapshot={accountId:'owner',version:2,profile:{firstName:'Alex',email:'alex@example.test',citizenship:'local-only'}};
+  let conflict=true;
+  const f=await fixture(t,call=>{
+    assert.equal(call.path,'/api/workspace/application-profile');
+    if(call.method==='PUT'){
+      assert.equal(call.body.expectedVersion,2);
+      assert.deepEqual(Object.keys(call.body.profile),profileFields);
+      assert.ok(!Object.hasOwn(call.body.profile,'citizenship'));
+      if(conflict)return {status:409,json:{error:'version_conflict'}};
+      snapshot={accountId:'owner',version:3,profile:call.body.profile};
+    }
+    return {json:snapshot};
+  });
+  const messages=[];
+  await f.page.exposeFunction('profileBridge',message=>{messages.push(message);return {prepared:true,version:3,releaseId,schemaVersion:1};});
+  await f.page.evaluate(async()=>{
+    window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.profileBridge(message).then(done);}}});
+    const {applicationProfileEditor}=await import('/app/application-profile.js');
+    document.getElementById('root').append(applicationProfileEditor(window.testContext));
+  });
+  await f.page.getByText('Application details shared with Chrome',{exact:true}).click();
+  const first=f.page.getByLabel('Application first name',{exact:true}),sync=f.page.getByRole('button',{name:'Review in Orbit for Chrome'});
+  await first.waitFor();assert.equal(await first.inputValue(),'Alex');
+  await first.fill('Alex Reviewed');assert.equal(await sync.isDisabled(),true);
+  await f.page.getByRole('button',{name:'Save application details'}).click();
+  await f.page.getByText(/Your application details changed elsewhere/).waitFor();
+  assert.equal(await first.inputValue(),'Alex Reviewed');assert.equal(await sync.isDisabled(),true);
+  conflict=false;await f.page.getByRole('button',{name:'Save application details'}).click();
+  await f.page.getByText('Application details saved to your Orbit account.').waitFor();
+  await sync.click();
+  await f.page.getByText(/Ready to review in Orbit for Chrome/).waitFor();
+  assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:3}]);
+  snapshot={accountId:'different-account',version:4,profile:{firstName:'Do not show'}};
+  await f.page.getByRole('button',{name:'Reload saved details'}).click();
+  await f.page.getByText(/could not verify these application details/).waitFor();
+  assert.equal(await first.inputValue(),'Alex Reviewed');
+});
+
+test('a mismatched installed release never becomes Ready even when another account device reports connected',async t=>{
+  let installedRelease='0.9.9';
+  const f=await fixture(t,call=>({json:call.path==='/api/extension-beta/state'
+    ?{status:'Connected',releaseId,browserReady:true,agentReady:true,authorizedTabs:{linkedin:1}}:{}}));
+  await f.page.exposeFunction('installedRelease',()=>installedRelease);
+  await f.page.evaluate(async()=>{
+    window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){
+      window.installedRelease().then(releaseId=>done({installed:true,extensionId:id,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}));
+    }}});
+    const {browserConnection}=await import('/app/browser-connection.js');
+    document.getElementById('root').append(browserConnection(window.testContext,{taskId:'d1252400-ab44-4011-a8bf-c4bbad7ca612',product:'outreach',taskStatus:'paused_browser'}));
+  });
+  await f.page.getByText('Update Orbit to continue',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Continue this search'}).isVisible(),false);
+  assert.equal(await f.page.locator('.connection-state').getAttribute('data-phase'),'waiting');
+  assert.equal(await f.page.getByRole('button',{name:'Connect this Chrome profile'}).isVisible(),false);
+  installedRelease=releaseId;
+  await f.page.getByRole('button',{name:'Refresh connection'}).click();
+  await f.page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Continue this search'}).isVisible(),true);
+  assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
+});
+
+test('sending requires exact review and reconciles a lost response without issuing a second send',async t=>{
+  let outcome={state:'ready'};
+  const f=await fixture(t,call=>{
+    assert.equal(call.path,'/api/workspace/tasks/'+taskId+'/outreach/'+draftRequestId+'/send');
+    if(call.method==='POST'){outcome={state:'uncertain'};return {abort:true};}
+    return {json:outcome};
+  });
+  const draft={taskId,draftRequestId,draftId:'isolated-draft',mailbox:'alex@example.test',recipient:'jordan@example.test',subject:'Reviewed subject',body:'Reviewed message'};
+  await f.page.evaluate(async draft=>{
+    const {reviewedSend}=await import('/app/mail-actions.js');document.getElementById('root').append(reviewedSend(window.testContext,draft));
+  },draft);
+  const send=f.page.getByRole('button',{name:'Send this reviewed email'});
+  await f.page.getByText('Your saved Gmail draft is ready for this separate sending approval.').waitFor();
+  assert.equal(await send.isDisabled(),true);assert.equal(f.requests.filter(call=>call.method==='POST').length,0);
+  await f.page.getByLabel('Send this exact recipient, subject and message.').check();
+  await send.click();
+  await f.page.getByText(/Sending is awaiting Gmail confirmation/).waitFor();
+  assert.equal(await send.isDisabled(),true);
+  await f.page.getByRole('button',{name:'Check delivery status'}).click();
+  outcome={state:'sent',messageId:'isolated-message',contactId};
+  await f.page.getByRole('button',{name:'Check delivery status'}).click();
+  await f.page.getByText(/Gmail confirmed this email was sent/).waitFor();
+  assert.equal(await f.page.getByRole('link',{name:'Open contact and follow-ups'}).getAttribute('href'),'#contact/'+contactId);
+  const writes=f.requests.filter(call=>call.method==='POST');assert.equal(writes.length,1);
+  assert.deepEqual({...writes[0].body,requestId:undefined},{requestId:undefined,expectedDraftId:draft.draftId,recipient:draft.recipient,subject:draft.subject,body:draft.body,consent:true});
+  assert.match(writes[0].body.requestId,/^[\da-f-]{36}$/);
+});
+
+test('My Network prepares a draft, saves an edit, schedules only with separate consent, and cancels it',async t=>{
+  const followupId='d5252400-ab44-4011-a8bf-c4bbad7ca612';let job;
+  const f=await fixture(t,call=>{
+    if(call.path==='/api/tracker/gmail/status')return {json:{status:'connected',email:'alex@example.test',send_authorized:true,read_authorized:true}};
+    if(call.path==='/api/tracker/contacts/'+contactId+'/followups'){
+      if(call.method==='POST')job={id:followupId,kind:'followup',state:'draft',version:1,subject:'Following up',body:'Initial follow-up',mailbox:'alex@example.test',recipient:'jordan@example.test',sendingEnabled:true,canSchedule:true};
+      return {json:call.method==='POST'?job:{followups:job?[job]:[]}};
+    }
+    if(call.path.endsWith('/draft')){assert.equal(call.body.version,1);job={...job,body:call.body.body,version:2};}
+    else if(call.path.endsWith('/approve')){assert.equal(call.body.version,2);job={...job,...call.body,state:'scheduled',version:3};}
+    else if(call.method==='DELETE')job={...job,state:'cancelled',version:4};
+    return {json:job};
+  });
+  await f.page.evaluate(async contactId=>{
+    window.testContext.config.followupSchedulingEnabled=true;
+    const {followupPlanner}=await import('/app/followups.js');document.getElementById('root').append(followupPlanner(window.testContext,{id:contactId}));
+  },contactId);
+  await f.page.getByText('Prepare a follow-up',{exact:true}).click();
+  await f.page.getByRole('button',{name:'Prepare follow-up draft'}).click();
+  await f.page.getByRole('alert').filter({hasText:/Confirm using this conversation/}).waitFor();
+  assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
+  await f.page.getByLabel('Use this Gmail conversation to prepare the draft').check();
+  await f.page.getByRole('button',{name:'Prepare follow-up draft'}).click();
+  const message=f.page.getByLabel('Follow-up message'),approve=f.page.getByRole('button',{name:'Approve and schedule follow-up'});
+  await message.waitFor();assert.equal(await approve.isDisabled(),true);
+  await message.fill('A separately reviewed follow-up.');
+  await f.page.getByRole('button',{name:'Save follow-up draft'}).click();
+  await f.page.getByText('Draft saved. Sending has not been scheduled.').waitFor();
+  assert.equal(f.requests.filter(call=>call.path.endsWith('/approve')).length,0);
+  await f.page.getByLabel(/Send at ·/).fill('2035-01-15T10:00');
+  await f.page.getByLabel('Send this reviewed follow-up at the selected time if no reply has arrived.').check();
+  await approve.click();
+  await f.page.getByText(/Follow-up scheduled for/).waitFor();
+  const approval=f.requests.find(call=>call.path.endsWith('/approve'));
+  assert.equal(approval.body.consent,true);assert.equal(approval.body.body,'A separately reviewed follow-up.');
+  assert.match(approval.body.sendAt,/Z$/);assert.equal(f.requests.filter(call=>call.path.endsWith('/approve')).length,1);
+  f.page.once('dialog',dialog=>dialog.accept());
+  await f.page.getByRole('button',{name:'Cancel follow-up'}).click();
+  await f.page.getByText('Follow-up cancelled.').waitFor();
+  assert.equal(f.requests.filter(call=>call.method==='DELETE').length,1);
+});
+
+test('a saved Chrome application prefills a reviewable Outreach task without treating it as a receipt',async t=>{
+  const f=await fixture(t,call=>({json:call.path.includes('/applications/')
+    ?{application:{id:applicationId,source:'extension_saved_application',company:'Example Capital',title:'Analyst',status:'applied'}}
+    :{tasks:[]}}));
+  await f.page.evaluate(async({applicationId,extensionId})=>{
+    history.replaceState(null,'','/component-fixture?extensionId='+extensionId+'&applicationId='+applicationId+'#outreach');
+    const {consumeApplicationHandoff}=await import('/app/application-handoff.js');
+    await consumeApplicationHandoff(window.testContext);
+    const {outreachPage}=await import('/app/tasks.js');document.getElementById('root').append(await outreachPage(window.testContext));
+  },{applicationId,extensionId});
+  assert.match(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),/Example Capital/);
+  assert.equal(await f.page.getByLabel('Search terms',{exact:true}).inputValue(),'Example Capital Analyst');
+  assert.equal(await f.page.getByRole('button',{name:'Find people',exact:true}).isEnabled(),true);
+  assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
+  assert.equal(new URL(f.page.url()).search,'');
+  assert.equal(await f.page.getByRole('heading',{name:'Application submitted'}).count(),0);
+  await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).fill('Keep my existing research draft');
+  await f.page.evaluate(async()=>{
+    const {outreachPage}=await import('/app/tasks.js');document.getElementById('root').replaceChildren(await outreachPage(window.testContext));
+  });
+  assert.equal(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),'Keep my existing research draft');
+  await f.page.getByRole('button',{name:'Use this job in my search'}).click();
+  assert.match(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),/Example Capital/);
+  assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
+});

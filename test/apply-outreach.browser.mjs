@@ -141,7 +141,7 @@ test('an employer-verified form can be checked for a receipt without submitting 
     await check.click();
     await page.waitForFunction(node=>!node.isConnected,before);
     await check.waitFor();
-    assert.deepEqual(requests,[['/api/workspace/operations/application.fill',{searchId,url:job.url}]]);
+    assert.deepEqual(requests,[['/api/workspace/operations/application.receipt',{taskId:applicationId}]]);
     assert.equal(await page.getByRole('button',{name:'Find a referral contact'}).count(),0);
     record.stage='submitted';
     record.receipt={url:job.url,confirmedAt:'2026-12-02T15:00:00Z',source:'Lever confirmation page'};

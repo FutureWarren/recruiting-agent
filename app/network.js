@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { followupPlanner } from './followups.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
 function date(value) {
@@ -127,18 +128,7 @@ export async function contactView(ctx,id) {
     if(origins.length)timeline.append(el('h3',{},'Source tasks'),el('ul',{class:'contact-origins'},...origins.map(t=>el('li',{},[t.name,date(t.createdAt)].filter(Boolean).join(' · ')))));
     if(progress?.suppressed)details.append(muted('This contact is excluded from outreach.'));
     if(!readOnly){
-      const followups=el('div',{});
-      const loadFollowups=async()=>{
-        const result=await api(endpoint+'/followups',{signal:ctx.signal});
-        if(ctx.signal.aborted)return;
-        followups.replaceChildren(...result.followups.map(job=>el('div',{class:'row'},el('div',{},el('strong',{},job.subject||'Follow-up'),el('small',{},[friendly(job.state),date(job.sendAt)].filter(Boolean).join(' · '))),
-          ['scheduled','draft'].includes(job.state)?action('Cancel follow-up',async()=>{
-            if(!confirm('Cancel this follow-up?'))return;
-            await api('/api/tracker/followups/'+job.id,{method:'DELETE',body:{},signal:ctx.signal});await loadFollowups();
-          },true):null)));
-        if(!result.followups.length)followups.append(muted('No follow-ups recorded.'));
-      };
-      timeline.append(action('View follow-up history',loadFollowups,true),followups);
+      timeline.append(followupPlanner(ctx,contact,{suppressed:progress?.suppressed}));
       if(contact.email_tracking){
         const conversation=el('div',{});
         timeline.append(action('Read tracked conversation',async()=>{

@@ -152,6 +152,7 @@ export function jobTask(ctx,task,refresh){
   const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
   const submitted=stage==='submitted' && task.receipt?.source==='Lever confirmation page' && task.receipt?.url===job.url;
   const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
+  const receipt=()=>op('application.receipt',{taskId:task.id}).then(next);
   if(submitted){
     panel.append(muted(task.receipt.source+' · '+new Date(task.receipt.confirmedAt).toLocaleString()),el('h3',{},'Ask for a referral'));
     panel.append(
@@ -163,12 +164,12 @@ export function jobTask(ctx,task,refresh){
     if(task.summary)panel.append(muted(task.summary));
     panel.append(el('p',{},'Return to the same employer tab you selected in Orbit. Check your details, finish the required questions and verification, then submit on the employer’s site.'),
       muted('Keep the confirmation page open. Orbit will read it to connect the receipt to this role.'),
-      action('I submitted on the employer site · check receipt',check,true));
+      action('I submitted on the employer site · check receipt',receipt,true));
     if(task.reason)panel.append(muted(task.reason));
   }
-  else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',check,true));
-  else if(stage==='ready')panel.append(muted(task.summary),muted('Review the answers in your authorized employer tab. Approval applies once to this exact form.'),
-    action('Approve and submit this application',async()=>next(await op('application.submit',{taskId:task.id,review:task.review}))),action('Recheck edited form',check,true));
+  else if(stage==='attempted')panel.append(muted(task.reason||'Orbit is waiting for the employer’s confirmation.'),action('Check employer receipt',receipt,true));
+  else if(stage==='ready')panel.append(muted(task.summary),muted('Review your answers in the employer tab. Complete any required questions and submit on the employer’s website. Orbit will check the confirmation page.'),
+    action('Prepare for my final review',check),action('Recheck edited form',check,true));
   else panel.append(muted(task.reason||'Open this form in desktop Chrome. Choose “Use this application tab” in the Orbit extension, then check the form here.'),
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
   if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));

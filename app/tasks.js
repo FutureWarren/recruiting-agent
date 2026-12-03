@@ -5,6 +5,8 @@ import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
+import { reviewedSend } from './mail-actions.js';
+import { clearApplicationHandoff, readApplicationHandoff } from './application-handoff.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
 const labels = {
@@ -53,11 +55,12 @@ export async function outreachPage(ctx) {
   const reuseKey='orbit.web.reuse.'+owner;
   const reusedGoal=sessionStorage.getItem(reuseKey);
   const handoff=window.OrbitNetworkingBridge?.read()?.goal;
+  const savedApplication=readApplicationHandoff(owner);
   // Old #home and #cold-email submissions can each have a retry receipt.
   const legacy=readEditor(oldKey), pending=readEditor(key);
   const editor=readComposer(editorKey);
   const restored=editor || pending || legacy;
-  const initialGoal=reusedGoal || handoff || restored?.goal || '';
+  const initialGoal=reusedGoal || handoff || restored?.goal || savedApplication?.goal || '';
   const sameGoal=restored?.goal===initialGoal ? restored : null;
   let plan=sameGoal?.planSignature && Array.isArray(sameGoal.qualificationCriteria) && sameGoal.query
     ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature}
@@ -65,11 +68,11 @@ export async function outreachPage(ctx) {
   const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:500,rows:3,
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
-  const keywords=input(sameGoal?.query || '',{maxlength:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
+  const keywords=input(sameGoal?.query || (!restored?savedApplication?.query:'') || '',{maxlength:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
   const planPreview=el('p',{class:'muted',role:'status'});
   const prepare=input('',{type:'checkbox','aria-describedby':'outreach-cost'});
   const canPrepare=Boolean(config.outreachPreparationEnabled && (config.plannerEnabled || plan));
-  prepare.checked=canPrepare && (restored ? Boolean(restored.prepareOutreach) : true);
+  prepare.checked=canPrepare && (restored ? Boolean(restored.prepareOutreach) : !savedApplication);
   const form=el('form',{class:'native-task-editor'},
     el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal));
   const settings=el('div',{class:'native-task-settings'});
@@ -151,7 +154,7 @@ export async function outreachPage(ctx) {
       const {task}=await api(taskBase,{method:'POST',body});
       if(signal.aborted)return;
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
-      sessionStorage.removeItem(key);clearComposer(editorKey);
+      sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
       location.hash='task/'+encodeURIComponent(task.id);
     } catch(error){if(!signal.aborted)announce(error.message,true);}
     finally {submitting=false;renderForm();}
@@ -179,6 +182,10 @@ export async function outreachPage(ctx) {
   return el('div',{class:'outreach-home outreach-page'},
     el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'Who would you like to email?'),
       el('p',{id:'outreach-audience-help'},'Describe the people you want to meet and what you’d like to ask.')),
+    savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),
+      restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
+        goal.value=savedApplication.goal;keywords.value=savedApplication.query;plan=null;prepare.checked=false;rememberEditor();renderForm();goal.focus();
+      },true):null):null,
     choices,form,el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity);
@@ -392,11 +399,17 @@ async function resultView(person, draft, task, ctx) {
     location.hash='settings/'+task.id;
   };
   let expectedMailbox='', confirmed=false, loading=false;
-  const lockConfirmed=()=>{
+  let sendReview;
+  const lockConfirmed=(draftId,requestId=draft?.requestId)=>{
     confirmed=true;
     approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
     receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'. Nothing was sent.';
+    if(ctx.config.gmailSendEnabled && draftId && requestId && !sendReview){
+      sendReview=reviewedSend(ctx,{taskId:task.id,draftRequestId:requestId,draftId,mailbox:expectedMailbox,
+        recipient:recipient.value,subject:subject.value,body:body.value});
+      review.append(sendReview);
+    }
   };
   const approveButton=action('Approve Gmail draft',async()=>{
     if(!expectedMailbox || confirmed) return;
@@ -405,7 +418,7 @@ async function resultView(person, draft, task, ctx) {
     const created=await api('/api/tracker/gmail-agent/drafts',{method:'POST',body:{requestId:saved.requestId,expectedMailbox,
       recipient:saved.recipient,subject:saved.subject,body:saved.body}});
     if (!created.draftId) throw Error('Gmail did not return a draft receipt.');
-    lockConfirmed();
+    lockConfirmed(created.draftId,saved.requestId);
   });
   approveButton.disabled=true;
   async function checkGmail(){
@@ -430,7 +443,7 @@ async function resultView(person, draft, task, ctx) {
           const remote=await api('/api/tracker/gmail-agent/drafts/'+draft.requestId+'?expectedMailbox='+encodeURIComponent(expectedMailbox),{signal:ctx.signal});
           if(remote.receipt?.draftId) {
             recipient.value=remote.recipient; subject.value=remote.subject; body.value=remote.body;
-            lockConfirmed();
+            lockConfirmed(remote.receipt.draftId,draft.requestId);
           }
         } catch(error){if(error.status!==404)throw error;}
       }
@@ -461,6 +474,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(ctx.signal.aborted || !browserStatus.isConnected)return;
       const apply=container.dataset.product==='auto-apply';
       const connected=data.status==='Connected';
+      if(ctx.config.releaseId && connected && data.releaseId!==ctx.config.releaseId){
+        browserStatus.textContent='Update Orbit and reconnect Chrome to continue this saved task.';
+        return;
+      }
       const ready=connected && data.browserReady===true && data.authorizedTabs?.linkedin>0 && data.agentReady!==false;
       browserStatus.textContent=apply && connected
         ? 'Chrome connected. Select this employer form in the extension, then check the authorized form here.'

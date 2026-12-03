@@ -172,9 +172,9 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
       if(path==='/api/me')return reply({account:{email:'student@example.com'}});
       if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex',goal:'Finance',preferences:'',savedGoals:[]}});
       if(path.endsWith('/operations/jobs.search'))return reply(body.previewOnly?{jobs:[job]}:{task:{id:search}});
-      if(path.endsWith('/operations/application.submit')){
-        assert.equal(body.review,applicationTask.review);
-        applicationTask={...applicationTask,status:'queued',stage:'approved',updatedAt:new Date().toISOString()};
+      if(path.endsWith('/operations/application.fill')){
+        assert.equal(body.url,job.url);
+        applicationTask={...applicationTask,status:'queued',stage:'manual_submit',updatedAt:new Date().toISOString()};
         return reply({task:{id:application}});
       }
       if(path.endsWith('/tasks') && req.method()==='POST'){
@@ -200,7 +200,7 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     assert.equal(requests.filter(r=>r.method!=='GET').length,0);
     await page.getByRole('button',{name:'Prepare applications'}).click();
     await page.getByRole('link',{name:'Continue application'}).click();
-    const approve=page.getByRole('button',{name:'Approve and submit this application'});
+    const approve=page.getByRole('button',{name:'Prepare for my final review'});
     await approve.waitFor();
     assert.equal(await apply.getAttribute('aria-current'),'location');
     assert.ok(!requests.some(r=>r.path.endsWith('/tasks') && r.method==='POST'));
@@ -227,10 +227,11 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     assert.equal(saved[0].body.prepareApplications,true);
     assert.equal(requests.filter(r=>r.path.endsWith('/tasks') && r.method==='POST').length,1);
     assert.ok(!requests.some(r=>r.path.endsWith('/workspace/plan')));
-    assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,1);
+    assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,0);
+    assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.fill')).length,1);
     await page.goto(server.base+'/app/#preview/jobs');
     await page.getByRole('link',{name:'Review the sample application'}).click();
-    await page.getByRole('link',{name:'Approve sample application'}).click();
+    await page.getByRole('link',{name:'View sample employer confirmation'}).click();
     await page.getByRole('link',{name:'Read the referral email'}).click();
     await page.getByRole('heading',{name:'Review your referral email'}).waitFor();
   }finally{await browser.close();await server.close();}

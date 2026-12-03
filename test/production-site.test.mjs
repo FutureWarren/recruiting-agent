@@ -65,6 +65,14 @@ test('All rendered pages retain prices, legal prose and executable business code
   const source=await read('home.js');
   assert.equal(await read('dist/assets/orbit/home-services.js'),source.slice(0,source.indexOf('\n(()=>{\n const $='))+'\n');
 });
+test('Orbit for Chrome privacy policy is published unchanged at its Chrome Web Store URL and linked from privacy and support',async()=>{
+  const policy=await read('dist/chrome/privacy/index.html')
+  assert.match(policy,/<link rel="canonical" href="https:\/\/orbit-reaches\.com\/chrome\/privacy\/">/)
+  assert.equal(main(policy),main(await read('chrome/privacy/index.html')))
+  for(const text of ["Orbit never clicks an employer's final Submit button",'Limited Use requirements','Never sent:','Delete saved draft','mailto:lw3405@nyu.edu']) assert.ok(policy.includes(text),text)
+  for(const page of ['privacy','support']) assert.match(main(await read(`dist/${page}/index.html`)),/href="\/chrome\/privacy\/"/,page)
+  assert.ok((await read('dist/sitemap.xml')).includes('<loc>https://orbit-reaches.com/chrome/privacy/</loc>'))
+})
 test('Public indexing restored while token and preference routes retain their policy',async()=>{
   for(const page of pages) {
     const robots=v=>v.match(/<meta name="robots"[^>]*>/g)||[];

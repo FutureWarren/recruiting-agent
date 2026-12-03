@@ -1,0 +1,41 @@
+name: Web workspace integration
+on:
+  push:
+    branches: [main, 'release/orbit-unified-*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Check public support, privacy and release artifacts
+        run: |
+          npm run build
+          npm run test:unit
+      - name: Build the actual Web workspace
+        run: npm run build:web
+      - name: Exercise account, task, mail and Chrome contracts with isolated providers
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          set -o pipefail
+          npm run test:web 2>&1 | tee artifacts/web-results.log
+      - name: Preserve the tested Web manifest and browser results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-web-review
+          retention-days: 7
+          path: |
+            artifacts/
+            dist-web/site-release.json

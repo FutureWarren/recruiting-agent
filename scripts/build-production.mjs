@@ -81,7 +81,8 @@ try {
   }
   await collect(staging);
   const commit = execFileSync('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim();
-  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design: webFirst ? 'orbit-web-workspace' : 'orbit-continuum', commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design: webFirst ? 'orbit-web-workspace' : 'orbit-continuum', version, commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
   await writeFile(join(staging, '.nojekyll'), '');
   // dist is generated output only; never remove or overwrite source/preview data.
   await rm(join(root, outputDir), { recursive:true, force:true });
