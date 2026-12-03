@@ -226,7 +226,7 @@ test('the packaged extension is offered only to its matching preview and device 
         </script>`});
       if(pathname==='/api/extension-beta/state')return route.fulfill({json:connection});
       if(pathname==='/api/tracker/gmail/status')return route.fulfill({json:mailbox});
-      if(pathname.startsWith('/app/')){
+      if(pathname.startsWith('/app/') || pathname.startsWith('/apply/profile/')){
         const resource=await fetch(server.base+pathname);
         return route.fulfill({status:resource.status,contentType:resource.headers.get('content-type'),body:Buffer.from(await resource.arrayBuffer())});
       }

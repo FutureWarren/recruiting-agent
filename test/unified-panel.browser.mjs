@@ -15,12 +15,12 @@ const extension='iklepcigjgjccemdfajanmnkpogbnmma';
 const root=process.env.ORBIT_APPLY_STORE_ROOT;
 if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined staging extension.');
 
-test('one installed Orbit Apply extension keeps its local profile and restores Outreach without a website tab',async t=>{
+test('isolated providers: the real unified extension executes research, returns evidence and restores the completed task',async t=>{
   const server=await serve();t.after(server.close);
   const dir=resolve(root);
   const accountToken='fixture.'+Buffer.from(JSON.stringify({sub:'panel-member'})).toString('base64url')+'.fixture';
   const id='c498deab-361a-4c7b-aba2-35003cc3de52';
-  const task={id,kind:'web_people_search',goal:'Research Example University alumni',status:'paused_browser',people:[]};
+  const task={id,kind:'web_people_search',goal:'Research Example University alumni',status:'paused_browser',people:[],updatedAt:'2026-12-03T12:00:00.000Z'};
   const hostname=new URL(origin).hostname;
   const tls=await mkdtemp(resolve(tmpdir(),'orbit-panel-tls-'));
   t.after(()=>rm(tls,{recursive:true,force:true}));
@@ -29,20 +29,54 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
     '-addext','subjectAltName=DNS:'+hostname,'-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
   const cert=await readFile(certFile),key=await readFile(keyFile);
   const pin=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
-  let hadPanelSession=false,claimed=false,relayConnected=false;
+  let hadPanelSession=false,claimed=false,relayConnected=false,linkedinReady=false,searchResult,resumeCount=0;
+  let connection;
+  const releaseId='0.10.0-rc.1';
+  const capabilities={nativeProfileSync:1,unifiedWorkspace:1};
+  const profileUrl='https://www.linkedin.com/in/jordan-fixture/';
+  const sendMessage=value=>{
+    const payload=Buffer.from(JSON.stringify(value));
+    const header=payload.length<126?Buffer.from([0x81,payload.length]):Buffer.from([0x81,126,payload.length>>>8,payload.length&255]);
+    connection.write(Buffer.concat([header,payload]));
+  };
+  const received=value=>{
+    if(value.type==='readiness')linkedinReady=value.state==='ready';
+    if(value.type==='search-result'){
+      searchResult=value;
+      // The fixture backend accepts only evidence that the actual extension read
+      // from the isolated profile DOM. It does not invent a completed API response.
+      const person=value.people?.[0];
+      if(!person || person.observation?.schools?.[0]!=='Example University'){
+        task.status='failed';task.errorCode='fixture_missing_observation';
+      }else{
+        task.status='completed';
+        task.people=value.people.map(p=>({...p,company:p.observation.experiences[0]?.employer,
+          evidence:[{field:'education',quote:p.observation.schools[0],sourceUrl:p.profileUrl}],
+          qualification:{status:'matched',criteria:[{field:'education',value:'Example University',status:'met',evidenceIndex:0}]}}));
+      }
+      task.updatedAt='2026-12-03T12:00:02.000Z';
+    }
+  };
   const hosts=[hostname,'web-first-relay-staging.up.railway.app','www.linkedin.com','jobs.lever.co'];
   const offer='a'.repeat(43),deviceToken='b'.repeat(43),extensionToken='c'.repeat(43);
   const posting='https://jobs.lever.co/example/'+id;
   const fixture=createServer({key,cert},async(req,res)=>{
     const path=new URL(req.url,origin).pathname;
     function reply(json,status=200){res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(json));}
-    if(['jobs.lever.co','www.linkedin.com'].includes(req.headers.host)){
-      res.writeHead(200,{'content-type':'text/html'}).end('<main>Isolated browser tab</main>');return;
+    if(req.headers.host==='www.linkedin.com'){
+      let page='<main><h1>Isolated LinkedIn fixture</h1></main>';
+      if(path==='/search/results/people/')page='<main><ul><li class="reusable-search__result-container"><div class="entity-result__title-text"><a href="'+profileUrl+'">Jordan Fixture</a></div><div class="entity-result__primary-subtitle">Analyst at Example Capital</div></li></ul></main>';
+      if(path==='/in/jordan-fixture/')page='<main><h1>Jordan Fixture</h1><section><div id="education"></div><ul><li><div class="t-bold">Example University</div></li></ul></section><section><div id="experience"></div><ul><li><div class="t-bold">Analyst</div><span class="t-14 t-normal">Example Capital</span><span class="pvs-entity__caption-wrapper">2025 – Present</span></li></ul></section></main>';
+      res.writeHead(200,{'content-type':'text/html'}).end(page);return;
+    }
+    if(req.headers.host==='jobs.lever.co'){
+      res.writeHead(200,{'content-type':'text/html'}).end('<main>Isolated employer tab; no submission endpoint</main>');return;
     }
     if(path==='/api/extension-beta/claim'){
       let body='';for await(const part of req)body+=part;
       const incoming=JSON.parse(body);
       if(incoming.code!==offer || incoming.extensionId!==extension || claimed)return reply({},403);
+      assert.equal(incoming.releaseId,releaseId);assert.deepEqual(incoming.capabilities,capabilities);
       claimed=true;
       return reply({deviceToken,extensionToken,expiresAt:Date.now()+300000,relayUrl:'wss://'+hosts[1]+'/extension'});
     }
@@ -56,7 +90,7 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
       res.writeHead(upstream.status,{'content-type':upstream.headers.get('content-type') || 'application/octet-stream'});
       return res.end(Buffer.from(await upstream.arrayBuffer()));
     }
-    if(path==='/api/workspace/config')return reply({enabled:true,browserSessionEnabled:true,agentEnabled:true,extensionId:extension});
+    if(path==='/api/workspace/config')return reply({enabled:true,browserSessionEnabled:true,agentEnabled:true,extensionId:extension,releaseId});
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
     if(path==='/api/workspace/browser-session'){
       const signedIn=req.headers.cookie?.split('; ').includes('member_session=isolated-qa');
@@ -67,8 +101,15 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
     if(path==='/api/me')return reply({account:{}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'Alex',goal:'',preferences:'',savedGoals:[]},firstRunEligible:false});
     if(path==='/api/workspace/tasks/'+id)return reply({task});
+    if(path==='/api/workspace/tasks/'+id+'/outreach')return reply({drafts:[]});
+    if(path==='/api/workspace/tasks/'+id+'/resume'){
+      assert.equal(req.method,'POST');assert.equal(linkedinReady,true);resumeCount++;
+      task.status='running';task.updatedAt='2026-12-03T12:00:01.000Z';
+      sendMessage({type:'linkedin-search',id:'fixture-research-command',query:'Example University Finance',limit:1,researchProfiles:true});
+      return reply({task});
+    }
     if(path==='/api/workspace/tasks')return reply({tasks:[task]});
-    if(path==='/api/extension-beta/state')return reply({status:relayConnected?'Connected':'Stopped'});
+    if(path==='/api/extension-beta/state')return reply({status:relayConnected?'Connected':'Stopped',releaseId,capabilities,browserReady:linkedinReady,agentReady:true,authorizedTabs:{linkedin:linkedinReady?1:0}});
     if(path==='/api/extension-beta/offers')return reply({code:offer});
     return reply({},404);
   });
@@ -79,7 +120,23 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
     }
     const accept=createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write(['HTTP/1.1 101 Switching Protocols','Upgrade: websocket','Connection: Upgrade','Sec-WebSocket-Protocol: orbit','Sec-WebSocket-Accept: '+accept,'',''].join('\r\n'));
-    relayConnected=true;sockets.add(socket);
+    relayConnected=true;sockets.add(socket);connection=socket;
+    let buffer=Buffer.alloc(0);
+    socket.on('data',chunk=>{
+      buffer=Buffer.concat([buffer,chunk]);
+      while(buffer.length>=2){
+        const opcode=buffer[0]&15,masked=Boolean(buffer[1]&128);let length=buffer[1]&127,offset=2;
+        if(length===126){if(buffer.length<4)return;length=buffer.readUInt16BE(2);offset=4;}
+        if(length===127){socket.destroy();return;}
+        const maskOffset=offset;if(masked)offset+=4;
+        if(buffer.length<offset+length)return;
+        const payload=Buffer.from(buffer.subarray(offset,offset+length));
+        if(masked)for(let i=0;i<payload.length;i++)payload[i]^=buffer[maskOffset+i%4];
+        buffer=buffer.subarray(offset+length);
+        if(opcode===1)received(JSON.parse(payload.toString()));
+        if(opcode===8){socket.end();return;}
+      }
+    });
     socket.on('error',()=>{});socket.on('close',()=>sockets.delete(socket));
   });
   await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
@@ -97,6 +154,7 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
   await site.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
   const detected=await site.evaluate(id=>chrome.runtime.sendMessage(id,{type:'orbit-installed-ping'}),extension);
   assert.equal(detected.orbitApplyPanel,true);
+  assert.equal(detected.releaseId,releaseId);assert.deepEqual(detected.capabilities,capabilities);
   await site.getByRole('link',{name:'Review your browser connection'}).click();
   await site.getByRole('button',{name:'Connect extension',exact:true}).click();
   await site.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
@@ -118,7 +176,22 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
   const select=cmd=>panel.evaluate(type=>chrome.runtime.sendMessage({type:'orbit-panel-'+type}),cmd);
   assert.equal((await select('authorize'))?.authorized,true);
   assert.equal((await select('status')).state,'ready');
+  await panel.bringToFront();
+  await workspace.getByRole('button',{name:'Resume',exact:true}).click();
+  await workspace.getByRole('heading',{name:'Completed',exact:true}).waitFor({timeout:30000});
+  await workspace.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();
+  await workspace.getByText('Matches requested criteria',{exact:true}).waitFor();
+  assert.equal(resumeCount,1);assert.equal(searchResult.id,'fixture-research-command');
+  assert.equal(searchResult.people[0].profileUrl,profileUrl);
+  assert.deepEqual(searchResult.people[0].observation.schools,['Example University']);
+  const restored=await context.newPage();
+  await restored.goto(origin+'/app/#task/'+id);
+  await restored.getByRole('heading',{name:'Completed',exact:true}).waitFor();
+  await restored.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();
+  assert.equal(resumeCount,1,'Reopening a completed task must not start a second search.');
+  await restored.close();
   await target.goto(posting+'/apply');
+  await target.bringToFront();
   assert.equal((await select('application'))?.authorized,true);
   assert.equal((await select('status')).applicationSelectedHere,true);
   await target.close();
@@ -133,5 +206,5 @@ test('one installed Orbit Apply extension keeps its local profile and restores O
   await panel.getByText('Saved locally on this Chrome profile.').waitFor({state:'attached'});
   assert.equal(await worker.evaluate(async()=>(await chrome.storage.local.get('orbitAutofillProfileV1')).orbitAutofillProfileV1.firstName),'Alex');
   await panel.getByRole('button',{name:'Outreach',exact:true}).click();
-  await workspace.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+  await workspace.getByRole('heading',{name:'Completed',exact:true}).waitFor();
 });

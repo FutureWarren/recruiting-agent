@@ -3,6 +3,7 @@ import { legacyJobRequest, leverPostingUrl, profileJobFilters, requestJobSearch 
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { recentTasks, taskRow } from './tasks.js';
 import { action, announce, area, el, field, input, link } from './ui.js';
+import { savedApplications } from './saved-applications.js';
 
 const example='Apply to one software engineer role';
 const counts={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
@@ -265,5 +266,6 @@ export async function applicationsPage(ctx) {
       el('h1',{id:'application-title'},'Which role would you like to apply to?'),
       el('p',{},'Search employer job boards or paste a Lever posting.')),
     form,el('nav',{class:'apply-setup-links','aria-label':'Application setup'},
-      link('Application setup','#details/auto-apply'),link('Connect Chrome','#settings/auto-apply/chrome')),activity);
+      link('Application setup','#details/auto-apply'),link('Connect Chrome','#settings/auto-apply/chrome')),activity,
+    ctx.config.releaseId?savedApplications(ctx):null);
 }

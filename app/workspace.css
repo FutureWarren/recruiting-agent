@@ -57,6 +57,9 @@ h3{font-size:15px}
 .field{display:grid;gap:6px;margin:0 0 14px;font-weight:550;font-size:13px}
 .field input,.field textarea,.field select{width:100%;min-width:0;padding:9px 11px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink)}
 .field textarea{resize:vertical}
+.application-profile form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin-top:18px}
+.application-profile .actions{grid-column:1/-1}
+@media(max-width:600px){.application-profile form{grid-template-columns:1fr}}
 .primary,.secondary,.card button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:36px;padding:8px 14px;border-radius:8px;font-size:13px;line-height:1.4;font-weight:550;text-decoration:none}
 .primary,.card .primary{color:var(--ink-contrast);background:var(--ink);border:1px solid transparent}
 .secondary,.card button{color:var(--ink);background:transparent;border:1px solid var(--border-strong)}
@@ -80,6 +83,8 @@ button:disabled,button[aria-busy=true]{opacity:.55;cursor:default}
 .balance{font-size:2.3rem;margin:.35em 0}.balance small{font-size:13px}
 .check{display:block;margin:8px 0}input[type=checkbox]{accent-color:var(--accent)}
 .review{margin:16px 0}details summary{cursor:pointer;font-weight:560}
+.review-send,.contact-followups{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.contact-followups details{margin:12px 0}.followup-row{padding:12px 0;border-bottom:1px solid var(--border)}
 #notice:not(:empty){background:var(--success-soft);color:var(--success);margin:12px auto;padding:9px 14px;border-radius:8px;max-width:850px;font-size:13px}
 #notice.error{background:var(--danger-soft);color:var(--danger)}#notice:empty{display:none}
 .login{max-width:540px;margin:12vh auto;padding:22px}

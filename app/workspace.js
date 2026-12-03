@@ -11,6 +11,7 @@ import { firstOpportunity } from './first-opportunity.js';
 import { applyFirstRun } from './apply-first-run.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
+import { consumeApplicationHandoff } from './application-handoff.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
 
@@ -343,6 +344,8 @@ async function boot(providerSignIn=false) {
     const owner=sessionOwner();
     state={config,auth,account:me.account,profile,owner,firstRunEligible:firstRunEligible===true,firstRunEligibleByProduct,
       applicationEmail:applicationEmail || '',supportsApplicationEmail:typeof applicationEmail==='string'};
+    await consumeApplicationHandoff(state);
+    if(revision!==bootVersion)return;
     if(!location.hash && window.OrbitNetworkingBridge?.read()?.goal){
       history.replaceState(null,'',location.pathname+location.search+'#outreach');
     }
@@ -367,6 +370,7 @@ async function boot(providerSignIn=false) {
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
+    if(state.applicationHandoffNotice)announce(state.applicationHandoffNotice);
   } catch(error) {
     if(revision!==bootVersion)return;
     root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',()=>boot(),true))));
