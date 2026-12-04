@@ -18,7 +18,7 @@ import { brand, welcome, sampleTask } from './welcome.js';
 const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['auto-apply','outreach'];
-const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
+const pages={history:['Task history',historyView],network:['Contacts',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
 
@@ -108,9 +108,9 @@ function shell() {
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'),
-    el('a',{href:'#outreach','data-product':'outreach'},state.config.goalAgentEnabled ? 'Goals' : 'Outreach'));
+    el('a',{href:'#outreach','data-product':'outreach'},state.config.goalAgentEnabled ? 'New task' : 'Outreach'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
+  nav.append(link('Task history','#history'),link('Contacts','#network'),link('Settings','#settings'));
   const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));

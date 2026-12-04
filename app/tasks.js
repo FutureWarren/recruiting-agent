@@ -8,6 +8,7 @@ import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
 import { invitationReview } from './linkedin-invitations.js';
 import { taskActions, suggestedTaskAction, invitationStatus } from './task-action.js';
+import { documentPicker } from './documents.js';
 import { goalPage, goalTaskView, goalStatus, isGoalTask } from './goal-tasks.js';
 import { clearApplicationHandoff, readApplicationHandoff } from './application-handoff.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -49,8 +50,14 @@ function readEditor(key) {
   } catch {return null;}
 }
 
-export async function outreachPage(ctx) {
-  if(ctx.config.goalAgentEnabled===true)return goalPage(ctx,await recentTasks(ctx,isGoalTask));
+export async function outreachPage(ctx,options={}) {
+  if(ctx.config.goalAgentEnabled===true&&!options.email){
+    const stage=el('div',{class:'task-composer-stage'});
+    const showGoal=async()=>stage.replaceChildren(await goalPage(ctx,await recentTasks(ctx,()=>true),{openEmail:async draft=>{
+      stage.replaceChildren(await outreachPage(ctx,{email:true,...draft,onChangeGoal:showGoal}));
+    }}));
+    await showGoal();return stage;
+  }
   const {owner,config,profile,signal}=ctx;
   const recent=await recentTasks(ctx,task=>!task.kind || task.kind==='web_people_search');
   const oldKey='orbit.web.pending-task.'+owner;
@@ -64,7 +71,7 @@ export async function outreachPage(ctx) {
   const legacy=readEditor(oldKey), pending=readEditor(key);
   const editor=readComposer(editorKey);
   const restored=editor || pending || legacy;
-  const initialGoal=reusedGoal || handoff || restored?.goal || savedApplication?.goal || '';
+  const initialGoal=options.goal || reusedGoal || handoff || restored?.goal || savedApplication?.goal || '';
   const sameGoal=restored?.goal===initialGoal ? restored : null;
   let plan=sameGoal?.requestedAction && sameGoal?.planSignature && Array.isArray(sameGoal.qualificationCriteria) && sameGoal.query
     ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature,
@@ -101,15 +108,18 @@ export async function outreachPage(ctx) {
     if(!value || !goal.reportValidity())return;
     await saveWorkspaceGoal(ctx,value);
   },true);
+  let documentIds=options.documentIds||sameGoal?.documentIds||[],uploading=false;
+  const files=documentPicker(ctx,{selectedIds:documentIds,onChange:ids=>{documentIds=ids;rememberEditor();renderForm();},onBusy:value=>{uploading=value;renderForm();}});
   let submitting=false, revision=0, emailOption, countEdited=Number.isSafeInteger(sameGoal?.targetCount),actionEdited=Boolean(sameGoal?.requestedAction);
   function renderForm() {
+    files?.setDisabled(submitting);
     const selected=requestedAction.value, invitation=selected==='linkedin_connection_invite';
     const unsupported=suggestedTaskAction(goal.value)==='unsupported' || plan?.requestedAction==='unsupported';
     prepare.checked=selected==='email_outreach';
     prepare.disabled=submitting || selected!=='email_outreach' || !config.outreachPreparationEnabled || (!config.plannerEnabled && !plan);
     if(!submitting && prepare.disabled)prepare.checked=false;
     submitLabel.textContent=invitation?'Find people for LinkedIn invitations':prepare.checked?'Find a match and draft an email':'Find people';
-    submit.disabled=submitting || !goal.value.trim() || unsupported || (invitation && config.linkedinInvitationsEnabled!==true);
+    submit.disabled=submitting || uploading || files?.ready===false || !goal.value.trim() || unsupported || (invitation && config.linkedinInvitationsEnabled!==true);
     saveGoal.disabled=submitting || !goal.value.trim();
     requestedAction.disabled=targetCount.disabled=submitting;
     countField.hidden=!invitation;
@@ -118,13 +128,13 @@ export async function outreachPage(ctx) {
       invitation && config.linkedinInvitationsEnabled!==true ? 'LinkedIn invitation execution is not enabled in this workspace. This goal will not be converted to email outreach.' :
       invitation ? 'Review one recipient and the exact invitation note before each Send. Only a verified LinkedIn receipt counts toward this goal.' : '';
     assurance.textContent=invitation?'You’ll review the exact LinkedIn recipient and note before approving Send.':prepare.checked?'You’ll review outreach before Orbit creates a Gmail draft.':'Orbit will research profiles; this task does not send outreach.';
-    goal.readOnly=keywords.readOnly=submitting;
+    goal.readOnly=submitting||Boolean(options.email);keywords.readOnly=submitting;
     planPreview.textContent=plan?.requestedAction==='unsupported'?'':plan?.qualificationCriteria.length
       ? 'Requested profile criteria · '+plan.qualificationCriteria.map(item=>item.value).join(' · ')
       : plan ? 'Add a role, employer, school or location to your goal to verify a match.' : '';
   }
   function rememberEditor() {
-    writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,requestedAction:requestedAction.value,targetCount:Number(targetCount.value),
+    writeComposer(editorKey,{goal:goal.value,documentIds,query:keywords.value,prepareOutreach:prepare.checked,requestedAction:requestedAction.value,targetCount:Number(targetCount.value),
       ...(plan?{qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature}:{})});
   }
   async function preparePlan(value) {
@@ -155,13 +165,16 @@ export async function outreachPage(ctx) {
   if(config.plannerEnabled)queryDetails.append(action('Suggest terms from goal',async()=>{
     if(!submitting && goal.reportValidity())await preparePlan(goal.value.trim());
   },true));
-  settings.append(field('Task action',requestedAction),countField,actionNotice,queryDetails);
+  if(options.email){
+    for(const item of [...requestedAction.options])if(item.value==='linkedin_connection_invite')item.remove();
+  }
+  settings.append(field(options.email?'Cold email workflow':'Task action',requestedAction),countField,actionNotice,queryDetails);
   if(canPrepare){emailOption=el('div',{class:'outreach-option'},
     el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
     el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.'));settings.append(emailOption);}
   else settings.append(muted('You can review the people found and prepare outreach from their results.'));
   if(!profile?.name || !profile?.goal)settings.append(link('Add your background →','#profile'));
-  form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
+  form.append(files,settings,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submit.disabled)return;
@@ -186,9 +199,10 @@ export async function outreachPage(ctx) {
       }
       // Reuse the same request ID if the server accepted a request but the browser missed the response.
       const previous=[readEditor(key),readEditor(oldKey)].find(item=>item?.requestId && item.goal===value &&
+        JSON.stringify(item.documentIds||[])===JSON.stringify(documentIds) &&
         item.query===query && item.planSignature===planned?.planSignature && item.requestedAction===requestedAction.value &&
         item.targetCount===(requestedAction.value==='linkedin_connection_invite'?Number(targetCount.value):undefined) && Boolean(item.prepareOutreach)===prepare.checked);
-      const body={goal:value,query,requestId:previous?.requestId || crypto.randomUUID(),
+      const body={goal:value,query,documentIds,requestId:previous?.requestId || crypto.randomUUID(),
         requestedAction:requestedAction.value,...(requestedAction.value==='linkedin_connection_invite'?{targetCount:Number(targetCount.value)}:{}),
         ...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
       sessionStorage.setItem(key,JSON.stringify(body));
@@ -196,6 +210,11 @@ export async function outreachPage(ctx) {
       if(signal.aborted)return;
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
       sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
+      // The unified composer handed this same draft to the email editor.
+      // Retire both copies after acceptance without erasing newer work from
+      // another tab or a changed file selection in the current composer.
+      const generalKey='orbit.web.goal-editor.'+owner,generalDraft=readComposer(generalKey);
+      if(generalDraft?.goal?.trim()===value&&JSON.stringify(generalDraft.documentIds||[])===JSON.stringify(documentIds))clearComposer(generalKey);
       location.hash='task/'+encodeURIComponent(task.id);
     } catch(error){if(!signal.aborted)announce(error.message,true);}
     finally {submitting=false;renderForm();}
@@ -222,6 +241,7 @@ export async function outreachPage(ctx) {
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
     recent.length?el('div',{class:'native-task-list'},...recent.map(taskRow)):muted('Your outreach searches and drafts will appear here.'));
   return el('div',{class:'outreach-home outreach-page'},
+    options.email?el('div',{class:'email-mode-heading'},el('span',{class:'action-mode-badge'},'Cold email'),action('Change goal',()=>options.onChangeGoal(),true)):null,
     el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'What would you like Orbit to do?'),
       el('p',{id:'outreach-audience-help'},'Describe the people you want to meet and what you’d like to ask.')),
     savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),

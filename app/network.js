@@ -1,3 +1,4 @@
+import { contactInsights } from './contact-insights.js';
 import { api } from './api.js';
 import { followupPlanner } from './followups.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
@@ -22,6 +23,7 @@ function status(contact) {
   if(p.reply)return 'Replied';
   if(contact.following_up)return 'Following up';
   if(p.sent)return 'Sent';
+  if(p.actionContacted)return 'LinkedIn outreach';
   return p.drafted?'Draft':'Saved';
 }
 
@@ -71,7 +73,7 @@ export async function network(ctx) {
     if(error.status!==402)throw error;
     return el('div',{class:'network-page'},h('My Network'),card(muted(error.message),link('View membership','#billing','secondary')));
   }
-  return el('div',{class:'network-page'},link('‹ Workspace','#home','settings-back'),h('My Network','Keep track of the people you meet and what you want to do next.'),form,empty,columns,listing,next);
+  return el('div',{class:'network-page'},link('‹ Workspace','#home','settings-back'),h('Contacts','Your people, conversations and the progress Orbit makes for you.'),contactInsights(ctx),form,empty,columns,listing,next);
 }
 
 export async function contactView(ctx,id) {
@@ -118,7 +120,7 @@ export async function contactView(ctx,id) {
     }
     const timeline=card(el('h2',{},'Contact history'));
     const provenance={student:'You confirmed',gmail:'Gmail observed',orbit:'Orbit recorded',import:'Imported, not verified'};
-    const labels={discovered:'Contact saved',drafted:'Outreach prepared',sent:'Outreach sent',send_unconfirmed:'Send not confirmed',reply_received:'Reply received',bounce:'Delivery failed',opt_out:'No further outreach',imported:'Added from your tracker'};
+    const labels={linkedin_message_observed:'LinkedIn message observed',linkedin_comment_observed:'LinkedIn comment observed',linkedin_invitation_observed:'LinkedIn invitation observed',linkedin_follow_observed:'LinkedIn follow observed',linkedin_reaction_observed:'LinkedIn reaction observed',discovered:'Contact saved',drafted:'Outreach prepared',sent:'Outreach sent',send_unconfirmed:'Send not confirmed',reply_received:'Reply received',bounce:'Delivery failed',opt_out:'No further outreach',imported:'Added from your tracker'};
     const history=[...events.map(e=>({title:labels[e.kind] || friendly(e.kind),when:e.occurred_at||e.recorded_at,source:provenance[e.source] || 'Source unverified',detail:e.detail})),
       ...tasks.filter(t=>t.status!=='open').map(t=>({title:t.title,when:t.updated_at||t.created_at,source:!t.updated_at&&t.created_at?'Task created':null,detail:friendly(t.status)}))].sort((a,b)=>String(b.when||'').localeCompare(String(a.when||'')));
     for(const item of history)timeline.append(el('article',{class:'network-event'},el('strong',{},item.title),

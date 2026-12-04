@@ -6,7 +6,7 @@ export function setSession(value) {
   else sessionStorage.removeItem(SESSION_KEY);
 }
 
-export async function api(path, { method = 'GET', body, signal, authenticated = true, taskResult } = {}) {
+export async function api(path, { method = 'GET', body, signal, authenticated = true, taskResult, raw = false } = {}) {
   if (!path.startsWith('/api/') || new URL(path, location.origin).origin !== location.origin) {
     throw Error('Invalid Orbit API address.');
   }
@@ -23,6 +23,7 @@ export async function api(path, { method = 'GET', body, signal, authenticated = 
     credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal
   });
   if (authenticated && session() !== before) throw Error('Your account has changed.');
+  if (raw && response.ok) return response;
   const json = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = typeof json.message === 'string' ? json.message : json.error;
