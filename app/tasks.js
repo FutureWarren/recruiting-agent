@@ -8,6 +8,7 @@ import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
 import { invitationReview } from './linkedin-invitations.js';
 import { taskActions, suggestedTaskAction, invitationStatus } from './task-action.js';
+import { goalPage, goalTaskView, goalStatus, isGoalTask } from './goal-tasks.js';
 import { clearApplicationHandoff, readApplicationHandoff } from './application-handoff.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
@@ -16,7 +17,7 @@ const labels = {
   paused_browser:'Waiting for Chrome', completed:'Completed', failed:'Failed', stopped:'Stopped'
 };
 const taskBase = '/api/workspace/tasks';
-const statusText = task => task.requestedAction==='linkedin_connection_invite' && invitationStatus(task) || (task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
+const statusText = task => isGoalTask(task) ? goalStatus(task) : task.requestedAction==='linkedin_connection_invite' && invitationStatus(task) || (task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
   ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',manual_submit:'Finish on employer site',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status);
 const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
@@ -49,6 +50,7 @@ function readEditor(key) {
 }
 
 export async function outreachPage(ctx) {
+  if(ctx.config.goalAgentEnabled===true)return goalPage(ctx,await recentTasks(ctx,isGoalTask));
   const {owner,config,profile,signal}=ctx;
   const recent=await recentTasks(ctx,task=>!task.kind || task.kind==='web_people_search');
   const oldKey='orbit.web.pending-task.'+owner;
@@ -536,6 +538,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const render = async task => {
     if(ctx.signal.aborted)return;
     ctx.rememberTask?.(task);
+    if(isGoalTask(task)){
+      container.dataset.product='outreach';container.dataset.orbitState=goalStatus(task);container.classList.add('general-goal-task');
+      container.replaceChildren(...goalTaskView(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      currentVersion=versionOf(task);currentStatus=task.status;preparing=false;schedulePoll();return;
+    }
+    container.classList.remove('general-goal-task');
     const applicationTask=['web_job_search','web_application'].includes(task.kind);
     container.dataset.product=applicationTask?'auto-apply':'outreach';
     if(applicationTask){
@@ -611,7 +619,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     schedulePoll();
   };
   // A linked email can progress after the employer has confirmed the application.
-  const versionOf=task=>task.kind==='web_application' ? JSON.stringify([task.updatedAt,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,task.confirmedDraftCount]) :
+  const versionOf=task=>isGoalTask(task) ? JSON.stringify([task.updatedAt,task.status,task.goalContract,task.agentState,task.pendingBrowserAction]) : task.kind==='web_application' ? JSON.stringify([task.updatedAt,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,task.confirmedDraftCount]) :
     task.requestedAction==='linkedin_connection_invite' ? JSON.stringify([task.updatedAt,task.status,task.invitation,task.invitationRecords,task.invitationOutcomes,task.invitationReadbackOnly]) : task.updatedAt;
   async function poll(){
     timer=undefined;
@@ -621,7 +629,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     try {
       if(!document.hidden){
         const {task}=await api(path,{signal:ctx.signal});
-        if(!ctx.signal.aborted && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]')))await render(task);
+        if(!ctx.signal.aborted && versionOf(task)!==currentVersion && (isGoalTask(task) || preparing || !container.querySelector('details[open]')))await render(task);
       }
     }catch(error){if(!ctx.signal.aborted)announce('Progress refresh failed. Retrying when connected.',true);}
     finally{refreshing=false;schedulePoll();}

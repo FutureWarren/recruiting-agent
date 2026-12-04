@@ -56,13 +56,15 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     }
   }
   const application=task?.kind==='web_application';
+  const goalTask=task?.kind==='web_goal' || (!task && ctx.config.goalAgentEnabled===true && product!=='auto-apply');
   const browser=browserConnection(ctx,{
     taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,
-    applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup
+    applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup,goalTask,
+    goalOrigin:goalTask?task?.agentState?.needsAuthorization?.requiredOrigin:undefined
   });
   if(chromeSetup){
     if(task)ctx.rememberTask?.(task);
-    const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Auto Apply':'Connect Chrome for Outreach';
+    const title=task?'Chrome setup for your task':goalTask?'Connect Chrome for your goal':product==='auto-apply'?'Connect Chrome for Auto Apply':'Connect Chrome for Outreach';
     return el('div',{class:'connection-page','data-product':task?(application?'auto-apply':'outreach'):product},h(title,task?.goal),el('div',{class:'card settings-card service-sheet'},browser));
   }
 

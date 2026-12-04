@@ -75,6 +75,9 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email');
     sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     localStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
+    sessionStorage.removeItem('orbit.web.goal-editor.'+state.owner);
+    localStorage.removeItem('orbit.web.goal-editor.'+state.owner);
+    sessionStorage.removeItem('orbit.web.goal-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
@@ -105,7 +108,7 @@ function shell() {
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'),
-    el('a',{href:'#outreach','data-product':'outreach'},'Outreach'));
+    el('a',{href:'#outreach','data-product':'outreach'},state.config.goalAgentEnabled ? 'Goals' : 'Outreach'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
   nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
   const menu=el('details',{class:'account-menu'});
@@ -159,6 +162,7 @@ function shouldOpenGuide(product) {
   return hasGuideDraft(product) || eligible;
 }
 function homeDestination() {
+  if(state.config.goalAgentEnabled===true)return 'outreach';
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
   if(drafts.length===1)return 'setup/'+drafts[0];
   const draft=readFirstRun(state,'opportunity');
@@ -178,7 +182,7 @@ async function route() {
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
-  const home=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
+  const home=name==='home' ? (state.config.goalAgentEnabled || window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
   if(home?.startsWith('setup/') || home?.startsWith('start')){
     history.replaceState(null,'',location.pathname+location.search+'#'+home);
     return route();
@@ -189,7 +193,7 @@ async function route() {
   const intro=name==='start' || name==='choose' || (explicitSetup && !setupProduct);
   const introProduct=intro ? (id==='outreach'?'outreach':'auto-apply') : null;
   if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
-  if(product && shouldOpenGuide(product)){
+  if(product && !(product==='outreach' && state.config.goalAgentEnabled) && shouldOpenGuide(product)){
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
