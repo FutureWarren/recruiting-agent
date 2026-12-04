@@ -71,7 +71,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByLabel('Your university').fill('First University');
   await page.getByRole('button',{name:'I have something specific in mind'}).click();
-  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await page.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
   await page.getByRole('link',{name:'Continue your first alumni search'}).click();
   assert.equal(await page.getByLabel('Your university').inputValue(),'First University');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
@@ -115,7 +115,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   assert.deepEqual(unexpected,[]);
   const writesAfterResearch=[...calls];
   await page.getByRole('link',{name:'Finish for now'}).click();
-  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await page.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
   await page.reload();
   const repeat=page.getByRole('main').locator('a[href="#setup/outreach"]');
   await repeat.waitFor();

@@ -174,7 +174,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
 
     await click('link','My Network');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
-    await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await page.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
     await click('link','My Network');await click('link','Review existing tasks');
     showContacts=true;await click('link','My Network');await page.getByRole('searchbox').fill('unmatched');await click('button','Search');
     await click('button','Clear search');

@@ -74,7 +74,10 @@ for key,value in settings.items():
     if found: config[found[0]] = line
     else: config.append(line)
 apply['staging-config.js'] = ('\n'.join(config)+'\n').encode()
-for filename in ['background.js','people.js','application.js','profile.js','config.js']:
+connector_files = ['background.js','people.js','application.js','profile.js','config.js']
+if b"./linkedin-invitation.js" in connector['background.js']:
+    connector_files.append('linkedin-invitation.js')
+for filename in connector_files:
     data = connector[filename]
     if filename == 'background.js':
         source = data.decode()

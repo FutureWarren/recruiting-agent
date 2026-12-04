@@ -72,7 +72,7 @@ async function checkComposition(page, { width, mobile, theme }, active) {
   const main = page.getByRole('main');
   const nav = page.getByRole('navigation', { name: 'Workspace tools' });
   const apply = active === 'Auto Apply';
-  const question = apply ? 'Which role would you like to apply to?' : 'Who would you like to email?';
+  const question = apply ? 'Which role would you like to apply to?' : 'What would you like Orbit to do?';
   const title = main.getByRole('heading', { level: 1, name: question, exact: true });
   await main.locator(apply ? '.applications-page' : '.outreach-page').waitFor();
   await main.focus();

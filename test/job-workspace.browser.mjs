@@ -105,7 +105,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     const role=page.getByLabel('Job title',{exact:true});
     const personRow=page.getByRole('link',{name:/Meet a climate researcher/});
     const jobRow=page.getByRole('link',{name:/Apply for a climate researcher role/});
-    await page.getByRole('heading',{name:'Who would you like to email?',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'What would you like Orbit to do?',exact:true}).waitFor();
     assert.equal(new URL(page.url()).hash,'#cold-email');
     assert.equal(await outreach.getAttribute('aria-current'),'page');
     assert.equal(await goal.inputValue(),'');
@@ -275,7 +275,7 @@ test('cold outreach starts a people task directly and keeps email preparation un
     assert.equal(created[0].goal,personGoal+'.');
     await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
     await goal.fill(personGoal);
-    await prepare.check();
+    await page.getByLabel('Task action',{exact:true}).selectOption('email_outreach');
     await page.getByText(/newly obtained email costs 3 credits/).waitFor();
     await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.waitForURL('**/#task/'+id);
@@ -409,7 +409,7 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
     await batch.uncheck();
     await brief.fill('Apply to two data analyst roles in London');
     await nav.getByRole('link',{name:'Outreach',exact:true}).click();
-    await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await page.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
     await apply.click();
     assert.equal(await batch.isChecked(),false);
     await search.click();

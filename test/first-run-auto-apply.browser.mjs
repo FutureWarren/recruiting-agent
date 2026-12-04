@@ -256,7 +256,7 @@ test('returning without a deep link reopens the last actionable application or r
     await tab.getByRole('heading',{name:'Review your application'}).waitFor();
     assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
     await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
     assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
     f.data.task = {id:jobId,kind:'web_people_search',stage:'authorization',status:'paused_browser',goal:'Find an alum',people:[]};
     await tab.goto(f.base+'/app/#task/'+jobId);
@@ -282,7 +282,7 @@ test('returning without a deep link reopens the last actionable application or r
       f.data.task = finalTask;
       tab = await f.open();
       await f.signIn('',tab);
-      await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+      await tab.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
       assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
       await tab.close();
     }
@@ -304,7 +304,7 @@ test('task continuation honors the account and the outstanding Gmail review coun
     await tab.goto(f.base+'/app/');
     await tab.evaluate(value => sessionStorage.setItem('orbit.web.session.v1',value),token('other'));
     await tab.reload();
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
     await tab.close();
     tab = await f.open();
     await f.signIn('',tab);
@@ -314,7 +314,7 @@ test('task continuation honors the account and the outstanding Gmail review coun
     await tab.close();
     tab = await f.open();
     await f.signIn('',tab);
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What would you like Orbit to do?'}).waitFor();
     assert.deepEqual(f.writes,[]);
   } finally { await f.close(); }
 });
