@@ -116,10 +116,19 @@ export function jobTask(ctx,task,refresh){
   if(task.kind==='web_job_search'){
     const jobs=task.jobs||[];
     const section=el('section',{class:'native-people','aria-label':'Matching postings'},el('h2',{},jobs.length+' matching '+(jobs.length===1?'posting':'postings')));
-    if(task.boards?.length)section.append(muted('Employer boards · '+task.boards.join(', ')));
+    const coverage=task.coverage;
+    if(coverage?.status==='company_not_indexed'){
+      section.append(el('p',{role:'status'},'Orbit has not indexed the official careers source for '+coverage.employer+'. This is not evidence that the employer has no openings.'));
+    }else if(coverage?.status==='sources_unavailable'){
+      section.append(el('p',{role:'status'},'The configured careers sources could not be checked. Please retry; no vacancy conclusion is available.'));
+    }
+    if(task.boards?.length)section.append(muted('Employer boards checked · '+task.boards.join(', ')));
     if(task.unavailable?.length)section.append(muted('Could not check · '+task.unavailable.join(', ')));
-    if(task.limited)section.append(muted('Large boards are limited to their first 100 published postings.'));
-    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#start/auto-apply'),link('Find people in this field','#start/outreach'));
+    if(task.limited)section.append(muted('Some available sources were not checked due to search safety limits.'));
+    if(!jobs.length){
+      if(!coverage || coverage.status==='checked')section.append(muted('No matching posting was found among the checked sources. This does not rule out openings elsewhere.'));
+      section.append(link('Change your search →','#start/auto-apply'),link('Find people in this field','#start/outreach'));
+    }
     for(const job of jobs){
       const app=task.applications?.find(a=>a.url===job.url);
       const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
@@ -131,7 +140,8 @@ export function jobTask(ctx,task,refresh){
           link('Set up Orbit Apply','#settings/auto-apply/chrome'));
       }
       if(app)row.append(link(app.stage==='submitted'?'View application receipt →':'Continue application →','#task/'+app.id,'btn btn-primary'));
-      else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
+      else if(selectedPosting && ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
+      else if(!selectedPosting)row.append(muted('Browse the verified employer posting to apply. Orbit autofill is not yet integrated for this ATS.'));
       if(job.company && ctx.config.agentEnabled!==false){
         const school=readFirstRun(ctx,'opportunity').school?.trim() || ctx.profile?.preferences?.match(/^School: ([^\n]+)$/)?.[1] || '';
         row.append(action(school?'Find '+school+' alumni here':'Find people at '+job.company,async()=>{
