@@ -11,6 +11,17 @@ import { installWebWorkspace } from './web-first-build.mjs';
 // Publish only the owner-approved Continuum design. Keep the local review routes
 // and their write guard separate from the public, working handoff pages.
 const root = resolve('.');
+const PROFILE_REDIRECT = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Profile · Orbit</title>
+<meta http-equiv="refresh" content="0; url=/app/#profile">
+<link rel="canonical" href="/app/#profile">
+<script>location.replace('/app/#profile')</script>
+<style>body{font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;color:#1d1d1f;background:#fff;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#0066cc}</style>
+</head><body><p>Your profile has moved. <a href="/app/#profile">Open your profile</a></p></body></html>
+`;
 const webFirst = process.argv.includes('--web-first');
 const outputDir = webFirst ? 'dist-web' : 'dist';
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
@@ -64,6 +75,9 @@ try {
   }
   if (webFirst) {
     await installWebWorkspace(staging);
+    // The account profile page in /app replaces the standalone profile editor.
+    // Keep profile-state.mjs and the other modules: /app imports them.
+    await writeFile(join(staging, 'apply/profile/index.html'), PROFILE_REDIRECT);
     homepage = homepage.replace(
       /(<a class="nav-download" id="nav-download") data-orbit-download[^>]*>Get Orbit /,
       '$1 data-orbit-workspace href="/app/">Try Orbit '

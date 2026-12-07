@@ -84,3 +84,13 @@ test('Without the extension, Connect Chrome offers Add to Chrome; already signed
   assert.equal(await signedIn.page.getByRole('button',{name:'Connect Chrome'}).isHidden(),true);
   assert.equal(signedIn.requests.filter(call=>call.path==='/api/extension-beta/offers').length,0);
 });
+
+test('the old profile page sends people to the account profile',async t=>{
+  const server=await serve();let browser;
+  t.after(async()=>{await browser?.close();await server.close();});
+  browser=await chromium.launch();
+  const page=await (await browser.newContext()).newPage();
+  await page.route('**/app/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>app</title>'}));
+  await page.goto(server.base+'/apply/profile/');
+  await page.waitForURL(url=>url.pathname==='/app/' && url.hash==='#profile');
+});
