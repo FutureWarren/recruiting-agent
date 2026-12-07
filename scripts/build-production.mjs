@@ -11,19 +11,25 @@ import { installWebWorkspace } from './web-first-build.mjs';
 // Publish only the owner-approved Continuum design. Keep the local review routes
 // and their write guard separate from the public, working handoff pages.
 const root = resolve('.');
-const PROFILE_REDIRECT = `<!doctype html>
+const webFirst = process.argv.includes('--web-first');
+const outputDir = webFirst ? 'dist-web' : 'dist';
+// Where the account profile lives. The web workspace build serves /app itself;
+// the static site redirects only once ORBIT_WORKSPACE_ORIGIN names the
+// production workspace, so the live page never points at a missing route.
+const workspaceOrigin = webFirst ? '' : process.env.ORBIT_WORKSPACE_ORIGIN ? new URL(process.env.ORBIT_WORKSPACE_ORIGIN).origin : null;
+if (workspaceOrigin && !workspaceOrigin.startsWith('https://')) throw new Error('ORBIT_WORKSPACE_ORIGIN must be an https:// origin');
+const profileUrl = workspaceOrigin === null ? null : workspaceOrigin + '/app/#profile';
+const profileRedirect = url => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Profile · Orbit</title>
-<meta http-equiv="refresh" content="0; url=/app/#profile">
-<link rel="canonical" href="/app/#profile">
-<script>location.replace('/app/#profile')</script>
+<meta http-equiv="refresh" content="0; url=${url}">
+<link rel="canonical" href="${url}">
+<script>location.replace(${JSON.stringify(url)})</script>
 <style>body{font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;color:#1d1d1f;background:#fff;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#0066cc}</style>
-</head><body><p>Your profile has moved. <a href="/app/#profile">Open your profile</a></p></body></html>
+</head><body><p>Your profile has moved. <a href="${url}">Open your profile</a></p></body></html>
 `;
-const webFirst = process.argv.includes('--web-first');
-const outputDir = webFirst ? 'dist-web' : 'dist';
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
 const assets = join(staging, 'assets/orbit');
 await mkdir(assets, { recursive: true });
@@ -75,9 +81,6 @@ try {
   }
   if (webFirst) {
     await installWebWorkspace(staging);
-    // The account profile page in /app replaces the standalone profile editor.
-    // Keep profile-state.mjs and the other modules: /app imports them.
-    await writeFile(join(staging, 'apply/profile/index.html'), PROFILE_REDIRECT);
     homepage = homepage.replace(
       /(<a class="nav-download" id="nav-download") data-orbit-download[^>]*>Get Orbit /,
       '$1 data-orbit-workspace href="/app/">Try Orbit '
@@ -85,7 +88,10 @@ try {
   }
   // Version the homepage against the final assets, including staging's same-origin services.
   await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
-  if (webFirst) {
+  if (profileUrl) {
+    // The account profile page replaces the standalone profile editor. Keep
+    // profile-state.mjs and the other modules: /app imports them.
+    await writeFile(join(staging, 'apply/profile/index.html'), profileRedirect(profileUrl));
     // Footer and privacy links go straight to the account profile page.
     const pointToAccountProfile = async dir => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -94,8 +100,8 @@ try {
         else if (entry.name.endsWith('.html') && path !== join(staging, 'apply/profile/index.html')) {
           const html = await readFile(path, 'utf8');
           if (html.includes('href="/apply/profile/"')) await writeFile(path, html
-            .replaceAll('href="/apply/profile/">Application profile</a>', 'href="/app/#profile">Profile</a>')
-            .replaceAll('href="/apply/profile/"', 'href="/app/#profile"'));
+            .replaceAll('href="/apply/profile/">Application profile</a>', `href="${profileUrl}">Profile</a>`)
+            .replaceAll('href="/apply/profile/"', `href="${profileUrl}"`));
         }
       }
     };
