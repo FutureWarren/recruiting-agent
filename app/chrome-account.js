@@ -60,8 +60,9 @@ export async function chromeView(ctx) {
     muted('Your profile now syncs. Edit it below or any time on Orbit. You can close this tab.'));
   const editor=applicationProfileEditor(ctx);
   editor.hidden=true;
+  const actions=el('div',{class:'actions'},button,install);
   const showConnected=()=>{
-    button.hidden=true;install.hidden=true;status.textContent='';done.hidden=false;
+    actions.hidden=true;status.hidden=true;done.hidden=false;
     editor.hidden=false;editor.open=true;
   };
   button.addEventListener('click',async()=>{
@@ -77,7 +78,7 @@ export async function chromeView(ctx) {
         el('li',{},'Name, contact, education and links sync.'),
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
         el('li',{},'Orbit never clicks Submit.')),
-      el('div',{class:'actions'},button,install),status,done),
+      actions,status,done),
     editor);
   // Already signed in: say so instead of asking again.
   storeMessage(extensionId,'orbit-installed-ping').then(reply=>{

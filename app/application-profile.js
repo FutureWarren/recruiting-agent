@@ -105,7 +105,7 @@ export function applicationProfileEditor(ctx,{onCleared}={}) {
       accept(result);content.replaceChildren(form);loaded=true;
       status.textContent=result.profileSyncEnabled===false
         ?'Profile sharing is paused. Save and share these details when you want your paired Chrome extension to review them again.'
-        :'These details belong to your signed-in Orbit account. Each Chrome profile reviews changes before using them.';
+        :ctx.config.extensionId?'These details belong to your signed-in Orbit account. Each Chrome profile reviews changes before using them.':'These details belong to your Orbit account.';
     }catch(error){if(!ctx.signal.aborted)status.textContent=error.status===404?'Shared application details are unavailable in this workspace.':error.message;}
   }
   details.addEventListener('toggle',()=>{if(details.open && !loaded)void load();});
