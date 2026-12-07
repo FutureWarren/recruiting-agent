@@ -21,7 +21,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
       await saveFirstRunProfile(ctx,{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),...emailValues()},expectedProfile);
       if(ctx.signal.aborted)return;
       announce('Profile saved.'); location.hash=applicationId?'task/'+applicationId:'home';
-    })),resumeBlock),ctx.config.releaseId?applicationProfileEditor(ctx,{onCleared:async()=>{
+    })),resumeBlock),ctx.config.releaseId || ctx.config.storeExtensionId?applicationProfileEditor(ctx,{onCleared:async()=>{
       const current=await api('/api/workspace/profile',{signal:ctx.signal});
       if(ctx.signal.aborted)return;
       Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);

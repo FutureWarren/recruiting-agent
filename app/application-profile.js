@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { action, el, field, input, muted } from './ui.js';
+import { notifyStoreExtension } from './chrome-account.js';
 import { AUTOFILL_FIELD_LABELS, AUTOFILL_FIELD_LIMITS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 
 // This is the shared account contract. Eligibility answers and local résumé files
@@ -31,7 +32,7 @@ export function applicationProfileEditor(ctx,{onCleared}={}) {
   const content=el('div',{});
   const details=el('details',{class:'card settings-card application-profile'},
     el('summary',{},'Application details shared with Chrome'),
-    muted('Saving stores these reviewed contact and education details in your account and enables sharing with your paired Orbit extension. Review them again in Chrome before using them on applications.'),content,status);
+    muted('Orbit fills applications with these. Saving syncs them to Orbit for Chrome.'),content,status);
   const inPanel=self!==top;
   let loaded=false,dirty=false,mutating=false,snapshot;
   const controls=new Map();
@@ -79,9 +80,12 @@ export function applicationProfileEditor(ctx,{onCleared}={}) {
       const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
       if(ctx.signal.aborted)return;
       accept(result);status.textContent='Application details saved to your Orbit account. Profile sharing is enabled for your paired Chrome extension.';
+      notifyStoreExtension(ctx);
     }catch(error){if(!ctx.signal.aborted)status.textContent=error.status===409?'Your application details changed elsewhere. Your edits are still here. Reload saved details before saving again.':error.message;}
     finally{mutating=false;save.disabled=false;update();}
   });
+  // The store extension syncs by itself; only the connector reviews a copy.
+  sync.hidden=!ctx.config.extensionId;
   form.append(el('div',{class:'actions'},save,inPanel
     ?el('a',{class:'secondary',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open application details in a browser tab')
     :sync,reload),clear);

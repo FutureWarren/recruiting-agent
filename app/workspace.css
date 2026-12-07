@@ -142,3 +142,9 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:480px){
   #workspace .workspace-sign-in .login-card{padding:24px}
 }
+/* Connect Chrome: one card, one button. */
+.chrome-connect .chrome-card{display:grid;gap:14px}
+.chrome-points{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.chrome-points li{padding-left:22px;position:relative;line-height:1.5}
+.chrome-points li::before{content:'';position:absolute;left:4px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--signal,#5c5cf2)}
+.chrome-done-title{margin:0;font-weight:600;font-size:16px}
