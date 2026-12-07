@@ -61,12 +61,13 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
   assert.ok(f.messages.every(entry=>entry.id===storeExtensionId));
   assert.ok(!JSON.stringify(f.messages).includes('fixture.'),'the Orbit session never reaches Chrome');
   // Saving on the website tells Chrome to sync now.
-  const first=f.page.getByLabel('Application first name',{exact:true});
-  await first.waitFor();await first.fill('Alexis');
-  await f.page.getByRole('button',{name:'Save and share application details'}).click();
-  await f.page.getByText(/Application details saved/).waitFor();
+  const first=f.page.getByLabel('First name',{exact:true});
+  await first.waitFor();await f.page.waitForFunction(()=>document.querySelector('input[name=firstName]').value==='Alex');
+  await first.fill('Alexis');
+  await f.page.getByRole('button',{name:'Save',exact:true}).click();
+  await f.page.getByText(/^Saved\.$/).waitFor();
   assert.deepEqual(f.messages.at(-1).message,{type:'orbit-profile-changed'});
-  assert.equal(await f.page.getByRole('button',{name:'Review in Orbit for Chrome'}).isHidden(),true,'no review step for the store edition');
+  assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).isHidden(),true,'no review step for the store edition');
 });
 
 test('Without the extension, Connect Chrome offers Add to Chrome; already signed in skips the button',async t=>{
@@ -74,7 +75,7 @@ test('Without the extension, Connect Chrome offers Add to Chrome; already signed
   await missing.mount();
   await missing.page.getByRole('link',{name:'Add to Chrome'}).waitFor();
   assert.equal(await missing.page.getByRole('link',{name:'Add to Chrome'}).getAttribute('href'),'https://chromewebstore.google.com/detail/'+storeExtensionId);
-  assert.equal(missing.requests.length,0,'no code is created before Chrome is there');
+  assert.equal(missing.requests.length,0,'nothing is read or created before Chrome is there');
 
   const signedIn=await fixture(t,{dispatch:()=>({json:{accountId:'owner',version:1,profile:{},profileSyncEnabled:true}}),
     extension:message=>message.type==='orbit-installed-ping'?{installed:true,edition:'store',signedIn:true}:{ok:true}});

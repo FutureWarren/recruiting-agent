@@ -196,7 +196,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel('Account',{exact:true}).click();
     await click('link','Profile');
-    await page.getByRole('heading',{name:'Your recruiting profile'}).waitFor();
+    await page.locator('.profile-hero h1').waitFor();
     await page.getByText('On file · Recruiting resume.pdf',{exact:true}).waitFor();
     await capture('profile-mobile');
     await page.setViewportSize({width:1280,height:860});await capture('profile-desktop');

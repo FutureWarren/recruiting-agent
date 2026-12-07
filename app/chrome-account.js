@@ -58,12 +58,12 @@ export async function chromeView(ctx) {
   const done=el('div',{class:'chrome-done',hidden:true},
     el('p',{class:'chrome-done-title'},'Chrome is connected.'),
     muted('Your profile now syncs. Edit it below or any time on Orbit. You can close this tab.'));
-  const editor=applicationProfileEditor(ctx);
-  editor.hidden=true;
+  // Created once Chrome is connected, so it reads the version sharing left.
+  const editorSlot=el('div',{class:'chrome-editor'});
   const actions=el('div',{class:'actions'},button,install);
   const showConnected=()=>{
     actions.hidden=true;status.hidden=true;done.hidden=false;
-    editor.hidden=false;editor.open=true;
+    if(!editorSlot.firstChild)editorSlot.append(applicationProfileEditor(ctx));
   };
   button.addEventListener('click',async()=>{
     if(button.disabled)return;
@@ -79,7 +79,7 @@ export async function chromeView(ctx) {
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
         el('li',{},'Orbit never clicks Submit.')),
       actions,status,done),
-    editor);
+    editorSlot);
   // Already signed in: say so instead of asking again.
   storeMessage(extensionId,'orbit-installed-ping').then(reply=>{
     if(ctx.signal.aborted)return;

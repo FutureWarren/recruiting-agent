@@ -57,9 +57,6 @@ h3{font-size:15px}
 .field{display:grid;gap:6px;margin:0 0 14px;font-weight:550;font-size:13px}
 .field input,.field textarea,.field select{width:100%;min-width:0;padding:9px 11px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink)}
 .field textarea{resize:vertical}
-.application-profile form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin-top:18px}
-.application-profile .actions{grid-column:1/-1}
-@media(max-width:600px){.application-profile form{grid-template-columns:1fr}}
 .primary,.secondary,.card button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:36px;padding:8px 14px;border-radius:8px;font-size:13px;line-height:1.4;font-weight:550;text-decoration:none}
 .primary,.card .primary{color:var(--ink-contrast);background:var(--ink);border:1px solid transparent}
 .secondary,.card button{color:var(--ink);background:transparent;border:1px solid var(--border-strong)}
@@ -148,3 +145,39 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .chrome-points li{padding-left:22px;position:relative;line-height:1.5}
 .chrome-points li::before{content:'';position:absolute;left:4px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--signal,#5c5cf2)}
 .chrome-done-title{margin:0;font-weight:600;font-size:16px}
+
+/* Profile: grouped lists, like Settings. */
+.connection-page.profile-page{max-width:640px;margin-inline:auto}
+.list-form{display:block;margin:0}
+.profile-hero{display:grid;justify-items:center;gap:4px;margin:8px 0 6px;text-align:center}
+.profile-avatar{display:grid;place-items:center;width:76px;height:76px;margin-bottom:8px;border-radius:50%;background:linear-gradient(180deg,#a1a1aa,#71717a);color:#fff;font-size:28px;font-weight:600;letter-spacing:.02em}
+.profile-hero h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em}
+.profile-hero p{margin:0;color:var(--ink-2);font-size:15px}
+.list-group{margin:30px 0 0}
+.list-group .list-title{margin:0 0 7px 16px;color:var(--ink-2);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.list-rows{overflow:hidden;border-radius:12px;background:var(--surface);box-shadow:0 0 0 .5px var(--border)}
+.list-row{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;min-height:48px;padding:0 16px;cursor:text}
+.list-row+.list-row::before{content:'';position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--border)}
+.list-row:focus-within{background:var(--surface-2)}
+.list-label{color:var(--ink);font-size:15px;white-space:nowrap}
+.list-rows .list-row input,.list-rows .list-row textarea{width:100%;min-height:0;margin:0;padding:13px 0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:15px;text-align:right;outline:none}
+.list-rows .list-row input::placeholder,.list-rows .list-row textarea::placeholder{color:var(--ink-3)}
+.list-row:has(textarea){grid-template-columns:1fr;gap:0;padding-top:12px}
+.list-rows .list-row textarea{field-sizing:content;min-height:1.45em;padding:4px 0 12px;text-align:left;resize:none;line-height:1.45}
+.list-note{margin:7px 16px 0;color:var(--ink-2);font-size:12.5px;line-height:1.45}
+.list-rows p.list-value{margin:0;color:var(--ink);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-row:has(.file-pick){grid-template-columns:minmax(0,1fr) auto;cursor:default}
+.file-pick{position:relative;justify-self:end}
+.file-pick input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.list-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:18px;margin:30px 0 0}
+.list-actions:not(:has(> :not([hidden]))){display:none}
+.list-status:empty{display:none}
+.profile-page .list-status{text-align:center}
+.list-actions:empty{display:none}
+.list-actions .primary.pill{min-width:150px;min-height:44px;padding:10px 26px;border-radius:999px;font-size:15px}
+.text-button{display:inline-flex;align-items:center;min-height:0;padding:6px 2px;border:0;background:none;color:var(--accent-ink,#4646c8);font:inherit;font-size:15px;font-weight:500;text-decoration:none;cursor:pointer}
+.text-button:disabled{opacity:.4;cursor:default}
+.text-button.destructive{color:#d70015}
+.list-status{min-height:1.4em;margin:10px 0 0;color:var(--ink-2);font-size:13px}
+.list-status[data-error="true"]{color:#d70015}
+.list-danger{margin:40px 0 8px;text-align:center}

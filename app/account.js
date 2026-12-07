@@ -2,34 +2,91 @@ import { api } from './api.js';
 import { resumeEditor } from './resume-editor.js';
 import { applicationContact, readFirstRun, saveFirstRunProfile } from './first-run.js';
 import { browserConnection } from './browser-connection.js';
-import { applicationProfileEditor } from './application-profile.js';
+import { applicationProfileEditor, group, row } from './application-profile.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx,applicationId=null,section=null) {
   let expectedProfile=structuredClone(ctx.profile);
-  const name=input(ctx.profile.name || ctx.account.name || ctx.account.displayName,{required:true, maxlength:160});
-  let { email, emailValues }=applicationContact(ctx,Boolean(applicationId));
+  const shared=Boolean(ctx.config.releaseId || ctx.config.storeExtensionId);
+  const textarea=(value,placeholder)=>area(value,{maxlength:2000,rows:1,placeholder});
   const intake=readFirstRun(ctx,'opportunity');
-  const goal=area(ctx.profile.goal || intake.interest,{maxlength:2000,rows:3,placeholder:'What roles or teams interest you?'});
-  const preferences=area(ctx.profile.preferences || (intake.school?'School: '+intake.school:''),{maxlength:2000,rows:3,placeholder:'Location, industries or how you like to write'});
-  const resumeBlock=el('section',{class:'card settings-card',id:'profile-resume'},el('h2',{},'Resume'),...resumeEditor(ctx).fields);
-  if(section==='resume')requestAnimationFrame(()=>{if(!ctx.signal.aborted)resumeBlock.querySelector('input[type=file]')?.focus();});
-  return el('div',{class:'connection-page'},applicationId ? link('Back to task','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
-    h('Your recruiting profile','Orbit uses your details to prepare applications and personalize outreach.'),
-    el('div',{class:'profile-columns'},el('section',{class:'card settings-card'},el('h2',{},'Personal details'),field('Your name',name),field('Application email',email),field('Recruiting goal',goal),field('Preferences',preferences),action('Save profile',async()=>{
-      if(!name.reportValidity() || !email.reportValidity() || !goal.reportValidity()) return;
-      await saveFirstRunProfile(ctx,{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),...emailValues()},expectedProfile);
-      if(ctx.signal.aborted)return;
-      announce('Profile saved.'); location.hash=applicationId?'task/'+applicationId:'home';
-    })),resumeBlock),ctx.config.releaseId || ctx.config.storeExtensionId?applicationProfileEditor(ctx,{onCleared:async()=>{
-      const current=await api('/api/workspace/profile',{signal:ctx.signal});
-      if(ctx.signal.aborted)return;
-      Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
-      ctx.applicationEmail=current.applicationEmail || '';ctx.profileSaved?.(current);
-      name.value=current.profile.name || '';
-      const contact=applicationContact(ctx,Boolean(applicationId));
-      email.replaceWith(contact.email);email=contact.email;emailValues=contact.emailValues;
-    }}):null);
+  const goal=textarea(ctx.profile.goal || intake.interest,'Roles or teams you want');
+  const preferences=textarea(ctx.profile.preferences || (intake.school?'School: '+intake.school:''),'Location, industries, writing style');
+  // Without the shared application details, name and email live here.
+  const name=input(ctx.profile.name || ctx.account.name || ctx.account.displayName,{required:true,maxlength:160,autocomplete:'name'});
+  let {email,emailValues}=applicationContact(ctx,Boolean(applicationId));
+  const resume=resumeEditor(ctx);
+  const resumeState=resume.fields[0];
+  resumeState.classList.add('list-value');
+  const picker=el('label',{class:'text-button file-pick'},'Upload',resume.file);
+  resume.file.addEventListener('change',async()=>{
+    try{if(await resume.uploadSelected())announce('Resume uploaded.');}
+    catch(error){announce(error.message,true);}
+  });
+  const editor=shared?applicationProfileEditor(ctx,{embedded:true,onCleared:async()=>{
+    const current=await api('/api/workspace/profile',{signal:ctx.signal});
+    if(ctx.signal.aborted)return;
+    Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
+    ctx.applicationEmail=current.applicationEmail || '';ctx.profileSaved?.(current);
+    name.value=current.profile.name || '';
+    const contact=applicationContact(ctx,Boolean(applicationId));
+    email.replaceWith(contact.email);email=contact.email;emailValues=contact.emailValues;
+    hero.querySelector('h1').textContent=displayName();
+  }}):null;
+  let personalDirty=false;
+  // With the shared details, name and email come from them and aren't shown here.
+  const personal=editor?[goal,preferences]:[goal,preferences,name,email];
+  for(const control of personal)control.addEventListener('input',()=>{personalDirty=true;});
+  const displayName=()=>ctx.profile.name || ctx.account.name || ctx.account.displayName || 'Profile';
+  const initials=value=>value.split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('').toUpperCase() || 'O';
+  const hero=el('header',{class:'profile-hero'},
+    el('span',{class:'profile-avatar','aria-hidden':'true'},initials(displayName())),
+    el('h1',{},displayName()),
+    el('p',{},ctx.account.email || ''));
+  const status=el('p',{role:'status',class:'list-status'});
+  const save=el('button',{type:'button',class:'primary pill'},'Save');
+  save.addEventListener('click',async()=>{
+    if(save.disabled)return;
+    if(personal.some(control=>!control.reportValidity()))return;
+    save.disabled=true;status.textContent='Saving…';status.dataset.error='false';
+    try{
+      const detailsChanged=Boolean(editor?.isDirty());
+      if(editor && !await editor.save()){status.textContent='';return;}
+      // Saving application details also renames the account; start from that.
+      if(detailsChanged){
+        const current=await api('/api/workspace/profile',{signal:ctx.signal});
+        if(ctx.signal.aborted)return;
+        Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
+        ctx.profileSaved?.(current);
+      }
+      if(personalDirty){
+        const values=editor
+          ?{name:ctx.profile.name || displayName(),goal:goal.value.trim(),preferences:preferences.value.trim()}
+          :{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),...emailValues()};
+        await saveFirstRunProfile(ctx,values,expectedProfile);
+        if(ctx.signal.aborted)return;
+        expectedProfile=structuredClone(ctx.profile);personalDirty=false;
+      }
+      hero.querySelector('h1').textContent=displayName();
+      hero.querySelector('.profile-avatar').textContent=initials(displayName());
+      status.textContent='Saved.';announce('Profile saved.');
+      // Back to where the person came from, as before.
+      location.hash=applicationId?'task/'+applicationId:'home';
+    }catch(error){if(!ctx.signal.aborted){status.textContent=error.message;status.dataset.error='true';}}
+    finally{save.disabled=false;}
+  });
+  if(section==='resume')requestAnimationFrame(()=>{if(!ctx.signal.aborted)resume.file.focus();});
+  const resumeGroup=el('section',{class:'list-group',id:'profile-resume'},el('h2',{class:'list-title'},'Resume'),
+    el('div',{class:'list-rows'},el('div',{class:'list-row'},resumeState,picker)),
+    el('p',{class:'list-note'},'PDF or Word, up to 5 MB. Orbit writes from it and attaches it where you allow.'));
+  return el('div',{class:'connection-page profile-page'},
+    applicationId ? link('‹ Back to task','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
+    hero,
+    editor || group('About you',[row('Name',name),row('Email',email)]),
+    group('Job search',[row('Goal',goal),row('Preferences',preferences)],'Orbit uses these to find roles and write outreach.'),
+    resumeGroup,
+    el('div',{class:'list-actions'},save),status,
+    editor?el('div',{class:'list-danger'},editor.removeButton):null);
 }
 
 function appearanceSettings(appearance) {
