@@ -94,3 +94,12 @@ test('the old profile page sends people to the account profile',async t=>{
   await page.goto(server.base+'/apply/profile/');
   await page.waitForURL(url=>url.pathname==='/app/' && url.hash==='#profile');
 });
+
+test('footer and privacy links point at the account profile',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  for(const file of ['dist-web/index.html','dist-web/pricing/index.html','dist-web/chrome/privacy/index.html']){
+    const html=await readFile(file,'utf8');
+    assert.ok(!html.includes('href="/apply/profile/"'),file);
+    assert.ok(html.includes('href="/app/#profile"'),file);
+  }
+});

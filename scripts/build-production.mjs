@@ -85,6 +85,22 @@ try {
   }
   // Version the homepage against the final assets, including staging's same-origin services.
   await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
+  if (webFirst) {
+    // Footer and privacy links go straight to the account profile page.
+    const pointToAccountProfile = async dir => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) await pointToAccountProfile(path);
+        else if (entry.name.endsWith('.html') && path !== join(staging, 'apply/profile/index.html')) {
+          const html = await readFile(path, 'utf8');
+          if (html.includes('href="/apply/profile/"')) await writeFile(path, html
+            .replaceAll('href="/apply/profile/">Application profile</a>', 'href="/app/#profile">Profile</a>')
+            .replaceAll('href="/apply/profile/"', 'href="/app/#profile"'));
+        }
+      }
+    };
+    await pointToAccountProfile(staging);
+  }
   const files = [];
   async function collect(dir, prefix = '') {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
