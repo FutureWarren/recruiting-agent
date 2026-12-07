@@ -274,6 +274,7 @@ async function route() {
     else if(name==='profile' && id==='resume')content=await profileView(ctx,null,'resume');
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await prompter(ctx);
+    else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
     if(signal.aborted)return;
@@ -324,6 +325,8 @@ async function boot(providerSignIn=false) {
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
+    if(config.storeExtensionId)await (await import('./chrome-account.js')).chooseBrowserExtension(config);
+    if(revision!==bootVersion)return;
     publicAuth=auth;
     if(config.browserSessionEnabled)await restoreBrowserSession(providerSignIn===true || linkedInSignIn===true);
     if(revision!==bootVersion)return;

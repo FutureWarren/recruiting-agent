@@ -2,21 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="theme-color" content="#f5f5f0" />
-    <title>Orbit for Chrome Privacy Policy — Orbit</title><meta name="description" content="How Orbit for Chrome handles your application profile, resumes, job list and the optional AI features." />
+    <title>Orbit for Chrome Privacy Policy — Orbit</title><meta name="description" content="How Orbit for Chrome handles your application profile, resumes, job list, Outreach tasks and the optional AI features." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%2317171c' stroke-width='6'/%3E%3Ccircle cx='32' cy='10' r='7' fill='%235c5cf2'/%3E%3C/svg%3E" /><link rel="stylesheet" href="/site.css" />
   </head>
   <body>
     <header class="shell topbar"><a class="brand" href="/"><span class="orbit-mark" aria-hidden="true"></span>Orbit</a><nav class="nav" aria-label="Primary navigation"><a href="/pricing/">Pricing</a><a href="/support/">Support</a><a class="primary" href="/#download">Download</a></nav></header>
     <main class="legal-wrap">
-      <div class="eyebrow">Legal</div><h1>Orbit for Chrome Privacy Policy</h1><div class="updated">Effective and last updated December 3, 2026</div>
+      <div class="eyebrow">Legal</div><h1>Orbit for Chrome Privacy Policy</h1><div class="updated">Effective and last updated December 7, 2026</div>
       <article class="legal-card">
-        <p>Angelic, the operator of Orbit ("Orbit," "we" or "us"), provides Orbit for Chrome. This policy covers the standalone extension prepared for distribution in the Chrome Web Store. The account-connected internal preview is a separate edition: its Web workspace, profile synchronization, selected LinkedIn pages and Gmail actions are described in the <a href="/privacy/#connected-workspace">connected workspace notice</a>. The local-only statements below apply to the standalone edition.</p>
-        <p>Orbit for Chrome helps you fill and track your own job applications and ask for referrals. In short:</p>
+        <p>Angelic, the operator of Orbit ("Orbit," "we" or "us"), provides Orbit for Chrome. This policy covers the extension as distributed in the Chrome Web Store. Orbit's website and account are also covered by the <a href="/privacy/#connected-workspace">connected workspace notice</a>.</p>
+        <p>Orbit for Chrome is an AI job-search agent that works in your own browser: it fills and tracks your job applications and, when you start an Outreach task, researches the people you want to contact and writes email drafts for you. In short:</p>
         <ul>
-          <li>Your profile, resumes, saved answers and job list are stored in Chrome on your computer. There is no Orbit account, analytics or advertising in this extension.</li>
+          <li>Your profile, resumes, saved answers and job list are stored in Chrome on your computer. There is no analytics or advertising in this extension.</li>
           <li>Employers receive what you fill into their application forms.</li>
-          <li>Orbit never clicks an employer's final Submit button and never ticks a consent or terms box for you. You review and submit every application yourself.</li>
-          <li>Orbit's server receives data only if you turn on one of the optional AI features. They are off by default and free during the beta.</li>
+          <li>Orbit never clicks an employer's final Submit button for you in the extension and never ticks a consent or terms box for you. You review and submit every application yourself.</li>
+          <li>Outreach needs an Orbit account. When you start an Outreach task, Orbit's agent operates the LinkedIn and Gmail tabs you authorize, with Chrome's debugging banner showing, and saves what it finds and the drafts it writes to your account. It never sends an email for you.</li>
+          <li>Without Outreach, Orbit's server receives data only for account sync (if you sign in) and the optional AI features in Apply, which are off by default and free during the beta.</li>
           <li>Orbit does not sell your data or use it for advertising, credit decisions or any purpose other than helping you apply for jobs.</li>
         </ul>
 
@@ -31,15 +32,32 @@
           <li><strong>Automatically remembered answers.</strong> With "Reuse my answers to repeated questions" on, Orbit keeps up to 300 eligible answers you gave on pages it filled. This memory never includes demographics, identity numbers, criminal history, citizenship, passwords, pay or consent answers. You can clear it in Apply.</li>
           <li><strong>Resume files.</strong> Up to four PDF or Word files, up to 3 MB each. Orbit attaches the one you choose to an employer's resume or CV upload. The AI features never receive the file.</li>
           <li><strong>Job list (Tracker).</strong> For each job you save: its link, title, company, dates, status, which profile fields Orbit filled and how many required fields were left. It does not store your answers.</li>
-          <li><strong>Settings and Autopilot.</strong> Your settings, the boards, links and job titles in your Autopilot plan, and its activity: queued jobs, page changes, times, pause reasons and status.</li>
+          <li><strong>Settings and apply queue.</strong> Your settings, the job links in your apply queue, and its activity: queued jobs, page changes, times, the questions an application is waiting on, and status.</li>
         </ul>
 
+        <h2>Orbit account sign-in</h2>
+        <p>Apply and Tracker work without an account; Outreach needs one. You sign in on Orbit's website, which gives the extension a one-time code. The extension exchanges it for its own device sign-in, which it renews every few minutes while Chrome runs. Your Orbit password and your Google or LinkedIn sign-in never reach the extension. While signed in, the extension keeps a connection to Orbit's relay server so that Orbit's agent can work in the tabs you authorize (see Outreach below); it does nothing in your browser until you start a task.</p>
+        <p>While signed in, these fourteen details sync between Chrome and your Orbit account: first and last name, email, phone, city, state, country, school, degree, major, graduation year, and LinkedIn, GitHub and portfolio links. A change on Orbit's website updates Chrome, and a change saved in Chrome updates your account. Everything else listed above, including work eligibility answers, voluntary self-identification, resumes, saved answers, languages, your job list and apply queue, stays in Chrome on your computer.</p>
+        <p>Sign out in Apply → Profile to stop syncing and disconnect the extension from your account; the details already in Chrome stay there. You can turn sharing off or delete the account copy on Orbit's website.</p>
+
+        <h2 id="outreach">Outreach: Orbit's agent in your browser</h2>
+        <p>When you ask for it, Orbit's agent operates your browser the way a person would:</p>
+        <ul>
+          <li><strong>Which tabs.</strong> In the Outreach tab of the side panel (or on Orbit's website) you authorize LinkedIn and Gmail. Orbit opens one new tab for each, in a tab group labeled "Orbit". The agent works only in tabs Orbit opened this way, never in your other tabs, and Orbit does not scan your existing tabs.</li>
+          <li><strong>How.</strong> Orbit uses Chrome's debugger access on those tabs to read the page and to click, type and scroll. Chrome shows its "started debugging this browser" banner whenever Orbit is in control. <strong>Stop &amp; disconnect</strong> in the side panel, or Stop on Orbit's website, ends browser control at once. Closing an Orbit tab ends control of that tab.</li>
+          <li><strong>What it does.</strong> For the companies or people you name in a task, the agent searches LinkedIn, reads the public profiles it finds (such as name, title, company, school and location) and writes personalized email drafts in your Gmail. It never sends an email, connection request or message for you: drafts wait in Gmail for you to review and send.</li>
+          <li><strong>What Orbit's server receives.</strong> The pages the agent works on pass through Orbit's relay to Orbit's server, which runs the agent. Orbit keeps in your account the people the agent found (name, title, company, profile link, any work email found) and the drafts it wrote, so you can review them on Orbit's website. To write a draft, Orbit's server sends the person's profile details and your goal to the AI model described below.</li>
+          <li><strong>Applications.</strong> If you use Orbit's website to apply for you, the agent fills the application in a tab you authorize, and clicks Submit only after you approve the reviewed form on Orbit's website.</li>
+          <li><strong>Apply in the side panel.</strong> When you click Fill, Orbit may use the same debugger access on that application tab, on your computer, to choose options in dropdowns that ignore ordinary input. Nothing from that is sent to Orbit.</li>
+        </ul>
+        <p>LinkedIn's and Google's own terms and privacy policies apply to your use of those services.</p>
         <h2>What Orbit reads on websites</h2>
         <ul>
           <li><strong>The tab you are viewing.</strong> Orbit reads the address and title of the active tab, on your computer, to decide whether it looks like a job application and to offer Fill and Save there. It does not send them anywhere or keep a history of them. Only jobs you save are kept, in your Tracker.</li>
           <li><strong>Application forms.</strong> When you click <strong>Fill current application</strong>, Chrome asks you to allow that job site. Orbit then reads the form's labels, field types and existing values, and fills fields that match your profile or saved answers. With <strong>Fill each new page as I continue</strong> on, it keeps filling the next pages of the same application as you continue.</li>
-          <li><strong>Orbit's profile page.</strong> If you prepare your details on Orbit's <a href="/apply/profile/">application profile page</a> and click <strong>Import from this page</strong> in Orbit, Chrome asks you to allow orbit-reaches.com. Orbit then reads only the details you prepared there with <strong>Use in Orbit</strong>, and shows them for you to review before saving.</li>
-          <li><strong>Autopilot.</strong> If you start an Autopilot plan, Chrome asks you to allow the sites in that plan. While Chrome is running, Orbit checks the first page of the employer job boards you listed, at most every 15 minutes, and opens matching jobs (or the job links you listed) in background tabs to fill them. Every application stops at Review for you to check and submit. You can stop the plan at any time.</li>
+          <li><strong>LinkedIn and Gmail.</strong> Only in tabs you authorized for an Outreach task, as described above.</li>
+          <li><strong>Orbit's profile page.</strong> Orbit for Chrome does not read Orbit's website. When you are signed in, the details you edit on your <a href="/apply/profile/">Orbit profile page</a> reach Chrome through account sync, as described above.</li>
+          <li><strong>Apply queue.</strong> When you add a job to the apply queue, Chrome asks you to allow that job's site. While Chrome is running, Orbit opens each queued job in a background tab to fill it. It does not search job boards. An answer you give in the queue is saved with your profile's question answers on this computer and used for the applications that ask that question. Every application stops before Submit for you to check and submit; after you click in a queued application's tab, Orbit checks whether the page shows the employer's confirmation and, if it does, marks the job applied in your Tracker. You can remove a job from the queue at any time.</li>
         </ul>
 
         <h2>What employers receive</h2>
@@ -69,12 +87,14 @@
         <h3>What the server keeps for both features</h3>
         <p>With each AI request your browser sends a random install number created on your computer. Orbit's server uses it and your IP address only to limit how often one installation or network can ask: it counts requests over the past hour in memory and never stores them with the content of a request. The server also counts how many AI requests it handled each day, without any information about who made them. As with any website, the provider hosting Orbit's server may record technical connection data, such as IP addresses, in its access logs for security and operations.</p>
 
-        <h2>Referral help</h2>
-        <p>For a job saved in Tracker, <strong>Ask for a referral</strong> builds a LinkedIn people search link from the company name, and from your school's name if you choose the alumni search. LinkedIn opens in a new tab only when you click the link, and LinkedIn's privacy policy applies there. Orbit doesn't read LinkedIn pages, contact anyone or send messages. The referral note is written on your computer from your first name, school, the job title and the company; it is copied only when you click <strong>Copy note</strong>. If you correct the company name, the correction is saved with that job in your Tracker.</p>
+        <h2>From a saved job to Outreach</h2>
+        <p>For a job saved in Tracker, <strong>Find people at</strong> opens Outreach on Orbit's website for that company. If you choose <strong>Link job</strong>, only that job's title, company and link are shared with your Orbit account, never your form answers or profile; <strong>Open without linking</strong> shares nothing but the company name you see.</p>
 
         <h2>What Orbit never does</h2>
         <ul>
-          <li>Click an employer's final Submit button, or tick consent, terms, sign-up or authorization boxes for you.</li>
+          <li>Click an employer's final Submit button without your approval, or tick consent, terms, sign-up or authorization boxes for you.</li>
+          <li>Send an email, LinkedIn message or connection request for you.</li>
+          <li>Control a tab it did not open for a task you started, or act in your browser when you have not started a task.</li>
           <li>Sell or rent your data, or use it for advertising, creditworthiness or lending.</li>
           <li>Ask for or store your passwords for employer sites.</li>
           <li>Run code downloaded from a server. All of Orbit's code ships in the extension.</li>
@@ -86,6 +106,7 @@
           <li>In the application profile, <strong>Clear saved profile and answers</strong> removes your profile, preferences, languages and exact answers. A resume's <strong>Remove</strong> button deletes that file. <strong>Clear saved answers</strong> in Apply clears remembered answers. Tracker removes a saved job. Delete any profile file you exported yourself separately.</li>
           <li>Turn off an AI feature at any time in Apply. Orbit's server keeps nothing from "Let AI finish each page"; AI matching keeps only question fingerprints and matched profile details, as described above.</li>
           <li>Removing the extension deletes everything Orbit stored in Chrome.</li>
+          <li>If you signed in, the shared details, and the people and drafts from your Outreach tasks, stay in your Orbit account until you delete them on Orbit's website. Removing the extension or signing out does not delete that copy. Drafts in your Gmail stay there until you delete them.</li>
           <li>A draft you saved on Orbit's application profile page stays in that browser until you choose <strong>Delete saved draft</strong> there.</li>
         </ul>
 

@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { action, el, field, input, muted } from './ui.js';
+import { el } from './ui.js';
+import { notifyStoreExtension } from './chrome-account.js';
 import { AUTOFILL_FIELD_LABELS, AUTOFILL_FIELD_LIMITS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 
 // This is the shared account contract. Eligibility answers and local résumé files
@@ -8,6 +9,29 @@ export const ACCOUNT_APPLICATION_FIELDS = Object.freeze([
   'firstName','lastName','email','phone','city','school','major','graduationYear',
   'linkedin','github','portfolio','degree','country','state'
 ]);
+// How the page groups them, like a Settings list.
+const GROUPS = [
+  ['Name',['firstName','lastName']],
+  ['Contact',['email','phone']],
+  ['Location',['city','state','country']],
+  ['Education',['school','degree','major','graduationYear']],
+  ['Links',['linkedin','github','portfolio']]
+];
+const TYPES = {email:'email',phone:'tel',linkedin:'url',github:'url',portfolio:'url'};
+const AUTOCOMPLETE = {firstName:'given-name',lastName:'family-name',email:'email',phone:'tel',city:'address-level2',state:'address-level1',country:'country-name'};
+const PLACEHOLDERS = {linkedin:'linkedin.com/in/…',github:'github.com/…',portfolio:'https://…',graduationYear:'2027'};
+
+/** One labelled row of a grouped list. */
+export function row(label,control) {
+  return el('label',{class:'list-row'},el('span',{class:'list-label'},label),control);
+}
+/** A titled, rounded group of rows with an optional footnote. */
+export function group(title,rows,note) {
+  return el('section',{class:'list-group'},
+    title?el('h2',{class:'list-title'},title):null,
+    el('div',{class:'list-rows'},...rows),
+    note?el('p',{class:'list-note'},note):null);
+}
 
 function prepareInChrome(extensionId, expectedAccountId, expectedVersion) {
   if (!/^[a-p]{32}$/.test(extensionId || '') || !window.chrome?.runtime?.sendMessage) {
@@ -26,84 +50,112 @@ function prepareInChrome(extensionId, expectedAccountId, expectedVersion) {
   });
 }
 
-export function applicationProfileEditor(ctx,{onCleared}={}) {
-  const status=el('p',{role:'status',class:'muted'});
-  const content=el('div',{});
-  const details=el('details',{class:'card settings-card application-profile'},
-    el('summary',{},'Application details shared with Chrome'),
-    muted('Saving stores these reviewed contact and education details in your account and enables sharing with your paired Orbit extension. Review them again in Chrome before using them on applications.'),content,status);
+/**
+ * The account's application details as a grouped list. With `embedded`, the
+ * page shows one Save for everything, calls `editor.save()`, and places
+ * `editor.removeButton` itself.
+ */
+export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const inPanel=self!==top;
-  let loaded=false,dirty=false,mutating=false,snapshot;
+  const status=el('p',{role:'status',class:'list-status'});
   const controls=new Map();
-  const form=el('form',{'aria-label':'Shared application details'});
-  for(const key of ACCOUNT_APPLICATION_FIELDS){
-    const control=input('',{maxlength:AUTOFILL_FIELD_LIMITS[key],type:key==='email'?'email':'text',autocomplete:'off'});
+  let dirty=false,mutating=false,snapshot;
+  const groups=GROUPS.map(([title,keys])=>group(title,keys.map(key=>{
+    const control=el('input',{maxlength:AUTOFILL_FIELD_LIMITS[key],type:TYPES[key] || 'text',autocomplete:AUTOCOMPLETE[key] || 'off',
+      placeholder:PLACEHOLDERS[key] || '',name:key,...(key==='graduationYear'?{inputmode:'numeric'}:{})});
     controls.set(key,control);
-    form.append(field('Application '+AUTOFILL_FIELD_LABELS[key].toLowerCase(),control));
-  }
-  const save=el('button',{type:'submit',class:'primary'},'Save and share application details');
-  const sync=action('Review in Orbit for Chrome',async()=>{
-    if(inPanel || dirty || !snapshot || snapshot.profileSyncEnabled===false || !ctx.config.extensionId)return;
-    const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
-    if(ctx.signal.aborted)return;
-    if(result.version!==snapshot.version || (ctx.config.releaseId && result.releaseId!==ctx.config.releaseId))
-      throw Error('Orbit has different saved details or needs an update. Reload the saved details and reconnect Chrome.');
-    status.textContent='Ready to review in Orbit for Chrome. Open Apply → Your application profile and save the reviewed details there.';
-  },true);
-  const reload=action('Reload saved details',async()=>{
-    if(dirty && !confirm('Replace the unsaved application details in this form with your saved account version?'))return;
-    await load();
-  },true);
-  const clear=action('Clear account application details',async()=>{
-    if(!snapshot || mutating)return;
-    if(!confirm('Clear the application details stored in your Orbit account and stop sharing them with Chrome? Your saved profile and answers in Chrome must be cleared separately in Apply.'))return;
-    mutating=true;save.disabled=true;update();
-    try{
-      const result=await api('/api/workspace/application-profile',{method:'DELETE',body:{expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
-      if(ctx.signal.aborted)return;
-      accept(result);
-      status.textContent='Account application details cleared. Profile sharing is paused. Clear the saved profile separately in Chrome if you also want to remove that local copy.';
-      try{await onCleared?.();}catch{status.textContent+=' Reload this page to refresh the other account fields.';}
-    }catch(error){if(!ctx.signal.aborted)status.textContent=error.status===409?'These details changed elsewhere. Reload saved details and review them before clearing.':error.message;}
-    finally{mutating=false;save.disabled=false;update();}
-  },true);
-  const update=()=>{sync.disabled=inPanel || mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false || !ctx.config.extensionId;clear.disabled=mutating || !snapshot;};
-  form.addEventListener('input',()=>{dirty=true;update();status.textContent='Save these edits before reviewing them in Chrome.';});
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(save.disabled || !snapshot || !form.reportValidity())return;
-    mutating=true;save.disabled=true;update();status.textContent='Saving application details…';
-    try {
-      const validated=validateAutofillProfile(Object.fromEntries([...controls].map(([key,control])=>[key,control.value])));
-      const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.map(key=>[key,validated[key]]));
-      const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
-      if(ctx.signal.aborted)return;
-      accept(result);status.textContent='Application details saved to your Orbit account. Profile sharing is enabled for your paired Chrome extension.';
-    }catch(error){if(!ctx.signal.aborted)status.textContent=error.status===409?'Your application details changed elsewhere. Your edits are still here. Reload saved details before saving again.':error.message;}
-    finally{mutating=false;save.disabled=false;update();}
-  });
-  form.append(el('div',{class:'actions'},save,inPanel
-    ?el('a',{class:'secondary',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open application details in a browser tab')
-    :sync,reload),clear);
+    return row(AUTOFILL_FIELD_LABELS[key],control);
+  })));
+  groups.at(-1).append(el('p',{class:'list-note'},'Orbit fills applications with these. They sync to Orbit for Chrome.'));
+  const form=el('form',{class:'list-form','aria-label':'Application details'},...groups);
+  const save=el('button',{type:'submit',class:'primary pill'},'Save');
+  const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
+  const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
+  const remove=el('button',{type:'button',class:'text-button destructive'},'Delete from account');
+  const say=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
+  const update=()=>{
+    save.disabled=mutating || !snapshot;
+    sync.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
+    remove.disabled=mutating || !snapshot;
+  };
   function accept(result){
     if(result?.accountId!==ctx.owner || !Number.isSafeInteger(result.version) || !result.profile)
       throw Error('Orbit could not verify these application details for your signed-in account.');
     const profile=validateAutofillProfile(result.profile);
     snapshot=result;
     for(const [key,control] of controls)control.value=profile[key];
-    dirty=false;update();
+    dirty=false;reload.hidden=true;update();
   }
   async function load(){
-    status.textContent='Loading your saved application details…';
     try{
       const result=await api('/api/workspace/application-profile',{signal:ctx.signal});
       if(ctx.signal.aborted)return;
-      accept(result);content.replaceChildren(form);loaded=true;
-      status.textContent=result.profileSyncEnabled===false
-        ?'Profile sharing is paused. Save and share these details when you want your paired Chrome extension to review them again.'
-        :'These details belong to your signed-in Orbit account. Each Chrome profile reviews changes before using them.';
-    }catch(error){if(!ctx.signal.aborted)status.textContent=error.status===404?'Shared application details are unavailable in this workspace.':error.message;}
+      accept(result);
+      say(result.profileSyncEnabled===false?'Sharing with Chrome is off. Save to turn it back on.':'');
+    }catch(error){
+      if(!ctx.signal.aborted){say(error.status===404?'Application details aren’t available here.':error.message,true);if(snapshot)reload.hidden=false;}
+    }
   }
-  details.addEventListener('toggle',()=>{if(details.open && !loaded)void load();});
-  return details;
+  /** Saves if there is anything to save. Resolves true when saved or unchanged. */
+  async function submit(){
+    if(!snapshot || mutating)return false;
+    if(!dirty)return true;
+    if(!form.reportValidity())return false;
+    mutating=true;update();say('Saving…');
+    try {
+      const validated=validateAutofillProfile(Object.fromEntries([...controls].map(([key,control])=>[key,control.value])));
+      const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.map(key=>[key,validated[key]]));
+      const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
+      if(ctx.signal.aborted)return false;
+      accept(result);say('Saved.');
+      notifyStoreExtension(ctx);
+      return true;
+    }catch(error){
+      if(ctx.signal.aborted)return false;
+      if(error.status===409){reload.hidden=false;say('Changed somewhere else. Your edits are still here. Choose Reload to see the latest.',true);}
+      else say(error.message,true);
+      return false;
+    }finally{mutating=false;update();}
+  }
+  form.addEventListener('input',()=>{dirty=true;update();if(status.dataset.error!=='true')say('');});
+  form.addEventListener('submit',event=>{event.preventDefault();void submit();});
+  reload.addEventListener('click',async()=>{
+    if(dirty && !confirm('Replace your edits with the latest saved details?'))return;
+    await load();
+  });
+  sync.addEventListener('click',async()=>{
+    if(sync.disabled || !ctx.config.extensionId)return;
+    try{
+      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
+      if(ctx.signal.aborted)return;
+      if(result.version!==snapshot.version || (ctx.config.releaseId && result.releaseId!==ctx.config.releaseId))
+        throw Error('Orbit has different saved details or needs an update. Reload and reconnect Chrome.');
+      say('Ready in Chrome. Open Orbit → Profile to review and save.');
+    }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
+  });
+  remove.addEventListener('click',async()=>{
+    if(!snapshot || mutating)return;
+    if(!confirm('Delete your application details from your Orbit account? Chrome stops syncing and keeps its own copy until you clear it there.'))return;
+    mutating=true;update();
+    try{
+      const result=await api('/api/workspace/application-profile',{method:'DELETE',body:{expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
+      if(ctx.signal.aborted)return;
+      accept(result);
+      say('Deleted from your account. Sharing with Chrome is off.');
+      try{await onCleared?.();}catch{say('Deleted from your account. Reload this page to refresh your other details.');}
+    }catch(error){if(!ctx.signal.aborted){if(error.status===409)reload.hidden=false;say(error.status===409?'Changed somewhere else. Reload, then try again.':error.message,true);}}
+    finally{mutating=false;update();}
+  });
+  const node=el('div',{class:'application-profile'},form,
+    el('div',{class:'list-actions'},embedded?null:save,inPanel
+      ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
+      :sync,reload),status,
+    embedded?null:el('div',{class:'list-danger'},remove));
+  if(!embedded)save.addEventListener('click',event=>{event.preventDefault();void submit();});
+  node.save=submit;
+  node.isDirty=()=>dirty;
+  node.removeButton=remove;
+  update();
+  void load();
+  return node;
 }

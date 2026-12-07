@@ -116,16 +116,15 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
     await page.getByRole('button',{name:'Write a custom search'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
-    await page.getByLabel('Your name').fill('Test Student');
-    await page.getByLabel('Recruiting goal').fill('Build a network');
-    const resumeInput=page.getByLabel('PDF or Word');
-    const help=await page.locator('#'+await resumeInput.getAttribute('aria-describedby')).innerText();
-    assert.match(help,/selectable text.*DOCX.*typed text.*image-only scans.*DOC files.*your profile.*no email attachment/i);
+    await page.getByLabel('Name',{exact:true}).fill('Test Student');
+    await page.getByLabel('Goal',{exact:true}).fill('Build a network');
+    const resumeInput=page.getByLabel('Upload',{exact:true});
     assert.equal(await resumeInput.getAttribute('accept'),'.pdf,.doc,.docx');
+    await page.getByText(/PDF or Word, up to 5 MB/).waitFor();
+    // Choosing a file uploads it; there is no separate Upload button.
     await resumeInput.setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
-    await page.getByRole('button',{name:'Upload resume'}).click();
     await page.getByText('On file · resume.pdf').waitFor();
-    await page.getByRole('button',{name:'Save profile'}).click();
+    await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.getByLabel('Who do you want to reach?').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save goal'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();

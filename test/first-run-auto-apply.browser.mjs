@@ -196,8 +196,8 @@ test('an applicant can add a missing email from an existing task and return with
   try {
     await f.signIn('#task/'+jobId);
     await f.page.getByRole('link',{name:'Add your profile'}).click();
-    await f.page.getByLabel('Application email').fill('jobs@example.test');
-    await f.button('Save profile').click();
+    await f.page.getByLabel('Email',{exact:true}).fill('jobs@example.test');
+    await f.button('Save').click();
     await f.page.waitForURL('**/#task/'+jobId);
     await f.page.getByRole('heading',{name:'Prepare your application'}).waitFor();
     assert.equal(await f.page.getByRole('link',{name:'Add your profile'}).count(),0);

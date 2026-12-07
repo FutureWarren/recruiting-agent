@@ -13,6 +13,23 @@ import { installWebWorkspace } from './web-first-build.mjs';
 const root = resolve('.');
 const webFirst = process.argv.includes('--web-first');
 const outputDir = webFirst ? 'dist-web' : 'dist';
+// Where the account profile lives. The web workspace build serves /app itself;
+// the static site redirects only once ORBIT_WORKSPACE_ORIGIN names the
+// production workspace, so the live page never points at a missing route.
+const workspaceOrigin = webFirst ? '' : process.env.ORBIT_WORKSPACE_ORIGIN ? new URL(process.env.ORBIT_WORKSPACE_ORIGIN).origin : null;
+if (workspaceOrigin && !workspaceOrigin.startsWith('https://')) throw new Error('ORBIT_WORKSPACE_ORIGIN must be an https:// origin');
+const profileUrl = workspaceOrigin === null ? null : workspaceOrigin + '/app/#profile';
+const profileRedirect = url => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Profile · Orbit</title>
+<meta http-equiv="refresh" content="0; url=${url}">
+<link rel="canonical" href="${url}">
+<script>location.replace(${JSON.stringify(url)})</script>
+<style>body{font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;color:#1d1d1f;background:#fff;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#0066cc}</style>
+</head><body><p>Your profile has moved. <a href="${url}">Open your profile</a></p></body></html>
+`;
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
 const assets = join(staging, 'assets/orbit');
 await mkdir(assets, { recursive: true });
@@ -71,6 +88,25 @@ try {
   }
   // Version the homepage against the final assets, including staging's same-origin services.
   await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
+  if (profileUrl) {
+    // The account profile page replaces the standalone profile editor. Keep
+    // profile-state.mjs and the other modules: /app imports them.
+    await writeFile(join(staging, 'apply/profile/index.html'), profileRedirect(profileUrl));
+    // Footer and privacy links go straight to the account profile page.
+    const pointToAccountProfile = async dir => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) await pointToAccountProfile(path);
+        else if (entry.name.endsWith('.html') && path !== join(staging, 'apply/profile/index.html')) {
+          const html = await readFile(path, 'utf8');
+          if (html.includes('href="/apply/profile/"')) await writeFile(path, html
+            .replaceAll('href="/apply/profile/">Application profile</a>', `href="${profileUrl}">Profile</a>`)
+            .replaceAll('href="/apply/profile/"', `href="${profileUrl}"`));
+        }
+      }
+    };
+    await pointToAccountProfile(staging);
+  }
   const files = [];
   async function collect(dir, prefix = '') {
     for (const entry of await readdir(dir, { withFileTypes: true })) {

@@ -30,6 +30,10 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+        env:
+          # Set this repository variable to the production workspace origin to
+          # redirect /apply/profile/ to its account profile page. Unset keeps the old page.
+          ORBIT_WORKSPACE_ORIGIN: ${{ vars.ORBIT_WORKSPACE_ORIGIN }}
       - run: npm run test:unit
       - run: npx playwright install --with-deps chromium webkit
       - name: Verify production pages, mobile handoff and installer routing (mocked services)

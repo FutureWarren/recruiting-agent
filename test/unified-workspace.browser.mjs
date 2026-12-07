@@ -42,7 +42,7 @@ test('shared application details preserve conflicts and send only an account/ver
   const f=await fixture(t,call=>{
     assert.equal(call.path,'/api/workspace/application-profile');
     if(call.method==='PUT'){
-      assert.equal(call.body.expectedVersion,2);
+      assert.equal(call.body.expectedVersion,snapshot.version);
       assert.equal(call.body.consent,true);
       assert.deepEqual(Object.keys(call.body.profile),profileFields);
       assert.ok(!Object.hasOwn(call.body.profile,'citizenship'));
@@ -58,22 +58,26 @@ test('shared application details preserve conflicts and send only an account/ver
     const {applicationProfileEditor}=await import('/app/application-profile.js');
     document.getElementById('root').append(applicationProfileEditor(window.testContext));
   });
-  await f.page.getByText('Application details shared with Chrome',{exact:true}).click();
-  const first=f.page.getByLabel('Application first name',{exact:true}),sync=f.page.getByRole('button',{name:'Review in Orbit for Chrome'});
-  await first.waitFor();assert.equal(await first.inputValue(),'Alex');
+  const first=f.page.getByLabel('First name',{exact:true}),sync=f.page.getByRole('button',{name:'Review in Chrome'});
+  const save=f.page.getByRole('button',{name:'Save',exact:true});
+  await first.waitFor();await f.page.waitForFunction(()=>document.querySelector('input[name=firstName]').value==='Alex');
   await first.fill('Alex Reviewed');assert.equal(await sync.isDisabled(),true);
-  await f.page.getByRole('button',{name:'Save and share application details'}).click();
-  await f.page.getByText(/Your application details changed elsewhere/).waitFor();
+  await save.click();
+  await f.page.getByText(/Changed somewhere else/).waitFor();
   assert.equal(await first.inputValue(),'Alex Reviewed');assert.equal(await sync.isDisabled(),true);
-  conflict=false;await f.page.getByRole('button',{name:'Save and share application details'}).click();
-  await f.page.getByText(/Application details saved to your Orbit account/).waitFor();
+  conflict=false;await save.click();
+  await f.page.getByText(/^Saved\.$/).waitFor();
   await sync.click();
-  await f.page.getByText(/Ready to review in Orbit for Chrome/).waitFor();
+  await f.page.getByText(/Ready in Chrome/).waitFor();
   assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:3}]);
+  // Reload appears after a conflict; it still verifies the account.
+  conflict=true;await first.fill('Alex Again');await save.click();
+  await f.page.getByText(/Changed somewhere else/).waitFor();
   snapshot={accountId:'different-account',version:4,profile:{firstName:'Do not show'}};
-  await f.page.getByRole('button',{name:'Reload saved details'}).click();
+  f.page.once('dialog',dialog=>dialog.accept());
+  await f.page.getByRole('button',{name:'Reload'}).click();
   await f.page.getByText(/could not verify these application details/).waitFor();
-  assert.equal(await first.inputValue(),'Alex Reviewed');
+  assert.equal(await first.inputValue(),'Alex Again');
 });
 
 test('account deletion requires confirmation, pauses sharing and does not send a local Chrome clearing command',async t=>{
@@ -102,18 +106,17 @@ test('account deletion requires confirmation, pauses sharing and does not send a
     const {savedApplications}=await import('/app/saved-applications.js');
     document.getElementById('root').append(applicationProfileEditor(window.testContext),savedApplications(window.testContext));
   });
-  await f.page.getByText('Application details shared with Chrome',{exact:true}).click();
-  const clear=f.page.getByRole('button',{name:'Clear account application details'}),sync=f.page.getByRole('button',{name:'Review in Orbit for Chrome'});
-  await clear.waitFor();
+  const clear=f.page.getByRole('button',{name:'Delete from account'}),sync=f.page.getByRole('button',{name:'Review in Chrome'});
+  await clear.waitFor();await f.page.waitForFunction(()=>!document.querySelector('.list-danger button').disabled);
   f.page.once('dialog',dialog=>dialog.dismiss());await clear.click();
   assert.equal(f.requests.filter(call=>call.method==='DELETE').length,0);
   f.page.once('dialog',dialog=>dialog.accept());await clear.click();
-  await f.page.getByText(/Account application details cleared/).waitFor();
-  assert.equal(await f.page.getByLabel('Application first name',{exact:true}).inputValue(),'');
+  await f.page.getByText(/Deleted from your account/).waitFor();
+  assert.equal(await f.page.getByLabel('First name',{exact:true}).inputValue(),'');
   assert.equal(await sync.isDisabled(),true);
-  await f.page.getByLabel('Application first name',{exact:true}).fill('Reviewed again');
-  await f.page.getByRole('button',{name:'Save and share application details'}).click();
-  await f.page.getByText(/Profile sharing is enabled/).waitFor();
+  await f.page.getByLabel('First name',{exact:true}).fill('Reviewed again');
+  await f.page.getByRole('button',{name:'Save',exact:true}).click();
+  await f.page.getByText(/^Saved\.$/).waitFor();
   assert.equal(await sync.isEnabled(),true);
   await f.page.getByText('Jobs saved in Chrome',{exact:true}).click();
   await f.page.getByRole('heading',{name:'Analyst',exact:true}).waitFor();
@@ -139,10 +142,9 @@ test('the embedded workspace opens a top-level application profile before the na
     document.getElementById('root').append(applicationProfileEditor(parent.testContext));
   });
   const frame=f.page.frameLocator('iframe');
-  await frame.getByText('Application details shared with Chrome',{exact:true}).click();
-  const open=frame.getByRole('link',{name:'Open application details in a browser tab'});
+  const open=frame.getByRole('link',{name:'Open in a new tab'});
   await open.waitFor();assert.equal(await open.getAttribute('target'),'_blank');assert.equal(await open.getAttribute('href'),'/app/#profile');
-  assert.equal(await frame.getByRole('button',{name:'Review in Orbit for Chrome'}).count(),0);
+  assert.equal(await frame.getByRole('button',{name:'Review in Chrome'}).count(),0);
 });
 
 test('a mismatched installed release never becomes Ready even when another account device reports connected',async t=>{
