@@ -325,6 +325,8 @@ async function boot(providerSignIn=false) {
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
+    if(config.storeExtensionId)await (await import('./chrome-account.js')).chooseBrowserExtension(config);
+    if(revision!==bootVersion)return;
     publicAuth=auth;
     if(config.browserSessionEnabled)await restoreBrowserSession(providerSignIn===true || linkedInSignIn===true);
     if(revision!==bootVersion)return;

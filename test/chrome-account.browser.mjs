@@ -70,6 +70,19 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
   assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).isHidden(),true,'no review step for the store edition');
 });
 
+test('The workspace uses the store extension for browser features when the internal connector is not installed',async t=>{
+  const connectorId='cccccccccccccccccccccccccccccccc';
+  for(const [installed,expected] of [[[storeExtensionId],storeExtensionId],[[connectorId,storeExtensionId],connectorId],[[],connectorId]]){
+    const f=await fixture(t,{dispatch:()=>({json:{}}),extension:()=>null});
+    const chosen=await f.page.evaluate(async([connectorId,installed])=>{
+      window.extensionBridge=async(id,message)=>installed.includes(id) && message.type==='orbit-installed-ping'?{installed:true,extensionId:id}:null;
+      const {chooseBrowserExtension}=await import('/app/chrome-account.js');
+      return (await chooseBrowserExtension({...window.testContext.config,extensionId:connectorId})).extensionId;
+    },[connectorId,installed]);
+    assert.equal(chosen,expected,installed.join(',') || 'none installed');
+  }
+});
+
 test('Without the extension, Connect Chrome offers Add to Chrome; already signed in skips the button',async t=>{
   const missing=await fixture(t,{dispatch:()=>({json:{}}),extension:()=>null});
   await missing.mount();

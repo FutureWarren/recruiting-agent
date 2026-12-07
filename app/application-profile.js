@@ -70,7 +70,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const form=el('form',{class:'list-form','aria-label':'Application details'},...groups);
   const save=el('button',{type:'submit',class:'primary pill'},'Save');
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
-  const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || inPanel},'Review in Chrome');
+  const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
   const remove=el('button',{type:'button',class:'text-button destructive'},'Delete from account');
   const say=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const update=()=>{

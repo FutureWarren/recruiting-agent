@@ -4,8 +4,8 @@ import { applicationProfileEditor } from './application-profile.js';
 
 // Orbit for Chrome from the Chrome Web Store signs in here. This page creates a
 // one-use, 90-second code for the signed-in account and hands it to the
-// extension; the extension exchanges it for its own account-only token. The
-// Orbit session never leaves this page.
+// extension; the extension exchanges it for its own device token, which syncs
+// the profile and connects Outreach. The Orbit session never leaves this page.
 const validId=id=>/^[a-p]{32}$/.test(id || '');
 export const storeUrl=id=>'https://chromewebstore.google.com/detail/'+id;
 
@@ -23,6 +23,20 @@ export function storeMessage(extensionId,type,extra={},timeout=4000) {
       });
     } catch(error){clearTimeout(timer);reject(error);}
   });
+}
+
+/**
+ * The Chrome Web Store edition is the full agent too. When it, and not the
+ * internal connector, is installed in this Chrome, the workspace's browser
+ * features (connect, Outreach tabs, Stop) talk to it.
+ */
+export async function chooseBrowserExtension(config) {
+  const store=config?.storeExtensionId;
+  if(!validId(store) || store===config.extensionId)return config;
+  const installed=id=>storeMessage(id,'orbit-installed-ping',{},1500).then(reply=>reply?.installed===true && reply.extensionId===id,()=>false);
+  if(validId(config.extensionId) && await installed(config.extensionId))return config;
+  if(await installed(store))config.extensionId=store;
+  return config;
 }
 
 /** Tell a signed-in Chrome to pick up a profile change now (it also checks hourly). */
@@ -57,7 +71,8 @@ export async function chromeView(ctx) {
   const install=el('a',{class:'primary',href:storeUrl(extensionId),target:'_blank',rel:'noopener noreferrer',hidden:true},'Add to Chrome');
   const done=el('div',{class:'chrome-done',hidden:true},
     el('p',{class:'chrome-done-title'},'Chrome is connected.'),
-    muted('Your profile now syncs. Edit it below or any time on Orbit. You can close this tab.'));
+    muted('Your profile now syncs, and Outreach can work in the LinkedIn and Gmail tabs you authorize. Edit your profile below or any time on Orbit.'),
+    link('Start Outreach','#outreach','secondary'));
   // Created once Chrome is connected, so it reads the version sharing left.
   const editorSlot=el('div',{class:'chrome-editor'});
   const actions=el('div',{class:'actions'},button,install);
@@ -72,12 +87,13 @@ export async function chromeView(ctx) {
     catch(error){ if(!ctx.signal.aborted){status.textContent=error.message;if(error.missing){button.hidden=true;install.hidden=false;}} }
     finally{button.disabled=false;}
   });
-  page.append(h('Connect Chrome','Sign in once. Your profile syncs between Orbit and Chrome.'),
+  page.append(h('Connect Chrome','Sign in once. Your profile syncs, and Orbit’s agent can work in Chrome when you start a task.'),
     el('section',{class:'card chrome-card'},
       el('ul',{class:'chrome-points'},
         el('li',{},'Name, contact, education and links sync.'),
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
-        el('li',{},'Orbit never clicks Submit.')),
+        el('li',{},'Outreach works only in tabs you authorize, with Chrome’s banner showing. Stop any time.'),
+        el('li',{},'Orbit never sends an email or submits an application without your approval.')),
       actions,status,done),
     editorSlot);
   // Already signed in: say so instead of asking again.
