@@ -5,9 +5,23 @@ import { performance } from 'node:perf_hooks';
 const env = process.env;
 const port = Number(env.PORT || 8788);
 const host = '127.0.0.1';
+// Reuse Orbit's existing Qwen credentials without copying secret values.
+// Only send the shared key to an official Model Studio HTTPS endpoint.
+function qwenImageEndpoint() {
+  try {
+    const u = new URL(env.QWEN_IMAGE_URL || env.QWEN_BASE_URL || '');
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.port) return undefined;
+    if (!/^[a-z0-9-]+\.(?:us-east-1|ap-southeast-1|cn-beijing|cn-hongkong|eu-central-1|ap-northeast-1)\.maas\.aliyuncs\.com$/i.test(u.hostname)) return undefined;
+    if (!/^\/compatible-mode\/v1(?:\/images\/generations)?\/?$/.test(u.pathname)) return undefined;
+    u.pathname = '/compatible-mode/v1/images/generations';
+    return u.href;
+  } catch { return undefined; }
+}
+const qwenKey = env.QWEN_API_KEY || env.DASHSCOPE_API_KEY;
+const qwenUrl = qwenImageEndpoint();
 const models = {
-  qwen: {label:'Qwen Image 3.0', model:'qwen-image-3.0', url:env.QWEN_IMAGE_URL, key:env.DASHSCOPE_API_KEY, size:'1024x1536'},
-  turbo: {label:'Qwen Image 2.1 Turbo', model:'qwen-image-2.1-turbo', url:env.QWEN_IMAGE_URL, key:env.DASHSCOPE_API_KEY, size:'1024x1536'},
+  qwen: {label:'Qwen Image 3.0', model:'qwen-image-3.0', url:qwenUrl, key:qwenKey, size:'1024x1536'},
+  turbo: {label:'Qwen Image 2.1 Turbo', model:'qwen-image-2.1-turbo', url:qwenUrl, key:qwenKey, size:'1024x1536'},
   seedream: {label:'Seedream', model:env.SEEDREAM_MODEL, url:env.SEEDREAM_IMAGE_URL, key:env.ARK_API_KEY, size:'2K'}
 };
 const papers = {ruled:'light blue ruled notebook paper',grid:'light gray square grid paper',plain:'plain white paper'};
