@@ -17,12 +17,24 @@ Configure the following environment variables in your local shell or secret mana
 
 | Variable | Description |
 |---|---|
-| DASHSCOPE_API_KEY | Alibaba Model Studio API key for the chosen region |
-| QWEN_IMAGE_URL | Full regional OpenAI-compatible image-generation endpoint from your workspace; e.g. https://YOUR_WORKSPACE.us-east-1.maas.aliyuncs.com/compatible-mode/v1/images/generations |
+| QWEN_API_KEY | Existing Orbit Railway backend key (preferred) |
+| DASHSCOPE_API_KEY | Optional alternative Alibaba Model Studio key |
+| QWEN_BASE_URL | Existing Orbit Qwen base URL; reused if it matches the official regional workspace endpoint |
+| QWEN_IMAGE_URL | Optional override: full regional OpenAI-compatible image-generation endpoint from your workspace; e.g. https://YOUR_WORKSPACE.us-east-1.maas.aliyuncs.com/compatible-mode/v1/images/generations |
 | ARK_API_KEY | BytePlus ModelArk API key |
 | SEEDREAM_IMAGE_URL | Full image-generation endpoint shown in your ModelArk console |
 | SEEDREAM_MODEL | Exact enabled Seedream model or inference endpoint ID from your console |
 | PORT | Optional local port, default 8788 |
+
+### Reuse Orbit's existing Railway variables
+
+The existing `nyu-ai-recruiting-agent / production / backend` service already has `QWEN_API_KEY` and `QWEN_BASE_URL`. In a locally linked Railway CLI project, inject those variables into the lab process without creating a deployment:
+
+```sh
+railway run --service backend --environment production node experiments/handwriting-lab/server.mjs
+```
+
+If the existing base URL is not an official workspace-specific Model Studio compatible-mode URL, set QWEN_IMAGE_URL to the official image endpoint in the same region as the existing key. The lab intentionally refuses unrelated hosts to prevent leaking a production key. A future isolated Railway service in the same environment may use the reference variable `QWEN_API_KEY=${{backend.QWEN_API_KEY}}` and `QWEN_BASE_URL=${{backend.QWEN_BASE_URL}}`; no value needs to be copied. No production deployment or variable changes are required for the local test.
 
 Each provider can be configured independently. Verify model availability and regional billing before using real credentials. Do not put secrets in front-end code, chat, GitHub issues, or URLs.
 
