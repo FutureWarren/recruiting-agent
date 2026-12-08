@@ -91,7 +91,7 @@ async function handle(req,res) {
   if(!authorized(req))return send(res,403,{error:'Local access only.'});
   const path=req.url;
   if(req.method==='GET'&&(path==='/'||path==='/app.js')){
-    res.writeHead(200,{'Content-Type':path==='/'?'text/html; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"});
+    res.writeHead(200,{'Content-Type':path==='/'?'text/html; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"});
     return res.end(path==='/'?page:app);
   }
   if(req.method==='GET'&&path==='/api/config')return send(res,200,{samples,ready:ready(models[defaultModel]),photoReady:photoReady(),remaining:Math.max(0,limit-attempts)});
