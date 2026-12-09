@@ -47,7 +47,7 @@ test('Auto Apply exports reviewed contact details without changing the account o
     };
     return route.fulfill({ json: responses[path] || {} });
   });
-  await page.goto(server.base + '/app/#settings/auto-apply/chrome');
+  await page.goto(server.base + '/app/#settings/auto-apply/chrome/setup');
   const summary = page.getByText('Use these details in Orbit Apply', { exact: true });
   await summary.waitFor();
   assert.equal(await page.getByLabel('Given name').isVisible(), false);
