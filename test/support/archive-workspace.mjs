@@ -18,6 +18,8 @@ export async function verifyArchivedContactInNetwork(page,{
   let operation, contactId;
   try {
     for(let pass=0;pass<2;pass++){
+      const accountMenu=page.locator('.account-menu');
+      if(await accountMenu.count() && !await accountMenu.evaluate(node=>node.open)) await accountMenu.locator('summary').click();
       await page.getByRole('link',{name:'Settings',exact:true}).click();
       await page.getByText('Desktop data',{exact:true}).click();
       const summary=snapshot ? page.locator('details[data-snapshot="'+snapshot+'"] > summary')
@@ -41,7 +43,10 @@ export async function verifyArchivedContactInNetwork(page,{
       if(pass)assert.deepEqual(body,operation,'both clicks reuse the same desktop identity and payload');
       operation=body;
       await page.getByText('1 record synced with My Network.',{exact:true}).waitFor();
-      await page.getByRole('link',{name:'My Network',exact:true}).click();
+      // The canonical workspace labels the same network route Contacts.
+      const contactsLink=page.getByRole('link',{name:'Contacts',exact:true});
+      if(await contactsLink.count()) await contactsLink.click();
+      else await page.getByRole('link',{name:'My Network',exact:true}).click();
       await page.getByRole('searchbox').fill(name);
       const results=page.waitForResponse(r=>endpoint(r,'/api/tracker/contacts','GET') && new URL(r.url()).searchParams.get('q')===name);
       await page.getByRole('button',{name:'Search',exact:true}).click();
