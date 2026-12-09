@@ -4,7 +4,7 @@ import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewB
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
-import { applicationsPage } from './applications-page.js';
+import { applicationsPage, chromeApplicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
@@ -17,7 +17,7 @@ import { brand, welcome, sampleTask } from './welcome.js';
 
 const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
-const productKeys=['auto-apply','outreach'];
+const productKeys=['outreach','auto-apply'];
 const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
@@ -104,16 +104,16 @@ function shell() {
   const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#home'),
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
-    el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'),
-    el('a',{href:'#outreach','data-product':'outreach'},'Outreach'));
+    el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
+    el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  nav.append(link('Task history','#history'),link('My Network','#network'),link('Settings','#settings'));
+  nav.append(link('Interview script','#prompter'),link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
   const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
   const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
-    link('Workspace','#home'),link('Profile','#profile'),link('Recruiting tools','#tools'),
-    link('Interview script','#prompter'),link('Billing and credits','#billing'),link('Help & support','/support/'));
+    link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
+    link('Recruiting tools','#tools'),link('Billing and credits','#billing'),link('Help & support','/support/'));
   menu.append(trigger,links);
   menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
   menu.addEventListener('focusout',event=>{if(!menu.contains(event.relatedTarget))menu.open=false;});
@@ -158,14 +158,7 @@ function shouldOpenGuide(product) {
   const eligible=state.firstRunEligibleByProduct?.[product] ?? (state.firstRunEligible && state.account.onboardingCompleted!==true);
   return hasGuideDraft(product) || eligible;
 }
-function homeDestination() {
-  const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
-  if(drafts.length===1)return 'setup/'+drafts[0];
-  const draft=readFirstRun(state,'opportunity');
-  if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
-  if(productKeys.every(shouldOpenGuide))return 'start';
-  return shouldOpenGuide('outreach')?'auto-apply':'outreach';
-}
+function homeDestination() { return 'outreach'; }
 async function route() {
   controller?.abort();
   if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
@@ -189,11 +182,11 @@ async function route() {
   const intro=name==='start' || name==='choose' || (explicitSetup && !setupProduct);
   const introProduct=intro ? (id==='outreach'?'outreach':'auto-apply') : null;
   if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
-  if(product && shouldOpenGuide(product)){
+  if(product && hasGuideDraft(product) && shouldOpenGuide(product) && name!=='home' && name!=='outreach' && name!=='auto-apply'){
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
-  const active=name==='task'?'history':name==='prompter'?'tools':name==='contact'?'network':name;
+  const active=name==='task'?'history':name==='contact'?'network':name;
   const main=document.getElementById('content');
   const menu=root.querySelector('.account-menu');
   if(menu) {
@@ -262,7 +255,7 @@ async function route() {
     if(intro)content=firstOpportunity(ctx,introProduct);
     else if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
-    else if(product==='auto-apply')content=await applicationsPage(ctx);
+    else if(product==='auto-apply')content=await (name==='jobs'?applicationsPage(ctx):chromeApplicationsPage(ctx));
     else if(product==='outreach')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
