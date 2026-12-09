@@ -38,3 +38,13 @@
 .orbit-script-mini .script-controls .script-help{flex:0 0 19px;margin-left:2px}
 .script-answer{padding-top:0}
 .script-answer p:first-child{margin-top:0}
+
+/* Compact brand motion: no additional header or layout shift while detecting. */
+.orbit-script-mini .script-detect{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
+.orbit-script-mini .script-key{font:500 10px/1 system-ui;border:1px solid currentColor;opacity:.62;border-radius:4px;min-width:17px;height:17px;display:inline-flex;align-items:center;justify-content:center}
+.script-orbit-spinner{display:inline-block;position:relative;flex:0 0 15px;width:15px;height:15px;border:2px solid currentColor;border-radius:50%;animation:script-orbit-rotate .9s linear infinite}
+.script-orbit-spinner::after{content:'';position:absolute;top:-4px;left:3.5px;width:6px;height:6px;border-radius:50%;background:#8b80ff;box-shadow:0 0 5px #8b80ff66}
+.script-answer-enter{animation:script-answer-in .16s ease-out both}
+@keyframes script-orbit-rotate{to{transform:rotate(360deg)}}
+@keyframes script-answer-in{from{opacity:.35}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.script-orbit-spinner,.script-answer-enter{animation:none}}
