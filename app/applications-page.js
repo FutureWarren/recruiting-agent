@@ -269,3 +269,31 @@ export async function applicationsPage(ctx) {
       link('Application setup','#details/auto-apply'),link('Connect Chrome','#settings/auto-apply/chrome')),activity,
     ctx.config.releaseId?savedApplications(ctx):null);
 }
+
+
+// Primary Web product: applications are chosen and opened by the person.
+// The legacy job-search composer remains reachable through /app/#jobs.
+export async function chromeApplicationsPage(ctx) {
+  const recent=await recentTasks(ctx,task=>task.kind==='web_application' || task.kind==='web_job_search');
+  const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
+  if(saved){saved.open=true; queueMicrotask(()=>saved.dispatchEvent(new Event('toggle')));}
+  return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
+    el('header',{class:'native-task-intro'},
+      el('orbit-native-orb',{size:96,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),
+      el('h1',{},'Auto Apply'),
+      el('p',{},'You find the job. Orbit fills the application.')),
+    el('section',{class:'native-task-editor chrome-start-card'},
+      el('div',{class:'native-task-part'},
+        el('h2',{},'Apply on the employer’s website'),
+        el('ol',{},el('li',{},'Open the job application you want to complete.'),
+          el('li',{},'Open Orbit in Chrome and start Autopilot.'),
+          el('li',{},'Review your answers and click Submit yourself.')),
+        el('div',{class:'actions'},link('Connect Chrome','#settings/auto-apply/chrome','primary'),link('Edit application profile','#profile','secondary')),
+        el('p',{class:'native-task-assurance'},'Autopilot support depends on your installed extension and the employer site.'))),
+    saved,
+    el('section',{class:'native-recent','aria-label':'Application task history'},
+      el('header',{},el('h2',{},'Recent application tasks'),link('View history ↗','#history')),
+      recent.length?el('div',{class:'native-task-list'},...recent.map(taskRow)):el('p',{},'No application tasks yet.')),
+    el('details',{class:'native-recent'},el('summary',{},'Other application tools'),
+      el('p',{},'The earlier job-search and link workflow remains available for supported job boards.'),link('Open job search','#jobs')));
+}
