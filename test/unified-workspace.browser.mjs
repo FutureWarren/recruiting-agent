@@ -118,8 +118,9 @@ test('account deletion requires confirmation, pauses sharing and does not send a
   await f.page.getByRole('button',{name:'Save',exact:true}).click();
   await f.page.getByText(/^Saved\.$/).waitFor();
   assert.equal(await sync.isEnabled(),true);
-  await f.page.getByText('Jobs saved in Chrome',{exact:true}).click();
+  await f.page.getByText('Synced applications',{exact:true}).click();
   await f.page.getByRole('heading',{name:'Analyst',exact:true}).waitFor();
+  await f.page.getByText('Manage history',{exact:true}).click();
   f.page.once('dialog',dialog=>dialog.accept());
   await f.page.getByRole('button',{name:'Clear shared application history'}).click();
   await f.page.getByText(/Shared application history cleared/).waitFor();
