@@ -32,7 +32,11 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   let pending = restored.pending || null;
   let working = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
-  let launchButton;
+  let launchButton, autoStarted=false;
+  function maybeStart(){
+    if(!guided || step!==3 || autoStarted || working || !chromeState.installed || !chromeState.compatible || !chromeState.online || !chromeState.hasPanel || ctx.signal.aborted || !host.isConnected)return;
+    autoStarted=true;void start();
+  }
   function updateLaunch(){ if(launchButton)launchButton.disabled=working || !chromeState.installed || !chromeState.compatible || !chromeState.online || !chromeState.hasPanel; }
   const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId});
   if (!restored.draftId) persist();
@@ -135,15 +139,15 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       content.push(field(label,control));
     } else {
       if(guided){
-        connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
-        content.push(connectionPanel,el('p',{class:'guided-research-error connection-error',role:'alert'}),el('p',{class:'muted'},'Start research opens a dedicated LinkedIn window. You may need to sign in or verify your account. No messages are sent.'));
+        connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();queueMicrotask(maybeStart);}});
+        content.push(connectionPanel,el('p',{class:'guided-research-error connection-error',role:'alert'}),el('p',{class:'muted'},'Once Chrome connects, Orbit starts research in a dedicated LinkedIn window. You may need to sign in or verify your account. No messages are sent.'));
       }else content.push(el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
         ...['Your name','School','Industry'].map((label,index) => el('div',{},el('dt',{},label),
           el('dd',{},answers[questions[index].key].trim()),
           el('button',{type:'button','aria-label':'Change '+label,onclick:() => move(index)},'Edit')))),
         el('p',{class:'muted'},'Orbit needs a signed-in LinkedIn tab to check education and current work. If Chrome needs connecting, you’ll do that next. This first task only researches profiles.'));
     }
-    const section = firstRunStep({product:'Outreach',step:step+1,total:4,title:question?.title || (guided?'One step away':'Ready to meet your first connection?'),
+    const section = firstRunStep({product:'Outreach',step:step+1,total:4,title:question?.title || (guided?'Connect Chrome to start research':'Ready to meet your first connection?'),
       description:descriptions[step],content,nextLabel:question?'Continue':guided?'Start research':'Yes, start research',
       onNext:() => {
         if (!question) return start();
@@ -156,6 +160,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     host.replaceChildren(section);
     launchButton=guided && !question ? section.querySelector('button[type=submit]') : null;
     updateLaunch();
+    queueMicrotask(maybeStart);
   }
   render();
   return host;
