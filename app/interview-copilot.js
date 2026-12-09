@@ -12,6 +12,8 @@ export function interviewCopilot(ctx) {
   let statusText='Connecting…';
   const video=document.createElement('video');
   video.muted=true;video.autoplay=true;video.playsInline=true;
+  video.setAttribute('aria-hidden','true');
+  video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
   const answer=el('div',{class:'script-answer','aria-live':'polite'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
   const detected=el('p',{class:'script-question',hidden:true});
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
@@ -21,7 +23,7 @@ export function interviewCopilot(ctx) {
   const controls=el('div',{class:'script-controls'},detect,stop);
   const view=el('section',{class:'orbit-script-mini','aria-label':'Orbit Script'},
     el('header',{class:'script-head'},el('strong',{},'Orbit Script'),el('span',{class:'script-free'},'Free')),
-    answer,detected,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'));
+    answer,detected,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'),video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){detect.disabled=!ready||busy||signal.aborted;detect.textContent=busy?'Detecting…':'Detect question';stop.hidden=!stream;}
@@ -57,9 +59,32 @@ export function interviewCopilot(ctx) {
     if(image.length>600000)throw Error('Frame too large. Select a smaller window.');
     return image;
   }
+  // The previous answer/question must not be visible in the next shared-desktop
+  // screenshot. Wait for a newly presented video frame after clearing the UI.
+  async function freshSnapshot(selected){
+    if(typeof video.requestVideoFrameCallback!=='function')throw Error('Use an up-to-date Chrome or Edge for fresh screen capture.');
+    await new Promise(resolve=>setTimeout(resolve,180));
+    if(signal.aborted||stream!==selected)throw Error('Sharing ended.');
+    return new Promise((resolve,reject)=>{
+      const track=selected.getVideoTracks()[0];
+      let callback=0,finished=false;
+      const cleanup=()=>{clearTimeout(timeout);if(callback)video.cancelVideoFrameCallback(callback);signal.removeEventListener('abort',ended);track?.removeEventListener('ended',ended);};
+      function finish(error,value){if(finished)return;finished=true;cleanup();if(error)reject(error);else resolve(value);}
+      function ended(){finish(Error('Sharing ended.'));}
+      const timeout=setTimeout(()=>finish(Error('No fresh screen frame. Keep the question visible and try Detect again.')),3000);
+      signal.addEventListener('abort',ended,{once:true});track?.addEventListener('ended',ended,{once:true});
+      callback=video.requestVideoFrameCallback(()=>{
+        callback=0;
+        if(signal.aborted||stream!==selected||track?.readyState!=='live'){ended();return;}
+        try{finish(null,snapshot());}catch(error){finish(error);}
+      });
+    });
+  }
   async function detectQuestion(){
     if(!ready||busy||signal.aborted)return;
     busy=true;update();
+    // Clear previous answer before capture, including the secondary question label.
+    clearAnswer('Reading the current question…');say('Reading question…');
     let ownRequest=null;
     try{
       if(!stream){
@@ -83,7 +108,10 @@ export function interviewCopilot(ctx) {
         });
       }
       if(signal.aborted||!stream)return;
-      const image=snapshot();ownRequest=new AbortController();request=ownRequest;
+      const selected=stream;
+      const image=await freshSnapshot(selected);
+      if(signal.aborted||stream!==selected)return;
+      ownRequest=new AbortController();request=ownRequest;
       say('Reading question…');
       const started=performance.now();
       const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{mode:'practice',permission:true,company:'',role:'',description:'',background:'',image}});
@@ -95,6 +123,7 @@ export function interviewCopilot(ctx) {
       if(error?.name==='NotAllowedError')say('Sharing cancelled. Click Detect to try again.');
       else if(error?.name==='InvalidStateError')say('Focus the Orbit window and click Detect again.',true);
       else say(error.message||'Could not detect the question. Try again.',true);
+      clearAnswer('No new answer.');
     }finally{
       if(!ownRequest||request===ownRequest){request=null;busy=false;update();}
     }
