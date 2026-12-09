@@ -220,7 +220,7 @@ export async function outreachPage(ctx) {
 
 export async function historyView(ctx) {
   const list=el('div',{class:'list'}), next=el('div',{}), savedList=el('div',{class:'list'});
-  const jobsEnabled=ctx.config.capabilities?.job_search?.status==='Integrated';
+  const jobsEnabled=false;
   const showSaved=()=>{
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
       el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{
@@ -242,7 +242,7 @@ export async function historyView(ctx) {
   showSaved();
   const page=async cursor=>{
     const { tasks,nextCursor }=await api(taskBase+(cursor?'?before='+encodeURIComponent(cursor):''));
-    list.append(...tasks.map(taskRow));
+    list.append(...tasks.filter(task=>task.kind!=='web_job_search').map(taskRow));
     if(!list.childElementCount)list.append(muted('You haven’t started a task yet.'));
     next.replaceChildren(...(nextCursor?[action('Older tasks',()=>page(nextCursor),true)]:[]));
   };
@@ -524,7 +524,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const render = async task => {
     if(ctx.signal.aborted)return;
     ctx.rememberTask?.(task);
-    const applicationTask=['web_job_search','web_application'].includes(task.kind);
+    if(task.kind==='web_job_search'){
+      history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      return;
+    }
+    const applicationTask=task.kind==='web_application';
     container.dataset.product=applicationTask?'auto-apply':'outreach';
     if(applicationTask){
       currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
