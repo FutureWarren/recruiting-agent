@@ -181,3 +181,16 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .list-status{min-height:1.4em;margin:10px 0 0;color:var(--ink-2);font-size:13px}
 .list-status[data-error="true"]{color:#d70015}
 .list-danger{margin:40px 0 8px;text-align:center}
+
+/* Primary Web shell: retain the Desktop material, original Orbit mark and native task components. */
+#workspace:not(.extension-workspace) .product-topbar{padding-inline:clamp(16px,2.6vw,40px);gap:18px}
+#workspace:not(.extension-workspace) .product-nav{display:flex;align-items:center;gap:4px;margin-left:14px}
+#workspace:not(.extension-workspace) .product-nav a{padding:8px 14px;border-radius:8px;color:var(--ink-2);font-size:13px;font-weight:550;text-decoration:none;white-space:nowrap}
+#workspace:not(.extension-workspace) .product-nav a[aria-current]{background:var(--surface-2);color:var(--ink);font-weight:640}
+#workspace:not(.extension-workspace) .product-nav a:hover{background:var(--surface-2)}
+.chrome-start-card{margin:28px auto 20px;text-align:left}
+.chrome-start-card ol{padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.8}
+.chrome-applications-primary .native-recent{max-width:none;margin:24px 0;text-align:left}
+.chrome-applications-primary .native-task-assurance{margin:8px 0 0}
+@media(max-width:760px){#workspace:not(.extension-workspace) .product-topbar{height:auto;min-height:58px;flex-wrap:wrap;gap:6px;padding-block:8px}#workspace:not(.extension-workspace) .product-nav{margin-left:0}#workspace:not(.extension-workspace) .product-nav a{padding:7px 9px}#workspace:not(.extension-workspace) .workspace-nav{margin-left:auto}}
+@media(max-width:520px){#workspace:not(.extension-workspace) .workspace-nav a[href="#prompter"]{display:none}#workspace:not(.extension-workspace) .workspace-nav a{font-size:11px;padding:5px}}
