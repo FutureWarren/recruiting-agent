@@ -23,7 +23,7 @@ export function firstOpportunity(ctx, product) {
   const submit=el('button',{class:'primary',type:'submit'});
   const progress=el('p',{role:'status','aria-live':'polite',class:'opportunity-progress'});
   const custom=el('button',{class:'setup-skip',type:'button',onclick:()=>{
-    save({dismissed:true}); deferFirstRun(ctx,mode); location.hash=mode;
+    save({dismissed:true}); deferFirstRun(ctx,mode); location.hash=mode==='auto-apply'?'jobs':mode;
   }},people?'Write a custom search':'Open the job search editor');
   function update() {
     for(let i=0;i<picks.length;i++)picks[i].setAttribute('aria-pressed',String(choices[i].toLowerCase()===interest.value.trim().toLowerCase()));
