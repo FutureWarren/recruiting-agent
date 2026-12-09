@@ -159,7 +159,14 @@ function shouldOpenGuide(product) {
   const eligible=state.firstRunEligibleByProduct?.[product] ?? (state.firstRunEligible && state.account.onboardingCompleted!==true);
   return hasGuideDraft(product) || eligible;
 }
-function homeDestination() { return 'outreach'; }
+function homeDestination() {
+  // Resume a legacy setup only if the user explicitly started it.
+  const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
+  if(drafts.length===1)return 'setup/'+drafts[0];
+  const draft=readFirstRun(state,'opportunity');
+  if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
+  return 'outreach';
+}
 async function route() {
   controller?.abort();
   if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
@@ -183,7 +190,7 @@ async function route() {
   const intro=name==='start' || name==='choose' || (explicitSetup && !setupProduct);
   const introProduct=intro ? (id==='outreach'?'outreach':'auto-apply') : null;
   if(product==='outreach' && window.OrbitNetworkingBridge?.read()?.goal)deferFirstRun(state,product);
-  if(product && hasGuideDraft(product) && shouldOpenGuide(product) && name!=='home' && name!=='outreach' && name!=='auto-apply'){
+  if(product && hasGuideDraft(product) && shouldOpenGuide(product) && !['home','outreach','auto-apply','jobs'].includes(name)){
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
