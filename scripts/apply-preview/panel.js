@@ -1,8 +1,8 @@
-const origin = 'https://web-first-preview-staging.up.railway.app';
+import { ORBIT_WORKSPACE_ORIGIN as origin } from './staging-config.js';
 const native = document.querySelector('.popup-shell');
 const navigation = native.querySelector('.mode-switch');
 const outreach = document.createElement('button');
-outreach.type='button'; outreach.textContent='Outreach'; outreach.setAttribute('aria-pressed','false');
+outreach.id='workspace-outreach'; outreach.type='button'; outreach.textContent='Outreach'; outreach.setAttribute('aria-pressed','false');
 navigation.insertBefore(outreach,document.getElementById('mode-tracker'));
 const panel=document.createElement('section');
 panel.className='workspace-side-panel';panel.hidden=true;
@@ -54,5 +54,5 @@ function closePanel(){
   generation++;clearTimeout(timer);
 }
 outreach.onclick=openPanel;
-for(const id of ['mode-autofill','mode-tracker'])document.getElementById(id).addEventListener('click',closePanel);
+for(const id of ['mode-autofill','mode-tracker','nav-settings'])document.getElementById(id).addEventListener('click',closePanel);
 window.addEventListener('pagehide',()=>{generation++;clearTimeout(timer);});
