@@ -180,7 +180,7 @@ export async function outreachPage(ctx) {
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
     recent.length?el('div',{class:'native-task-list'},...recent.map(taskRow)):muted('Your outreach searches and drafts will appear here.'));
   return el('div',{class:'outreach-home outreach-page'},
-    el('header',{class:'native-task-intro'},nativeOrb(112),el('h1',{},'What should Orbit do?'),
+    el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'What should Orbit do?'),
       el('p',{id:'outreach-audience-help'},'Start with an example, or describe your goal in your own words.')),
     savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),
       restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
