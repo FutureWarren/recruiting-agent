@@ -11,7 +11,7 @@ export function shouldOfferSetup(ctx) {
     (ctx.firstRunEligible || Object.values(ctx.firstRunEligibleByProduct || {}).some(Boolean)) && !saved.completed && !saved.dismissed);
 }
 
-function dialogShell(ctx,title,onDismiss) {
+export function dialogShell(ctx,title,onDismiss) {
   const dialog=el('dialog',{class:'orbit-setup-modal','aria-labelledby':'orbit-setup-title'});
   const heading=el('h2',{id:'orbit-setup-title',tabindex:'-1'},title);
   const sub=el('p',{class:'setup-modal-description'});
@@ -117,4 +117,29 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
   resume.file.addEventListener('change',()=>{if(step===2)next.textContent=resume.file.files?.length?'Upload & continue':'Continue';});
   render();
   return modal;
+}
+
+// First-time Apply is a tutorial, not another full application manager.
+export function applyTutorialModal(ctx) {
+  const key='apply-tutorial';
+  const remember=()=>writeFirstRun(ctx,key,{completed:true});
+  const modal=dialogShell(ctx,'Apply with Orbit',remember);
+  const steps=[['Open a job application','Find a role you like and open its application form in Chrome.'],['Open Orbit','Click the Orbit icon in Chrome’s toolbar to open its side panel.'],['Start Autopilot','Orbit fills the supported fields using your saved profile. Review the result and submit yourself.']];
+  let step=0;
+  const back=el('button',{type:'button',class:'secondary'},'Back');
+  const next=el('button',{type:'button',class:'primary'},'Continue');
+  const later=el('button',{type:'button',class:'text-button'},'Skip');
+  function render(){
+    modal.heading.textContent=steps[step][0];modal.sub.textContent=steps[step][1];
+    const progress=el('p',{class:'setup-modal-progress'},'Step '+(step+1)+' of '+steps.length);
+    const body=[progress];
+    if(step===0)body.push(el('a',{href:'https://www.optiver.com/join-us/jobs/events/chicago/quantfocus-performance-research-2027/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open example application'),el('p',{class:'muted'},'Real employer form for practice only. Do not submit unless you intend to apply. Availability may change.'));
+    if(step===1)body.push(el('p',{class:'muted'},'If Orbit is not pinned, open the puzzle-piece menu and choose Orbit.'),link('Need to connect Chrome?','#settings/auto-apply/chrome'));
+    if(step===2)body.push(el('p',{class:'muted'},'Orbit may ask for missing information. You always control the final Submit.'),link('Manage your profile','#profile'));
+    modal.content.replaceChildren(...body);
+    back.hidden=step===0;next.textContent=step===2?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
+  }
+  back.onclick=()=>{if(step>0){step--;render();}};
+  next.onclick=()=>{if(step<2){step++;render();}else{remember();modal.finish();}};
+  later.onclick=()=>modal.dismiss();render();return modal;
 }
