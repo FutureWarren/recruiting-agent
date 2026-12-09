@@ -6,7 +6,7 @@ const {serve}=await import('./static-server.mjs');
 
 test('Orbit Script starts only on Detect, sends a frame, puts answer first, reuses sharing and preserves saved script',async()=>{
   const server=await serve(),browser=await chromium.launch();
-  let requests=0;
+  let requests=0;const frames=[];
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'alice'})).toString('base64url')+'.test';
   try {
     const page=await browser.newPage();page.setDefaultTimeout(10000);
@@ -19,9 +19,11 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
         window.testCaptureCount++;
         if(options.audio!==false)throw Error('Unexpected audio request');
         const canvas=document.createElement('canvas');canvas.width=800;canvas.height=500;
-        const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,800,500);ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText('What is a DCF?',30,80);
+        const ctx=canvas.getContext('2d');let current='What is a DCF?';
+        function paint(){ctx.fillStyle='white';ctx.fillRect(0,0,800,500);ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText(current,30,80);}
+        paint();window.setPracticeQuestion=value=>{current=value;paint();};
         const stream=canvas.captureStream(10);window.testTracks=stream.getTracks();
-        let n=0;const timer=setInterval(()=>{if(stream.getTracks().every(t=>t.readyState==='ended')){clearInterval(timer);return;}ctx.fillStyle='white';ctx.fillRect(700,450,40,40);ctx.fillStyle='black';ctx.fillText(String(n++),700,480);},100);
+        const timer=setInterval(()=>{if(stream.getTracks().every(t=>t.readyState==='ended')){clearInterval(timer);return;}paint();stream.getVideoTracks()[0]?.requestFrame?.();},100);
         return stream;
       }});
     },token);
@@ -38,7 +40,9 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
         requests++;const body=req.postDataJSON();
         assert.equal(body.permission,true);assert.equal(body.mode,'practice');
         assert.match(body.image,/^data:image\/jpeg;base64,/);assert.equal(body.question,undefined);
-        return respond({question:'What is a DCF?',bullets:['Forecast cash flows.'],answer:'Discount projected cash flows and terminal value at WACC.',missingFacts:[],resumeStatus:'used'});
+        frames.push(body.image);
+        if(requests===2)return respond({question:'Walk me through your resume.',bullets:[],answer:'Start with your actual education and experience.',missingFacts:[],resumeStatus:'used'});
+        return respond({question:'What is a DCF?',bullets:[],answer:'Discount projected cash flows and terminal value at WACC.',missingFacts:[],resumeStatus:'used'});
       }
       return respond({},404);
     });
@@ -59,9 +63,12 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.equal(requests,1);
     assert.equal(await page.evaluate(()=>window.testCaptureCount),1);
     assert.ok(await panel.locator('.script-answer').evaluate(node=>node.getBoundingClientRect().top<node.parentElement.querySelector('.script-controls').getBoundingClientRect().top));
+    await page.evaluate(()=>window.setPracticeQuestion('Walk me through your resume.'));
     await detect.click();
-    await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved resume.'));
+    await panel.getByText('Start with your actual education and experience.',{exact:true}).waitFor();
     assert.equal(requests,2);
+    assert.notEqual(frames[0],frames[1],'The second request must carry a different screen frame.');
+    assert.equal(await panel.getByText('What is a DCF?',{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>window.testCaptureCount),1);
     await panel.getByRole('button',{name:'Stop sharing',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.testTracks.every(t=>t.readyState==='ended')),true);
