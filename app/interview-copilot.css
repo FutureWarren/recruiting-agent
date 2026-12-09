@@ -1,0 +1,21 @@
+.interview-copilot{max-width:1180px;margin:0 auto}
+.interview-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.interview-section-title h2{margin:0}
+.interview-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:20px}
+.interview-column{display:grid;gap:14px;min-width:0}
+.interview-column .card{margin:0;min-width:0}
+.interview-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.interview-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;margin:12px 0}
+.interview-consent input{flex:0 0 auto;width:16px;height:16px;margin:3px 0 0}
+.interview-timer{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.interview-preview{margin:14px 0;border-radius:12px;overflow:hidden;background:#111}
+.interview-preview[hidden]{display:none}
+.interview-region{width:100%;height:auto;display:block;cursor:crosshair;touch-action:none}
+.interview-output{overflow-wrap:anywhere}
+.interview-output h3{font-size:20px;line-height:1.4;margin:4px 0 18px}
+.interview-output li{line-height:1.55;margin:7px 0}
+.interview-eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;opacity:.66;margin:18px 0 6px}
+.interview-response{white-space:pre-wrap;line-height:1.75}
+.interview-status{font-size:13px;overflow-wrap:anywhere}
+@media(min-width:1000px){.interview-column:last-child{position:sticky;top:16px}}
+@media(max-width:850px){.interview-layout{grid-template-columns:1fr}.interview-fields{grid-template-columns:1fr}}
