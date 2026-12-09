@@ -1,21 +1,34 @@
-.interview-copilot{max-width:1180px;margin:0 auto}
-.interview-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.interview-section-title h2{margin:0}
-.interview-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:20px}
-.interview-column{display:grid;gap:14px;min-width:0}
-.interview-column .card{margin:0;min-width:0}
-.interview-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.interview-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;margin:12px 0}
-.interview-consent input{flex:0 0 auto;width:16px;height:16px;margin:3px 0 0}
-.interview-timer{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
-.interview-preview{margin:14px 0;border-radius:12px;overflow:hidden;background:#111}
+.orbit-script-drawer{position:fixed;z-index:90;right:12px;top:68px;bottom:12px;width:min(420px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--bg,Canvas);color:var(--text,CanvasText);border:1px solid var(--border,#8884);border-radius:12px;box-shadow:0 16px 50px #0002;overflow:hidden}
+.orbit-script-drawer-content{overflow:auto;flex:1;padding:16px}
+.orbit-script-close{position:absolute;right:12px;top:12px;z-index:1;border:0;background:transparent;color:inherit;font-size:22px;line-height:28px;width:28px;height:28px;cursor:pointer}
+.interview-copilot{width:100%;max-width:420px;margin:0 auto;font-size:13px;line-height:1.5;color:inherit}
+.copilot-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-right:32px;margin-bottom:12px}
+.copilot-header h2{margin:0;font-size:17px;font-weight:650;letter-spacing:-.02em}
+.copilot-header p{margin:2px 0;font-size:11px}
+.interview-copilot button{font-size:12px;min-height:32px;padding:7px 11px}
+.copilot-profile{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border,#8883)}
+.copilot-profile p{margin:0;font-size:12px}
+.interview-consent{display:flex;align-items:flex-start;gap:8px;margin:12px 0;font-size:11px;line-height:1.5}
+.interview-consent input{flex:0 0 auto;width:15px;height:15px;margin:2px 0 0}
+.copilot-start button{width:100%;min-height:38px;border-radius:8px}
+.interview-status{font-size:12px;margin:10px 0}
+.copilot-screen{margin:10px 0}
+.copilot-screen p{font-size:11px;margin:6px 0}
+.interview-preview{margin:8px 0;border-radius:7px;overflow:hidden;background:#111}
 .interview-preview[hidden]{display:none}
 .interview-region{width:100%;height:auto;display:block;cursor:crosshair;touch-action:none}
-.interview-output{overflow-wrap:anywhere}
-.interview-output h3{font-size:20px;line-height:1.4;margin:4px 0 18px}
-.interview-output li{line-height:1.55;margin:7px 0}
-.interview-eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;opacity:.66;margin:18px 0 6px}
-.interview-response{white-space:pre-wrap;line-height:1.75}
-.interview-status{font-size:13px;overflow-wrap:anywhere}
-@media(min-width:1000px){.interview-column:last-child{position:sticky;top:16px}}
-@media(max-width:850px){.interview-layout{grid-template-columns:1fr}.interview-fields{grid-template-columns:1fr}}
+.copilot-capture-controls{display:flex;flex-wrap:wrap;gap:5px}
+.copilot-capture-controls button:disabled{display:none}
+.copilot-answer{border-top:1px solid var(--border,#8883);padding:12px 0;min-height:85px;overflow-wrap:anywhere}
+.interview-output h3{font-size:15px;line-height:1.45;margin:4px 0 12px}
+.interview-output li{margin:4px 0;line-height:1.55}
+.interview-output ul{padding-left:18px}
+.interview-eyebrow{font-size:10px;font-weight:650;letter-spacing:.07em;opacity:.65;margin:12px 0 5px}
+.interview-response{white-space:pre-wrap;line-height:1.65}
+.copilot-details{border-top:1px solid var(--border,#8883);padding:10px 0}
+.copilot-details summary{cursor:pointer;font-weight:500;color:inherit}
+.copilot-details[open] summary{margin-bottom:10px}
+.copilot-details .field{margin:7px 0}
+.copilot-details .field input,.copilot-details .field textarea,.copilot-details .field select{width:100%;min-width:0;font-size:12px}
+.interview-timer{font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.orbit-script-drawer{right:6px;left:6px;width:auto;top:64px;bottom:6px}}
