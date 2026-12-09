@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { el } from './ui.js';
 
 const API='/api/workspace/interview';
-const SHORTCUT='⌘/Ctrl + Shift + Enter';
+const SHORTCUT='D';
 
 // One capture stream per explicit session; no recording, audio or background uploads.
 // The displayed answer and controls are the same DOM in the native PiP or fallback.
@@ -21,23 +21,36 @@ export function interviewCopilot(ctx) {
   const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
   const detected=el('p',{class:'script-question',hidden:true});
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
-  const detect=el('button',{type:'button',class:'script-detect',disabled:true},'Share screen');
+  const spinner=el('span',{class:'script-orbit-spinner','aria-hidden':'true',hidden:true});
+  const detectLabel=el('span',{},'Share screen');
+  const keyHint=el('kbd',{class:'script-key','aria-hidden':'true',hidden:true},SHORTCUT);
+  const detect=el('button',{type:'button',class:'script-detect',disabled:true,'aria-label':'Share screen'},spinner,detectLabel,keyHint);
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
   const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame of your chosen screen and relevant saved background to AI.');
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
   const controls=el('div',{class:'script-controls'},detect,stop,help);
   const guide=el('div',{class:'script-guide',hidden:!guideOpen},
     el('strong',{},'How it works'),
-    el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect for an answer based on your background.')),
+    el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect (or press D in this window) for an answer based on your background.')),
     el('p',{},'Free · No recording · About 1 minute per answer'));
   help.addEventListener('click',()=>{guideOpen=!guideOpen;guide.hidden=!guideOpen;help.setAttribute('aria-expanded',String(guideOpen));});
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
     el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
-    answer,detected,guide,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'),video);
+    answer,detected,guide,status,controls,privacy,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
-  function update(){detect.disabled=!ready||busy||signal.aborted;detect.textContent=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');stop.hidden=!stream;}
-  function clearAnswer(message='Your answer appears here.'){answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.textContent='';}
+  function update(){
+    const label=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
+    detect.disabled=!ready||busy||signal.aborted;
+    detectLabel.textContent=label;detect.setAttribute('aria-label',label);
+    detect.setAttribute('aria-busy',String(busy));
+    answer.setAttribute('aria-busy',String(busy));
+    spinner.hidden=!busy||!stream;
+    keyHint.hidden=busy||!stream;
+    if(stream)detect.setAttribute('aria-keyshortcuts',SHORTCUT);else detect.removeAttribute('aria-keyshortcuts');
+    stop.hidden=!stream;
+  }
+  function clearAnswer(message='Your answer appears here.'){answer.classList.remove('script-answer-enter');answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.textContent='';}
   function stopSharing(){
     request?.abort();request=null;busy=false;
     const old=stream;stream=null;
@@ -51,6 +64,7 @@ export function interviewCopilot(ctx) {
     const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
     answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
     answer.scrollTop=0;
+    answer.classList.add('script-answer-enter');
     if(result.missingFacts?.length){
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
     }
@@ -148,10 +162,15 @@ export function interviewCopilot(ctx) {
   detect.addEventListener('click',()=>void detectQuestion());
   stop.addEventListener('click',()=>{stopSharing();say('Sharing stopped.');});
   function keyboard(event){
-    if(event.repeat||event.isComposing)return;
-    if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key==='Enter'){event.preventDefault();void detectQuestion();}
+    if(event.repeat||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+    if(!stream||!ready||busy||signal.aborted||event.key?.toLowerCase()!=='d')return;
+    const target=event.target;
+    if(target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
+    // Only the focused native window or the inline Copilot itself can consume D.
+    if(event.currentTarget!==pip&&!view.contains(target))return;
+    event.preventDefault();void detectQuestion();
   }
-  window.addEventListener('keydown',keyboard,{signal});
+  view.addEventListener('keydown',keyboard,{signal});
   view.openFloating=async()=>{
     if(!window.documentPictureInPicture||opening||signal.aborted)return false;
     if(pip&&!pip.closed){pip.focus();return true;}
