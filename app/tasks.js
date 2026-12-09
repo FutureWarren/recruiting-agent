@@ -204,7 +204,7 @@ export async function historyView(ctx) {
         jobsEnabled?action('Use in Auto Apply',()=>{
           sessionStorage.setItem('orbit.web.reuse-application.'+ctx.owner,value);
           deferFirstRun(ctx,'auto-apply');
-          location.hash='auto-apply';
+          location.hash='jobs';
         },true):null,
         action('Remove',async()=>{
           const {profile}=await api('/api/workspace/profile',{method:'PUT',body:{...ctx.profile,savedGoals:ctx.profile.savedGoals.filter(x=>x!==value),expectedProfile:ctx.profile}});
