@@ -70,12 +70,15 @@ export async function interviewCopilot(ctx) {
     generate.disabled=!allowed()||busy||!question.value.trim();
     next.disabled=!allowed()||busy||mode.value!=='practice';
     share.disabled=!captureAllowed()||busy||Boolean(stream);
-    share.textContent=stream?'Sharing practice tab':'Start detection';
+    share.textContent=stream?'Detection active':'Start detection';
     detect.disabled=!captureAllowed()||busy||!stream||!video.videoWidth;
     upload.disabled=!captureAllowed()||busy||!file.files?.length;
     stopShare.disabled=!stream;
+    resetRegion.disabled=!stream;
+    preview.hidden=!stream||Boolean(region);
+    selectionNote.hidden=!stream||Boolean(region);
     auto.disabled=!captureAllowed()||!stream||!region||mode.value!=='practice';
-    auto.textContent=autoEnabled?'Stop automatic detection':'Auto-detect practice questions';
+    auto.textContent=autoEnabled?'Pause auto-detect':'Resume auto-detect';
     if(pipDetect)pipDetect.disabled=detect.disabled;
     if(pipAuto)pipAuto.disabled=auto.disabled;
   }
@@ -128,6 +131,7 @@ export async function interviewCopilot(ctx) {
     if(video.videoWidth&&video.videoHeight) {
       const w=Math.min(640,video.videoWidth),height=Math.max(1,Math.round(w*video.videoHeight/video.videoWidth));
       if(canvas.width!==w||canvas.height!==height){canvas.width=w;canvas.height=height;region=null;stopAuto();}
+      if(canvas.closest('[hidden]')){previewFrame=requestAnimationFrame(showPreview);return;}
       const c=canvas.getContext('2d');c.drawImage(video,0,0,w,height);
       const box=drag?{x:Math.min(drag.x,drag.x2),y:Math.min(drag.y,drag.y2),w:Math.abs(drag.x2-drag.x),h:Math.abs(drag.y2-drag.y)}:region;
       if(box){c.strokeStyle='#635bff';c.lineWidth=3;c.strokeRect(box.x,box.y,box.w,box.h);}
@@ -147,7 +151,7 @@ export async function interviewCopilot(ctx) {
     else if(region&&captureAllowed())void detectFrame();
   });
   canvas.addEventListener('pointercancel',()=>{drag=null;});
-  const resetRegion=action('Reset region',()=>{stopAuto();region=null;lastFingerprint=null;buttons();},true);
+  const resetRegion=action('Change question area',()=>{stopAuto();region=null;lastFingerprint=null;buttons();},true);
 
   function sampleFrame() {
     if(!stream||!video.videoWidth||!video.videoHeight)return null;
@@ -231,7 +235,7 @@ export async function interviewCopilot(ctx) {
       await coach(null,image);
     }catch{say('Could not read this screenshot.',true);}finally{bitmap?.close();file.value='';buttons();}
   },true);
-  const floating=action('Open floating window',async()=>{
+  const floating=action('Float ↗',async()=>{
     if(!window.documentPictureInPicture){say('This browser does not support a floating window. The answer is available on this page.',true);return;}
     if(pip&&!pip.closed){pip.focus();return;}
     try{
