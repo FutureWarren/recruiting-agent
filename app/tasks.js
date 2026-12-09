@@ -165,23 +165,23 @@ export async function outreachPage(ctx) {
     if(handoff)window.OrbitNetworkingBridge.clear();
   }
   const examples=[
-    ['Meet alumni','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.'],
+    ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.'],
     ['Find boutique firms','Find partners at boutique investment banking firms in New York and draft an email asking about their work.']
   ];
   const choices=el('div',{class:'native-examples',role:'group','aria-label':'Outreach examples'},
-    ...examples.map(([label,text])=>el('button',{type:'button',onclick:()=>{
+    el('span',{},'Try an example'),...examples.map(([label,text])=>el('button',{type:'button',onclick:()=>{
       if(submitting)return;
       goal.value=text;
       keywords.value='';
       goal.dispatchEvent(new Event('input',{bubbles:true}));
       goal.focus();
-    }},label)));
+    }},label)),el('button',{type:'button',onclick:()=>{if(!submitting)goal.focus();}},'Write my own ↗'));
   const activity=el('section',{class:'native-recent','aria-label':'Recent outreach'},
     el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
     recent.length?el('div',{class:'native-task-list'},...recent.map(taskRow)):muted('Your outreach searches and drafts will appear here.'));
   return el('div',{class:'outreach-home outreach-page'},
-    el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'Who would you like to email?'),
-      el('p',{id:'outreach-audience-help'},'Describe the people you want to meet and what you’d like to ask.')),
+    el('header',{class:'native-task-intro'},nativeOrb(112),el('h1',{},'What should Orbit do?'),
+      el('p',{id:'outreach-audience-help'},'Start with an example, or describe your goal in your own words.')),
     savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),
       restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
         goal.value=savedApplication.goal;keywords.value=savedApplication.query;plan=null;prepare.checked=false;rememberEditor();renderForm();goal.focus();
