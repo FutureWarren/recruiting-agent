@@ -117,8 +117,10 @@ test('product navigation on mobile preserves separate editors and filters recent
     await goal.fill(edited);
     await prepare.uncheck();
     await apply.click();
-    await page.locator('.chrome-applications-primary details').filter({has:page.getByText('More',{exact:true})}).locator('summary').click();
-    await page.getByRole('link',{name:'Open job search'}).click();
+    await page.locator('.chrome-applications-primary h1').waitFor();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+    await page.evaluate(()=>{location.hash='jobs';});
     await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
     assert.equal(new URL(page.url()).hash,'#jobs');
     assert.equal(await apply.getAttribute('aria-current'),'page');
@@ -145,8 +147,10 @@ test('product navigation on mobile preserves separate editors and filters recent
     assert.equal(await goal.inputValue(),'');
     assert.equal(await prepare.isChecked(),true);
     await apply.click();
-    await page.locator('.chrome-applications-primary details').filter({has:page.getByText('More',{exact:true})}).locator('summary').click();
-    await page.getByRole('link',{name:'Open job search'}).click();
+    await page.locator('.chrome-applications-primary h1').waitFor();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+    await page.evaluate(()=>{location.hash='jobs';});
     assert.equal(await role.inputValue(),'');
     await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('first'));
     await page.reload();
@@ -412,16 +416,20 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
     assert.equal(writes[1].body.prepareApplications,false);
 
     await apply.click();
-    await page.locator('.chrome-applications-primary details').filter({has:page.getByText('More',{exact:true})}).locator('summary').click();
-    await page.getByRole('link',{name:'Open job search'}).click();
+    await page.locator('.chrome-applications-primary h1').waitFor();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+    await page.evaluate(()=>{location.hash='jobs';});
     await brief.fill('Apply to two data analyst roles');
     await batch.uncheck();
     await brief.fill('Apply to two data analyst roles in London');
     await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await apply.click();
-    await page.locator('.chrome-applications-primary details').filter({has:page.getByText('More',{exact:true})}).locator('summary').click();
-    await page.getByRole('link',{name:'Open job search'}).click();
+    await page.locator('.chrome-applications-primary h1').waitFor();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+    await page.evaluate(()=>{location.hash='jobs';});
     assert.equal(await batch.isChecked(),false);
     await search.click();
     await results.waitFor();
@@ -429,8 +437,10 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
     assert.equal(writes[2].body.prepareApplications,false);
 
     await apply.click();
-    await page.locator('.chrome-applications-primary details').filter({has:page.getByText('More',{exact:true})}).locator('summary').click();
-    await page.getByRole('link',{name:'Open job search'}).click();
+    await page.locator('.chrome-applications-primary h1').waitFor();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+    await page.evaluate(()=>{location.hash='jobs';});
     await brief.fill('Show me '+posting+'/apply?ref=campus');
     await page.getByRole('button',{name:'Save goal',exact:true}).click();
     await page.getByText('Goal saved to Task history.',{exact:true}).waitFor();

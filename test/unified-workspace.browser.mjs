@@ -315,3 +315,65 @@ test('progressive profile dialog saves only after explicit sharing and resumes a
   assert.equal(await d.count(),0);
   assert.equal(f.requests.filter(r=>r.method==='PUT').length,1);
 });
+
+
+test('guided Outreach cannot create first research before the compatible extension is connected',async t=>{
+  let online=false,installed=false;
+  const f=await fixture(t,call=>{
+    if(call.path==='/api/extension-beta/state')return {json:{status:online?'Connected':'Stopped',releaseId,browserReady:false}};
+    if(call.path==='/api/workspace/profile')return {json:{profile:{name:'Alex',goal:'Research',preferences:''}}};
+    if(call.path==='/api/workspace/application-profile')return {json:{accountId:'owner',version:1,profile:{}}};
+    if(call.path==='/api/workspace/plan')return {json:{goal:'Find alumni',query:'Example University Technology',qualificationCriteria:[],planSignature:'fixture'}};
+    if(call.path==='/api/workspace/tasks')return {json:{task:{id:taskId}}};
+    return {json:{}};
+  });
+  const messages=[];
+  await f.page.exposeFunction('onboardingBridge',message=>{
+    messages.push(message);
+    if(message.type==='orbit-installed-ping')return installed?{installed:true,extensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1}}:{};
+    if(message.type==='orbit-research-window')return {opened:true};
+    return {};
+  });
+  await f.page.evaluate(async()=>{
+    window.chrome??={};
+    Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.onboardingBridge(message).then(done);}}});
+    const {outreachFirstRun}=await import('/app/outreach-first-run.js');
+    document.getElementById('root').append(await outreachFirstRun(window.testContext,{guided:true}));
+  });
+  await f.page.getByLabel('Your name',{exact:true}).fill('Alex');
+  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  await f.page.getByLabel('Your university').fill('Example University');
+  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  await f.page.getByRole('button',{name:'Technology',exact:true}).click();
+  const start=f.page.getByRole('button',{name:'Start research',exact:true});
+  await start.waitFor();assert.equal(await start.isDisabled(),true);
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
+  installed=true;online=true;
+  await f.page.getByRole('button',{name:'Check again'}).click();
+  await f.page.waitForFunction(()=>!document.querySelector('.first-run button[type=submit]').disabled);
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
+  await start.click();
+  await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
+  assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[{type:'orbit-research-window',accountId:'owner'}]);
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
+  assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);
+});
+
+test('Apply tutorial is replayable, uses an explicit example link and does not start an application',async t=>{
+  const f=await fixture(t,()=>({json:{}}));
+  await f.page.evaluate(async()=>{
+    const {applyTutorialModal}=await import('/app/setup-modal.js');
+    const modal=applyTutorialModal(window.testContext);
+    document.getElementById('root').append(modal.dialog);modal.show();
+  });
+  const d=f.page.getByRole('dialog');
+  await d.getByRole('heading',{name:'Open a job application'}).waitFor();
+  assert.match(await d.getByRole('link',{name:'Open example application'}).getAttribute('href'),/optiver\.com/);
+  await d.getByRole('button',{name:'Continue'}).click();
+  await d.getByRole('heading',{name:'Open Orbit',exact:true}).waitFor();
+  await d.getByRole('button',{name:'Continue'}).click();
+  await d.getByRole('heading',{name:'Start Autopilot'}).waitFor();
+  await d.getByRole('button',{name:'Got it'}).click();
+  assert.equal(await f.page.locator('dialog[open]').count(),0);
+  assert.equal(f.requests.filter(r=>r.method==='POST').length,0);
+});

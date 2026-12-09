@@ -72,6 +72,13 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
   const installLink=storeUrl ? el('a',{href:storeUrl,target:'_blank',rel:'noopener',class:'primary',hidden:true},'Install Orbit for Chrome') : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
+  // The install opens in a separate tab; only a user who clicked install
+  // explicitly asks the new extension to return to this exact onboarding tab.
+  if(embeddedSetup){
+    const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);};
+    installLink?.addEventListener('click',mark);
+    guide?.querySelector('a[download]')?.addEventListener('click',mark);
+  }
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
@@ -140,6 +147,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(guide && compact)guide.hidden=found && compatible;
     if(guide && taskId)guide.hidden=found && hasPanel && compatible;
     installed=found;
+    if(found && compatible && hasPanel && embeddedSetup){
+      const url=new URL(location.href);
+      if(url.searchParams.has('orbitInstall')){url.searchParams.delete('orbitInstall');history.replaceState(null,'',url.href);}
+    }
     if(installLink)installLink.hidden=found && compatible;
     installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
       packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':

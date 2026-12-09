@@ -152,14 +152,14 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByText('Saved to My Network.').waitFor();
     await page.getByRole('link',{name:'Contacts',exact:true}).click();
     await page.getByText(result.name,{exact:true}).waitFor();
-    await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
+    if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
     assert.equal(await page.getByLabel('Who do you want to reach?').inputValue(),'Meet a recruiter at Test Co');
     const activated=await verifyArchivedContactInNetwork(page,{snapshot:'a'.repeat(64),installId:draftId});
     assert.equal(activated.contactId,'test-archived-contact');
     await page.setViewportSize({width:360,height:760});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Settings',exact:true}).click();
+    if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Settings',exact:true}).click();
     await page.getByRole('button',{name:'Sign out'}).click();
     await page.getByRole('button',{name:'Test sign-in'}).waitFor();
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('orbit.web.session.v1')),null);
