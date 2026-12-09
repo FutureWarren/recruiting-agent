@@ -12,6 +12,7 @@ import { applyFirstRun } from './apply-first-run.js';
 import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
+import { interviewCopilot } from './interview-copilot.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
@@ -22,6 +23,7 @@ const productKeys=['outreach','auto-apply'];
 const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
+let interviewDrawer=null;
 
 function monitorOutreach(signal) {
   let running=false,timer;
@@ -44,6 +46,7 @@ function monitorOutreach(signal) {
 }
 
 function signedOut() {
+  closeInterviewDrawer();
   ++bootVersion;
   controller?.abort(); prepController?.abort();
   state=null;
@@ -101,6 +104,40 @@ function sessionOwner() {
   if(typeof owner!=='string' || !owner)throw Error('The account session is invalid.');
   return owner;
 }
+function closeInterviewDrawer(restoreFocus=false) {
+  const current=interviewDrawer;
+  if(!current)return;
+  interviewDrawer=null;
+  current.controller.abort();
+  current.panel.remove();
+  current.trigger.setAttribute('aria-expanded','false');
+  if(restoreFocus&&current.trigger.isConnected)current.trigger.focus();
+}
+async function toggleInterviewDrawer(trigger) {
+  if(interviewDrawer){closeInterviewDrawer(true);return;}
+  if(!state)return;
+  const controller=new AbortController();
+  const panel=el('aside',{class:'orbit-script-drawer','aria-label':'Script Copilot',id:'orbit-script-drawer'});
+  const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close Script Copilot'},'×');
+  close.addEventListener('click',()=>closeInterviewDrawer(true),{signal:controller.signal});
+  const body=el('div',{class:'orbit-script-drawer-content'},muted('Opening Script Copilot…'));
+  panel.append(close,body);
+  root.append(panel);
+  const current={controller,panel,trigger};
+  interviewDrawer=current;
+  trigger.setAttribute('aria-expanded','true');
+  close.focus();
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&interviewDrawer===current){e.preventDefault();closeInterviewDrawer(true);}},{signal:controller.signal});
+  try {
+    const view=interviewCopilot({...state,signal:controller.signal,onClose:()=>{if(interviewDrawer===current)closeInterviewDrawer();}});
+    panel.hidden=true;
+    body.replaceChildren(view);
+    const floated=await view.openFloating();
+    if(interviewDrawer===current&&!controller.signal.aborted&&!floated){panel.hidden=false;close.focus();}
+  } catch {
+    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open Script Copilot. Close and try again.'));}
+  }
+}
 function shell() {
   const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#home'),
     el('span',{id:'route-state',class:'topbar-state',hidden:true}));
@@ -108,7 +145,14 @@ function shell() {
     el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  nav.append(link('Interview script','#prompter'),link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
+  const scriptEntry=link('Script Copilot','#prompter');
+  scriptEntry.setAttribute('aria-expanded','false');
+  scriptEntry.setAttribute('aria-controls','orbit-script-drawer');
+  scriptEntry.addEventListener('click',e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;
+    e.preventDefault();void toggleInterviewDrawer(scriptEntry);
+  });
+  nav.append(scriptEntry,link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
   const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
@@ -168,6 +212,7 @@ function homeDestination() {
   return 'outreach';
 }
 async function route() {
+  closeInterviewDrawer();
   controller?.abort();
   if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
   if(!state){if(publicAuth)renderGuest();else await boot();return;}
@@ -289,7 +334,8 @@ async function route() {
       content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
     }
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
-    else if(name==='prompter') content=await prompter(ctx);
+    else if(name==='prompter') content=await interviewCopilot(ctx);
+    else if(name==='script') content=await prompter(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));

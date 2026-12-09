@@ -6,7 +6,8 @@ export function toolsView() {
     el('div',{class:'tool-grid'},...[
       ['Resume Evaluation','Get feedback on your resume and find companies to research.','/resume-score/'],
       ['Face Match','Explore the public photo tool and choose a field for networking.','/face-match/'],
-      ['Script Prompter','Rehearse an interview with your own notes.','#prompter']
+      ['Script Copilot','Practice one-way video interviews with personalized AI coaching.','#prompter'],
+      ['Script Prompter','Rehearse an interview with your own notes.','#script']
     ].map(([title,detail,href])=>el('a',{class:'tool',href},el('h2',{},title),muted(detail)))),
     card(el('h2',{},'Job applications'),muted('Job search, browser autofill and automatic applications are unavailable in this workspace.')));
 }
@@ -102,6 +103,6 @@ export async function prompter(ctx) {
     position=notes.scrollTop; last=performance.now(); button.textContent='Pause scrolling'; frame=requestAnimationFrame(advance);
   });
   ctx.signal.addEventListener('abort',stop,{once:true});
-  return el('div',{},link('← Recruiting tools','#tools'),h('Script Prompter','Save your interview script to use it across your devices.'),
+  return el('div',{},link('← Script Copilot','#prompter'),h('Script Prompter','Save your interview script to use it across your devices.'),
     card(field('Interview script',notes),el('div',{class:'actions'},save,restore,adopt),status,comparison,field('Scroll speed',speed),speedLabel,el('div',{class:'actions'},button,action('Return to top',()=>{stop();notes.scrollTop=0;},true))));
 }
