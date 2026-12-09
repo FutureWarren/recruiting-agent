@@ -285,8 +285,7 @@ export async function chromeApplicationsPage(ctx) {
       el('h1',{},'Auto Apply'),el('p',{},'Open a job. Let Orbit fill it.')),
     el('section',{class:'native-task-editor chrome-start-card'},
       el('div',{class:'native-task-part'},
-        el('h2',{},'Apply with Orbit'),el('p',{class:'muted'},'Open an employer application in Chrome. Start Orbit and review before you submit.'),
-        el('div',{class:'actions'},link('Connect Chrome','#settings/auto-apply/chrome','primary'),link('Your profile','#profile','secondary')))),
-    history,saved,
-    el('details',{class:'native-recent'},el('summary',{},'More'),link('Open job search','#jobs'),el('span',{},' · '),link('Application setup','#details/auto-apply')));
+        el('h2',{},'Apply with Orbit'),el('p',{class:'muted'},'Open a job application, then open Orbit in Chrome.'),
+        el('div',{class:'actions'},el('button',{type:'button',class:'primary','data-apply-tutorial':''},'How to apply'),link('Your profile','#profile','secondary')))),
+    history,saved);
 }
