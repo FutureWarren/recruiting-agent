@@ -129,10 +129,13 @@ async function toggleInterviewDrawer(trigger) {
   close.focus();
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&interviewDrawer===current){e.preventDefault();closeInterviewDrawer(true);}},{signal:controller.signal});
   try {
-    const view=await interviewCopilot({...state,signal:controller.signal});
-    if(interviewDrawer===current&&!controller.signal.aborted)body.replaceChildren(view);
+    const view=interviewCopilot({...state,signal:controller.signal,onClose:()=>{if(interviewDrawer===current)closeInterviewDrawer();}});
+    panel.hidden=true;
+    body.replaceChildren(view);
+    const floated=await view.openFloating();
+    if(interviewDrawer===current&&!controller.signal.aborted&&!floated){panel.hidden=false;close.focus();}
   } catch {
-    if(interviewDrawer===current)body.replaceChildren(muted('Could not open Orbit Script. Close and try again.'));
+    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open Orbit Script. Close and try again.'));}
   }
 }
 function shell() {
