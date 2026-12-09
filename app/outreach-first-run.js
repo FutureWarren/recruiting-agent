@@ -1,6 +1,7 @@
 import { api, resultKey } from './api.js';
 import { firstRunStep, leaveFirstRun, readFirstRun, saveFirstRunProfile, writeFirstRun } from './first-run.js';
 import { el, field, input } from './ui.js';
+import { browserConnection, extensionMessage } from './browser-connection.js';
 
 const industries = [
   'Investment Banking', 'Consulting', 'Technology', 'Private Equity',
@@ -13,7 +14,7 @@ const questions = [
 ];
 const product = 'outreach';
 
-export async function outreachFirstRun(ctx) {
+export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   const host = el('div', {class:'alumni-first-run'});
   const restored = readFirstRun(ctx, product);
   let expectedProfile = structuredClone(ctx.profile);
@@ -30,6 +31,9 @@ export async function outreachFirstRun(ctx) {
   const draftId = restored.draftId || crypto.randomUUID();
   let pending = restored.pending || null;
   let working = false;
+  let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
+  let launchButton;
+  function updateLaunch(){ if(launchButton)launchButton.disabled=working || !chromeState.installed || !chromeState.compatible || !chromeState.online || !chromeState.hasPanel; }
   const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId});
   if (!restored.draftId) persist();
   function move(next) {
@@ -40,11 +44,12 @@ export async function outreachFirstRun(ctx) {
     (host.querySelector('input') || host.querySelector('h1'))?.focus();
   }
   const defer = () => {
-    if (!working) leaveFirstRun(ctx,product,{keepDraft:true});
+    if (!working) { if(onSkip)onSkip();else leaveFirstRun(ctx,product,{keepDraft:true}); }
   };
 
   async function start() {
     if (working) return;
+    if(guided && (!chromeState.installed || !chromeState.compatible || !chromeState.online || !chromeState.hasPanel))throw Error('Connect Orbit for Chrome first.');
     working = true;
     // Prevent the custom-task and Edit buttons from changing a confirmed request in flight.
     host.querySelectorAll('button').forEach(button => { button.disabled = true; });
@@ -72,6 +77,15 @@ export async function outreachFirstRun(ctx) {
         needsCompletion = false;
       }
       if (ctx.signal.aborted) return;
+      if(guided && !pending) {
+        // The paired extension independently verifies that it belongs to this account.
+        // No arbitrary URL or page command is accepted.
+        const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
+        if(!account?.accountId)throw Error('Your Orbit account could not be verified.');
+        if(ctx.signal.aborted)return;
+        await extensionMessage(ctx.config.extensionId,'orbit-research-window',{accountId:account.accountId});
+        if(ctx.signal.aborted)return;
+      }
       if (!pending) {
         const firstResearch = {school,industry};
         const plan = await api('/api/workspace/plan',{method:'POST',body:{firstResearch},signal:ctx.signal});
@@ -90,6 +104,7 @@ export async function outreachFirstRun(ctx) {
     } finally {
       working = false;
       host.querySelectorAll('button').forEach(button => { button.disabled = false; });
+      updateLaunch();
     }
   }
 
@@ -100,7 +115,7 @@ export async function outreachFirstRun(ctx) {
       'We’ll use your name when you choose to introduce yourself.',
       'Start with someone who went to your school. Enter its name as it appears on LinkedIn.',
       'Pick one to start. You can explore other industries anytime.',
-      'Orbit will look for one person whose LinkedIn education lists '+answers.school.trim()+
+      guided ? 'Connect Chrome and Orbit will look for your first '+answers.industry.trim()+' connection.' : 'Orbit will look for one person whose LinkedIn education lists '+answers.school.trim()+
         '. '+answers.industry.trim()+' guides the search. You can review their current work in the result.'
     ];
     if (question) {
@@ -115,14 +130,17 @@ export async function outreachFirstRun(ctx) {
       control.addEventListener('input',() => { control.setCustomValidity(''); change(control.value); });
       content.push(field(label,control));
     } else {
-      content.push(el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
+      if(guided){
+        connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
+        content.push(connectionPanel,el('p',{class:'muted'},'Start research opens a dedicated LinkedIn window. You may need to sign in or verify your account. No messages are sent.'));
+      }else content.push(el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
         ...['Your name','School','Industry'].map((label,index) => el('div',{},el('dt',{},label),
           el('dd',{},answers[questions[index].key].trim()),
           el('button',{type:'button','aria-label':'Change '+label,onclick:() => move(index)},'Edit')))),
         el('p',{class:'muted'},'Orbit needs a signed-in LinkedIn tab to check education and current work. If Chrome needs connecting, you’ll do that next. This first task only researches profiles.'));
     }
-    const section = firstRunStep({product:'Outreach',step:step+1,total:4,title:question?.title || 'Ready to meet your first connection?',
-      description:descriptions[step],content,nextLabel:question?'Continue':'Yes, start research',
+    const section = firstRunStep({product:'Outreach',step:step+1,total:4,title:question?.title || (guided?'One step away':'Ready to meet your first connection?'),
+      description:descriptions[step],content,nextLabel:question?'Continue':guided?'Start research':'Yes, start research',
       onNext:() => {
         if (!question) return start();
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }
@@ -132,6 +150,8 @@ export async function outreachFirstRun(ctx) {
       el('p',{},'No résumé needed. You can complete your profile later.'),
       el('button',{type:'button',class:'setup-skip',onclick:defer},'I have something specific in mind')));
     host.replaceChildren(section);
+    launchButton=guided && !question ? section.querySelector('button[type=submit]') : null;
+    updateLaunch();
   }
   render();
   return host;
