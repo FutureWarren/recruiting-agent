@@ -31,7 +31,7 @@ export async function interviewCopilot(ctx) {
   const video=el('video',{autoplay:true,muted:true,playsinline:true});
   const canvas=el('canvas',{class:'interview-region',tabindex:'0','aria-label':'Select the question area in your practice screen'});
   const preview=el('div',{class:'interview-preview',hidden:true},canvas);
-  const selectionNote=muted('Drag over just the question text on the preview. This limits what Orbit sends to the AI.');
+  const selectionNote=muted('Optional: select just the question area to watch for new practice questions.');
   selectionNote.hidden=true;
   const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp'});
   const sharingLabel=el('p',{role:'status',class:'muted'},'Not sharing a screen.');
@@ -69,7 +69,7 @@ export async function interviewCopilot(ctx) {
   function buttons(){
     generate.disabled=!allowed()||busy||!question.value.trim();
     next.disabled=!allowed()||busy||mode.value!=='practice';
-    share.disabled=!captureAllowed()||busy||Boolean(stream);
+    share.disabled=!config.enabled||signal.aborted||busy||Boolean(stream);
     share.textContent=stream?'Detection active':'Start detection';
     detect.disabled=!captureAllowed()||busy||!stream||!video.videoWidth;
     upload.disabled=!captureAllowed()||busy||!file.files?.length;
@@ -195,7 +195,9 @@ export async function interviewCopilot(ctx) {
     if(autoEnabled)autoTimer=setTimeout(autoCheck,1500);
   }
   const share=action('Start detection',async()=>{
-    if(!captureAllowed()||stream)return;
+    if(!config.enabled||signal.aborted||stream)return;
+    // The adjacent disclosure explicitly makes Start detection the consent action.
+    permission.checked=true;buttons();
     if(!navigator.mediaDevices?.getDisplayMedia){say('Screen sharing is unavailable in this browser. Use a screenshot or type your question.',true);return;}
     let selected;
     try {selected=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser'},audio:false,selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});}
@@ -211,7 +213,11 @@ export async function interviewCopilot(ctx) {
     sharingLabel.textContent='Sharing the browser tab you selected · no audio.';
     try {await video.play();}catch{stopCapture();say('The shared tab could not be read.',true);return;}
     if(stream!==selected||signal.aborted)return;
-    previewFrame=requestAnimationFrame(showPreview);buttons();say('Select the question area once. Orbit will watch for new practice questions.');
+    previewFrame=requestAnimationFrame(showPreview);buttons();
+    // First answer requires no additional setup beyond choosing the practice tab.
+    // Crop selection is optional and required for repeated automatic scanning.
+    if(video.videoWidth&&video.videoHeight){canvas.width=Math.min(640,video.videoWidth);canvas.height=Math.max(1,Math.round(canvas.width*video.videoHeight/video.videoWidth));await detectFrame();}
+    else say('Tab shared. Detect when the preview is ready.');
   },true);
   const stopShare=action('Stop sharing',()=>{stopCapture();if(request)cancelRequest();say('Screen sharing stopped.');},true);
   const detect=action('Detect question',detectFrame);
@@ -272,13 +278,13 @@ export async function interviewCopilot(ctx) {
   const screen=el('div',{class:'copilot-screen'},sharingLabel,preview,selectionNote,
     el('div',{class:'copilot-capture-controls'},detect,auto,resetRegion,stopShare));
   const options=el('details',{class:'copilot-details'},el('summary',{},'Context & options'),
-    field('Session mode',mode),field('Company (optional)',company),field('Role (optional)',role),
+    el('label',{class:'interview-consent'},permission,consentCopy),field('Session mode',mode),field('Company (optional)',company),field('Role (optional)',role),
     field('Job description',description),field('Additional real background',background),
     field('Upload a cropped practice question',file),upload,link('Saved script →','#script'));
   const header=el('div',{class:'copilot-header'},el('div',{},el('h2',{},'Orbit Script'),muted('Interview Copilot · Free')),floating);
   const view=el('section',{class:'interview-copilot','aria-label':'Orbit Script'},header,
     el('div',{class:'copilot-profile'},resumeLabel,link('Profile','#profile/resume')),
-    el('label',{class:'interview-consent'},permission,consentCopy),
+    muted('Start only for practice or expressly permitted AI assistance. By starting, you agree to send a frame of the selected practice tab and relevant saved background to AI.'),
     el('div',{class:'copilot-start'},share),status,screen,
     el('div',{class:'copilot-answer'},output),options,practice,
     muted('No microphone or recording. Only share a practice tab or permitted material.'));
