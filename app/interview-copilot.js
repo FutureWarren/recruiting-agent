@@ -24,15 +24,15 @@ export function interviewCopilot(ctx) {
   const detect=el('button',{type:'button',class:'script-detect',disabled:true},'Share screen');
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
   const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame of your chosen screen and relevant saved background to AI.');
-  const controls=el('div',{class:'script-controls'},detect,stop);
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
+  const controls=el('div',{class:'script-controls'},detect,stop,help);
   const guide=el('div',{class:'script-guide',hidden:!guideOpen},
     el('strong',{},'How it works'),
     el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect for an answer based on your background.')),
     el('p',{},'Free · No recording · About 1 minute per answer'));
   help.addEventListener('click',()=>{guideOpen=!guideOpen;guide.hidden=!guideOpen;help.setAttribute('aria-expanded',String(guideOpen));});
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
-    el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('div',{class:'script-head-actions'},el('span',{class:'script-free'},'Free'),help)),
+    el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
     answer,detected,guide,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'),video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
