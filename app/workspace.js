@@ -4,11 +4,10 @@ import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewB
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
-import { applicationsPage, chromeApplicationsPage } from './applications-page.js';
+import { chromeApplicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
-import { applyFirstRun } from './apply-first-run.js';
 import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
@@ -206,7 +205,7 @@ function shouldOpenGuide(product) {
 function homeDestination() {
   // Resume a legacy setup only if the user explicitly started it.
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
-  if(drafts.length===1)return drafts[0]==='outreach' && (state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/'+drafts[0];
+  if(drafts.length===1)return drafts[0]==='auto-apply'?'auto-apply':(state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/outreach';
   const draft=readFirstRun(state,'opportunity');
   if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
   return 'outreach';
@@ -221,6 +220,10 @@ async function route() {
   const signal=controller.signal;
   const [key='home',id,section,origin]=location.hash.slice(1).split('/');
   const name=key || 'home';
+  if(name==='jobs' || (['start','choose','setup','details'].includes(name) && id==='auto-apply')){
+    history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
+    return route();
+  }
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
@@ -307,7 +310,6 @@ async function route() {
     }
     if(setupProduct)resumeFirstRun(ctx,setupProduct);
     if(intro)content=firstOpportunity(ctx,introProduct);
-    else if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
     else if(setupProduct==='outreach' && self===top && (ctx.config.releaseId || ctx.config.storeExtensionId)){
       content=await outreachPage(ctx);
       modal=dialogShell(ctx,'Welcome to Orbit',()=>{deferFirstRun(ctx,'outreach');location.hash='outreach';});
@@ -316,7 +318,7 @@ async function route() {
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
     }
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
-    else if(product==='auto-apply')content=await (name==='jobs'?applicationsPage(ctx):chromeApplicationsPage(ctx));
+    else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
@@ -332,6 +334,12 @@ async function route() {
     }
     else if(name==='setup-profile'){
       content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
+    }
+    else if(name==='demo-application'){
+      const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
+      const form=el('form',{class:'list-form',autocomplete:'off'},...fields.map(([label,auto,type])=>el('label',{class:'list-row'},el('span',{class:'list-label'},label),el('input',{name:auto,autocomplete:auto,type}))));
+      form.addEventListener('submit',event=>event.preventDefault());
+      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('This is a local practice form. Nothing is submitted or stored on the server. Open Orbit in Chrome, choose Fill this page if needed, then Autofill. Close this tab when finished.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
     }
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await interviewCopilot(ctx);

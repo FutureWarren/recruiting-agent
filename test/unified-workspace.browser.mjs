@@ -350,25 +350,36 @@ test('guided Outreach cannot create first research before the compatible extensi
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
   installed=true;online=true;
   await f.page.getByRole('button',{name:'Check again'}).click();
-  await f.page.waitForFunction(()=>!document.querySelector('.first-run button[type=submit]').disabled);
-  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
-  await start.click();
+  // The confirmed installation/connection now starts research automatically.
   await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
   assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[{type:'orbit-research-window',accountId:'owner'}]);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
   assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);
 });
 
-test('Apply tutorial is replayable, uses an explicit example link and does not start an application',async t=>{
-  const f=await fixture(t,()=>({json:{}}));
+test('Apply tutorial requires account-verified readiness, offers a safe demo, and never starts an application',async t=>{
+  const f=await fixture(t,call=>({json:call.path==='/api/workspace/application-profile'?{accountId:'owner',version:1,profile:{}}:{}}));
+  let ready=false;
+  const messages=[];
+  await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);return message.type==='orbit-apply-readiness'?{checked:true,ready}:message.type==='orbit-application-profile-sync'?{prepared:true,version:1}:{};});
   await f.page.evaluate(async()=>{
+    window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.applySetupBridge(message).then(done);}}});
     const {applyTutorialModal}=await import('/app/setup-modal.js');
     const modal=applyTutorialModal(window.testContext);
     document.getElementById('root').append(modal.dialog);modal.show();
   });
   const d=f.page.getByRole('dialog');
+  await d.getByRole('heading',{name:'Set up your application profile'}).waitFor();
+  assert.equal(await d.getByRole('link',{name:'Try practice with an existing extension'}).getAttribute('href'),'#demo-application');
+  await d.getByRole('button',{name:'Set up Auto Apply',exact:true}).click();
+  await d.getByText(/Complete and save the application profile/).waitFor();
+  await d.getByRole('button',{name:'Continue'}).click();
+  await d.getByText(/Finish and save the required application details/).waitFor();
+  ready=true;
+  await d.getByRole('button',{name:'Continue'}).click();
   await d.getByRole('heading',{name:'Open a job application'}).waitFor();
-  assert.match(await d.getByRole('link',{name:'Open example application'}).getAttribute('href'),/optiver\.com/);
+  assert.equal(await d.getByRole('link',{name:'Open practice application'}).getAttribute('href'),'#demo-application');
+  assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:1,setup:true},{type:'orbit-apply-readiness',expectedAccountId:'owner'},{type:'orbit-apply-readiness',expectedAccountId:'owner'}]);
   await d.getByRole('button',{name:'Continue'}).click();
   await d.getByRole('heading',{name:'Open Orbit',exact:true}).waitFor();
   await d.getByRole('button',{name:'Continue'}).click();
