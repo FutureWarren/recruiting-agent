@@ -37,8 +37,9 @@ export function interviewCopilot(ctx) {
   function showReply(result){
     if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with the question clearly visible.');return;}
     // Move generated answer to the very top; question is secondary metadata.
-    const p=el('p',{},result.answer);
-    answer.replaceChildren(p);
+    const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
+    answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
+    answer.scrollTop=0;
     if(result.missingFacts?.length){
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
     }
