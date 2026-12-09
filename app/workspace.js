@@ -333,6 +333,12 @@ async function route() {
     else if(name==='setup-profile'){
       content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
     }
+    else if(name==='demo-application'){
+      const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
+      const form=el('form',{class:'list-form',autocomplete:'off'},...fields.map(([label,auto,type])=>el('label',{class:'list-row'},el('span',{class:'list-label'},label),el('input',{name:auto,autocomplete:auto,type}))));
+      form.addEventListener('submit',event=>event.preventDefault());
+      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('This is a local practice form. Nothing is submitted or stored on the server. Open Orbit in Chrome, choose Fill this page if needed, then Autofill. Close this tab when finished.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
+    }
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await interviewCopilot(ctx);
     else if(name==='script') content=await prompter(ctx);
