@@ -14,6 +14,9 @@ export function interviewCopilot(ctx) {
   let seenGuide=false;
   try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
   let guideOpen=!seenGuide;
+  const styleKey='orbit.web.script-copilot.style.v1.'+ctx.owner;
+  let answerStyle='full',styleExample='';
+  try{if(ctx.owner){const saved=JSON.parse(localStorage.getItem(styleKey)||'{}');answerStyle=saved.mode==='outline'?'outline':'full';styleExample=typeof saved.example==='string'?saved.example.slice(0,6000):'';}}catch{}
   const video=document.createElement('video');
   video.muted=true;video.autoplay=true;video.playsInline=true;
   video.setAttribute('aria-hidden','true');
@@ -26,9 +29,43 @@ export function interviewCopilot(ctx) {
   const keyHint=el('kbd',{class:'script-key','aria-hidden':'true',hidden:true},SHORTCUT);
   const detect=el('button',{type:'button',class:'script-detect',disabled:true,'aria-label':'Share screen'},spinner,detectLabel,keyHint);
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
-  const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame of your chosen screen and relevant saved background to AI.');
+  const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame and relevant saved background and answer style to AI.');
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
-  const controls=el('div',{class:'script-controls'},detect,stop,help);
+  const styleButton=el('button',{type:'button',class:'script-style-button','aria-label':'Answer style',title:'Answer style','aria-expanded':'false'},'Style');
+  const controls=el('div',{class:'script-controls'},detect,stop,styleButton,help);
+  const format=el('select',{'aria-label':'Answer format'},el('option',{value:'full'},'Full answer'),el('option',{value:'outline'},'Outline only'));
+  const example=el('textarea',{'aria-label':'Example answer',placeholder:'Paste an answer in your own speaking style…',maxlength:6000,rows:5});
+  const upload=el('input',{type:'file',accept:'.txt,.md,text/plain,text/markdown','aria-label':'Upload example'});
+  const styleStatus=el('p',{class:'script-style-status',role:'status'});
+  const saveStyle=el('button',{type:'button',class:'script-style-save'},'Save');
+  const cancelStyle=el('button',{type:'button',class:'script-style-cancel'},'Cancel');
+  const stylePanel=el('section',{class:'script-style-panel',hidden:true,'aria-label':'Customize answer style'},
+    el('strong',{},'Answer style'),
+    el('label',{},'Format',format),
+    el('label',{},'Example answer (optional)',example),
+    el('label',{class:'script-style-upload'},'Upload example (.txt / .md)',upload),
+    el('p',{class:'script-style-note'},'Saved on this browser for your account. Your example guides tone and structure, not personal facts. Sent to AI only when you Detect.'),
+    styleStatus,el('div',{class:'script-style-actions'},cancelStyle,saveStyle));
+  let styleOpen=false,uploadVersion=0;
+  function closeStyle(){uploadVersion++;styleOpen=false;stylePanel.hidden=true;styleButton.setAttribute('aria-expanded','false');update();styleButton.focus();}
+  styleButton.addEventListener('click',()=>{
+    if(styleOpen){closeStyle();return;}
+    if(busy)return;
+    format.value=answerStyle;example.value=styleExample;upload.value='';styleStatus.textContent='';
+    styleOpen=true;stylePanel.hidden=false;styleButton.setAttribute('aria-expanded','true');update();format.focus();
+  });
+  upload.addEventListener('change',async()=>{
+    const version=++uploadVersion;const file=upload.files?.[0];if(!file)return;
+    if(!/\.(txt|md)$/i.test(file.name)||file.size>24000){styleStatus.textContent='Choose a TXT or Markdown file under 24 KB.';return;}
+    try{const value=await file.text();if(!styleOpen||version!==uploadVersion||signal.aborted)return;if(value.length>6000){styleStatus.textContent='Example must be 6,000 characters or fewer.';return;}example.value=value;styleStatus.textContent='Example loaded. Click Save to apply.';}
+    catch{if(styleOpen&&version===uploadVersion)styleStatus.textContent='Could not read that file.';}
+  });
+  cancelStyle.addEventListener('click',closeStyle);
+  saveStyle.addEventListener('click',()=>{
+    answerStyle=format.value==='outline'?'outline':'full';styleExample=example.value.trim().slice(0,6000);
+    try{if(ctx.owner)localStorage.setItem(styleKey,JSON.stringify({mode:answerStyle,example:styleExample}));}catch{say('Style saved for this session only.');}
+    closeStyle();
+  });
   const guide=el('div',{class:'script-guide',hidden:!guideOpen},
     el('strong',{},'How it works'),
     el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect (or press D in this window) for an answer based on your background.')),
@@ -36,12 +73,13 @@ export function interviewCopilot(ctx) {
   help.addEventListener('click',()=>{guideOpen=!guideOpen;guide.hidden=!guideOpen;help.setAttribute('aria-expanded',String(guideOpen));});
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
     el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
-    answer,detected,guide,status,controls,privacy,video);
+    answer,detected,guide,status,controls,privacy,stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
     const label=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
-    detect.disabled=!ready||busy||signal.aborted;
+    detect.disabled=!ready||busy||styleOpen||signal.aborted;
+    styleButton.disabled=busy||signal.aborted;
     detectLabel.textContent=label;detect.setAttribute('aria-label',label);
     detect.setAttribute('aria-busy',String(busy));
     answer.setAttribute('aria-busy',String(busy));
@@ -62,7 +100,8 @@ export function interviewCopilot(ctx) {
     // Keep the full generated answer in a dedicated scroll region. Reset only for a new answer.
     guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
     const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
-    answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
+    if(result.answerStyle==='outline'&&result.bullets?.length)answer.replaceChildren(el('ul',{class:'script-outline'},...result.bullets.map(bullet=>el('li',{},bullet))));
+    else answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
     answer.scrollTop=0;
     answer.classList.add('script-answer-enter');
     if(result.missingFacts?.length){
@@ -107,7 +146,7 @@ export function interviewCopilot(ctx) {
     });
   }
   async function detectQuestion(){
-    if(!ready||busy||signal.aborted)return;
+    if(!ready||busy||styleOpen||signal.aborted)return;
     busy=true;update();
     // Clear previous answer before capture, including the secondary question label.
     clearAnswer(stream?'Reading the current question…':'Your answer appears here.');say(stream?'Reading question…':'Choose a screen, window or tab.');
@@ -145,7 +184,7 @@ export function interviewCopilot(ctx) {
       ownRequest=new AbortController();request=ownRequest;
       say('Reading question…');
       const started=performance.now();
-      const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{mode:'practice',permission:true,company:'',role:'',description:'',background:'',image}});
+      const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{mode:'practice',permission:true,company:'',role:'',description:'',background:'',answerStyle,styleExample,image}});
       if(signal.aborted||request!==ownRequest||ownRequest.signal.aborted)return;
       showReply(result);
       if(result.question&&result.answer)status.textContent+=' · '+((performance.now()-started)/1000).toFixed(1)+'s';
@@ -163,7 +202,7 @@ export function interviewCopilot(ctx) {
   stop.addEventListener('click',()=>{stopSharing();say('Sharing stopped.');});
   function keyboard(event){
     if(event.repeat||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
-    if(!stream||!ready||busy||signal.aborted||event.key?.toLowerCase()!=='d')return;
+    if(!stream||!ready||busy||styleOpen||signal.aborted||event.key?.toLowerCase()!=='d')return;
     const target=event.target;
     if(target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
     // Only the focused native window or the inline Copilot itself can consume D.
