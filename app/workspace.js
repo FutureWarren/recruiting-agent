@@ -4,11 +4,10 @@ import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewB
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
-import { applicationsPage, chromeApplicationsPage } from './applications-page.js';
+import { chromeApplicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
-import { applyFirstRun } from './apply-first-run.js';
 import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
@@ -206,7 +205,7 @@ function shouldOpenGuide(product) {
 function homeDestination() {
   // Resume a legacy setup only if the user explicitly started it.
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
-  if(drafts.length===1)return drafts[0]==='outreach' && (state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/'+drafts[0];
+  if(drafts.length===1)return drafts[0]==='auto-apply'?'auto-apply':(state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/outreach';
   const draft=readFirstRun(state,'opportunity');
   if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
   return 'outreach';
@@ -221,6 +220,10 @@ async function route() {
   const signal=controller.signal;
   const [key='home',id,section,origin]=location.hash.slice(1).split('/');
   const name=key || 'home';
+  if(name==='jobs' || (['start','choose','setup','details'].includes(name) && id==='auto-apply')){
+    history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
+    return route();
+  }
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
@@ -307,7 +310,6 @@ async function route() {
     }
     if(setupProduct)resumeFirstRun(ctx,setupProduct);
     if(intro)content=firstOpportunity(ctx,introProduct);
-    else if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
     else if(setupProduct==='outreach' && self===top && (ctx.config.releaseId || ctx.config.storeExtensionId)){
       content=await outreachPage(ctx);
       modal=dialogShell(ctx,'Welcome to Orbit',()=>{deferFirstRun(ctx,'outreach');location.hash='outreach';});
@@ -316,7 +318,7 @@ async function route() {
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
     }
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
-    else if(product==='auto-apply')content=await (name==='jobs'?applicationsPage(ctx):chromeApplicationsPage(ctx));
+    else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
     else if(product==='outreach')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
