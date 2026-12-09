@@ -149,7 +149,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.equal(new URL(page.url()).hash,'#task/'+taskId);
     assert.equal(await page.getByLabel('Message',{exact:true}).inputValue(),'Draft in progress');
     await click('link','Open Gmail settings');
-    await click('link','Settings');decision='connected';
+    await page.locator('.account-menu summary').click();await click('link','Settings');decision='connected';
     await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'settings'});connected=true;
     await click('link','Complete fixture consent');await page.getByRole('heading',{name:'Gmail connected'}).waitFor();
     await capture('gmail-return-settings');
@@ -172,11 +172,11 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','My Network');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await click('link','Contacts');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
-    await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
-    await click('link','My Network');await click('link','Review existing tasks');
-    showContacts=true;await click('link','My Network');await page.getByRole('searchbox').fill('unmatched');await click('button','Search');
+    await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
+    await click('link','Contacts');await click('link','Review existing tasks');
+    showContacts=true;await click('link','Contacts');await page.getByRole('searchbox').fill('unmatched');await click('button','Search');
     await click('button','Clear search');
     await page.getByText('Check Gmail',{exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
@@ -328,16 +328,17 @@ test('Auto Apply checks local installation separately from the account and prese
       return route.fulfill({status:404,json:{error:'Fixture route missing'}});
     });
     await page.goto(server.base+'/app/#settings/auto-apply/chrome');
-    await page.getByRole('heading',{name:'Connect Chrome for Auto Apply'}).waitFor();
+    await page.getByRole('dialog').getByRole('heading',{name:'Connect Chrome'}).waitFor();
+    await page.getByText('Check this Chrome profile',{exact:true}).waitFor();
+    await page.getByText('Connection details',{exact:true}).click();
     await page.getByText(/Extension not detected in this browser/).waitFor();
-    await page.getByText('A Chrome extension is connected to this Orbit account.').waitFor();
     assert.equal(await page.getByRole('link',{name:/LinkedIn|employer form/}).count(),0);
-    assert.equal(await page.getByRole('link',{name:'Return to Auto Apply'}).getAttribute('href'),'#auto-apply');
+    assert.equal(await page.getByRole('link',{name:'Back to Auto Apply'}).getAttribute('href'),'#auto-apply');
     assert.equal(await page.getByText('Ready · LinkedIn tab authorized').count(),0);
     await page.goto(server.base+'/app/#settings/auto-apply/chrome/setup');
     assert.equal(await page.getByRole('link',{name:'Return to setup'}).getAttribute('href'),'#setup/auto-apply');
     await page.goto(server.base+'/app/#settings/outreach/chrome');
-    assert.equal(await page.getByRole('link',{name:'Return to Outreach'}).getAttribute('href'),'#outreach');
+    assert.equal(await page.getByRole('link',{name:'Back to Outreach'}).getAttribute('href'),'#outreach');
     await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
     assert.equal(await page.getByRole('link',{name:'Open employer form'}).getAttribute('href'),posting+'/apply');
     await page.getByText(/If “Return to Orbit” opens an earlier Orbit tab/).waitFor();
