@@ -36,7 +36,7 @@ test('Interview Copilot requires consent, generates a grounded mock response, an
     await page.getByRole('complementary',{name:'Orbit Script'}).waitFor();
     assert.equal(new URL(page.url()).hash,'#script');
     await page.getByText('Ready to detect.',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Start detection',exact:true}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Start detection',exact:true}).isDisabled(),false);
     await page.getByText('Context & options',{exact:true}).click();
     await page.getByText('Practice questions',{exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'Next mock question'}).isDisabled(),true);
