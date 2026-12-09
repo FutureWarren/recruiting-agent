@@ -18,7 +18,7 @@ export function interviewCopilot(ctx) {
   video.muted=true;video.autoplay=true;video.playsInline=true;
   video.setAttribute('aria-hidden','true');
   video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
-  const answer=el('div',{class:'script-answer','aria-live':'polite'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
+  const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
   const detected=el('p',{class:'script-question',hidden:true});
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
   const detect=el('button',{type:'button',class:'script-detect',disabled:true},'Share screen');
@@ -37,7 +37,7 @@ export function interviewCopilot(ctx) {
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){detect.disabled=!ready||busy||signal.aborted;detect.textContent=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');stop.hidden=!stream;}
-  function clearAnswer(message='Your answer appears here.'){answer.replaceChildren(el('p',{class:'script-placeholder'},message));detected.hidden=true;detected.textContent='';}
+  function clearAnswer(message='Your answer appears here.'){answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.textContent='';}
   function stopSharing(){
     request?.abort();request=null;busy=false;
     const old=stream;stream=null;
@@ -46,7 +46,8 @@ export function interviewCopilot(ctx) {
   }
   function showReply(result){
     if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with the question clearly visible.');return;}
-    // Move generated answer to the very top; question is secondary metadata.
+    // Keep the full generated answer in a dedicated scroll region. Reset only for a new answer.
+    guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
     const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
     answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
     answer.scrollTop=0;
