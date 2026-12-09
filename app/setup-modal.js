@@ -55,7 +55,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
   const stepStatus=el('p',{class:'setup-modal-status',role:'status','aria-live':'polite'});
   const progress=el('div',{class:'setup-modal-progress','aria-label':'Setup progress',role:'progressbar','aria-valuemin':1,'aria-valuemax':4});
   modal.heading.before(progress);
-  let step=Number.isInteger(saved.step)?Math.max(0,Math.min(saved.step,3)):0;
+  let step=!saved.completed && Number.isInteger(saved.step)?Math.max(0,Math.min(saved.step,3)):0;
   // Unsaved browser-local inputs are not persisted. Resume only after account save.
   if(step===1)step=0;
   let busy=false;
@@ -70,6 +70,8 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
     progress.setAttribute('aria-valuenow',String(step+1));
     progress.replaceChildren(el('span',{},'Step '+(step+1)+' of 4'),el('div',{class:'setup-modal-bars'},...Array.from({length:4},(_,i)=>el('i',{'data-complete':String(i<=step)}))));
     groups.forEach((group,i)=>group.hidden=step===0?i>1:i<2);
+    const sync=profile.querySelector('.list-actions .text-button:not([hidden])');
+    if(sync && sync.textContent==='Review in Chrome')sync.hidden=true;
     if(step<=1)modal.content.replaceChildren(profile,stepStatus);
     else if(step===2)modal.content.replaceChildren(resumePanel,stepStatus);
     else {
@@ -77,7 +79,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
       modal.content.replaceChildren(chromePanel,stepStatus);
     }
     stepStatus.textContent='';
-    next.textContent=['Continue','Save & share with Chrome',resume.file.files?.length?'Upload & continue':'Continue','Finish setup'][step];
+    next.textContent=['Continue','Save & share with Chrome',resume.file.files?.length?'Upload & continue':'Continue','Done for now'][step];
     back.hidden=step===0;next.disabled=busy;
     modal.footer.replaceChildren(back,later,next);
     modal.heading.focus();
@@ -101,7 +103,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
         if(ctx.signal.aborted)return;
         step=3;remember({step:3});
       }else{
-        remember({completed:true,dismissed:false,step:3});
+        remember({completed:true,dismissed:false,step:3}); // Setup guide finished; Chrome readiness is verified separately.
         modal.finish();
         if(returnHash)location.hash=returnHash;
         return;
