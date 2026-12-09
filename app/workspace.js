@@ -117,10 +117,10 @@ async function toggleInterviewDrawer(trigger) {
   if(interviewDrawer){closeInterviewDrawer(true);return;}
   if(!state)return;
   const controller=new AbortController();
-  const panel=el('aside',{class:'orbit-script-drawer','aria-label':'Orbit Script',id:'orbit-script-drawer'});
-  const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close Orbit Script'},'×');
+  const panel=el('aside',{class:'orbit-script-drawer','aria-label':'Script Copilot',id:'orbit-script-drawer'});
+  const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close Script Copilot'},'×');
   close.addEventListener('click',()=>closeInterviewDrawer(true),{signal:controller.signal});
-  const body=el('div',{class:'orbit-script-drawer-content'},muted('Opening Orbit Script…'));
+  const body=el('div',{class:'orbit-script-drawer-content'},muted('Opening Script Copilot…'));
   panel.append(close,body);
   root.append(panel);
   const current={controller,panel,trigger};
@@ -135,7 +135,7 @@ async function toggleInterviewDrawer(trigger) {
     const floated=await view.openFloating();
     if(interviewDrawer===current&&!controller.signal.aborted&&!floated){panel.hidden=false;close.focus();}
   } catch {
-    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open Orbit Script. Close and try again.'));}
+    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open Script Copilot. Close and try again.'));}
   }
 }
 function shell() {
@@ -145,7 +145,7 @@ function shell() {
     el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  const scriptEntry=link('Interview script','#prompter');
+  const scriptEntry=link('Script Copilot','#prompter');
   scriptEntry.setAttribute('aria-expanded','false');
   scriptEntry.setAttribute('aria-controls','orbit-script-drawer');
   scriptEntry.addEventListener('click',e=>{
