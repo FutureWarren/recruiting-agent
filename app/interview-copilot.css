@@ -29,3 +29,12 @@
 .script-head-actions{display:flex;align-items:center;gap:9px}.orbit-script-mini .script-help{border:1px solid currentColor;background:transparent;color:inherit;opacity:.75;border-radius:50%;width:19px;height:19px;padding:0;font:500 12px/1 system-ui;cursor:pointer}.script-guide{font-size:12px;line-height:1.5;padding:9px 10px;border:1px solid #8885;border-radius:8px;margin:0 0 8px}.script-guide ol{padding-left:18px;margin:5px 0}.script-guide p{font-size:10px;margin:6px 0 0;opacity:.75}.orbit-script-mini:has(.script-guide:not([hidden])) .script-answer{flex:0 0 auto;max-height:40px}.orbit-script-mini .script-guide[hidden]{display:none!important}
 
 .script-answer::-webkit-scrollbar{width:5px}.script-answer::-webkit-scrollbar-thumb{background:#8887;border-radius:9px}.script-answer::-webkit-scrollbar-track{background:transparent}
+
+/* In the native practice window, the browser already supplies the title bar.
+   Start the answer directly below it; keep the fallback close control separate. */
+.orbit-script-pip .orbit-script-mini{padding-top:5px;padding-left:11px;padding-right:10px;padding-bottom:9px}
+.orbit-script-pip .script-head{display:none}
+.orbit-script-drawer .script-head{margin-bottom:4px}
+.orbit-script-mini .script-controls .script-help{flex:0 0 19px;margin-left:2px}
+.script-answer{padding-top:0}
+.script-answer p:first-child{margin-top:0}
