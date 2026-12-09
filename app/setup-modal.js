@@ -2,7 +2,8 @@ import { el, link } from './ui.js';
 import { readFirstRun, writeFirstRun } from './first-run.js';
 import { applicationProfileEditor } from './application-profile.js';
 import { resumeEditor } from './resume-editor.js';
-import { browserConnection } from './browser-connection.js';
+import { browserConnection, extensionMessage } from './browser-connection.js';
+import { api } from './api.js';
 
 const setupKey='profile-onboarding';
 export function shouldOfferSetup(ctx) {
@@ -123,8 +124,8 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
 export function applyTutorialModal(ctx) {
   const key='apply-tutorial';
   const remember=()=>writeFirstRun(ctx,key,{completed:true});
-  const modal=dialogShell(ctx,'Apply with Orbit',remember);
-  const steps=[['Open a job application','Find a role you like and open its application form in Chrome.'],['Open Orbit','Click the Orbit icon in Chrome’s toolbar to open its side panel.'],['Start Autopilot','Orbit fills the supported fields using your saved profile. Review the result and submit yourself.']];
+  const modal=dialogShell(ctx,'Apply with Orbit',()=>{});
+  const steps=[['Set up your application profile','Answer your application questions once. Work eligibility and voluntary disclosures stay on this device. Orbit does not guess missing facts.'],['Open a job application','Find a role you like and open its application form in Chrome.'],['Open Orbit','Click the Orbit icon in Chrome’s toolbar to open its side panel.'],['Start Autopilot','Orbit fills the supported fields using your saved profile. Review the result and submit yourself.']];
   let step=0;
   const back=el('button',{type:'button',class:'secondary'},'Back');
   const next=el('button',{type:'button',class:'primary'},'Continue');
@@ -133,13 +134,25 @@ export function applyTutorialModal(ctx) {
     modal.heading.textContent=steps[step][0];modal.sub.textContent=steps[step][1];
     const progress=el('p',{class:'setup-modal-progress'},'Step '+(step+1)+' of '+steps.length);
     const body=[progress];
-    if(step===0)body.push(el('a',{href:'https://www.optiver.com/join-us/jobs/events/chicago/quantfocus-performance-research-2027/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open example application'),el('p',{class:'muted'},'Real employer form for practice only. Do not submit unless you intend to apply. Availability may change.'));
-    if(step===1)body.push(el('p',{class:'muted'},'If Orbit is not pinned, open the puzzle-piece menu and choose Orbit.'),link('Need to connect Chrome?','#settings/auto-apply/chrome'));
-    if(step===2)body.push(el('p',{class:'muted'},'Orbit may ask for missing information. You always control the final Submit.'),link('Manage your profile','#profile'));
+    if(step===0){
+      const status=el('p',{role:'status',class:'muted'});
+      const setup=el('button',{type:'button',class:'primary',onclick:async()=>{
+        setup.disabled=true;status.textContent='Opening private setup in Chrome…';
+        try{const account=await api('/api/workspace/application-profile',{signal:modal.ctx.signal});
+          await extensionMessage(ctx.config.extensionId,'orbit-application-profile-sync',{expectedAccountId:account.accountId,expectedVersion:account.version,setup:true});
+          status.textContent='Complete and save the application profile in the new Chrome tab, then return here.';
+        }catch(error){status.textContent=error.message+' You can also open Orbit in Chrome and choose Set up Auto Apply.';}
+        finally{setup.disabled=false;}
+      }},'Set up Auto Apply');
+      body.push(setup,status,link('Connect Chrome if needed','#settings/auto-apply/chrome'));
+    }
+    if(step===1)body.push(el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open practice application'),el('p',{class:'muted'},'Practice only. Nothing is submitted.'));
+    if(step===2)body.push(el('p',{class:'muted'},'If Orbit is not pinned, open the puzzle-piece menu and choose Orbit.'),link('Need to connect Chrome?','#settings/auto-apply/chrome'));
+    if(step===3)body.push(el('p',{class:'muted'},'Orbit may ask for missing information. You always control the final Submit.'),link('Manage your profile','#profile'));
     modal.content.replaceChildren(...body);
-    back.hidden=step===0;next.textContent=step===2?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
+    back.hidden=step===0;next.textContent=step===steps.length-1?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
   }
   back.onclick=()=>{if(step>0){step--;render();}};
-  next.onclick=()=>{if(step<2){step++;render();}else{remember();modal.finish();}};
+  next.onclick=()=>{if(step<steps.length-1){step++;render();}else{remember();modal.finish();}};
   later.onclick=()=>modal.dismiss();render();return modal;
 }
