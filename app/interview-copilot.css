@@ -48,3 +48,20 @@
 @keyframes script-orbit-rotate{to{transform:rotate(360deg)}}
 @keyframes script-answer-in{from{opacity:.35}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.script-orbit-spinner,.script-answer-enter{animation:none}}
+
+/* Style editor is on demand; the reading layout remains unchanged. */
+.orbit-script-mini{position:relative}
+.orbit-script-mini .script-style-button{flex:0 0 auto;border:0;background:transparent;color:inherit;font:500 11px/1.3 system-ui;padding:3px 2px;cursor:pointer}
+.orbit-script-mini .script-style-button:disabled{opacity:.5;cursor:default}
+.script-style-panel{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;gap:9px;padding:12px;background:#fff;color:#18181b;overflow:auto;font-size:12px}
+.script-style-panel label{display:flex;flex-direction:column;gap:4px}
+.script-style-panel select,.script-style-panel textarea,.script-style-panel input{font:inherit;color:inherit;background:transparent;border:1px solid #8886;border-radius:6px;width:100%;padding:6px}
+.script-style-panel textarea{resize:vertical;min-height:76px}
+.script-style-panel input[type=file]{font-size:10px}
+.script-style-note,.script-style-status{font-size:10px;line-height:1.4;color:#777;margin:0}
+.script-style-actions{display:flex;justify-content:flex-end;gap:7px}
+.script-style-actions button{font:500 12px system-ui;border:1px solid #8886;border-radius:6px;padding:6px 10px;background:transparent;color:inherit;cursor:pointer}
+.script-style-actions .script-style-save{background:#202024;color:#fff}
+.script-outline{margin:0;padding-left:19px}.script-outline li{margin:0 0 8px}
+@media(prefers-color-scheme:dark){.orbit-script-pip .script-style-panel{background:#1a1a1c;color:#f4f4f5}.orbit-script-pip .script-style-note,.orbit-script-pip .script-style-status{color:#a1a1aa}.orbit-script-pip .script-style-save{background:#f4f4f5;color:#18181b}}
+@media(max-width:300px){.script-controls{gap:4px}.orbit-script-mini .script-detect,.orbit-script-mini .script-stop{padding:5px 6px;font-size:11px}}
