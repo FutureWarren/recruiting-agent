@@ -48,8 +48,8 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     });
     await page.goto(server.base+'/app/#script');
     await page.getByLabel('Interview script',{exact:true}).waitFor();
-    await page.getByRole('link',{name:'Interview script',exact:true}).click();
-    const panel=page.getByRole('complementary',{name:'Orbit Script'});
+    await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'Script Copilot'});
     await panel.waitFor();
     assert.equal(new URL(page.url()).hash,'#script');
     await panel.getByText('Ready',{exact:true}).waitFor();
@@ -57,6 +57,10 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.equal(requests,0);
     assert.equal(await panel.getByText('Context & options',{exact:true}).count(),0);
     assert.equal(await panel.getByText('Practice questions',{exact:true}).count(),0);
+    await panel.getByText('How it works',{exact:true}).waitFor();
+    await panel.getByRole('button',{name:'Share screen',exact:true}).click();
+    await panel.getByText('Screen shared. Show a question, then Detect.',{exact:true}).waitFor();
+    assert.equal(requests,0,'Sharing alone must not generate an answer');
     const detect=panel.getByRole('button',{name:'Detect question',exact:true});
     await detect.click();
     await panel.getByText('Discount projected cash flows and terminal value at WACC.',{exact:true}).waitFor();
@@ -72,9 +76,12 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.equal(await page.evaluate(()=>window.testCaptureCount),1);
     await panel.getByRole('button',{name:'Stop sharing',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.testTracks.every(t=>t.readyState==='ended')),true);
+    await panel.getByRole('button',{name:'Share screen',exact:true}).click();
+    await panel.getByText('Screen shared. Show a question, then Detect.',{exact:true}).waitFor();
+    assert.equal(requests,2);
     await panel.getByRole('button',{name:'Detect question',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved resume.'));
-    await panel.getByRole('button',{name:'Close Orbit Script',exact:true}).click();
+    await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
     assert.equal(await panel.count(),0);
     assert.equal(await page.evaluate(()=>window.testTracks.every(t=>t.readyState==='ended')),true);
     assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'Saved practice notes');
