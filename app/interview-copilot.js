@@ -79,11 +79,11 @@ export async function interviewCopilot(ctx) {
     if(pipAuto)pipAuto.disabled=auto.disabled;
   }
   function context() {return {mode:mode.value,permission:true,company:company.value.trim(),role:role.value.trim(),description:description.value.trim(),background:background.value.trim()};}
-  function questionKey(q) {return JSON.stringify([context(),q.trim().replace(/\s+/g,' ').toLowerCase()]);}
+  function questionKey(q,scope=context()) {return JSON.stringify([scope,q.trim().replace(/\s+/g,' ').toLowerCase()]);}
   function cancelRequest(){request?.abort();request=null;busy=false;buttons();}
   async function coach(text,image) {
     if(!allowed()||busy||(image&&!captureAllowed()))return;
-    const body=context(), key=text?questionKey(text):null;
+    const body=context(), key=text?questionKey(text,body):null;
     if(key&&cache.has(key)){result=cache.get(key);refresh();say('Loaded this question from your session.');return;}
     if(sessionCalls>=config.dailyLimit){stopAuto();say('Free session limit reached. Try again tomorrow.',true);return;}
     const controller=new AbortController();request=controller;busy=true;buttons();
@@ -94,7 +94,7 @@ export async function interviewCopilot(ctx) {
       const response=await api(API+'/coach',{method:'POST',body:{...body,...(image?{image}:{question:text.trim()})},signal:controller.signal});
       if(signal.aborted||controller.signal.aborted||request!==controller||!permission.checked)return;
       result=response;
-      if(response.question&&response.answer)cache.set(questionKey(response.question),response);
+      if(response.question&&response.answer)cache.set(questionKey(response.question,body),response);
       if(key)cache.set(key,response);
       refresh();
       say(response.question?'Response ready · '+((performance.now()-started)/1000).toFixed(1)+'s':'No question detected. Select the question text or type it in.');
@@ -259,7 +259,8 @@ export async function interviewCopilot(ctx) {
   permission.addEventListener('change',()=>{if(!permission.checked){stopCapture();cancelRequest();result=null;cache.clear();refresh();pip?.close();say('Consent withdrawn.');}buttons();});
   capturePermission.addEventListener('change',()=>{if(!capturePermission.checked){stopCapture();cancelRequest();}buttons();});
   mode.addEventListener('change',()=>{stopCapture();cancelRequest();permission.checked=false;capturePermission.checked=false;result=null;cache.clear();refresh();say('Review the permission for the selected mode.');buttons();});
-  question.addEventListener('input',buttons);file.addEventListener('change',buttons);
+  for(const control of [company,role,description,background])control.addEventListener('input',()=>{stopAuto();if(request)cancelRequest();result=null;refresh();say('Interview context updated. Generate a new response.');});
+  question.addEventListener('input',()=>{if(request)cancelRequest();result=null;refresh();buttons();});file.addEventListener('change',buttons);
   video.addEventListener('loadedmetadata',buttons);
   signal.addEventListener('abort',()=>{stopCapture();cancelRequest();clearInterval(clock);pip?.close();cache.clear();result=null;},{once:true});
   refresh();buttons();
