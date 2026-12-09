@@ -15,13 +15,15 @@ export function extensionMessage(extensionId,type,extra={}) {
     throw Error('Open this page in desktop Chrome and reload it after installing Orbit Apply.');
   }
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),type==='orbit-connect'?25000:4500);
+    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window'].includes(type)?25000:4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
         if(runtime.lastError) return reject(Error('Orbit Apply could not be reached. Check that it is enabled in this Chrome profile and reload this page.'));
         if(type==='orbit-installed-ping' && response?.installed===true && response.extensionId===extensionId) return resolve(response);
         if(type==='orbit-connect' && response?.connected===true) return resolve();
+        if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
+        if(type==='orbit-research-window' && typeof response?.error==='string') return reject(Error(response.error));
         if(type==='orbit-application-profile-sync' && response?.prepared===true) return resolve(response);
         if(type==='orbit-application-profile-sync' && response?.error) return reject(Error(response.message || response.error));
         if(response?.error==='Disconnect this browser before pairing it again.') {
@@ -45,7 +47,7 @@ function previewInstallation() {
       el('li',{},'Reload this Orbit page, then choose ',el('strong',{},'Connect extension'),'.')));
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
     const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
     return el('section',{class:'service-section'},el('h2',{},'Connect this Chrome profile'),
@@ -67,6 +69,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const hint=muted('');
   const versionNote=el('p',{class:'connection-error',role:'status',hidden:true});
   const guide=packaged?previewInstallation():null;
+  const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
+  const installLink=storeUrl ? el('a',{href:storeUrl,target:'_blank',rel:'noopener',class:'primary',hidden:true},'Install Orbit for Chrome') : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
@@ -136,6 +140,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(guide && compact)guide.hidden=found && compatible;
     if(guide && taskId)guide.hidden=found && hasPanel && compatible;
     installed=found;
+    if(installLink)installLink.hidden=found && compatible;
     installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
       packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':
         'Extension not detected in this browser. Load the extension supplied by your workspace in desktop Chrome, then reload this page.';
@@ -212,8 +217,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       next.hidden=true;
     }
     if(accountState.textContent!==message)accountState.textContent=message;
-    if(taskId && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Outreach for tab controls and your search.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
+    if(taskId && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Use this LinkedIn tab.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
     if(hint.textContent!==help)hint.textContent=help;
+    onConnectionChange?.({installed:installed===true,compatible:compatible && matchingRelease,online,ready:researchReady,hasPanel});
     accountState.dataset.phase=(compatible && matchingRelease && (linkedInReady || (apply && online)))?'ready':online || waiting?'waiting':'idle';
     icon.textContent=online?'✓':'↗';
     icon.classList.toggle('connected',online);
@@ -226,7 +232,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       if(!ctx.signal.aborted)render(data);
     }).catch(error=>{
       if(!ctx.signal.aborted){
-        status='';accountState.textContent='Account connection could not be checked.';
+        status='';onConnectionChange?.({installed:false,compatible:false,online:false,ready:false});accountState.textContent='Account connection could not be checked.';
         accountState.dataset.phase='waiting';hint.textContent=error.message;
         if(target)target.hidden=true;
         resume.hidden=true;
@@ -237,7 +243,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       }
     }).finally(()=>{
       pending=null;
-      if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(()=>refresh(),interval);
+      if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(()=>refresh(compact && installed!==true),compact && installed!==true?3000:interval);
     });
     return Promise.all([probe,pending]);
   }
@@ -252,6 +258,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     section.classList.add('compact-browser-connection');
     section.append(accountState,hint,failure);
   }else section.append(accountState,installation,versionNote,hint,failure);
+  if(installLink)section.append(installLink);
   if(guide)section.append(guide);
   section.append(el('div',{class:'actions'},resume,target,connect,compact?null:next,refreshButton,manage||compact?null:disconnect));
   if(compact){

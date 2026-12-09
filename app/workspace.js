@@ -9,7 +9,7 @@ import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumabl
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
 import { applyFirstRun } from './apply-first-run.js';
-import { shouldOfferSetup, profileSetupModal, chromeSetupModal } from './setup-modal.js';
+import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
@@ -162,7 +162,7 @@ function shouldOpenGuide(product) {
 function homeDestination() {
   // Resume a legacy setup only if the user explicitly started it.
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
-  if(drafts.length===1)return 'setup/'+drafts[0];
+  if(drafts.length===1)return drafts[0]==='outreach' && (state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/'+drafts[0];
   const draft=readFirstRun(state,'opportunity');
   if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
   return 'outreach';
@@ -263,6 +263,13 @@ async function route() {
     if(setupProduct)resumeFirstRun(ctx,setupProduct);
     if(intro)content=firstOpportunity(ctx,introProduct);
     else if(setupProduct==='auto-apply')content=applyFirstRun(ctx);
+    else if(setupProduct==='outreach' && self===top && (ctx.config.releaseId || ctx.config.storeExtensionId)){
+      content=await outreachPage(ctx);
+      modal=dialogShell(ctx,'Welcome to Orbit',()=>{deferFirstRun(ctx,'outreach');location.hash='outreach';});
+      modal.dialog.setAttribute('aria-label','Welcome to Orbit');modal.dialog.removeAttribute('aria-labelledby');
+      modal.dialog.classList.add('outreach-onboarding-modal');
+      modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
+    }
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
     else if(product==='auto-apply')content=await (name==='jobs'?applicationsPage(ctx):chromeApplicationsPage(ctx));
     else if(product==='outreach')content=await outreachPage(ctx);
@@ -304,7 +311,17 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
-    if(!modal && self===top && ['home','outreach','auto-apply'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferSetup(ctx))modal=profileSetupModal(ctx);
+    if(!modal && self===top && ['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal &&
+      ((ctx.firstRunEligibleByProduct?.outreach ?? ctx.firstRunEligible) || Number.isInteger(readFirstRun(ctx,'outreach').step)) && !isFirstRunDeferred(ctx,'outreach') &&
+      (ctx.config.releaseId || ctx.config.storeExtensionId)) {
+      modal=dialogShell(ctx,'Welcome to Orbit',()=>deferFirstRun(ctx,'outreach'));
+      modal.dialog.setAttribute('aria-label','Welcome to Orbit');modal.dialog.removeAttribute('aria-labelledby');modal.dialog.classList.add('outreach-onboarding-modal');
+      modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
+      if(signal.aborted)return;
+    }
+    if(!modal && self===top && name==='auto-apply' && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
+    const tutorial=content.querySelector('[data-apply-tutorial]');
+    if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
     if(modal){main.append(modal.dialog);modal.show();}
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){

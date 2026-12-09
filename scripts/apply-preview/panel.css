@@ -1,8 +1,6 @@
-.popup-shell .mode-switch{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-.popup-shell.show-workspace-outreach > .connection,.popup-shell.show-workspace-outreach > .action-dock,.popup-shell.show-workspace-outreach > .popup-content {display:none!important}
-.popup-shell.show-workspace-outreach .mode-switch button:not(:last-of-type)[id][aria-pressed=true]{background:transparent;box-shadow:none;color:inherit}
-.workspace-side-panel:not([hidden]){display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
-.workspace-tab-controls{padding:8px 12px;font:13px/1.4 system-ui;border-bottom:1px solid #aaa5}
-.workspace-tab-controls p{margin:0 0 4px}
-.workspace-tab-controls button,.workspace-tab-controls a{margin:3px 6px 2px 0}
-.workspace-side-panel iframe{width:100%;min-height:380px;height:calc(100vh - 148px);flex:1;border:0;background:white}
+.popup-shell .mode-switch{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.workspace-browser-status:not([hidden]){padding:10px 12px;margin:0 0 10px;border-radius:12px;background:var(--paper);font:13px/1.4 system-ui}
+.workspace-browser-status p{margin:0 0 5px}
+.workspace-browser-status button,.workspace-browser-status a{margin:3px 8px 2px 0}
+.workspace-browser-status details{font-size:12px;margin-top:6px}
+.workspace-browser-status details summary{cursor:pointer}

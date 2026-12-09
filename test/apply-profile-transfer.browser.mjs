@@ -43,6 +43,7 @@ test('Auto Apply exports reviewed contact details without changing the account o
       '/api/auth/config': { accountsEnabled: true },
       '/api/me': { account: { email: 'identity@example.test' } },
       '/api/workspace/profile': { profile, firstRunEligible: false, applicationEmail: 'job@example.test' },
+      '/api/workspace/tasks': { tasks: [] },
       '/api/extension-beta/state': { status: 'Stopped' }
     };
     return route.fulfill({ json: responses[path] || {} });

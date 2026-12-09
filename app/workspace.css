@@ -212,3 +212,13 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .compact-connection-details,.compact-install-guide{font-size:12px;margin-top:12px;color:var(--ink-2)}
 .chrome-applications-primary .chrome-start-card .native-task-part{padding:24px}.chrome-applications-primary .chrome-start-card h2{margin-top:0}
 @media(max-width:480px){.orbit-setup-modal{padding:20px}.setup-modal-footer{gap:6px}.setup-modal-footer .primary{min-width:85px}}
+
+/* Keep the existing onboarding component inside the native modal without a second hero. */
+.outreach-onboarding-modal{width:min(500px,calc(100vw - 24px))}
+.outreach-onboarding-modal > .setup-modal-header,.outreach-onboarding-modal > .setup-modal-footer{display:none}
+.outreach-onboarding-modal .alumni-first-run,.outreach-onboarding-modal .first-run{margin:0;padding:0;max-width:none;min-height:0}
+.outreach-onboarding-modal .first-run h1{font-size:24px;letter-spacing:-.04em}
+.outreach-onboarding-modal .first-run-form{margin:12px 0 0}
+.outreach-onboarding-modal .alumni-custom{margin:10px 0 0}
+.outreach-onboarding-modal .compact-browser-connection{margin:0;padding:10px 0;border:0;box-shadow:none}
+.outreach-onboarding-modal .guided-research-error:empty{display:none}
