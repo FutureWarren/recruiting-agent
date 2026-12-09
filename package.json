@@ -17,7 +17,7 @@
     "test:hero": "node test/hero-quality.mjs && node test/scroll-legibility.mjs",
     "build:web": "node scripts/build-production.mjs --web-first",
     "test:unified": "node --import ./test/support/browser-runtime.mjs --test test/unified-panel.browser.mjs",
-    "test:web": "node --import ./test/support/browser-runtime.mjs --test test/unified-workspace.browser.mjs test/chrome-account.browser.mjs test/first-task-connection.browser.mjs test/apply-profile-transfer.browser.mjs test/first-run-auto-apply.browser.mjs test/outreach-first-run.browser.mjs test/workspace-reference.browser.mjs test/workspace-home.browser.mjs test/apply-outreach.browser.mjs test/job-workspace.browser.mjs test/web-first.browser.mjs test/archive-activation.test.mjs test/prompter.browser.mjs test/network-return.browser.mjs test/work-email.browser.mjs src/workspace-native/native-ui.browser.test.mjs"
+    "test:web": "node --import ./test/support/browser-runtime.mjs --test test/unified-workspace.browser.mjs test/chrome-account.browser.mjs test/first-task-connection.browser.mjs test/apply-profile-transfer.browser.mjs test/first-run-auto-apply.browser.mjs test/outreach-first-run.browser.mjs test/workspace-reference.browser.mjs test/workspace-home.browser.mjs test/apply-outreach.browser.mjs test/job-workspace.browser.mjs test/web-first.browser.mjs test/archive-activation.test.mjs test/prompter.browser.mjs test/interview-copilot.browser.mjs test/network-return.browser.mjs test/work-email.browser.mjs src/workspace-native/native-ui.browser.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.11",
