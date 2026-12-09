@@ -1,4 +1,4 @@
-import { el, link, action } from './ui.js';
+import { el, link } from './ui.js';
 import { readFirstRun, writeFirstRun } from './first-run.js';
 import { applicationProfileEditor } from './application-profile.js';
 import { resumeEditor } from './resume-editor.js';
@@ -8,7 +8,7 @@ const setupKey='profile-onboarding';
 export function shouldOfferSetup(ctx) {
   const saved=readFirstRun(ctx,setupKey);
   return Boolean((ctx.config.releaseId || ctx.config.storeExtensionId) &&
-    ctx.firstRunEligible && !saved.completed && !saved.dismissed);
+    (ctx.firstRunEligible || Object.values(ctx.firstRunEligibleByProduct || {}).some(Boolean)) && !saved.completed && !saved.dismissed);
 }
 
 function dialogShell(ctx,title,onDismiss) {
@@ -19,13 +19,14 @@ function dialogShell(ctx,title,onDismiss) {
   const footer=el('div',{class:'setup-modal-footer'});
   const close=el('button',{type:'button',class:'setup-modal-close','aria-label':'Close setup'},'×');
   let dismissed=false;
-  const dismiss=()=>{if(dismissed)return;dismissed=true;dialog.close();onDismiss?.();};
+  const local=new AbortController();
+  const dismiss=()=>{if(dismissed || close.disabled)return;dismissed=true;local.abort();dialog.close();onDismiss?.();};
   close.addEventListener('click',dismiss);
   dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
   dialog.append(close,el('header',{class:'setup-modal-header'},
     el('orbit-native-orb',{size:64,state:'idle','aria-hidden':'true'}),heading,sub),content,footer);
-  ctx.signal.addEventListener('abort',()=>{dismissed=true;if(dialog.open)dialog.close();dialog.remove();},{once:true});
-  return {dialog,heading,sub,content,footer,close,dismiss,show(){
+  ctx.signal.addEventListener('abort',()=>{dismissed=true;local.abort();if(dialog.open)dialog.close();dialog.remove();},{once:true});
+  return {dialog,heading,sub,content,footer,close,dismiss,ctx:{...ctx,signal:local.signal},finish(){dismissed=true;local.abort();dialog.close();},show(){
     if(!ctx.signal.aborted && dialog.isConnected && !dialog.open){dialog.showModal();heading.focus();}
   }};
 }
@@ -33,7 +34,7 @@ function dialogShell(ctx,title,onDismiss) {
 export function chromeSetupModal(ctx,product,returnHash='#'+product) {
   const modal=dialogShell(ctx,'Connect Chrome',()=>{location.hash=returnHash;});
   modal.sub.textContent='Connect once to use Orbit in your browser.';
-  modal.content.append(browserConnection(ctx,{product,compact:true}));
+  modal.content.append(browserConnection(modal.ctx,{product,compact:true}));
   modal.footer.append(link('Back to '+(product==='auto-apply'?'Auto Apply':'Outreach'),returnHash,'secondary'));
   return modal;
 }
@@ -45,6 +46,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
     remember({dismissed:true});
     if(returnHash)location.hash=returnHash;
   });
+  ctx=modal.ctx;
   const profile=applicationProfileEditor(ctx,{embedded:true});
   // Reuse the versioned account editor: never write a second profile or bypass consent.
   const groups=[...profile.querySelectorAll('.list-form > .list-group')];
@@ -75,7 +77,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
       modal.content.replaceChildren(chromePanel,stepStatus);
     }
     stepStatus.textContent='';
-    next.textContent=['Continue','Save & share with Chrome',resume.file.files?.length?'Upload & continue':'Continue','Done'][step];
+    next.textContent=['Continue','Save & share with Chrome',resume.file.files?.length?'Upload & continue':'Continue','Finish setup'][step];
     back.hidden=step===0;next.disabled=busy;
     modal.footer.replaceChildren(back,later,next);
     modal.heading.focus();
@@ -100,7 +102,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
         step=3;remember({step:3});
       }else{
         remember({completed:true,dismissed:false,step:3});
-        modal.dialog.close();
+        modal.finish();
         if(returnHash)location.hash=returnHash;
         return;
       }
