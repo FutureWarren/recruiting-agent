@@ -232,7 +232,7 @@ test('Auto Apply and Outreach retain the approved workspace layout', async t => 
       assert.ok(await page.locator('main button[type="submit"]').isEnabled());
       await nav.getByRole('link', { name: 'Auto Apply', exact: true }).click();
       await page.waitForURL('**/#auto-apply');
-      await page.getByRole('dialog').getByRole('heading',{name:'Open a job application'}).waitFor();
+      await page.getByRole('dialog').getByRole('heading',{name:'Set up your application profile'}).waitFor();
       await page.getByRole('dialog').getByRole('button',{name:'Skip',exact:true}).click();
       await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
       assert.equal(await page.locator('main form').count(),0);
