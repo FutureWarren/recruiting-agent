@@ -9,6 +9,7 @@ import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumabl
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
 import { applyFirstRun } from './apply-first-run.js';
+import { shouldOfferSetup, profileSetupModal, chromeSetupModal } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
@@ -112,7 +113,7 @@ function shell() {
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
   const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
-    link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
+    link('Profile','#profile'),link('Profile setup','#setup-profile'),link('Settings','#settings'),link('Task history','#history'),
     link('Recruiting tools','#tools'),link('Billing and credits','#billing'),link('Help & support','/support/'));
   menu.append(trigger,links);
   menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
@@ -236,7 +237,8 @@ async function route() {
       state.firstRunEligibleByProduct=result.firstRunEligibleByProduct;
       if(typeof result.applicationEmail==='string')state.applicationEmail=result.applicationEmail;
     }};
-    let content;
+    let content, modal;
+    const standaloneChrome=name==='settings' && section==='chrome' && productKeys.includes(id) && origin!=='setup' && self===top;
     if(name==='panel' && id==='outreach'){
       const pending=await resumableTask(state.owner,true) || await resumableTask(state.owner);
       if(signal.aborted)return;
@@ -265,6 +267,13 @@ async function route() {
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id,section);
     else if(name==='profile' && id==='resume')content=await profileView(ctx,null,'resume');
+    else if(standaloneChrome){
+      content=await (id==='auto-apply'?chromeApplicationsPage(ctx):outreachPage(ctx));
+      modal=chromeSetupModal(ctx,id);
+    }
+    else if(name==='setup-profile'){
+      content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
+    }
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await prompter(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
@@ -288,6 +297,8 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
+    if(!modal && self===top && ['home','outreach','auto-apply'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferSetup(ctx))modal=profileSetupModal(ctx);
+    if(modal){main.append(modal.dialog);modal.show();}
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
       const updateStatus=()=>{
@@ -303,7 +314,7 @@ async function route() {
       signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
     }
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
-    main.focus({preventScroll:true}); window.scrollTo(0,0);
+    if(!modal?.dialog.open)main.focus({preventScroll:true}); window.scrollTo(0,0);
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
