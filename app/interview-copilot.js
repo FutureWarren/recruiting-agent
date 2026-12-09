@@ -13,16 +13,16 @@ const API='/api/workspace/interview';
 
 export async function interviewCopilot(ctx) {
   const {signal}=ctx;
-  const mode=el('select',{},el('option',{value:'practice'},'Mock / practice interview'),el('option',{value:'authorized'},'Interview with explicit AI permission'));
+  const mode=el('select',{},el('option',{value:'practice'},'Practice'),el('option',{value:'authorized'},'Explicitly permitted AI assistance'));
   const company=input('',{placeholder:'e.g. Morgan Stanley',maxlength:160});
   const role=input('',{placeholder:'e.g. Investment Banking Analyst',maxlength:180});
   const description=area('',{placeholder:'Paste the job description (optional)',rows:3,maxlength:4000});
   const background=area('',{placeholder:'Add true experiences or details not on your resume (optional)',rows:3,maxlength:4000});
   const question=area('',{placeholder:'Paste a practice question, or choose a sample below.',rows:3,maxlength:1200});
   const permission=el('input',{type:'checkbox'});
-  const capturePermission=el('input',{type:'checkbox'});
-  const consentCopy=el('span',{},'I am practicing or the interviewer explicitly permits AI assistance. I agree that my saved profile, readable resume and these inputs can be sent to the AI service for this session.');
-  const sourceNotice=muted('No audio or recording. Only the selected frame is sent when you choose Detect. For practice, you can also enable automatic detection of changes in a selected question region.');
+  const capturePermission=permission;
+  const consentCopy=el('span',{},'I am practicing or AI assistance is expressly permitted. Orbit may send my selected question and relevant saved background to its AI service.');
+  
   const status=el('p',{role:'status','aria-live':'polite',class:'interview-status'},'Checking availability…');
   const resumeLabel=muted('Checking your saved resume…');
   const timerLabel=el('output',{class:'interview-timer','aria-live':'off'},'30s');
@@ -35,10 +35,10 @@ export async function interviewCopilot(ctx) {
   selectionNote.hidden=true;
   const file=el('input',{type:'file',accept:'image/png,image/jpeg,image/webp'});
   const sharingLabel=el('p',{role:'status',class:'muted'},'Not sharing a screen.');
-  let config={enabled:false,dailyLimit:0}, busy=false, request=null, pip=null, result=null;
+  let config={enabled:false}, busy=false, request=null, pip=null, result=null;
   let stream=null, region=null, drag=null, previewFrame=0, autoTimer=0, autoEnabled=false;
-  let autoCalls=0, lastFingerprint=null, candidateFingerprint=null, candidateSince=0, lastDetection=0;
-  let deadline=0, clock=0, sampleIndex=-1, sessionCalls=0;
+  let lastFingerprint=null, candidateFingerprint=null, candidateSince=0, lastDetection=0;
+  let deadline=0, clock=0, sampleIndex=-1;
   let pipStatus=null, pipBody=null, pipDetect=null, pipAuto=null;
   const cache=new Map();
 
@@ -49,8 +49,8 @@ export async function interviewCopilot(ctx) {
   function draw(target, doc=document) {
     target.replaceChildren();
     const make=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-    if(!result) {target.append(make('p','Your coaching notes will appear here.','muted'));return;}
-    if(!result.question){target.append(make('p','No clear question found. Try selecting a smaller area or entering a question manually.','muted'));return;}
+    if(!result) {target.append(make('p','Your answer will appear here.','muted'));return;}
+    if(!result.question){target.append(make('p','No question found. Select the question area again or enter a practice question.','muted'));return;}
     target.append(make('p','DETECTED QUESTION','interview-eyebrow'),make('h3',result.question));
     if(result.bullets?.length){
       target.append(make('p','TALKING POINTS','interview-eyebrow'));
@@ -65,11 +65,12 @@ export async function interviewCopilot(ctx) {
   }
   function refresh(){draw(output);if(pipBody&&!pip?.closed)draw(pipBody,pip.document);}
   function allowed(){return config.enabled && permission.checked && !signal.aborted;}
-  function captureAllowed(){return allowed() && capturePermission.checked;}
+  function captureAllowed(){return allowed();}
   function buttons(){
     generate.disabled=!allowed()||busy||!question.value.trim();
     next.disabled=!allowed()||busy||mode.value!=='practice';
     share.disabled=!captureAllowed()||busy||Boolean(stream);
+    share.textContent=stream?'Sharing practice tab':'Start detection';
     detect.disabled=!captureAllowed()||busy||!stream||!video.videoWidth;
     upload.disabled=!captureAllowed()||busy||!file.files?.length;
     stopShare.disabled=!stream;
@@ -85,12 +86,10 @@ export async function interviewCopilot(ctx) {
     if(!allowed()||busy||(image&&!captureAllowed()))return;
     const body=context(), key=text?questionKey(text,body):null;
     if(key&&cache.has(key)){result=cache.get(key);refresh();say('Loaded this question from your session.');return;}
-    if(sessionCalls>=config.dailyLimit){stopAuto();say('Free session limit reached. Try again tomorrow.',true);return;}
     const controller=new AbortController();request=controller;busy=true;buttons();
     const started=performance.now();
     result=null;refresh();say(image?'Detecting question…':'Preparing your response…');
     try {
-      sessionCalls++;
       const response=await api(API+'/coach',{method:'POST',body:{...body,...(image?{image}:{question:text.trim()})},signal:controller.signal});
       if(signal.aborted||controller.signal.aborted||request!==controller||!permission.checked)return;
       result=response;
@@ -144,6 +143,8 @@ export async function interviewCopilot(ctx) {
     if(!drag)return;const p=point(event);
     const box={x:Math.min(drag.x,p.x),y:Math.min(drag.y,p.y),w:Math.abs(p.x-drag.x),h:Math.abs(p.y-drag.y)};
     region=box.w>=30&&box.h>=20?box:null;drag=null;lastFingerprint=null;buttons();
+    if(region&&mode.value==='practice'&&captureAllowed()){autoEnabled=true;candidateFingerprint=null;candidateSince=0;buttons();say('Watching the selected practice question area…');void autoCheck();}
+    else if(region&&captureAllowed())void detectFrame();
   });
   canvas.addEventListener('pointercancel',()=>{drag=null;});
   const resetRegion=action('Reset region',()=>{stopAuto();region=null;lastFingerprint=null;buttons();},true);
@@ -175,22 +176,21 @@ export async function interviewCopilot(ctx) {
   async function autoCheck(){
     if(!autoEnabled||!captureAllowed()||mode.value!=='practice'||!stream||!region){stopAuto();return;}
     try {
-      if(!busy&&autoCalls<10&&Date.now()-lastDetection>=8000){
+      if(!busy&&Date.now()-lastDetection>=8000){
         const sample=sampleFrame();
         if(sample&&sample.image.length<=600000&&distance(lastFingerprint,sample.fingerprint)>.25){
           const now=Date.now();
           if(!candidateFingerprint||distance(candidateFingerprint,sample.fingerprint)>.15){candidateFingerprint=sample.fingerprint;candidateSince=now;}
           else if(now-candidateSince>=1200){
-            candidateFingerprint=null;lastFingerprint=sample.fingerprint;lastDetection=now;autoCalls++;
+            candidateFingerprint=null;lastFingerprint=sample.fingerprint;lastDetection=now;
             await coach(null,sample.image);
           }
         }
       }
     } catch {stopAuto();say('Automatic detection stopped. You can detect manually.',true);}
-    if(autoEnabled&&autoCalls<10)autoTimer=setTimeout(autoCheck,1500);
-    else if(autoEnabled){stopAuto();say('Automatic detection paused after 10 checks. Use manual detection to continue.');}
+    if(autoEnabled)autoTimer=setTimeout(autoCheck,1500);
   }
-  const share=action('Share a practice tab',async()=>{
+  const share=action('Start detection',async()=>{
     if(!captureAllowed()||stream)return;
     if(!navigator.mediaDevices?.getDisplayMedia){say('Screen sharing is unavailable in this browser. Use a screenshot or type your question.',true);return;}
     let selected;
@@ -207,14 +207,14 @@ export async function interviewCopilot(ctx) {
     sharingLabel.textContent='Sharing the browser tab you selected · no audio.';
     try {await video.play();}catch{stopCapture();say('The shared tab could not be read.',true);return;}
     if(stream!==selected||signal.aborted)return;
-    previewFrame=requestAnimationFrame(showPreview);buttons();say('Tab shared. Select the question area, then choose Detect.');
+    previewFrame=requestAnimationFrame(showPreview);buttons();say('Select the question area once. Orbit will watch for new practice questions.');
   },true);
   const stopShare=action('Stop sharing',()=>{stopCapture();if(request)cancelRequest();say('Screen sharing stopped.');},true);
   const detect=action('Detect question',detectFrame);
   const auto=action('Auto-detect practice questions',()=>{
     if(autoEnabled){stopAuto();say('Automatic detection stopped.');return;}
     if(!captureAllowed()||!stream||!region||mode.value!=='practice')return;
-    autoCalls=0;lastFingerprint=null;candidateFingerprint=null;candidateSince=0;autoEnabled=true;buttons();
+    lastFingerprint=null;candidateFingerprint=null;candidateSince=0;autoEnabled=true;buttons();
     say('Automatic detection is on for the selected practice region.');void autoCheck();
   },true);
   const upload=action('Analyze practice screenshot',async()=>{
@@ -241,7 +241,7 @@ export async function interviewCopilot(ctx) {
       const style=doc.createElement('style');
       style.textContent=':root{color-scheme:light dark;font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui}body{margin:0;padding:16px;background:Canvas;color:CanvasText}h2{font-size:17px;margin:0 0 6px}h3{font-size:17px;margin:0 0 12px}p{margin:8px 0;white-space:pre-wrap}ul{padding-left:20px}li{margin:5px 0}button{font:inherit;padding:6px 10px;margin:4px 4px 4px 0;cursor:pointer}.muted,.interview-eyebrow{opacity:.65;font-size:12px}.interview-eyebrow{letter-spacing:.08em;font-weight:600}.error{color:#b91c1c}.interview-response{line-height:1.65}header{border-bottom:1px solid #9995;padding-bottom:10px;margin-bottom:12px}';
       doc.head.append(style);
-      const header=doc.createElement('header'),title=doc.createElement('h2');title.textContent='Orbit · Interview Copilot';
+      const header=doc.createElement('header'),title=doc.createElement('h2');title.textContent='Orbit Script';
       const label=doc.createElement('p');label.className='muted';label.textContent='Practice / explicitly permitted AI assistance';
       const small=doc.createElement('button'),large=doc.createElement('button');
       small.textContent='A−';large.textContent='A+';
@@ -257,7 +257,6 @@ export async function interviewCopilot(ctx) {
     }catch{say('Could not open a floating window. The answer is available on this page.',true);}
   },true);
   permission.addEventListener('change',()=>{if(!permission.checked){stopCapture();cancelRequest();result=null;cache.clear();refresh();pip?.close();say('Consent withdrawn.');}buttons();});
-  capturePermission.addEventListener('change',()=>{if(!capturePermission.checked){stopCapture();cancelRequest();}buttons();});
   mode.addEventListener('change',()=>{stopCapture();cancelRequest();permission.checked=false;capturePermission.checked=false;result=null;cache.clear();refresh();say('Review the permission for the selected mode.');buttons();});
   for(const control of [company,role,description,background])control.addEventListener('input',()=>{stopAuto();if(request)cancelRequest();result=null;refresh();say('Interview context updated. Generate a new response.');});
   question.addEventListener('input',()=>{if(request)cancelRequest();result=null;refresh();buttons();});file.addEventListener('change',buttons);
@@ -265,21 +264,21 @@ export async function interviewCopilot(ctx) {
   signal.addEventListener('abort',()=>{stopCapture();cancelRequest();clearInterval(clock);pip?.close();cache.clear();result=null;},{once:true});
   refresh();buttons();
 
-  const practice=card(el('div',{class:'interview-section-title'},el('h2',{},'Practice room'),timerLabel),
-    questionNumber,field('Question',question),el('div',{class:'actions'},generate,next));
-  const screen=card(el('h2',{},'Practice screen recognition'),sourceNotice,
-    el('label',{class:'interview-consent'},capturePermission,el('span',{},'I agree to send only the chosen practice question area or screenshot to the AI service.')),
-    sharingLabel,el('div',{class:'actions'},share,stopShare,detect,auto),preview,selectionNote,
-    el('div',{class:'actions'},resetRegion),field('Or upload a cropped practice question screenshot',file),upload);
-  const answers=card(el('div',{class:'interview-section-title'},el('h2',{},'Coaching notes'),floating),status,output);
-  const target=card(el('h2',{},'Your interview'),resumeLabel,link('Manage resume','#profile/resume'),
-    field('Session mode',mode),el('div',{class:'interview-fields'},field('Company',company),field('Role',role)),
-    field('Job description',description),field('Your additional background',background),
-    el('label',{class:'interview-consent'},permission,consentCopy));
-  const view=el('div',{class:'interview-copilot'},el('div',{class:'interview-section-title'},h('Interview Copilot','Prepare for one-way video interviews with personalized, grounded coaching.'),link('Saved script →','#script')),
-    muted('Free · No Orbit credits · Browser floating window · No microphone or Chrome extension required'),
-    el('div',{class:'interview-layout'},el('div',{class:'interview-column'},target,practice,screen),el('div',{class:'interview-column'},answers)));
-  void api(API+'/config',{signal}).then(value=>{if(signal.aborted)return;config=value;say(value.enabled?'Ready · '+value.dailyLimit+' free requests per day.':'AI coaching is not enabled yet.');buttons();}).catch(()=>{if(!signal.aborted)say('AI coaching is unavailable on this deployment.',true);});
+  const practice=el('details',{class:'copilot-details'},el('summary',{},'Practice questions'),timerLabel,questionNumber,field('Question',question),el('div',{class:'actions'},generate,next));
+  const screen=el('div',{class:'copilot-screen'},sharingLabel,preview,selectionNote,
+    el('div',{class:'copilot-capture-controls'},detect,auto,resetRegion,stopShare));
+  const options=el('details',{class:'copilot-details'},el('summary',{},'Context & options'),
+    field('Session mode',mode),field('Company (optional)',company),field('Role (optional)',role),
+    field('Job description',description),field('Additional real background',background),
+    field('Upload a cropped practice question',file),upload,link('Saved script →','#script'));
+  const header=el('div',{class:'copilot-header'},el('div',{},el('h2',{},'Orbit Script'),muted('Interview Copilot · Free')),floating);
+  const view=el('section',{class:'interview-copilot','aria-label':'Orbit Script'},header,
+    el('div',{class:'copilot-profile'},resumeLabel,link('Profile','#profile/resume')),
+    el('label',{class:'interview-consent'},permission,consentCopy),
+    el('div',{class:'copilot-start'},share),status,screen,
+    el('div',{class:'copilot-answer'},output),options,practice,
+    muted('No microphone or recording. Only share a practice tab or permitted material.'));
+  void api(API+'/config',{signal}).then(value=>{if(signal.aborted)return;config=value;say(value.enabled?'Ready to detect.':'AI coaching is unavailable.');buttons();}).catch(()=>{if(!signal.aborted)say('AI coaching is unavailable on this deployment.',true);});
   void api('/api/profile/resume',{signal}).then(({resume})=>{if(!signal.aborted)resumeLabel.textContent=resume?'Resume on file · '+resume.filename:'No saved resume. Add one for more relevant coaching.';}).catch(()=>{if(!signal.aborted)resumeLabel.textContent='Resume status unavailable.';});
   return view;
 }
