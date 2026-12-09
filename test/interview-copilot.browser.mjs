@@ -38,6 +38,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
       if(path.endsWith('/workspace/prompter'))return respond({script:{text:'Saved practice notes',version:1}});
       if(path.endsWith('/workspace/interview/coach')){
         requests++;const body=req.postDataJSON();
+        await new Promise(resolve=>setTimeout(resolve,400));
         assert.equal(body.permission,true);assert.equal(body.mode,'practice');
         assert.match(body.image,/^data:image\/jpeg;base64,/);assert.equal(body.question,undefined);
         frames.push(body.image);
@@ -62,7 +63,15 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await panel.getByText('Screen shared. Show a question, then Detect.',{exact:true}).waitFor();
     assert.equal(requests,0,'Sharing alone must not generate an answer');
     const detect=panel.getByRole('button',{name:'Detect question',exact:true});
+    assert.equal(await detect.getAttribute('aria-keyshortcuts'),'D');
+    assert.equal(await detect.locator('kbd').innerText(),'D');
     await detect.click();
+    const loading=panel.getByRole('button',{name:'Detecting…',exact:true});
+    await loading.waitFor();
+    assert.ok(await loading.isDisabled());
+    assert.ok(await loading.locator('.script-orbit-spinner').isVisible());
+    await panel.getByRole('region',{name:'Generated answer'}).focus();
+    await page.keyboard.press('d');
     await panel.getByText('Discount projected cash flows and terminal value at WACC.',{exact:true}).waitFor();
     const answerRegion=panel.getByRole('region',{name:'Generated answer'});
     // The native window uses the same view, with only the browser's title bar.
@@ -91,10 +100,12 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.ok(await answerRegion.getByText('Final sentence of the answer.',{exact:true}).isVisible());
 
     assert.equal(requests,1);
+    assert.equal(await detect.locator('.script-orbit-spinner').isVisible(),false);
     assert.equal(await page.evaluate(()=>window.testCaptureCount),1);
     assert.ok(await panel.locator('.script-answer').evaluate(node=>node.getBoundingClientRect().top<node.parentElement.querySelector('.script-controls').getBoundingClientRect().top));
     await page.evaluate(()=>window.setPracticeQuestion('Walk me through your resume.'));
-    await detect.click();
+    await answerRegion.focus();
+    await page.keyboard.press('d');
     await panel.getByText('Start with your actual education and experience.',{exact:true}).waitFor();
     assert.equal(await answerRegion.evaluate(node=>node.scrollTop),0,'New answers reset to the top');
     assert.equal(requests,2);
@@ -110,6 +121,8 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved resume.'));
     await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
     assert.equal(await panel.count(),0);
+    await page.keyboard.press('d');
+    assert.equal(requests,3,'D outside Copilot must not call the coach');
     assert.equal(await page.evaluate(()=>window.testTracks.every(t=>t.readyState==='ended')),true);
     assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'Saved practice notes');
   } finally {await browser.close();await server.close();}
