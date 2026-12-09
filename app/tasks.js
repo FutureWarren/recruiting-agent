@@ -2,7 +2,7 @@ import { clearComposer, readComposer, writeComposer } from './composer-draft.js'
 import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
-import { deferFirstRun, readFirstRun } from './first-run.js';
+import { deferFirstRun, readFirstRun, writeFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
@@ -87,7 +87,33 @@ export async function outreachPage(ctx) {
     if(!value || !goal.reportValidity())return;
     await saveWorkspaceGoal(ctx,value);
   },true);
-  let submitting=false, revision=0;
+  let submitting=false, revision=0, reminderOpen=false;
+  const reminderKey='outreach-profile-reminder';
+  async function offerProfileReminder(){
+    const state=readFirstRun(ctx,reminderKey);
+    if(state.dismissed || !(state.firstDraft || recent.some(task=>task.confirmedDraftCount>0)))return true;
+    if(reminderOpen)return false;
+    reminderOpen=true;
+    try{
+      const [account,resume]=await Promise.all([api('/api/workspace/application-profile',{signal}),api('/api/profile/resume',{signal})]);
+      if(signal.aborted)return false;
+      const p=account.profile || {};
+      const fields=[['Name',Boolean(p.firstName && p.lastName || profile.name)],['Contact',Boolean(p.email && p.phone)],['School and education',Boolean(p.school && p.degree)],['Recruiting direction',Boolean(profile.goal)],['Résumé',Boolean(resume.resume?.filename)],['LinkedIn',Boolean(p.linkedin)]];
+      const percent=Math.round(100*fields.filter(([,done])=>done).length/fields.length);
+      if(percent===100)return true;
+      const never=el('input',{type:'checkbox'});
+      const dialog=el('dialog',{class:'orbit-setup-modal','aria-label':'Complete your Outreach profile'});
+      return await new Promise(resolve=>{
+        let settled=false;
+        const finish=proceed=>{if(settled)return;settled=true;if(never.checked)writeFirstRun(ctx,reminderKey,{...readFirstRun(ctx,reminderKey),dismissed:true,firstDraft:true});dialog.close();dialog.remove();resolve(proceed);};
+        dialog.append(el('header',{class:'setup-modal-header'},el('h2',{},'Make Orbit more you'),muted('Your Outreach profile is '+percent+'% complete. Add details for better personalization, or keep going.')),el('ul',{},...fields.filter(([,done])=>!done).map(([label])=>el('li',{},label))),el('label',{class:'check'},never,'Don’t show this again'),el('div',{class:'setup-modal-footer'},el('button',{type:'button',class:'secondary',onclick:()=>finish(true)},'Continue with task'),el('button',{type:'button',class:'primary',onclick:()=>{rememberEditor();finish(false);location.hash='profile';}},'Complete my profile')));
+        dialog.addEventListener('cancel',event=>{event.preventDefault();finish(true);});
+        signal.addEventListener('abort',()=>finish(false),{once:true});
+        document.body.append(dialog);dialog.showModal();
+      });
+    }catch{return !signal.aborted;}
+    finally{reminderOpen=false;}
+  }
   function renderForm() {
     prepare.disabled=submitting || !config.outreachPreparationEnabled || (!config.plannerEnabled && !plan);
     if(!submitting && prepare.disabled)prepare.checked=false;
@@ -128,7 +154,8 @@ export async function outreachPage(ctx) {
   form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(submit.disabled)return;
+    if(submit.disabled || reminderOpen)return;
+    if(!await offerProfileReminder() || signal.aborted || submit.disabled)return;
     const value=goal.value.trim();
     submitting=true;renderForm();
     try {
@@ -402,6 +429,7 @@ async function resultView(person, draft, task, ctx) {
   let sendReview;
   const lockConfirmed=(draftId,requestId=draft?.requestId)=>{
     confirmed=true;
+    writeFirstRun(ctx,'outreach-profile-reminder',{...readFirstRun(ctx,'outreach-profile-reminder'),firstDraft:true});
     approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
     receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'.';
