@@ -44,7 +44,7 @@ function previewInstallation() {
       el('li',{},download,' and unzip the file on the computer where you use Chrome.'),
       el('li',{},'In Chrome, enter ',el('code',{},'chrome://extensions'),' in the address bar. Turn on ',
         el('strong',{},'Developer mode'),', choose ',el('strong',{},'Load unpacked'),', and select the extracted folder containing ',el('code',{},'manifest.json'),'.'),
-      el('li',{},'Reload this Orbit page, then choose ',el('strong',{},'Connect extension'),'.')));
+      el('li',{},'Return to this Orbit page. Orbit connects automatically after an installation you started here. If needed, choose ',el('strong',{},'Connect extension'),'.')));
 }
 
 export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
@@ -74,7 +74,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   if(guide && compact)guide.classList.add('compact-install-guide');
   // The install opens in a separate tab; only a user who clicked install
   // explicitly asks the new extension to return to this exact onboarding tab.
-  if(embeddedSetup){
+  if(embeddedSetup || fromSetup){
     const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);};
     installLink?.addEventListener('click',mark);
     guide?.querySelector('a[download]')?.addEventListener('click',mark);
@@ -122,6 +122,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }
     if(ctx.signal.aborted)return;
     justPaired=true;
+    if(hasInstallIntent())clearInstallIntent();
     announce('');
     await refreshStateAfterAction();
   }));
@@ -135,7 +136,17 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }),true);
   disconnect.hidden=true;
   const refreshButton=action('Refresh connection',()=>refresh(true),true);
-  let hasPanel=false,installed,compatible=true,justPaired=false,status='',pending,timer,interval=12000,installRequest;
+  let hasPanel=false,installed,compatible=true,justPaired=false,status='',pending,timer,interval=12000,installRequest,autoPairAttempted=false;
+  const hasInstallIntent=()=>new URL(location.href).searchParams.get('orbitInstall')==='1';
+  function clearInstallIntent(){const url=new URL(location.href);url.searchParams.delete('orbitInstall');history.replaceState(null,'',url.href);}
+  function maybeAutoPair(){
+    if(!(embeddedSetup || fromSetup) || !hasInstallIntent() || !installed || !hasPanel || !compatible || ctx.signal.aborted || document.hidden)return;
+    if(status==='Connected'){clearInstallIntent();return;}
+    if(status!=='Stopped' && status!=='Disconnected' && status!=='Not connected')return;
+    if(autoPairAttempted || connect.disabled)return;
+    autoPairAttempted=true;
+    connect.click();
+  }
 
   async function changeConnection(change) {
     if(connect.disabled || disconnect.disabled)return;
@@ -147,10 +158,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(guide && compact)guide.hidden=found && compatible;
     if(guide && taskId)guide.hidden=found && hasPanel && compatible;
     installed=found;
-    if(found && compatible && hasPanel && embeddedSetup){
-      const url=new URL(location.href);
-      if(url.searchParams.has('orbitInstall')){url.searchParams.delete('orbitInstall');history.replaceState(null,'',url.href);}
-    }
+    
     if(installLink)installLink.hidden=found && compatible;
     installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
       packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':
@@ -240,7 +248,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(!extensionId || ctx.signal.aborted || document.hidden)return Promise.resolve();
     const probe=withInstall?checkInstall():undefined;
     if(!pending)pending=Promise.all([api('/api/extension-beta/state',{signal:ctx.signal}),probe]).then(([data])=>{
-      if(!ctx.signal.aborted)render(data);
+      if(!ctx.signal.aborted){render(data);queueMicrotask(maybeAutoPair);}
     }).catch(error=>{
       if(!ctx.signal.aborted){
         status='';onConnectionChange?.({installed:false,compatible:false,online:false,ready:false});accountState.textContent='Account connection could not be checked.';
@@ -254,7 +262,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       }
     }).finally(()=>{
       pending=null;
-      if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(()=>refresh(compact && installed!==true),compact && installed!==true?3000:interval);
+      if(!ctx.signal.aborted && !document.hidden)timer=setTimeout(()=>refresh((compact || hasInstallIntent()) && installed!==true),(compact || hasInstallIntent()) && installed!==true?3000:interval);
     });
     return Promise.all([probe,pending]);
   }
