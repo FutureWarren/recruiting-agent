@@ -48,7 +48,7 @@ export function applyFirstRun(ctx) {
       writeComposer(editorKey, { ...editor, mode: 'search', role, location: draft.location.trim(),
         goal: '', limit: 1, batch: false, searchVerb: 'search' });
     }
-    leaveFirstRun(ctx, product, { keepDraft: true });
+    leaveFirstRun(ctx, product, { keepDraft: true, destination:'#jobs' });
   }
   function detail(key, label, options) {
     const control = input(draft[key], options);
@@ -126,7 +126,7 @@ export function applyFirstRun(ctx) {
         // Preserve an open posting and both mode-specific drafts. The reviewed target becomes the search tab.
         writeComposer(editorKey, { ...editor, mode: editor.mode === 'link' ? 'link' : 'search',
           role, location: place, limit: 1, goal, batch: true, searchVerb: 'apply' });
-        leaveFirstRun(ctx, product);
+        leaveFirstRun(ctx, product, {destination:'#jobs'});
       };
     }
     if (!options.onSkip) {
