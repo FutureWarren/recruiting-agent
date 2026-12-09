@@ -4,8 +4,8 @@ import { validTaskId } from './task-return.js';
 
 export function savedApplications(ctx){
   const entries=el('div',{}),status=el('p',{role:'status',class:'muted'});
-  const section=el('details',{class:'native-recent saved-chrome-jobs'},el('summary',{},'Jobs saved in Chrome'),
-    muted('Jobs you explicitly sync from the Chrome Tracker appear here. Their saved status is separate from employer-confirmed receipts.'),entries,status);
+  const section=el('details',{class:'native-recent saved-chrome-jobs'},el('summary',{},'Synced applications'),
+    entries,status);
   let loaded=false,loading=false;
   const clear=action('Clear shared application history',async()=>{
     if(loading)return;
@@ -18,7 +18,7 @@ export function savedApplications(ctx){
       status.textContent='Shared application history cleared. History sharing is paused. The Chrome Tracker keeps its local copy until you remove it there.';
     }finally{loading=false;clear.disabled=false;}
   },true);
-  clear.disabled=true;section.append(clear);
+  clear.disabled=true;section.append(el('details',{class:'connection-options'},el('summary',{},'Manage history'),muted('Saved jobs are not confirmed submissions.'),clear));
   async function load(){
     if(loading)return;
     loading=true;status.textContent='Loading saved jobs…';
@@ -37,7 +37,7 @@ export function savedApplications(ctx){
       loaded=true;
       status.textContent=entries.childElementCount?(result.nextCursor?'Showing the most recent saved jobs. Open the Chrome Tracker for the full list.':''):result.applicationSyncEnabled===false
         ?'History sharing is paused. In the Chrome Tracker, explicitly enable sharing and review the jobs you want to upload again.'
-        :'No synced Chrome jobs yet. In the Chrome Tracker, review and upload the jobs you want to share with this account.';
+        :'No synced applications yet.';
     }catch(error){if(!ctx.signal.aborted)status.replaceChildren(error.message,' ',action('Retry saved jobs',load,true));}
     finally{loading=false;clear.disabled=!loaded;}
   }

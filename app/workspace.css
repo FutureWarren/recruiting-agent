@@ -181,3 +181,44 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .list-status{min-height:1.4em;margin:10px 0 0;color:var(--ink-2);font-size:13px}
 .list-status[data-error="true"]{color:#d70015}
 .list-danger{margin:40px 0 8px;text-align:center}
+
+/* Primary Web shell: retain the Desktop material, original Orbit mark and native task components. */
+#workspace:not(.extension-workspace) .product-topbar{padding-inline:clamp(16px,2.6vw,40px);gap:18px}
+#workspace:not(.extension-workspace) .product-nav{display:flex;align-items:center;gap:4px;margin-left:14px}
+#workspace:not(.extension-workspace) .product-nav a{padding:8px 14px;border-radius:8px;color:var(--ink-2);font-size:13px;font-weight:550;text-decoration:none;white-space:nowrap}
+#workspace:not(.extension-workspace) .product-nav a[aria-current]{background:var(--surface-2);color:var(--ink);font-weight:640}
+#workspace:not(.extension-workspace) .product-nav a:hover{background:var(--surface-2)}
+.chrome-start-card{margin:28px auto 20px;text-align:left}
+.chrome-start-card ol{padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.8}
+.chrome-applications-primary .native-recent{max-width:none;margin:24px 0;text-align:left}
+.chrome-applications-primary .native-task-assurance{margin:8px 0 0}
+@media(max-width:760px){#workspace:not(.extension-workspace) .product-topbar{height:auto;min-height:58px;flex-wrap:wrap;gap:6px;padding-block:8px}#workspace:not(.extension-workspace) .product-nav{margin-left:0}#workspace:not(.extension-workspace) .product-nav a{padding:7px 9px}#workspace:not(.extension-workspace) .workspace-nav{margin-left:auto}}
+@media(max-width:520px){#workspace:not(.extension-workspace) .workspace-nav a[href="#prompter"]{display:none}#workspace:not(.extension-workspace) .workspace-nav a{font-size:11px;padding:5px}}
+
+/* Guided setup is an overlay, not a second workspace. */
+.orbit-setup-modal{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:26px;border:1px solid var(--border);border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:0 24px 90px #0003;overflow:auto}
+.orbit-setup-modal::backdrop{background:rgba(25,25,35,.28);backdrop-filter:blur(5px)}
+.setup-modal-close{position:absolute;right:16px;top:13px;border:0;background:transparent;color:var(--ink-2);font-size:24px;line-height:1;cursor:pointer}
+.setup-modal-header{text-align:center}.setup-modal-header h2{font-size:24px;letter-spacing:-.04em;margin:10px 0 6px}
+.setup-modal-description{font-size:13px;color:var(--ink-2);margin:0 0 20px}
+.setup-modal-progress{font-size:11px;color:var(--ink-3);margin:8px 0 14px}.setup-modal-bars{display:flex;gap:5px;margin:7px auto 0;max-width:180px}.setup-modal-bars i{height:3px;flex:1;border-radius:4px;background:var(--border)}.setup-modal-bars i[data-complete=true]{background:var(--accent)}
+.setup-modal-content .list-group{margin:9px 0}.setup-modal-content .list-row{min-height:40px}.setup-modal-content .list-note{font-size:11px}
+.setup-modal-content .application-profile .list-actions{justify-content:flex-start}.setup-modal-content .application-profile .list-actions button[hidden]{display:none}
+.setup-modal-content .application-profile .list-actions button:not([hidden]){font-size:12px}
+.setup-modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:16px;margin-top:20px;flex-wrap:wrap}
+.setup-modal-footer .text-button{margin-right:auto;font-size:12px}.setup-modal-footer .primary{min-width:100px}.setup-modal-status{font-size:12px;color:var(--danger);margin:6px 0}
+.compact-browser-connection .service-heading{display:none}.compact-browser-connection .connection-state{font-weight:600;font-size:16px}
+.compact-browser-connection .muted{font-size:13px}.compact-browser-connection .actions{margin:14px 0}
+.compact-connection-details,.compact-install-guide{font-size:12px;margin-top:12px;color:var(--ink-2)}
+.chrome-applications-primary .chrome-start-card .native-task-part{padding:24px}.chrome-applications-primary .chrome-start-card h2{margin-top:0}
+@media(max-width:480px){.orbit-setup-modal{padding:20px}.setup-modal-footer{gap:6px}.setup-modal-footer .primary{min-width:85px}}
+
+/* Keep the existing onboarding component inside the native modal without a second hero. */
+.outreach-onboarding-modal{width:min(500px,calc(100vw - 24px))}
+.outreach-onboarding-modal > .setup-modal-header,.outreach-onboarding-modal > .setup-modal-footer{display:none}
+.outreach-onboarding-modal .alumni-first-run,.outreach-onboarding-modal .first-run{margin:0;padding:0;max-width:none;min-height:0}
+.outreach-onboarding-modal .first-run h1{font-size:24px;letter-spacing:-.04em}
+.outreach-onboarding-modal .first-run-form{margin:12px 0 0}
+.outreach-onboarding-modal .alumni-custom{margin:10px 0 0}
+.outreach-onboarding-modal .compact-browser-connection{margin:0;padding:10px 0;border:0;box-shadow:none}
+.outreach-onboarding-modal .guided-research-error:empty{display:none}

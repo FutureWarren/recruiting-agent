@@ -154,6 +154,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   if(!embedded)save.addEventListener('click',event=>{event.preventDefault();void submit();});
   node.save=submit;
   node.isDirty=()=>dirty;
+  node.isReady=()=>Boolean(snapshot) && !mutating;
   node.removeButton=remove;
   update();
   void load();

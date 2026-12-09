@@ -116,7 +116,7 @@ test('new applicant without provider email reviews their own address, job target
     await page.getByText('resume.pdf',{exact:true}).waitFor();
     assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume']);
     await button('Save and open Auto Apply').click();
-    await page.waitForURL('**/#auto-apply');
+    await page.waitForURL('**/#jobs');
     assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
     assert.equal(await page.getByLabel('Location',{exact:true}).inputValue(),'Montréal');
     assert.equal(await page.getByLabel('Autofill applications').isChecked(),true);
@@ -164,7 +164,7 @@ test('skip searches immediately, resumes only the current account, and preserves
     await page.getByText('On file · existing.pdf',{exact:true}).waitFor();
     await button('Skip resume').click();
     await button('Save and open Auto Apply').click();
-    await page.waitForURL('**/#auto-apply');
+    await page.waitForURL('**/#jobs');
     assert.deepEqual(f.data.profile,{name:'Sam',goal:'Talk with product leaders',preferences:'Prefer a short note',savedGoals:['Previous search']});
     assert.equal(f.data.applicationEmail,'');
     assert.deepEqual(f.writes.map(item => item.path),['/api/workspace/profile']);
@@ -174,7 +174,7 @@ test('skip searches immediately, resumes only the current account, and preserves
 test('one intake keeps shared answers when switching products, reloading or reopening', async t => {
   const f=await fixture();
   t.after(f.close);
-  await f.signIn('');
+  await f.signIn('#start/auto-apply');
   const interests=f.page.getByLabel('Field or job title');
   await interests.fill('Service designer');
   await f.page.getByLabel('Your school (optional)').fill('Example University');
@@ -233,7 +233,7 @@ test('a custom employer email survives review reload and requires confirmation i
     await tab.getByRole('button',{name:'Continue'}).click();
     await tab.getByText('confirmed@example.test',{exact:true}).waitFor();
     await tab.getByRole('button',{name:'Save and open Auto Apply'}).click();
-    await tab.waitForURL('**/#auto-apply');
+    await tab.waitForURL('**/#jobs');
     assert.equal(f.data.applicationEmail,'confirmed@example.test');
     assert.ok(!(await tab.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).includes('confirmed@example.test'));
     assert.deepEqual(f.writes.map(item => item.path),['/api/workspace/profile']);
@@ -256,7 +256,7 @@ test('returning without a deep link reopens the last actionable application or r
     await tab.getByRole('heading',{name:'Review your application'}).waitFor();
     assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
     await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
     f.data.task = {id:jobId,kind:'web_people_search',stage:'authorization',status:'paused_browser',goal:'Find an alum',people:[]};
     await tab.goto(f.base+'/app/#task/'+jobId);
@@ -271,7 +271,7 @@ test('returning without a deep link reopens the last actionable application or r
     // An explicit product always wins, even when a different tab has a pending task.
     tab = await f.open();
     await f.signIn('#auto-apply',tab);
-    await tab.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+    await tab.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
     await tab.close();
     for (const finalTask of [{...f.data.task,status:'stopped'}, {...application,stage:'submitted'}, null]) {
       tab = await f.open();
@@ -282,7 +282,7 @@ test('returning without a deep link reopens the last actionable application or r
       f.data.task = finalTask;
       tab = await f.open();
       await f.signIn('',tab);
-      await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+      await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
       assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
       await tab.close();
     }
@@ -304,7 +304,7 @@ test('task continuation honors the account and the outstanding Gmail review coun
     await tab.goto(f.base+'/app/');
     await tab.evaluate(value => sessionStorage.setItem('orbit.web.session.v1',value),token('other'));
     await tab.reload();
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await tab.close();
     tab = await f.open();
     await f.signIn('',tab);
@@ -314,7 +314,7 @@ test('task continuation honors the account and the outstanding Gmail review coun
     await tab.close();
     tab = await f.open();
     await f.signIn('',tab);
-    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     assert.deepEqual(f.writes,[]);
   } finally { await f.close(); }
 });
@@ -406,14 +406,14 @@ test('a committed search with a lost receipt reopens the same task after its tab
     const id = new URL(route.request().url()).pathname.split('/').pop();
     return route.fulfill({json:{task:{id,kind:'web_job_search',status:'completed',goal:'Find a role',jobs:[]}}});
   });
-  await f.signIn('#auto-apply');
+  await f.signIn('#jobs');
   await f.page.getByLabel('Your task',{exact:true}).fill('Find one design role in Boston');
   await f.button('Find matching roles').click();
   await f.page.locator('#notice.error').waitFor();
   const firstId = receipts.get(requests[0].requestId);
   await f.page.close();
   const reopened = await f.open();
-  await f.signIn('#auto-apply',reopened);
+  await f.signIn('#jobs',reopened);
   assert.equal(await reopened.getByLabel('Your task',{exact:true}).inputValue(),'Find one design role in Boston');
   await reopened.getByRole('button',{name:'Find matching roles',exact:true}).click();
   await reopened.getByRole('heading',{name:'Job search results'}).waitFor();
@@ -437,7 +437,7 @@ test('a tab-only request and an old skipped draft survive upgrading and closing 
   const filters = {role:'Research analyst',location:'Chicago',limit:1};
   const oldBody = {goal:'Legacy search for one research analyst',filters,prepareApplications:false};
   const requestId = crypto.randomUUID();
-  await f.signIn('#auto-apply');
+  await f.signIn('#jobs');
   await f.page.getByLabel('Your task',{exact:true}).waitFor();
   await f.page.evaluate(({filters,oldBody,requestId}) => {
     localStorage.setItem('orbit.web.auto-apply-editor.student',JSON.stringify({mode:'search',goal:'',...filters,batch:false}));
@@ -453,7 +453,7 @@ test('a tab-only request and an old skipped draft survive upgrading and closing 
     f.data.task = {id:jobId,kind:'web_job_search',status:'completed',goal:sent.goal,jobs:[]};
     return route.fulfill({json:{task:f.data.task}});
   });
-  await f.signIn('#auto-apply',next);
+  await f.signIn('#jobs',next);
   assert.match(await next.getByLabel('Your task',{exact:true}).inputValue(),/Research analyst.*Chicago/);
   await next.getByRole('button',{name:'Find matching roles',exact:true}).click();
   await next.getByRole('heading',{name:'Job search results'}).waitFor();
@@ -470,7 +470,7 @@ test('two open tabs reserve one request ID for the same pending search', async t
     await route.abort('connectionreset');
   });
   await Promise.all(tabs.map(async tab => {
-    await f.signIn('#auto-apply',tab);
+    await f.signIn('#jobs',tab);
     await tab.getByLabel('Your task',{exact:true}).fill('Find one design role in Boston');
   }));
   await Promise.all(tabs.map(tab=>tab.getByRole('button',{name:'Find matching roles',exact:true}).click()));

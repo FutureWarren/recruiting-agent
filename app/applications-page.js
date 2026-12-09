@@ -269,3 +269,23 @@ export async function applicationsPage(ctx) {
       link('Application setup','#details/auto-apply'),link('Connect Chrome','#settings/auto-apply/chrome')),activity,
     ctx.config.releaseId?savedApplications(ctx):null);
 }
+
+
+// Primary Web product: applications are chosen and opened by the person.
+// The legacy job-search composer remains reachable through /app/#jobs.
+export async function chromeApplicationsPage(ctx) {
+  const recent=await recentTasks(ctx,task=>task.kind==='web_application' || task.kind==='web_job_search');
+  const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
+  const history=el('section',{class:'native-recent','aria-label':'Application task history'},
+    el('header',{},el('h2',{},'Recent applications'),link('View history ↗','#history')),
+    recent.length?el('div',{class:'native-task-list'},...recent.slice(0,5).map(taskRow)):el('p',{},'No applications yet.'));
+  return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
+    el('header',{class:'native-task-intro'},
+      el('orbit-native-orb',{size:96,state:'idle',class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'}),
+      el('h1',{},'Auto Apply'),el('p',{},'Open a job. Let Orbit fill it.')),
+    el('section',{class:'native-task-editor chrome-start-card'},
+      el('div',{class:'native-task-part'},
+        el('h2',{},'Apply with Orbit'),el('p',{class:'muted'},'Open a job application, then open Orbit in Chrome.'),
+        el('div',{class:'actions'},el('button',{type:'button',class:'primary','data-apply-tutorial':''},'How to apply'),link('Your profile','#profile','secondary')))),
+    history,saved);
+}
