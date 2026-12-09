@@ -65,6 +65,21 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await detect.click();
     await panel.getByText('Discount projected cash flows and terminal value at WACC.',{exact:true}).waitFor();
     const answerRegion=panel.getByRole('region',{name:'Generated answer'});
+    // The native window uses the same view, with only the browser's title bar.
+    const topLayout=await answerRegion.evaluate(node=>{
+      const view=node.closest('.orbit-script-mini');
+      const parent=view.parentNode,next=view.nextSibling;
+      const shell=document.createElement('div');shell.className='orbit-script-pip';shell.style.cssText='position:fixed;top:0;left:0;width:350px;height:340px';
+      document.body.append(shell);shell.append(view);
+      try{
+        const top=node.getBoundingClientRect().top-shell.getBoundingClientRect().top;
+        return {top,header:getComputedStyle(view.querySelector('.script-head')).display,helpInControls:!!view.querySelector('.script-controls .script-help')};
+      }finally{parent.insertBefore(view,next);shell.remove();}
+    });
+    assert.equal(topLayout.header,'none');
+    assert.ok(topLayout.top<=6,'Answer must start near the top of the native window');
+    assert.equal(topLayout.helpInControls,true);
+
     const scrollState=await answerRegion.evaluate(node=>({
       height:node.clientHeight,scrollHeight:node.scrollHeight,top:node.scrollTop
     }));
