@@ -15,7 +15,7 @@ export function extensionMessage(extensionId,type,extra={}) {
     throw Error('Open this page in desktop Chrome and reload it after installing Orbit Apply.');
   }
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),type==='orbit-connect'?25000:4500);
+    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window'].includes(type)?25000:4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
@@ -23,6 +23,7 @@ export function extensionMessage(extensionId,type,extra={}) {
         if(type==='orbit-installed-ping' && response?.installed===true && response.extensionId===extensionId) return resolve(response);
         if(type==='orbit-connect' && response?.connected===true) return resolve();
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
+        if(type==='orbit-research-window' && typeof response?.error==='string') return reject(Error(response.error));
         if(type==='orbit-application-profile-sync' && response?.prepared===true) return resolve(response);
         if(type==='orbit-application-profile-sync' && response?.error) return reject(Error(response.message || response.error));
         if(response?.error==='Disconnect this browser before pairing it again.') {
@@ -68,7 +69,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const hint=muted('');
   const versionNote=el('p',{class:'connection-error',role:'status',hidden:true});
   const guide=packaged?previewInstallation():null;
-  const storeUrl=ctx.config.storeExtensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId) ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
+  const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
   const installLink=storeUrl ? el('a',{href:storeUrl,target:'_blank',rel:'noopener',class:'primary',hidden:true},'Install Orbit for Chrome') : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
