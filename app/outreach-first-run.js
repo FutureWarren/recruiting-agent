@@ -25,7 +25,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? (expectedProfile.name || readFirstRun(ctx, 'auto-apply').name || '') : '';
   }
   const missing = questions.findIndex(({key}) => !answers[key].trim());
-  const firstStep = answers.name.trim() ? 1 : 0;
+  const firstStep = guided ? 0 : answers.name.trim() ? 1 : 0;
   let step = Number.isInteger(restored.step)
     ? Math.max(0,Math.min(restored.step, missing < 0 ? 3 : missing)) : firstStep;
   const draftId = restored.draftId || crypto.randomUUID();
@@ -101,6 +101,10 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       if (ctx.signal.aborted) return;
       if (!task?.id) throw Error('Your search receipt is unavailable. Try again to reopen the same task.');
       leaveFirstRun(ctx,product,{destination:'#task/'+encodeURIComponent(task.id)});
+    } catch(error) {
+      if(!guided)throw error;
+      const status=host.querySelector('.guided-research-error');
+      if(status)status.textContent=error.message;
     } finally {
       working = false;
       host.querySelectorAll('button').forEach(button => { button.disabled = false; });
@@ -132,7 +136,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     } else {
       if(guided){
         connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
-        content.push(connectionPanel,el('p',{class:'muted'},'Start research opens a dedicated LinkedIn window. You may need to sign in or verify your account. No messages are sent.'));
+        content.push(connectionPanel,el('p',{class:'guided-research-error connection-error',role:'alert'}),el('p',{class:'muted'},'Start research opens a dedicated LinkedIn window. You may need to sign in or verify your account. No messages are sent.'));
       }else content.push(el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
         ...['Your name','School','Industry'].map((label,index) => el('div',{},el('dt',{},label),
           el('dd',{},answers[questions[index].key].trim()),
