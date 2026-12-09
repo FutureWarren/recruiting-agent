@@ -42,7 +42,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
         assert.match(body.image,/^data:image\/jpeg;base64,/);assert.equal(body.question,undefined);
         frames.push(body.image);
         if(requests===2)return respond({question:'Walk me through your resume.',bullets:[],answer:'Start with your actual education and experience.',missingFacts:[],resumeStatus:'used'});
-        return respond({question:'What is a DCF?',bullets:[],answer:'Discount projected cash flows and terminal value at WACC.',missingFacts:[],resumeStatus:'used'});
+        return respond({question:'What is a DCF?',bullets:[],answer:'Discount projected cash flows and terminal value at WACC.\n\n'+('A longer practice response explains the operating assumptions, reinvestment, discount rate and terminal value. '.repeat(12))+'\n\nFinal sentence of the answer.',missingFacts:[],resumeStatus:'used'});
       }
       return respond({},404);
     });
@@ -64,12 +64,24 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     const detect=panel.getByRole('button',{name:'Detect question',exact:true});
     await detect.click();
     await panel.getByText('Discount projected cash flows and terminal value at WACC.',{exact:true}).waitFor();
+    const answerRegion=panel.getByRole('region',{name:'Generated answer'});
+    const scrollState=await answerRegion.evaluate(node=>({
+      height:node.clientHeight,scrollHeight:node.scrollHeight,top:node.scrollTop
+    }));
+    assert.ok(scrollState.height>0&&scrollState.scrollHeight>scrollState.height,'Long answers must overflow the answer region');
+    const controlsBefore=await detect.boundingBox();
+    await answerRegion.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    assert.ok(await answerRegion.evaluate(node=>node.scrollTop>0&&Math.abs(node.scrollHeight-node.clientHeight-node.scrollTop)<2),'Full answer must be reachable');
+    assert.deepEqual(await detect.boundingBox(),controlsBefore,'Detect button must stay fixed when scrolling');
+    assert.ok(await answerRegion.getByText('Final sentence of the answer.',{exact:true}).isVisible());
+
     assert.equal(requests,1);
     assert.equal(await page.evaluate(()=>window.testCaptureCount),1);
     assert.ok(await panel.locator('.script-answer').evaluate(node=>node.getBoundingClientRect().top<node.parentElement.querySelector('.script-controls').getBoundingClientRect().top));
     await page.evaluate(()=>window.setPracticeQuestion('Walk me through your resume.'));
     await detect.click();
     await panel.getByText('Start with your actual education and experience.',{exact:true}).waitFor();
+    assert.equal(await answerRegion.evaluate(node=>node.scrollTop),0,'New answers reset to the top');
     assert.equal(requests,2);
     assert.notEqual(frames[0],frames[1],'The second request must carry a different screen frame.');
     assert.equal(await panel.getByText('What is a DCF?',{exact:true}).count(),0);
