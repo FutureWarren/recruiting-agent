@@ -110,7 +110,7 @@ export function jobTask(ctx,task,refresh){
     if(location.hash==='#task/'+result.task.id)await refresh();
     else location.hash='task/'+result.task.id;
   };
-  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply','#auto-apply','task-history-link'),
+  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply',task.kind==='web_job_search'?'#jobs':'#auto-apply','task-history-link'),
     el('section',{class:'task-progress'},el('orbit-native-orb',{size:94,state:task.stage==='submitted'?'success':'idle','aria-hidden':'true'}),
       el('h1',{},title),el('p',{},task.goal)));
   if(task.kind==='web_job_search'){
