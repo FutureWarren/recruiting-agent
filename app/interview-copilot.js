@@ -10,6 +10,10 @@ export function interviewCopilot(ctx) {
   const {signal}=ctx;
   let pip=null,stream=null,request=null,busy=false,ready=false,opening=false;
   let statusText='Connecting…';
+  const guideKey='orbit.web.script-copilot.tutorial.v1.'+(ctx.owner||'local');
+  let seenGuide=false;
+  try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
+  let guideOpen=!seenGuide;
   const video=document.createElement('video');
   video.muted=true;video.autoplay=true;video.playsInline=true;
   video.setAttribute('aria-hidden','true');
@@ -17,22 +21,28 @@ export function interviewCopilot(ctx) {
   const answer=el('div',{class:'script-answer','aria-live':'polite'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
   const detected=el('p',{class:'script-question',hidden:true});
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
-  const detect=el('button',{type:'button',class:'script-detect',disabled:true},'Detect question');
+  const detect=el('button',{type:'button',class:'script-detect',disabled:true},'Share screen');
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
   const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame of your chosen screen and relevant saved background to AI.');
   const controls=el('div',{class:'script-controls'},detect,stop);
-  const view=el('section',{class:'orbit-script-mini','aria-label':'Orbit Script'},
-    el('header',{class:'script-head'},el('strong',{},'Orbit Script'),el('span',{class:'script-free'},'Free')),
-    answer,detected,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'),video);
+  const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
+  const guide=el('div',{class:'script-guide',hidden:!guideOpen},
+    el('strong',{},'How it works'),
+    el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect for an answer based on your background.')),
+    el('p',{},'Free · No recording · About 1 minute per answer'));
+  help.addEventListener('click',()=>{guideOpen=!guideOpen;guide.hidden=!guideOpen;help.setAttribute('aria-expanded',String(guideOpen));});
+  const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
+    el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('div',{class:'script-head-actions'},el('span',{class:'script-free'},'Free'),help)),
+    answer,detected,guide,status,controls,privacy,el('p',{class:'script-shortcut'},SHORTCUT+' · when Orbit is focused'),video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
-  function update(){detect.disabled=!ready||busy||signal.aborted;detect.textContent=busy?'Detecting…':'Detect question';stop.hidden=!stream;}
+  function update(){detect.disabled=!ready||busy||signal.aborted;detect.textContent=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');stop.hidden=!stream;}
   function clearAnswer(message='Your answer appears here.'){answer.replaceChildren(el('p',{class:'script-placeholder'},message));detected.hidden=true;detected.textContent='';}
   function stopSharing(){
     request?.abort();request=null;busy=false;
     const old=stream;stream=null;
     if(old)for(const t of old.getTracks())t.stop();
-    video.srcObject=null;update();
+    video.srcObject=null;clearAnswer();update();
   }
   function showReply(result){
     if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with the question clearly visible.');return;}
@@ -85,7 +95,7 @@ export function interviewCopilot(ctx) {
     if(!ready||busy||signal.aborted)return;
     busy=true;update();
     // Clear previous answer before capture, including the secondary question label.
-    clearAnswer('Reading the current question…');say('Reading question…');
+    clearAnswer(stream?'Reading the current question…':'Your answer appears here.');say(stream?'Reading question…':'Choose a screen, window or tab.');
     let ownRequest=null;
     try{
       if(!stream){
@@ -107,6 +117,11 @@ export function interviewCopilot(ctx) {
           function done(){clearTimeout(timeout);resolve();}
           video.addEventListener('loadeddata',done,{once:true});
         });
+        if(signal.aborted||stream!==selected)return;
+        // Sharing grants access, not permission to generate a speculative answer.
+        guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
+        try{localStorage.setItem(guideKey,'1');}catch{}
+        clearAnswer('Your answer appears here.');say('Screen shared. Show a question, then Detect.');return;
       }
       if(signal.aborted||!stream)return;
       const selected=stream;
@@ -145,7 +160,7 @@ export function interviewCopilot(ctx) {
       const win=await window.documentPictureInPicture.requestWindow({width:350,height:340});
       if(signal.aborted){win.close();return false;}
       pip=win;
-      const doc=win.document;doc.title='Orbit Script';
+      const doc=win.document;doc.title='Script Copilot';
       const css=doc.createElement('link');css.rel='stylesheet';css.href=new URL('/app/interview-copilot.css',location.origin).href;doc.head.append(css);
       doc.body.classList.add('orbit-script-pip');
       doc.body.append(view);
