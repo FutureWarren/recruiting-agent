@@ -51,7 +51,7 @@ test('Script Prompter preserves edits across conflicts, account changes, restore
       return respond({script});
     });
     const page=await context.newPage();page.setDefaultTimeout(6000);
-    await page.goto(server.base+'/app/#prompter');
+    await page.goto(server.base+'/app/#script');
     await page.getByLabel('Interview script').waitFor();
     return page;
   }
