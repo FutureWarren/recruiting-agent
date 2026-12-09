@@ -265,3 +265,52 @@ test('a saved Chrome application prefills a reviewable Outreach task without tre
   assert.match(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),/Example Capital/);
   assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
 });
+
+test('progressive profile dialog saves only after explicit sharing and resumes after dismissal',async t=>{
+  let profile={accountId:'owner',version:1,profile:{firstName:'Alex',lastName:'Lee',email:'alex@example.test'},profileSyncEnabled:true};
+  const f=await fixture(t,call=>{
+    if(call.path==='/api/workspace/application-profile'){
+      if(call.method==='PUT'){
+        assert.equal(call.body.expectedVersion,profile.version);
+        assert.equal(call.body.consent,true);
+        assert.deepEqual(Object.keys(call.body.profile),profileFields);
+        profile={accountId:'owner',version:2,profile:call.body.profile,profileSyncEnabled:true};
+      }
+      return {json:profile};
+    }
+    if(call.path==='/api/profile/resume')return {json:{resume:null}};
+    if(call.path==='/api/extension-beta/state')return {json:{status:'Disconnected'}};
+    return {json:{}};
+  });
+  await f.page.evaluate(async()=>{
+    const {profileSetupModal,shouldOfferSetup}=await import('/app/setup-modal.js');
+    window.testContext.firstRunEligible=true;
+    window.openSetup=()=>{const modal=profileSetupModal(window.testContext);document.getElementById('root').append(modal.dialog);modal.show();};
+    window.offerSetup=()=>shouldOfferSetup(window.testContext);
+    window.openSetup();
+  });
+  const d=f.page.locator('dialog[open]');
+  await d.getByRole('heading',{name:'Tell us about yourself'}).waitFor();
+  await f.page.waitForFunction(()=>document.querySelector('dialog input[name=firstName]')?.value==='Alex');
+  assert.equal(await d.locator('input[name=school]').isVisible(),false);
+  await d.getByLabel('First name',{exact:true}).fill('Alexandra');
+  await d.getByRole('button',{name:'Continue',exact:true}).click();
+  await d.getByRole('heading',{name:'Education & location'}).waitFor();
+  assert.equal(await d.locator('input[name=firstName]').isVisible(),false);
+  assert.equal(f.requests.filter(r=>r.method==='PUT').length,0);
+  await d.locator('input[name=school]').fill('Example University');
+  await d.getByRole('button',{name:'Save & share with Chrome'}).click();
+  await d.getByRole('heading',{name:'Add your résumé'}).waitFor();
+  assert.equal(profile.profile.firstName,'Alexandra');
+  assert.equal(profile.profile.school,'Example University');
+  await d.getByRole('button',{name:'Finish later'}).click();
+  assert.equal(await f.page.evaluate(()=>window.offerSetup()),false);
+  await f.page.evaluate(()=>window.openSetup());
+  await d.getByRole('heading',{name:'Add your résumé'}).waitFor();
+  await d.getByRole('button',{name:'Continue',exact:true}).click();
+  await d.getByRole('heading',{name:'Connect Chrome',exact:true}).waitFor();
+  assert.equal(await d.locator('.application-profile').count(),0);
+  await d.getByRole('button',{name:'Done for now'}).click();
+  assert.equal(await d.count(),0);
+  assert.equal(f.requests.filter(r=>r.method==='PUT').length,1);
+});
