@@ -12,6 +12,7 @@ import { applyFirstRun } from './apply-first-run.js';
 import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
+import { interviewCopilot } from './interview-copilot.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
@@ -108,7 +109,7 @@ function shell() {
     el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
   const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  nav.append(link('Interview script','#prompter'),link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
+  nav.append(link('Interview Copilot','#prompter'),link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
   const menu=el('details',{class:'account-menu'});
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
@@ -289,7 +290,8 @@ async function route() {
       content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
     }
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
-    else if(name==='prompter') content=await prompter(ctx);
+    else if(name==='prompter') content=await interviewCopilot(ctx);
+    else if(name==='script') content=await prompter(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
