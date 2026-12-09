@@ -353,7 +353,7 @@ test('guided Outreach cannot create first research before the compatible extensi
   await f.page.waitForFunction(()=>!document.querySelector('.first-run button[type=submit]').disabled);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
   await start.click();
-  await f.page.waitForURL('**/#task/'+taskId);
+  await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
   assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[{type:'orbit-research-window',accountId:'owner'}]);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
   assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);

@@ -149,7 +149,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.equal(new URL(page.url()).hash,'#task/'+taskId);
     assert.equal(await page.getByLabel('Message',{exact:true}).inputValue(),'Draft in progress');
     await click('link','Open Gmail settings');
-    await page.locator('.account-menu summary').click();await click('link','Settings');decision='connected';
+    if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await click('link','Settings');decision='connected';
     await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'settings'});connected=true;
     await click('link','Complete fixture consent');await page.getByRole('heading',{name:'Gmail connected'}).waitFor();
     await capture('gmail-return-settings');

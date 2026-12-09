@@ -43,6 +43,7 @@ test('Auto Apply exports reviewed contact details without changing the account o
       '/api/auth/config': { accountsEnabled: true },
       '/api/me': { account: { email: 'identity@example.test' } },
       '/api/workspace/profile': { profile, firstRunEligible: false, applicationEmail: 'job@example.test' },
+      '/api/workspace/tasks': { tasks: [] },
       '/api/extension-beta/state': { status: 'Stopped' }
     };
     return route.fulfill({ json: responses[path] || {} });
@@ -72,8 +73,13 @@ test('Auto Apply exports reviewed contact details without changing the account o
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { format: 'orbit-application-profile', version: 1, profile: expected });
   await page.getByText('No Chrome connection for this Orbit account.').waitFor();
   await page.goto(server.base + '/app/#settings/outreach/chrome');
-  await page.getByRole('heading', { name: 'Connect Chrome for Outreach' }).waitFor();
+  // Outreach now opens the canonical Chrome connection modal, not a separate page.
+  const dialog = page.getByRole('dialog', { name: 'Connect Chrome' });
+  await dialog.waitFor();
+  await dialog.getByRole('link', { name: 'Back to Outreach' }).waitFor();
+  assert.equal(await dialog.getByText('Use these details in Orbit Apply', { exact: true }).count(), 0);
   assert.equal(await summary.count(), 0);
+  await dialog.getByRole('button', { name: 'Close setup' }).click();
   await page.evaluate(async () => {
     const { writeFirstRun, rememberApplicationContact } = await import('/app/first-run.js');
     const owner = { owner: 'owner-a' };
