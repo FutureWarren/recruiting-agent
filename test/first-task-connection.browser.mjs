@@ -94,7 +94,7 @@ for(const product of ['auto-apply','outreach']){
       await page.screenshot({path:join(process.env.ORBIT_FIRST_TASK_SHOTS,product+'-'+suffix+'.png'),animations:'disabled'});
     };
     const button=name=>page.getByRole('button',{name,exact:true});
-    await page.goto(origin+'/app/'+(product==='auto-apply'?'':'#outreach'));
+    await page.goto(origin+'/app/'+('#start/'+product));
     await button('Use test account').click();
     if(product==='auto-apply'){
       await page.getByLabel('Field or job title').fill('Product analyst');
