@@ -42,6 +42,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
         assert.equal(body.permission,true);assert.equal(body.mode,'practice');
         assert.match(body.image,/^data:image\/jpeg;base64,/);assert.equal(body.question,undefined);
         frames.push(body.image);
+        if(requests===3){assert.equal(body.answerStyle,'outline');assert.equal(body.styleExample,'First, state the main concept.');return respond({question:'Walk me through your resume.',bullets:['Education','Relevant experience','Role fit'],answer:'Education\nRelevant experience\nRole fit',answerStyle:'outline',missingFacts:[],resumeStatus:'used'});}
         if(requests===2)return respond({question:'Walk me through your resume.',bullets:[],answer:'Start with your actual education and experience.',missingFacts:[],resumeStatus:'used'});
         return respond({question:'What is a DCF?',bullets:[],answer:'Discount projected cash flows and terminal value at WACC.\n\n'+('A longer practice response explains the operating assumptions, reinvestment, discount rate and terminal value. '.repeat(12))+'\n\nFinal sentence of the answer.',missingFacts:[],resumeStatus:'used'});
       }
@@ -117,7 +118,14 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await panel.getByRole('button',{name:'Share screen',exact:true}).click();
     await panel.getByText('Screen shared. Show a question, then Detect.',{exact:true}).waitFor();
     assert.equal(requests,2);
+    await panel.getByRole('button',{name:'Answer style',exact:true}).click();
+    await panel.getByRole('combobox',{name:'Answer format'}).selectOption('outline');
+    await panel.getByLabel('Upload example',{exact:true}).setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('First, state the main concept.')});
+    await panel.getByText('Example loaded. Click Save to apply.').waitFor();
+    await panel.getByRole('button',{name:'Save',exact:true}).click();
     await panel.getByRole('button',{name:'Detect question',exact:true}).click();
+    await panel.locator('.script-outline li').first().waitFor();
+    assert.equal(await panel.locator('.script-outline li').count(),3);
     await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved resume.'));
     await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
     assert.equal(await panel.count(),0);
