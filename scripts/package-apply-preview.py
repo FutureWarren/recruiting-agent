@@ -114,6 +114,17 @@ for filename in ['background.js','people.js','application.js','profile.js','conf
         data = source.encode()
     apply['workspace-connection/'+filename] = data
 html = apply['popup.html'].decode()
+# A release is not accepted just because the old panel has the same navigation.
+# Require the approved modern Apply shell before composing the account connector.
+modern_panel = ['class="fill-card"', 'id="page-card"', 'id="apply-takeover"',
+                'id="open-profile"', 'id="nav-settings"', 'id="apply-home"',
+                'id="apply-settings"']
+legacy_panel = ['This is a job page · show Fill and Save', 'How Orbit fills',
+                'Application profile</a> · <a href="autopilot.html"']
+if any(marker not in html for marker in modern_panel) or any(marker in html for marker in legacy_panel):
+    parser.error('Obsolete Apply UI: use the approved modern PR #56-or-later Apply build, not the PR #49 Unified Preview input.')
+if 'applyTakeover' not in apply['popup.js'].decode() or 'applyTakeover:' not in apply['background.js'].decode():
+    parser.error('Modern Apply UI must include the real Start Autopilot handler.')
 for anchor in ['id="mode-tracker"','id="mode-autofill"','class="mode-switch"']:
     if anchor not in html: parser.error('Apply panel navigation changed.')
 html = replace_once(html,'</head>','<link rel="stylesheet" href="workspace-panel.css"></head>')
