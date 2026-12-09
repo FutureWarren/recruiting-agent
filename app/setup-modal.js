@@ -127,6 +127,7 @@ export function applyTutorialModal(ctx) {
   const modal=dialogShell(ctx,'Apply with Orbit',()=>{});
   const steps=[['Set up your application profile','Answer your application questions once. Work eligibility and voluntary disclosures stay on this device. Orbit does not guess missing facts.'],['Open a job application','Find a role you like and open its application form in Chrome.'],['Open Orbit','Click the Orbit icon in Chrome’s toolbar to open its side panel.'],['Start Autopilot','Orbit fills the supported fields using your saved profile. Review the result and submit yourself.']];
   let step=0;
+  const readinessStatus=el('p',{role:'status',class:'muted'});
   const back=el('button',{type:'button',class:'secondary'},'Back');
   const next=el('button',{type:'button',class:'primary'},'Continue');
   const later=el('button',{type:'button',class:'text-button'},'Skip');
@@ -144,7 +145,7 @@ export function applyTutorialModal(ctx) {
         }catch(error){status.textContent=error.message+' You can also open Orbit in Chrome and choose Set up Auto Apply.';}
         finally{setup.disabled=false;}
       }},'Set up Auto Apply');
-      body.push(setup,status,link('Connect Chrome if needed','#settings/auto-apply/chrome'));
+      body.push(setup,status,readinessStatus,link('Connect Chrome if needed','#settings/auto-apply/chrome'));
     }
     if(step===1)body.push(el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open practice application'),el('p',{class:'muted'},'Practice only. Nothing is submitted.'));
     if(step===2)body.push(el('p',{class:'muted'},'If Orbit is not pinned, open the puzzle-piece menu and choose Orbit.'),link('Need to connect Chrome?','#settings/auto-apply/chrome'));
@@ -153,6 +154,17 @@ export function applyTutorialModal(ctx) {
     back.hidden=step===0;next.textContent=step===steps.length-1?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
   }
   back.onclick=()=>{if(step>0){step--;render();}};
-  next.onclick=()=>{if(step<steps.length-1){step++;render();}else{remember();modal.finish();}};
+  next.onclick=async()=>{
+    if(step===0){
+      next.disabled=true;readinessStatus.textContent='Checking your saved setup…';
+      try{const account=await api('/api/workspace/application-profile',{signal:modal.ctx.signal});
+        const receipt=await extensionMessage(ctx.config.extensionId,'orbit-apply-readiness',{expectedAccountId:account.accountId});
+        if(modal.ctx.signal.aborted)return;
+        if(!receipt.ready){readinessStatus.textContent='Finish and save the required application details in Chrome first.';return;}
+      }catch(error){readinessStatus.textContent=error.message;return;}
+      finally{next.disabled=false;}
+    }
+    if(step<steps.length-1){step++;render();}else{remember();modal.finish();}
+  };
   later.onclick=()=>modal.dismiss();render();return modal;
 }
