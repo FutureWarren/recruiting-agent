@@ -272,9 +272,9 @@ export async function applicationsPage(ctx) {
 
 
 // Primary Web product: applications are chosen and opened by the person.
-// The legacy job-search composer remains reachable through /app/#jobs.
+// Job discovery is retired from the Website; users bring their own employer forms.
 export async function chromeApplicationsPage(ctx) {
-  const recent=await recentTasks(ctx,task=>task.kind==='web_application' || task.kind==='web_job_search');
+  const recent=await recentTasks(ctx,task=>task.kind==='web_application');
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
   const history=el('section',{class:'native-recent','aria-label':'Application task history'},
     el('header',{},el('h2',{},'Recent applications'),link('View history ↗','#history')),
@@ -286,6 +286,6 @@ export async function chromeApplicationsPage(ctx) {
     el('section',{class:'native-task-editor chrome-start-card'},
       el('div',{class:'native-task-part'},
         el('h2',{},'Apply with Orbit'),el('p',{class:'muted'},'Open a job application, then open Orbit in Chrome.'),
-        el('div',{class:'actions'},el('button',{type:'button',class:'primary','data-apply-tutorial':''},'How to apply'),link('Your profile','#profile','secondary')))),
+        el('div',{class:'actions'},el('button',{type:'button',class:'primary','data-apply-tutorial':''},'Set up Auto Apply / Tutorial'),el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try practice application'),link('Your profile','#profile','secondary')))),
     history,saved);
 }
