@@ -45,7 +45,7 @@ function previewInstallation() {
       el('li',{},'Reload this Orbit page, then choose ',el('strong',{},'Connect extension'),'.')));
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false}={}) {
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
     const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
     return el('section',{class:'service-section'},el('h2',{},'Connect this Chrome profile'),
@@ -54,7 +54,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       taskId && link('Return to this task','#task/'+encodeURIComponent(taskId),'secondary'));
   }
   const extensionId=ctx.config.extensionId || '';
-  const packaged=location.origin===previewOrigin && extensionId===previewExtensionId;
+  const packaged=[previewOrigin,'https://app.orbit-reaches.com'].includes(location.origin) && extensionId===previewExtensionId;
   const apply=product==='auto-apply';
   const posting=apply && applicationUrl ? leverPostingUrl(applicationUrl) : null;
   const scoped=Boolean(taskId || product);
@@ -67,6 +67,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const hint=muted('');
   const versionNote=el('p',{class:'connection-error',role:'status',hidden:true});
   const guide=packaged?previewInstallation():null;
+  if(guide && compact)guide.classList.add('compact-install-guide');
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
@@ -131,7 +132,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     try { await change(); } finally {connect.disabled=false;disconnect.disabled=false;}
   }
   function showInstall(found) {
-    if(guide && (found!==installed || !compatible))guide.open=!found || !compatible;
+    if(guide && !compact && (found!==installed || !compatible))guide.open=!found || !compatible;
+    if(guide && compact)guide.hidden=found && compatible;
     if(guide && taskId)guide.hidden=found && hasPanel && compatible;
     installed=found;
     installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
@@ -183,7 +185,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(!compatible || (online && !matchingRelease)) {
       message='Update Orbit to continue';
       help='Install the matching Orbit preview in this Chrome profile, then reconnect this account. Your task has been kept.';
-      if(guide){guide.hidden=false;guide.open=true;}
+      if(guide){guide.hidden=false;if(!compact)guide.open=true;}
       if(target)target.hidden=true;
     } else if(linkedInReady) {
       message='Ready · LinkedIn tab authorized';
@@ -198,6 +200,16 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     } else {
       message='No Chrome connection for this Orbit account.';
       help=installed===false?'After installing, reload this page and choose Connect extension. Your task stays here.':'Choose Connect extension in the Chrome profile you want to use.';
+    }
+    if(compact && !taskId){
+      if(!compatible || (online && !matchingRelease)){message='Update Orbit';help='Update the existing extension, then refresh.';}
+      else if(online && installed && compatible){message='Chrome connected';help='Open Orbit on the page you want to use.';}
+      else if(online && !installed){message='Check this Chrome profile';help='An account connection exists, but Orbit was not detected in this browser.';}
+      else if(waiting){message='Reconnecting…';help='Open the Chrome profile you connected.';}
+      else if(installed===false){message='Orbit not detected';help='Install or enable Orbit in this Chrome profile.';}
+      else {message='Connect your browser';help='Sign in to Orbit for Chrome.';}
+      if(target)target.hidden=true;
+      next.hidden=true;
     }
     if(accountState.textContent!==message)accountState.textContent=message;
     if(taskId && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Outreach for tab controls and your search.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
@@ -233,18 +245,26 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     await pending;
     await refresh();
   }
-  if(scoped)section.append(muted(apply
+  if(scoped && !compact)section.append(muted(apply
     ? 'Orbit uses Chrome to prepare the employer form you select. Your application stays open here while you connect.'
     : 'Orbit uses the LinkedIn tab you select to verify people for this search. Your search stays open here while you connect.'));
-  section.append(accountState,installation,versionNote,hint,failure);
+  if(compact){
+    section.classList.add('compact-browser-connection');
+    section.append(accountState,hint,failure);
+  }else section.append(accountState,installation,versionNote,hint,failure);
   if(guide)section.append(guide);
-  section.append(el('div',{class:'actions'},resume,target,connect,next,refreshButton,manage?null:disconnect));
+  section.append(el('div',{class:'actions'},resume,target,connect,compact?null:next,refreshButton,manage||compact?null:disconnect));
+  if(compact){
+    refreshButton.textContent='Check again';
+    const advanced=el('details',{class:'connection-options compact-connection-details'},el('summary',{},'Connection details'),installation,versionNote,disconnect);
+    section.append(advanced);
+  }
   if(manage){manage.hidden=true;manage.append(disconnect);section.append(manage);}
-  if(apply && !taskId){
+  if(apply && !taskId && !compact){
     if(ctx.config.releaseId)section.append(applicationProfileEditor(ctx));
     section.append(applyProfileTransfer(ctx,fromSetup));
   }
-  if(scoped)section.append(platformGuide(taskId,product || 'outreach',2));
+  if(scoped && !compact)section.append(platformGuide(taskId,product || 'outreach',2));
   if(extensionId) {
     window.addEventListener('focus',()=>void refresh(true),{signal:ctx.signal});
     document.addEventListener('visibilitychange',()=>{
