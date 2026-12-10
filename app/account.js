@@ -100,6 +100,10 @@ function appearanceSettings(appearance) {
   return el('section',{class:'card settings-card'},el('h2',{},'Appearance'),muted('Follow your system theme, or choose a theme for Orbit.'),choices);
 }
 
+function settingsLink(title,detail,href) {
+  return el('a',{class:'list-row settings-destination',href},
+    el('span',{},el('strong',{},title),el('small',{},detail)),el('span',{'aria-hidden':'true',class:'settings-chevron'},'›'));
+}
 export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const product=['auto-apply','outreach'].includes(productKey) ? productKey : null;
   const chromeSetup=section==='chrome' && Boolean(taskId || product);
@@ -180,10 +184,20 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const migration=el('section',{class:'card settings-card'});
   const { mountMigration }=await import('./desktop-migration.js');
   mountMigration(migration,api);
-  return el('div',{class:'connection-page'},link('‹ Workspace','#home','settings-back'),h('Settings','Manage your connected services and account.'),
+  return el('div',{class:'connection-page'},link('‹ Workspace','#home','settings-back'),h('Settings','Manage your profile, preferences and account.'),
+    group('About you',[
+      settingsLink('Personal details','Name, contact details, education and links','#profile'),
+      settingsLink('Interests & goals','Roles and preferences for your recruiting','#profile'),
+      settingsLink('Résumé & sharing','Manage your résumé and sharing preferences','#profile/resume'),
+      settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile')
+    ]),
+    group('Your emails',[settingsLink('Writing preferences','Manage preferences used for outreach','#profile')]),
+    el('h2',{class:'list-title'},'Connections & privacy'),
     el('div',{class:'card settings-card service-sheet'},browser,gmail),
-    el('section',{class:'card settings-card'},el('h2',{},'Orbit account'),muted(ctx.account.email || 'LinkedIn account'),action('Sign out',ctx.signOut,true)),
-    window.orbitAppearance?appearanceSettings(window.orbitAppearance):null,migration,
+    group('Account',[settingsLink('Plan & credits','Balance, plan and billing','#billing')]),
+    window.orbitAppearance?appearanceSettings(window.orbitAppearance):null,
+    el('section',{class:'card settings-card'},el('h2',{},'Account & app'),muted(ctx.account.email || 'Orbit account'),action('Sign out',ctx.signOut,true)),
+    migration,
     ctx.config.releaseId?link('How the connected workspace uses your data','/privacy/#connected-workspace'):null);
 }
 
