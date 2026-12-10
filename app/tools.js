@@ -9,7 +9,7 @@ export function toolsView() {
       ['Script Copilot','Practice one-way video interviews with personalized AI coaching.','#prompter'],
       ['Script Prompter','Rehearse an interview with your own notes.','#script']
     ].map(([title,detail,href])=>el('a',{class:'tool',href},el('h2',{},title),muted(detail)))),
-    card(el('h2',{},'Job applications'),muted('Job search, browser autofill and automatic applications are unavailable in this workspace.')));
+    card(el('h2',{},'Auto Apply'),muted('Open an employer application in Chrome and let Orbit fill supported fields.'),link('Open Auto Apply','#auto-apply','secondary')));
 }
 
 export async function prompter(ctx) {

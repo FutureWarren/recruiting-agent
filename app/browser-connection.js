@@ -4,7 +4,6 @@ import { api } from './api.js';
 import { el, action, muted, link, announce } from './ui.js';
 import { leverPostingUrl } from './jobs.js';
 import { applyProfileTransfer } from './apply-profile-transfer.js';
-import { applicationProfileEditor } from './application-profile.js';
 
 const previewOrigin='https://web-first-preview-staging.up.railway.app';
 const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
@@ -289,8 +288,12 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   if(manage){manage.hidden=true;manage.append(disconnect);section.append(manage);}
   if(apply && !taskId && !compact){
-    if(ctx.config.releaseId)section.append(applicationProfileEditor(ctx));
-    section.append(applyProfileTransfer(ctx,fromSetup));
+    if(ctx.config.releaseId || ctx.config.storeExtensionId){
+      section.append(link('Manage application profile','#profile/application','secondary'));
+    }else{
+      // Compatibility for older standalone extensions without account sync.
+      section.append(applyProfileTransfer(ctx,fromSetup));
+    }
   }
   if(scoped && !compact)section.append(platformGuide(taskId,product || 'outreach',2));
   if(extensionId) {

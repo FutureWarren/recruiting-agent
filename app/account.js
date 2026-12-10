@@ -76,6 +76,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
     finally{save.disabled=false;}
   });
   if(section==='resume')requestAnimationFrame(()=>{if(!ctx.signal.aborted)resume.file.focus();});
+  if(section==='application' && editor)requestAnimationFrame(()=>{if(!ctx.signal.aborted){editor.scrollIntoView({block:'start'});}});
   const resumeGroup=el('section',{class:'list-group',id:'profile-resume'},el('h2',{class:'list-title'},'Resume'),
     el('div',{class:'list-rows'},el('div',{class:'list-row'},resumeState,picker)),
     el('p',{class:'list-note'},'PDF or Word, up to 5 MB. Orbit writes from it and attaches it where you allow.'));
@@ -189,7 +190,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
       settingsLink('Personal details','Name, contact details, education and links','#profile'),
       settingsLink('Interests & goals','Roles and preferences for your recruiting','#profile'),
       settingsLink('Résumé & sharing','Manage your résumé and sharing preferences','#profile/resume'),
-      settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile')
+      settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile/application')
     ]),
     group('Your emails',[settingsLink('Writing preferences','Manage preferences used for outreach','#profile')]),
     el('h2',{class:'list-title'},'Connections & privacy'),
