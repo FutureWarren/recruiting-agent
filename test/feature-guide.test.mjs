@@ -6,7 +6,7 @@ test('contextual guides cover actual web routes without intercepting activation'
   assert.equal(featureGuidePage('settings',null,'chrome'),'connections');
   assert.equal(featureGuidePage('home','auto-apply'),'apply');
   for(const name of ['start','setup','setup-profile','prompter','demo-application','preview'])assert.equal(featureGuidePage(name),null);
-  for(const guide of Object.values(featureGuides))assert.ok(guide.steps.length>=2);
+  for(const guide of Object.values(featureGuides)){assert.ok(guide.steps.length>=2);for(const step of guide.steps){assert.ok(step.target);assert.ok(step.body.split(/\s+/).length<=15);}}
 });
 test('dismissals are independent per account and feature and fail open when storage is unavailable',()=>{
   const map=new Map(),storage={getItem:key=>map.get(key),setItem:(key,value)=>map.set(key,value)};

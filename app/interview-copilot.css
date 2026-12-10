@@ -68,3 +68,25 @@
 
 .script-personalization{font-size:11px;line-height:1.4;color:var(--ink-3,#737373);margin:0}
 .script-guide .script-guide-done{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid var(--border,#ddd);background:var(--surface,#fff);color:var(--ink,#171821);cursor:pointer;align-self:flex-end}
+
+/* The guide takes the place of the empty answer, never pushes controls out. */
+.orbit-script-mini:has(.script-guide:not([hidden])) .script-answer{display:none}
+.script-guide{flex:1 1 0;min-height:0;padding:10px;margin:3px 0;border-radius:12px}
+.script-tour-top{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;letter-spacing:.06em;opacity:.8}
+.orbit-script-mini .script-guide-skip,.orbit-script-mini .script-guide-back{border:0;background:transparent;color:inherit;font:500 12px system-ui;cursor:pointer;padding:3px}
+.script-tour-art{position:relative;display:flex;justify-content:center;align-items:center;height:77px;margin:5px 0;background:linear-gradient(140deg,#e9e6fc,#f6f5ff);border-radius:10px;overflow:hidden}
+.tour-mini-window{position:relative;width:132px;padding:8px;background:#fff;border:1px solid #d8d1f1;border-radius:8px;box-shadow:0 5px 15px #493b9a1c}
+.tour-window-dots{display:flex;gap:3px;margin-bottom:5px}.tour-window-dots i{height:4px;width:4px;background:#cec9dc;border-radius:50%}
+.tour-mini-line{width:78%;height:4px;border-radius:4px;background:#d8d5e8;margin:4px 0}.tour-mini-line.short{width:55%}
+.tour-mini-chip{display:inline-block;margin-top:3px;padding:3px 6px;font-size:9px;color:#fff;background:#7363cf;border-radius:4px}
+.tour-mini-cursor{position:absolute;bottom:3px;right:17px;color:#493c9f;font-size:20px;transform:rotate(-65deg);animation:script-tour-tap 2s infinite}
+.tour-mini-answer{display:none;width:90px;padding:10px;background:#fff;border:1px solid #d8d1f1;border-radius:8px;box-shadow:0 5px 15px #493b9a1c}
+.tour-mini-answer i{display:block;height:5px;margin:6px 0;background:#c8bff5;border-radius:4px;animation:script-tour-line 2s ease infinite}
+.scene-1 .tour-mini-answer,.scene-2 .tour-mini-answer{display:block;margin-left:-12px;transform:translateY(8px)}.scene-2 .tour-mini-chip{background:#27243c}
+.script-guide h2{font-size:19px;line-height:1.18;letter-spacing:-.035em;margin:8px 0 4px}.script-guide p{font-size:13px;line-height:1.35;margin:0 0 8px;opacity:.85}
+.script-tour-footer{display:flex;align-items:center;justify-content:flex-end;gap:6px}.script-guide-dots{display:flex;gap:4px;margin-right:auto}.script-guide-dots i{height:5px;width:5px;border-radius:5px;background:#aaa7}.script-guide-dots i.current{width:14px;background:#7868d9}
+.orbit-script-mini .script-guide-done{font-size:12px;color:#fff;background:#202024;padding:5px 10px}
+.script-personalization{font-size:12px;margin:2px 0;color:inherit;opacity:.7}
+.script-style-note{font-size:12px}.orbit-script-mini .script-style-button{font-size:13px}.orbit-script-mini .script-detect,.orbit-script-mini .script-stop{font-size:13px;min-height:36px}
+@keyframes script-tour-tap{0%,100%{transform:translate(7px,7px) rotate(-65deg)}45%,65%{transform:translate(0,0) rotate(-65deg)}}@keyframes script-tour-line{0%,100%{opacity:.55}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.tour-mini-cursor,.tour-mini-answer i{animation:none}}

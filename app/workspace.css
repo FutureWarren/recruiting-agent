@@ -223,15 +223,22 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .outreach-onboarding-modal .compact-browser-connection{margin:0;padding:10px 0;border:0;box-shadow:none}
 .outreach-onboarding-modal .guided-research-error:empty{display:none}
 
-/* Non-blocking contextual help; no new setup or task gate. */
+/* Animated contextual help; only tour buttons receive pointer events. */
 .workspace-feature-guide{position:relative;flex:none}
-.workspace-feature-trigger{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--border);border-radius:50%;background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:650;cursor:pointer}
-.workspace-feature-panel{position:absolute;top:calc(100% + 12px);right:0;width:min(330px,calc(100vw - 32px));box-sizing:border-box;padding:15px;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 38px rgba(20,20,30,.15);font-size:12px;line-height:1.5;text-align:left;white-space:normal;z-index:7}
-.workspace-feature-panel[hidden]{display:none}
-.workspace-feature-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
-.workspace-feature-dismiss{border:0;background:transparent;color:var(--ink-2);font-size:19px;cursor:pointer;padding:0 5px}
-.workspace-feature-panel ol{margin:10px 0 12px;padding-left:19px;color:var(--ink-2)}
-.workspace-feature-panel li+li{margin-top:6px}
-.workspace-feature-footer{display:flex;justify-content:flex-end}
-.workspace-feature-footer .primary{font-size:12px;padding:7px 12px}
-@media(max-width:760px){.workspace-feature-panel{position:fixed;right:12px;top:106px;width:min(330px,calc(100vw - 24px))}}
+.workspace-feature-trigger{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--border);border-radius:50%;background:var(--surface);color:var(--ink-2);font-size:14px;font-weight:650;cursor:pointer}
+.workspace-feature-tour{position:fixed;inset:0;z-index:95;pointer-events:none}
+.workspace-feature-tour[hidden],.workspace-feature-tour [hidden]{display:none!important}
+.workspace-feature-ring{position:fixed;box-sizing:border-box;border:2px solid #7868d9;border-radius:12px;box-shadow:0 0 0 5px #7868d924;pointer-events:none;transition:top .2s,left .2s,width .2s,height .2s}
+.workspace-feature-ring i{position:absolute;width:12px;height:12px;border-radius:50%;background:#7868d9;right:-5px;top:-5px;animation:workspace-guide-ping 1.8s ease-out infinite}
+.workspace-feature-panel{position:fixed;box-sizing:border-box;padding:18px;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:17px;box-shadow:0 16px 48px #14141e2b;pointer-events:auto;text-align:left;animation:workspace-guide-pop .22s cubic-bezier(.2,.8,.2,1) both}
+.workspace-feature-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.workspace-feature-skip{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:3px 0}
+.workspace-feature-copy.step-enter{animation:workspace-guide-pop .18s ease-out both}
+.workspace-feature-copy h2{font-size:20px;line-height:1.2;letter-spacing:-.035em;margin:12px 0 6px;font-weight:680}
+.workspace-feature-copy p{font-size:14px;line-height:1.4;margin:0 0 18px;color:var(--ink-2)}
+.workspace-feature-footer{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.workspace-feature-dots{display:flex;gap:5px;margin-right:auto}.workspace-feature-dots i{width:6px;height:6px;background:var(--border);border-radius:10px;transition:width .2s}.workspace-feature-dots i.current{width:16px;background:#7868d9}
+.workspace-feature-footer button{font-size:13px;min-height:34px;padding:7px 12px}
+@keyframes workspace-guide-pop{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes workspace-guide-ping{0%{box-shadow:0 0 0 0 #7868d980}75%,100%{box-shadow:0 0 0 10px #7868d900}}
+@media(prefers-reduced-motion:reduce){.workspace-feature-ring,.workspace-feature-ring i,.workspace-feature-panel,.workspace-feature-copy,.workspace-feature-dots i{animation:none;transition:none}}

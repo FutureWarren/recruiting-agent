@@ -10,7 +10,7 @@ export function interviewCopilot(ctx) {
   const {signal}=ctx;
   let pip=null,stream=null,request=null,busy=false,ready=false,opening=false;
   let statusText='Connecting…';
-  const guideKey='orbit.web.script-copilot.tutorial.v1.'+(ctx.owner||'local');
+  const guideKey='orbit.web.script-copilot.tutorial.v2.'+(ctx.owner||'local');
   let seenGuide=false;
   try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
   let guideOpen=!seenGuide;
@@ -41,7 +41,7 @@ export function interviewCopilot(ctx) {
   const cancelStyle=el('button',{type:'button',class:'script-style-cancel'},'Cancel');
   const stylePanel=el('section',{class:'script-style-panel',hidden:true,'aria-label':'Customize answer style'},
     el('strong',{},'Make it sound like you'),
-    el('p',{class:'script-style-note'},'Choose full answers or speaking cues, and add an example of your own speaking style.'),
+    el('p',{class:'script-style-note'},'Uses your saved profile, goals, preferences and résumé when available. Add an example to match your tone.'),
     el('label',{},'Format',format),
     el('label',{},'Example answer (optional)',example),
     el('label',{class:'script-style-upload'},'Upload example (.txt / .md)',upload),
@@ -67,15 +67,37 @@ export function interviewCopilot(ctx) {
     try{if(ctx.owner)localStorage.setItem(styleKey,JSON.stringify({mode:answerStyle,example:styleExample}));}catch{say('Style saved for this session only.');}
     closeStyle();
   });
-  const guideDone=el('button',{type:'button',class:'script-guide-done'},'Got it');
+  let guideStep=0;
+  const guideSteps=[
+    ['Share your screen','Choose the screen, window or tab to read.','Share screen'],
+    ['Get a practice answer','Show an allowed question. Click Detect.','Detect question'],
+    ['Make it yours','Choose full answers or an outline in Style.','Your style']
+  ];
+  const guideDone=el('button',{type:'button',class:'script-guide-done'},'Next →');
+  const guideSkip=el('button',{type:'button',class:'script-guide-skip'},'Skip');
+  const guideBack=el('button',{type:'button',class:'script-guide-back',hidden:true},'Back');
+  const guideCount=el('span'),guideArt=el('div'),guideTitle=el('h2'),guideText=el('p'),guideDots=el('span',{class:'script-guide-dots','aria-hidden':'true'});
+  const personalization=el('p',{class:'script-personalization'},'Personalized to your profile & résumé.');
+  const guide=el('section',{class:'script-guide',hidden:!guideOpen,'aria-label':'How to use Script Copilot'},
+    el('div',{class:'script-tour-top'},guideCount,guideSkip),guideArt,guideTitle,guideText,el('div',{class:'script-tour-footer'},guideDots,guideBack,guideDone));
+  function renderGuide(){
+    const [title,body,chip]=guideSteps[guideStep];
+    guideCount.textContent='GET STARTED · '+(guideStep+1)+'/3';
+    guideArt.className='script-tour-art scene-'+guideStep;
+    guideArt.setAttribute('aria-hidden','true');
+    guideArt.replaceChildren(el('div',{class:'tour-mini-window'},el('div',{class:'tour-window-dots'},el('i'),el('i'),el('i')),
+      el('div',{class:'tour-mini-line'}),el('div',{class:'tour-mini-line short'}),el('span',{class:'tour-mini-chip'},chip),el('span',{class:'tour-mini-cursor'},'➤')),
+      el('div',{class:'tour-mini-answer'},el('i'),el('i'),el('i')));
+    guideTitle.textContent=title;guideText.textContent=body;
+    guideDots.replaceChildren(...guideSteps.map((_,i)=>el('i',{class:i===guideStep?'current':''})));
+    guideBack.hidden=guideStep===0;guideDone.textContent=guideStep===2?'Done':'Next →';
+  }
   function dismissGuide(){guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');try{localStorage.setItem(guideKey,'1');}catch{}}
-  const personalization=el('p',{class:'script-personalization'},'Made for you, using your saved Orbit profile, goals, preferences and résumé when available. Choose Style to make answers sound like you.');
-  const guide=el('div',{class:'script-guide',hidden:!guideOpen},
-    el('strong',{},'How it works'),
-    el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect (or press D in this window) for an answer based on your background.')),
-    el('p',{},'Free · No recording · One frame per Detect'),guideDone);
-  guideDone.addEventListener('click',dismissGuide);
-  help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');});
+  guideSkip.addEventListener('click',dismissGuide);
+  guideBack.addEventListener('click',()=>{if(guideStep>0){guideStep--;renderGuide();}});
+  guideDone.addEventListener('click',()=>{if(guideStep===2)dismissGuide();else{guideStep++;renderGuide();}});
+  help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();});
+  renderGuide();
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
     el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
     answer,detected,personalization,guide,status,controls,privacy,stylePanel,video);
