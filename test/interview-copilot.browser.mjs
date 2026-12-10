@@ -59,7 +59,12 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.equal(requests,0);
     assert.equal(await panel.getByText('Context & options',{exact:true}).count(),0);
     assert.equal(await panel.getByText('Practice questions',{exact:true}).count(),0);
-    await panel.getByText('How it works',{exact:true}).waitFor();
+    await panel.getByText('GET STARTED · 1/3',{exact:true}).waitFor();
+    await panel.getByRole('button',{name:'Next →',exact:true}).click();
+    await panel.getByText('Get a practice answer',{exact:true}).waitFor();
+    await panel.getByRole('button',{name:'Back',exact:true}).click();
+    assert.equal(await panel.getByRole('button',{name:'Share screen',exact:true}).isVisible(),true);
+    assert.equal(requests,0,'Tutorial must not trigger capture or AI');
     await panel.getByRole('button',{name:'Share screen',exact:true}).click();
     await panel.getByText('Screen shared. Show a question, then Detect.',{exact:true}).waitFor();
     assert.equal(requests,0,'Sharing alone must not generate an answer');
