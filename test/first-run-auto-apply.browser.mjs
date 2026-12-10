@@ -509,3 +509,18 @@ test('first job result hands the exact company and school to a research-only sea
   await f.page.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
   assert.equal(new URL(f.page.url()).hash,'#task/'+resultId);
 });
+
+
+test('retired job search and profile setup links resolve to canonical workspace pages without creating a task', async t=>{
+  const f=await fixture({firstRunEligible:false,profile:{name:'Sample Member',goal:'Finance',preferences:'',savedGoals:[]}});
+  t.after(()=>f.close());
+  await f.signIn('#jobs');
+  await f.page.waitForURL('**/#auto-apply');
+  await f.page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Search roles',exact:true}).count(),0);
+  await f.page.evaluate(()=>{location.hash='setup-profile';});
+  await f.page.waitForURL('**/#profile/application');
+  await f.page.locator('.profile-page').waitFor();
+  assert.equal(await f.page.getByRole('link',{name:'Profile setup',exact:true}).count(),0);
+  assert.equal(f.writes.filter(call=>call.path==='/api/workspace/tasks').length,0);
+});

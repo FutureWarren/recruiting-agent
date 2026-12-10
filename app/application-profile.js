@@ -33,14 +33,14 @@ export function group(title,rows,note) {
     note?el('p',{class:'list-note'},note):null);
 }
 
-function prepareInChrome(extensionId, expectedAccountId, expectedVersion) {
+function prepareInChrome(extensionId, expectedAccountId, expectedVersion, setup=false) {
   if (!/^[a-p]{32}$/.test(extensionId || '') || !window.chrome?.runtime?.sendMessage) {
     throw Error('Open this page in desktop Chrome with the current Orbit extension installed.');
   }
   return new Promise((resolve,reject) => {
     const timer=setTimeout(()=>reject(Error('Orbit did not respond. Check the extension and retry.')),15000);
     chrome.runtime.sendMessage(extensionId,{
-      type:'orbit-application-profile-sync', expectedAccountId, expectedVersion
+      type:'orbit-application-profile-sync', expectedAccountId, expectedVersion, ...(setup?{setup:true}:{})
     },result=>{
       clearTimeout(timer);
       if(chrome.runtime.lastError)return reject(Error('Orbit could not be reached. Reconnect Chrome in Settings.'));
@@ -71,11 +71,13 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const save=el('button',{type:'submit',class:'primary pill'},'Save');
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
   const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
+  const guided=el('button',{type:'button',class:'primary pill',hidden:sync.hidden},'Set up Auto Apply');
   const remove=el('button',{type:'button',class:'text-button destructive'},'Delete from account');
   const say=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const update=()=>{
     save.disabled=mutating || !snapshot;
     sync.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
+    guided.disabled=sync.disabled;
     remove.disabled=mutating || !snapshot;
   };
   function accept(result){
@@ -133,6 +135,18 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
       say('Ready in Chrome. Open Orbit → Profile to review and save.');
     }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
   });
+  guided.addEventListener('click',async()=>{
+    if(guided.disabled || !ctx.config.extensionId)return;
+    guided.disabled=true;
+    try{
+      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version,true);
+      if(ctx.signal.aborted)return;
+      if(result.version!==snapshot.version || (ctx.config.releaseId && result.releaseId!==ctx.config.releaseId))
+        throw Error('Orbit needs an update. Reload and reconnect Chrome.');
+      say('Continue setup in the Chrome tab. You can come back here anytime.');
+    }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
+    finally{update();}
+  });
   remove.addEventListener('click',async()=>{
     if(!snapshot || mutating)return;
     if(!confirm('Delete your application details from your Orbit account? Chrome stops syncing and keeps its own copy until you clear it there.'))return;
@@ -146,7 +160,8 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     }catch(error){if(!ctx.signal.aborted){if(error.status===409)reload.hidden=false;say(error.status===409?'Changed somewhere else. Reload, then try again.':error.message,true);}}
     finally{mutating=false;update();}
   });
-  const node=el('div',{class:'application-profile'},form,
+  const node=el('div',{class:'application-profile',id:'application-profile'},
+    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'About 5 minutes. Start with your résumé, answer missing questions, and review what Orbit can reuse. Private application answers stay in Chrome.'),guided),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
       :sync,reload),status,

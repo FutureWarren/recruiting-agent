@@ -8,7 +8,7 @@ import { chromeApplicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
-import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
+import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
@@ -157,7 +157,7 @@ function shell() {
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
   const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
-    link('Profile','#profile'),link('Profile setup','#setup-profile'),link('Settings','#settings'),link('Task history','#history'),
+    link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
     link('Recruiting tools','#tools'),link('Billing and credits','#billing'),link('Help & support','/support/'));
   menu.append(trigger,links);
   menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
@@ -221,6 +221,11 @@ async function route() {
   const signal=controller.signal;
   const [key='home',id,section,origin]=location.hash.slice(1).split('/');
   const name=key || 'home';
+  // Old bookmarks still work, but no separate setup or search page is rendered.
+  if(name==='setup-profile'){
+    history.replaceState(null,'',location.pathname+location.search+'#profile/application');
+    return route();
+  }
   if(name==='jobs' || (['start','choose','setup','details'].includes(name) && id==='auto-apply')){
     history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
     return route();
@@ -329,13 +334,10 @@ async function route() {
     }
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id,section);
-    else if(name==='profile' && id==='resume')content=await profileView(ctx,null,'resume');
+    else if(name==='profile' && ['resume','application'].includes(id))content=await profileView(ctx,null,id);
     else if(standaloneChrome){
       content=await (id==='auto-apply'?chromeApplicationsPage(ctx):outreachPage(ctx));
       modal=chromeSetupModal(ctx,id);
-    }
-    else if(name==='setup-profile'){
-      content=await outreachPage(ctx);modal=profileSetupModal(ctx,{returnHash:'#outreach'});
     }
     else if(name==='demo-application'){
       const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
