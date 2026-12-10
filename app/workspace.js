@@ -12,6 +12,7 @@ import { profileSetupModal, chromeSetupModal, applyTutorialModal, dialogShell } 
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
+import { featureGuide, featureGuidePage } from './feature-guide.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
@@ -244,6 +245,7 @@ async function route() {
   }
   const active=name==='task'?'history':name==='contact'?'network':name;
   const main=document.getElementById('content');
+  root.querySelector('.workspace-feature-guide')?.remove();
   const menu=root.querySelector('.account-menu');
   if(menu) {
     menu.open=false;
@@ -377,6 +379,13 @@ async function route() {
     const tutorial=content.querySelector('[data-apply-tutorial]');
     if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
     if(modal){main.append(modal.dialog);modal.show();}
+    // Existing Outreach/Apply first-run flows remain the primary onboarding.
+    // Contextual help is independent of task state and never opens over a setup modal.
+    const guidePage=featureGuidePage(name,product,section);
+    if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
+      const nav=root.querySelector('.workspace-nav');
+      if(nav)nav.prepend(featureGuide(ctx,guidePage,{autoOpen:!modal&&!['home','outreach','cold-email','auto-apply','jobs'].includes(name)}));
+    }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
       const updateStatus=()=>{
