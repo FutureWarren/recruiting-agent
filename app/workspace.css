@@ -222,3 +222,16 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .outreach-onboarding-modal .alumni-custom{margin:10px 0 0}
 .outreach-onboarding-modal .compact-browser-connection{margin:0;padding:10px 0;border:0;box-shadow:none}
 .outreach-onboarding-modal .guided-research-error:empty{display:none}
+
+/* Non-blocking contextual help; no new setup or task gate. */
+.workspace-feature-guide{position:relative;flex:none}
+.workspace-feature-trigger{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--border);border-radius:50%;background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:650;cursor:pointer}
+.workspace-feature-panel{position:absolute;top:calc(100% + 12px);right:0;width:min(330px,calc(100vw - 32px));box-sizing:border-box;padding:15px;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 38px rgba(20,20,30,.15);font-size:12px;line-height:1.5;text-align:left;white-space:normal;z-index:7}
+.workspace-feature-panel[hidden]{display:none}
+.workspace-feature-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.workspace-feature-dismiss{border:0;background:transparent;color:var(--ink-2);font-size:19px;cursor:pointer;padding:0 5px}
+.workspace-feature-panel ol{margin:10px 0 12px;padding-left:19px;color:var(--ink-2)}
+.workspace-feature-panel li+li{margin-top:6px}
+.workspace-feature-footer{display:flex;justify-content:flex-end}
+.workspace-feature-footer .primary{font-size:12px;padding:7px 12px}
+@media(max-width:760px){.workspace-feature-panel{position:fixed;right:12px;top:106px;width:min(330px,calc(100vw - 24px))}}

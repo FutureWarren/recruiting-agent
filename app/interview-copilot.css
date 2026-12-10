@@ -65,3 +65,6 @@
 .script-outline{margin:0;padding-left:19px}.script-outline li{margin:0 0 8px}
 @media(prefers-color-scheme:dark){.orbit-script-pip .script-style-panel{background:#1a1a1c;color:#f4f4f5}.orbit-script-pip .script-style-note,.orbit-script-pip .script-style-status{color:#a1a1aa}.orbit-script-pip .script-style-save{background:#f4f4f5;color:#18181b}}
 @media(max-width:300px){.script-controls{gap:4px}.orbit-script-mini .script-detect,.orbit-script-mini .script-stop{padding:5px 6px;font-size:11px}}
+
+.script-personalization{font-size:11px;line-height:1.4;color:var(--ink-3,#737373);margin:0}
+.script-guide .script-guide-done{font-size:11px;padding:4px 9px;border-radius:7px;border:1px solid var(--border,#ddd);background:var(--surface,#fff);color:var(--ink,#171821);cursor:pointer;align-self:flex-end}

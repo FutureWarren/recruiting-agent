@@ -40,7 +40,8 @@ export function interviewCopilot(ctx) {
   const saveStyle=el('button',{type:'button',class:'script-style-save'},'Save');
   const cancelStyle=el('button',{type:'button',class:'script-style-cancel'},'Cancel');
   const stylePanel=el('section',{class:'script-style-panel',hidden:true,'aria-label':'Customize answer style'},
-    el('strong',{},'Answer style'),
+    el('strong',{},'Make it sound like you'),
+    el('p',{class:'script-style-note'},'Choose full answers or speaking cues, and add an example of your own speaking style.'),
     el('label',{},'Format',format),
     el('label',{},'Example answer (optional)',example),
     el('label',{class:'script-style-upload'},'Upload example (.txt / .md)',upload),
@@ -66,14 +67,18 @@ export function interviewCopilot(ctx) {
     try{if(ctx.owner)localStorage.setItem(styleKey,JSON.stringify({mode:answerStyle,example:styleExample}));}catch{say('Style saved for this session only.');}
     closeStyle();
   });
+  const guideDone=el('button',{type:'button',class:'script-guide-done'},'Got it');
+  function dismissGuide(){guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');try{localStorage.setItem(guideKey,'1');}catch{}}
+  const personalization=el('p',{class:'script-personalization'},'Made for you, using your saved Orbit profile, goals, preferences and résumé when available. Choose Style to make answers sound like you.');
   const guide=el('div',{class:'script-guide',hidden:!guideOpen},
     el('strong',{},'How it works'),
     el('ol',{},el('li',{},'Share your screen, window or tab.'),el('li',{},'Open a practice or AI-permitted interview question.'),el('li',{},'Click Detect (or press D in this window) for an answer based on your background.')),
-    el('p',{},'Free · No recording · About 1 minute per answer'));
-  help.addEventListener('click',()=>{guideOpen=!guideOpen;guide.hidden=!guideOpen;help.setAttribute('aria-expanded',String(guideOpen));});
+    el('p',{},'Free · No recording · One frame per Detect'),guideDone);
+  guideDone.addEventListener('click',dismissGuide);
+  help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');});
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
     el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
-    answer,detected,guide,status,controls,privacy,stylePanel,video);
+    answer,detected,personalization,guide,status,controls,privacy,stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
