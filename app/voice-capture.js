@@ -1,0 +1,78 @@
+import { api, session } from './api.js';
+
+const API='/api/workspace/interview/voice';
+export async function captureVoiceQuestion(signal,onListening,onPartial){
+  let stream,context,node,source,id,timer;
+  const ownerSession=session();
+  const aborted=()=>new DOMException('Voice stopped','AbortError');
+  const check=()=>{if(signal.aborted||session()!==ownerSession)throw aborted();};
+  const release=()=>{
+    if(node){node.port.onmessage=null;try{node.disconnect();}catch{}}
+    try{source?.disconnect();}catch{}
+    stream?.getTracks().forEach(t=>t.stop());
+    if(context&&context.state!=='closed')void context.close().catch(()=>{});
+  };
+  signal.addEventListener('abort',release,{once:true});
+  try{
+    check();
+    if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone access is unavailable in this browser.');
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+    check();
+    context=new AudioContext({sampleRate:16000});
+    if(context.sampleRate!==16000)throw Error('This browser cannot provide 16 kHz audio.');
+    await context.audioWorklet.addModule(new URL('./voice-worklet.js',import.meta.url).href);
+    check();
+    const started=await api(API+'/start',{method:'POST',body:{mode:'practice',permission:true},signal});
+    id=started.sessionId;check();
+    if(typeof id!=='string'||!id)throw Error('Voice service did not return a session.');
+    source=context.createMediaStreamSource(stream);
+    node=new AudioWorkletNode(context,'orbit-voice-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    const transcript=await new Promise((resolve,reject)=>{
+      let done=false,sending=false;
+      const queue=[];
+      const finish=(error,value)=>{
+        if(done)return;
+        done=true;node.port.onmessage=null;signal.removeEventListener('abort',cancel);
+        if(error)reject(error);else resolve(value||'');
+      };
+      const cancel=()=>finish(aborted());
+      signal.addEventListener('abort',cancel,{once:true});
+      timer=setTimeout(()=>finish(Error('No complete question detected. Start again.')),85000);
+      const pump=async()=>{
+        if(sending||done||!queue.length)return;
+        sending=true;
+        try{
+          check();
+          const frames=queue.splice(0,4);
+          const bytes=new Uint8Array(frames.reduce((n,f)=>n+f.length,0));
+          let offset=0;
+          for(const frame of frames){bytes.set(frame,offset);offset+=frame.length;}
+          const reply=await api(API+'/chunk',{method:'POST',body:{sessionId:id,audio:btoa(String.fromCharCode(...bytes))},signal});
+          if(done||signal.aborted)return;
+          if(reply.complete){finish(null,reply.transcript);return;}
+          onPartial(typeof reply.partial==='string'?reply.partial:'');
+        }catch(error){finish(error);}
+        finally{sending=false;if(!done&&queue.length)void pump();}
+      };
+      node.port.onmessage=e=>{
+        if(done||signal.aborted||!(e.data instanceof ArrayBuffer))return;
+        queue.push(new Uint8Array(e.data));
+        if(queue.length>12){finish(Error('Voice connection is too slow. Start again.'));return;}
+        void pump();
+      };
+      node.onprocessorerror=()=>finish(Error('Microphone processing stopped.'));
+      for(const track of stream.getAudioTracks())track.addEventListener('ended',()=>finish(Error('Microphone disconnected.')),{once:true});
+      if(signal.aborted){cancel();return;}
+      source.connect(node);node.connect(context.destination);
+      void context.resume().then(()=>{if(!done)onListening();}).catch(error=>finish(error));
+    });
+    check();return String(transcript).trim().slice(0,1200);
+  }finally{
+    if(timer)clearTimeout(timer);
+    signal.removeEventListener('abort',release);release();
+    // Do not send the old session ID under a newly signed-in account.
+    if(id&&session()===ownerSession){
+      try{await api(API+'/stop',{method:'POST',body:{sessionId:id},signal:AbortSignal.timeout(4000)});}catch{}
+    }
+  }
+}
