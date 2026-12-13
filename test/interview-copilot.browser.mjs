@@ -140,3 +140,79 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'Saved practice notes');
   } finally {await browser.close();await server.close();}
 });
+
+test('Website Text and consented microphone Voice reuse the same coach and release the microphone',async()=>{
+  const server=await serve(),browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+  const token='fixture.'+Buffer.from(JSON.stringify({sub:'alice'})).toString('base64url')+'.test';
+  let starts=0,chunks=0,stops=0;const coached=[];
+  const sessionId='11111111-1111-4111-8111-111111111111';
+  try{
+    const context=await browser.newContext({permissions:['microphone']});
+    const page=await context.newPage();page.setDefaultTimeout(15000);
+    await page.addInitScript(token=>{
+      sessionStorage.setItem('orbit.web.session.v1',token);
+      Object.defineProperty(window,'documentPictureInPicture',{configurable:true,value:undefined});
+      const getUserMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.voiceTracks=[];window.voiceCaptures=0;
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async constraints=>{
+        const stream=await getUserMedia(constraints);
+        window.voiceCaptures++;window.voiceTracks=stream.getTracks();return stream;
+      }});
+      Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{configurable:true,value:async()=>{throw Error('Voice and Text must not capture screens');}});
+    },token);
+    await page.route('**/api/**',async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      const respond=(json,status=200)=>route.fulfill({status,json});
+      if(path.endsWith('/workspace/config'))return respond({enabled:true});
+      if(path.endsWith('/auth/config'))return respond({accountsEnabled:true});
+      if(path.endsWith('/api/me'))return respond({account:{email:'alice@example.test'}});
+      if(path.endsWith('/workspace/profile'))return respond({profile:{name:'Alice'}});
+      if(path.endsWith('/workspace/interview/config'))return respond({enabled:true,creditsPerAnswer:0});
+      if(path.endsWith('/workspace/interview/voice/config'))return respond({enabled:true});
+      if(path.endsWith('/workspace/prompter'))return respond({script:{text:'Saved practice notes',version:1}});
+      if(path.endsWith('/workspace/interview/voice/start')){
+        starts++;assert.deepEqual(req.postDataJSON(),{mode:'practice',permission:true});return respond({sessionId});
+      }
+      if(path.endsWith('/workspace/interview/voice/chunk')){
+        chunks++;const body=req.postDataJSON();assert.equal(body.sessionId,sessionId);
+        const bytes=Buffer.from(body.audio,'base64');assert.ok(bytes.length>=6400&&bytes.length<=25600&&bytes.length%2===0);
+        if(chunks===1)return respond({complete:false,partial:'What is',transcript:''});
+        return respond({complete:true,partial:'',transcript:'What is WACC?'});
+      }
+      if(path.endsWith('/workspace/interview/voice/stop')){
+        stops++;assert.equal(req.postDataJSON().sessionId,sessionId);return respond({stopped:true});
+      }
+      if(path.endsWith('/workspace/interview/coach')){
+        const body=req.postDataJSON();coached.push(body);assert.equal(body.permission,true);
+        assert.equal(body.image,undefined);
+        const question=body.voiceTranscript||body.question;
+        return respond({question,answer:body.voiceTranscript?'WACC is the weighted average cost of capital.':'A DCF discounts future cash flows.',bullets:[],missingFacts:[],resumeStatus:'used'});
+      }
+      return respond({},404);
+    });
+    await page.goto(server.base+'/app/#script');
+    await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'Script Copilot'});
+    await panel.getByText('Ready',{exact:true}).waitFor();
+    await panel.getByRole('button',{name:'Text',exact:true}).click();
+    await panel.getByRole('textbox',{name:'Practice question'}).fill('What is DCF?');
+    await panel.getByRole('button',{name:'Generate answer',exact:true}).click();
+    await panel.getByText('A DCF discounts future cash flows.',{exact:true}).waitFor();
+    assert.equal(coached[0].question,'What is DCF?');
+    assert.equal(await page.evaluate(()=>window.voiceCaptures),0);
+    await panel.getByRole('button',{name:'Voice',exact:true}).click();
+    const start=panel.getByRole('button',{name:'Start listening',exact:true});
+    assert.ok(await start.isDisabled());
+    assert.equal(starts,0);
+    await panel.getByRole('checkbox',{name:'All participants consent to audio processing'}).check();
+    await start.click();
+    await panel.getByText('WACC is the weighted average cost of capital.',{exact:true}).waitFor();
+    assert.equal(coached[1].voiceTranscript,'What is WACC?');
+    assert.equal(coached[1].question,undefined);
+    assert.equal(starts,1);assert.ok(chunks>=2);assert.equal(stops,1);
+    assert.equal(await page.evaluate(()=>window.voiceTracks.every(t=>t.readyState==='ended')),true);
+    assert.ok(await start.isDisabled(),'A new question requires explicit consent');
+    await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
+    assert.equal(await panel.count(),0);
+  }finally{await browser.close();await server.close();}
+});
