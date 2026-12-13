@@ -1,15 +1,17 @@
 import { api } from './api.js';
 import { el } from './ui.js';
+import { captureVoiceQuestion } from './voice-capture.js';
 
 const API='/api/workspace/interview';
 const SHORTCUT='D';
 
-// One capture stream per explicit session; no recording, audio or background uploads.
+// Explicit practice sessions only. No background audio recording or upload.
 // The displayed answer and controls are the same DOM in the native PiP or fallback.
 export function interviewCopilot(ctx) {
   const {signal}=ctx;
   let pip=null,stream=null,request=null,busy=false,ready=false,opening=false;
-  let statusText='Connecting…';
+  let statusText='Connecting…',inputMode='screen',voiceAvailable=false;
+  let voiceRequest=null,voiceListening=false;
   const guideKey='orbit.web.script-copilot.tutorial.v2.'+(ctx.owner||'local');
   let seenGuide=false;
   try{seenGuide=localStorage.getItem(guideKey)==='1';}catch{}
@@ -22,14 +24,27 @@ export function interviewCopilot(ctx) {
   video.setAttribute('aria-hidden','true');
   video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
   const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
-  const detected=el('p',{class:'script-question',hidden:true});
+  const detectedText=el('p',{});
+  const detected=el('details',{class:'script-question',hidden:true},el('summary',{},'Question'),detectedText);
+  const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type or paste a practice question…',hidden:true});
+  const voiceConsent=el('input',{type:'checkbox','aria-label':'All participants consent to audio processing'});
+  const consent=el('label',{class:'script-consent',hidden:true},voiceConsent,' All participants consent to audio processing and AI assistance is permitted.');
+  const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on');
+  const partialText=el('p',{});
+  const transcript=el('details',{class:'script-transcript',hidden:true},el('summary',{},'Transcript'),partialText);
+  const modes=el('div',{class:'script-modes',role:'group','aria-label':'Question input'});
+  const modeButtons=new Map();
+  for(const [id,label,glyph] of [['screen','Screen','▣'],['voice','Voice','♩'],['text','Text','⌨']]){
+    const button=el('button',{type:'button','aria-pressed':String(id==='screen')},el('span',{'aria-hidden':'true'},glyph),label);
+    button.addEventListener('click',()=>switchMode(id));modeButtons.set(id,button);modes.append(button);
+  }
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
   const spinner=el('span',{class:'script-orbit-spinner','aria-hidden':'true',hidden:true});
   const detectLabel=el('span',{},'Share screen');
   const keyHint=el('kbd',{class:'script-key','aria-hidden':'true',hidden:true},SHORTCUT);
   const detect=el('button',{type:'button',class:'script-detect',disabled:true,'aria-label':'Share screen'},spinner,detectLabel,keyHint);
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
-  const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame and relevant saved background and answer style to AI.');
+  const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame or question and relevant saved context to AI. Voice sends microphone audio to Qwen only during an explicitly started question.');
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
   const styleButton=el('button',{type:'button',class:'script-style-button','aria-label':'Answer style',title:'Answer style','aria-expanded':'false'},'Style');
   const controls=el('div',{class:'script-controls'},detect,stop,styleButton,help);
@@ -69,8 +84,8 @@ export function interviewCopilot(ctx) {
   });
   let guideStep=0;
   const guideSteps=[
-    ['Share your screen','Choose the screen, window or tab to read.','Share screen'],
-    ['Get a practice answer','Show an allowed question. Click Detect.','Detect question'],
+    ['Choose your input','Use Screen, Voice or Text for an allowed practice question.','Screen · Voice · Text'],
+    ['Get a practice answer','Press D for Screen, or start a consented Voice question or type it.','Detect question'],
     ['Make it yours','Choose full answers or an outline in Style.','Your style']
   ];
   const guideDone=el('button',{type:'button',class:'script-guide-done'},'Next →');
@@ -99,33 +114,39 @@ export function interviewCopilot(ctx) {
   help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();});
   renderGuide();
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
-    el('header',{class:'script-head'},el('strong',{},'Script Copilot')),
-    answer,detected,personalization,guide,status,controls,privacy,stylePanel,video);
+    answer,detected,personalization,guide,status,voiceNotice,transcript,consent,typed,controls,modes,privacy,
+    el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('span',{class:'script-free'},'Free')),stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
-    const label=busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
-    detect.disabled=!ready||busy||styleOpen||signal.aborted;
+    const label=inputMode==='voice'?(busy?'Stop':'Start listening'):inputMode==='text'?(busy?'Generating…':'Generate answer'):busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
+    detect.disabled=signal.aborted||styleOpen||(inputMode==='voice'?(busy?false:!ready||!voiceAvailable||!voiceConsent.checked):!ready||busy||(inputMode==='text'&&!typed.value.trim()));
+    for(const [id,button] of modeButtons){button.disabled=busy||signal.aborted;button.setAttribute('aria-pressed',String(id===inputMode));}
+    typed.hidden=inputMode!=='text';typed.disabled=busy;
+    consent.hidden=inputMode!=='voice'||busy||!voiceAvailable;
+    voiceNotice.hidden=!voiceListening;
+    transcript.hidden=inputMode!=='voice'||!partialText.textContent;
     styleButton.disabled=busy||signal.aborted;
     detectLabel.textContent=label;detect.setAttribute('aria-label',label);
     detect.setAttribute('aria-busy',String(busy));
     answer.setAttribute('aria-busy',String(busy));
-    spinner.hidden=!busy||!stream;
-    keyHint.hidden=busy||!stream;
-    if(stream)detect.setAttribute('aria-keyshortcuts',SHORTCUT);else detect.removeAttribute('aria-keyshortcuts');
-    stop.hidden=!stream;
+    spinner.hidden=!busy||inputMode==='voice'||(inputMode==='screen'&&!stream);
+    keyHint.hidden=busy||!stream||inputMode!=='screen';
+    if(stream&&inputMode==='screen')detect.setAttribute('aria-keyshortcuts',SHORTCUT);else detect.removeAttribute('aria-keyshortcuts');
+    stop.hidden=inputMode!=='screen'||!stream;
   }
-  function clearAnswer(message='Your answer appears here.'){answer.classList.remove('script-answer-enter');answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.textContent='';}
+  function clearAnswer(message='Your answer appears here.'){answer.classList.remove('script-answer-enter');answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.open=false;detectedText.textContent='';}
   function stopSharing(){
-    request?.abort();request=null;busy=false;
+    request?.abort();request=null;voiceRequest?.abort();voiceRequest=null;voiceListening=false;voiceConsent.checked=false;partialText.textContent='';busy=false;
     const old=stream;stream=null;
     if(old)for(const t of old.getTracks())t.stop();
     video.srcObject=null;clearAnswer();update();
   }
   function showReply(result){
-    if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with the question clearly visible.');return;}
+    if(result.assistanceRestricted){clearAnswer('AI assistance is restricted for this question.');say('Use Script Copilot only for practice or expressly permitted assistance.');return;}
+    if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with a clear practice question.');return;}
     // Keep the full generated answer in a dedicated scroll region. Reset only for a new answer.
-    guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
+    dismissGuide();
     const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
     if(result.answerStyle==='outline'&&result.bullets?.length)answer.replaceChildren(el('ul',{class:'script-outline'},...result.bullets.map(bullet=>el('li',{},bullet))));
     else answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
@@ -134,7 +155,7 @@ export function interviewCopilot(ctx) {
     if(result.missingFacts?.length){
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
     }
-    detected.textContent=result.question;detected.hidden=false;
+    detectedText.textContent=result.question;detected.open=false;detected.hidden=false;
     say(result.resumeStatus==='used'?'Based on your saved resume.':'Based on your saved profile.');
   }
   function snapshot(){
@@ -225,11 +246,71 @@ export function interviewCopilot(ctx) {
       if(!ownRequest||request===ownRequest){request=null;busy=false;update();}
     }
   }
-  detect.addEventListener('click',()=>void detectQuestion());
+  function switchMode(next){
+    if(busy||next===inputMode||signal.aborted)return;
+    if(styleOpen)closeStyle();
+    stopSharing();inputMode=next;
+    guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
+    try{localStorage.setItem(guideKey,'1');}catch{}
+    say(next==='voice'&&!voiceAvailable?'Voice service unavailable. Use Screen or Text.':'Ready');
+    update();
+  }
+  function stopVoice(){
+    voiceRequest?.abort();request?.abort();voiceListening=false;say('Stopping…');update();
+  }
+  async function generateFromInput(){
+    if(!ready||busy||styleOpen||signal.aborted)return;
+    const selected=inputMode;
+    if(selected==='voice'&&(!voiceAvailable||!voiceConsent.checked))return;
+    if(selected==='text'&&!typed.value.trim())return;
+    const ownRequest=new AbortController();
+    request=ownRequest;
+    if(selected==='voice')voiceRequest=ownRequest;
+    busy=true;partialText.textContent='';voiceListening=false;
+    guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
+    clearAnswer(selected==='voice'?'Waiting for a practice question…':'Generating answer…');
+    say(selected==='voice'?'Connecting microphone…':'Generating answer…');update();
+    try{
+      let input;
+      if(selected==='voice'){
+        const spoken=await captureVoiceQuestion(ownRequest.signal,()=>{
+          if(request!==ownRequest||ownRequest.signal.aborted)return;
+          voiceListening=true;say('Listening · microphone on');update();
+        },text=>{
+          if(request!==ownRequest||ownRequest.signal.aborted)return;
+          partialText.textContent=text;update();
+        });
+        if(request!==ownRequest||signal.aborted||ownRequest.signal.aborted)return;
+        voiceListening=false;partialText.textContent=spoken;update();
+        if(!spoken){say('No clear question detected. Start again.');clearAnswer();return;}
+        input={voiceTranscript:spoken};say('Identifying question…');
+      }else input={question:typed.value.trim()};
+      const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{mode:'practice',permission:true,company:'',role:'',description:'',background:'',answerStyle,styleExample,...input}});
+      if(signal.aborted||request!==ownRequest||ownRequest.signal.aborted)return;
+      showReply(result);
+    }catch(error){
+      if(signal.aborted||request!==ownRequest||ownRequest.signal.aborted)return;
+      clearAnswer('No new answer.');
+      say(error?.name==='NotAllowedError'?'Microphone permission denied.':error.message||'Could not generate an answer.',true);
+    }finally{
+      if(request===ownRequest){
+        request=null;voiceRequest=null;busy=false;voiceListening=false;voiceConsent.checked=false;
+        if(ownRequest.signal.aborted)say('Voice stopped.');
+        update();
+      }
+    }
+  }
+  voiceConsent.addEventListener('change',update);
+  typed.addEventListener('input',update);
+  detect.addEventListener('click',()=>{
+    if(inputMode==='screen')void detectQuestion();
+    else if(inputMode==='voice'&&busy)stopVoice();
+    else void generateFromInput();
+  });
   stop.addEventListener('click',()=>{stopSharing();say('Sharing stopped.');});
   function keyboard(event){
     if(event.repeat||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
-    if(!stream||!ready||busy||styleOpen||signal.aborted||event.key?.toLowerCase()!=='d')return;
+    if(inputMode!=='screen'||!stream||!ready||busy||styleOpen||signal.aborted||event.key?.toLowerCase()!=='d')return;
     const target=event.target;
     if(target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
     // Only the focused native window or the inline Copilot itself can consume D.
@@ -243,7 +324,7 @@ export function interviewCopilot(ctx) {
     opening=true;
     try{
       // Must be invoked synchronously from the navigation click's user activation.
-      const win=await window.documentPictureInPicture.requestWindow({width:350,height:340});
+      const win=await window.documentPictureInPicture.requestWindow({width:390,height:490});
       if(signal.aborted){win.close();return false;}
       pip=win;
       const doc=win.document;doc.title='Script Copilot';
@@ -260,6 +341,7 @@ export function interviewCopilot(ctx) {
   };
   signal.addEventListener('abort',()=>{stopSharing();if(pip&&!pip.closed){const win=pip;pip=null;win.close();}},{once:true});
   void api(API+'/config',{signal}).then(result=>{if(signal.aborted)return;ready=result.enabled===true;say(ready?'Ready':'AI service unavailable.',!ready);update();}).catch(()=>{if(!signal.aborted)say('AI service unavailable.',true);});
+  void api(API+'/voice/config',{signal}).then(result=>{if(!signal.aborted){voiceAvailable=result.enabled===true;if(inputMode==='voice'&&!busy)say(voiceAvailable?'Ready':'Voice service unavailable. Use Screen or Text.',!voiceAvailable);update();}}).catch(()=>{});
   update();
   return view;
 }
