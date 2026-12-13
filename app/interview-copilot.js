@@ -221,6 +221,7 @@ export function interviewCopilot(ctx) {
   }
   function switchMode(next){
     if(busy||next===inputMode||signal.aborted)return;
+    if(styleOpen)closeStyle();
     stopSharing();inputMode=next;
     guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
     try{localStorage.setItem(guideKey,'1');}catch{}
@@ -313,7 +314,7 @@ export function interviewCopilot(ctx) {
   };
   signal.addEventListener('abort',()=>{stopSharing();if(pip&&!pip.closed){const win=pip;pip=null;win.close();}},{once:true});
   void api(API+'/config',{signal}).then(result=>{if(signal.aborted)return;ready=result.enabled===true;say(ready?'Ready':'AI service unavailable.',!ready);update();}).catch(()=>{if(!signal.aborted)say('AI service unavailable.',true);});
-  void api(API+'/voice/config',{signal}).then(result=>{if(!signal.aborted){voiceAvailable=result.enabled===true;update();}}).catch(()=>{});
+  void api(API+'/voice/config',{signal}).then(result=>{if(!signal.aborted){voiceAvailable=result.enabled===true;if(inputMode==='voice'&&!busy)say(voiceAvailable?'Ready':'Voice service unavailable. Use Screen or Text.',!voiceAvailable);update();}}).catch(()=>{});
   update();
   return view;
 }
