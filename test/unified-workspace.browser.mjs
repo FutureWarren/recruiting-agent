@@ -358,10 +358,10 @@ test('guided Outreach cannot create first research before the compatible extensi
 });
 
 test('Apply tutorial requires account-verified readiness, offers a safe demo, and never starts an application',async t=>{
-  const f=await fixture(t,call=>({json:call.path==='/api/workspace/application-profile'?{accountId:'owner',version:1,profile:{}}:{}}));
+  const f=await fixture(t,call=>({json:call.path==='/api/workspace/application-profile'?{accountId:'owner',version:1,profile:{}}:call.path==='/api/extension-beta/state'?{status:'Connected',releaseId}: {}}));
   let ready=false;
   const messages=[];
-  await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);return message.type==='orbit-apply-readiness'?{checked:true,ready}:message.type==='orbit-application-profile-sync'?{prepared:true,version:1}:{};});
+  await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);return message.type==='orbit-installed-ping'?{installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1}}:message.type==='orbit-apply-readiness'?{checked:true,ready}:message.type==='orbit-application-profile-sync'?{prepared:true,version:1}:{};});
   await f.page.evaluate(async()=>{
     window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.applySetupBridge(message).then(done);}}});
     const {applyTutorialModal}=await import('/app/setup-modal.js');
@@ -369,8 +369,10 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
     document.getElementById('root').append(modal.dialog);modal.show();
   });
   const d=f.page.getByRole('dialog');
+  await d.getByRole('heading',{name:'Connect Orbit for Chrome'}).waitFor();
+  await d.getByRole('button',{name:'Continue',exact:true}).click();
   await d.getByRole('heading',{name:'Set up your application profile'}).waitFor();
-  assert.equal(await d.getByRole('link',{name:'Try practice with an existing extension'}).getAttribute('href'),'#demo-application');
+  assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
   await d.getByRole('button',{name:'Set up Auto Apply',exact:true}).click();
   await d.getByText(/Complete and save the application profile/).waitFor();
   await d.getByRole('button',{name:'Continue'}).click();
@@ -379,7 +381,7 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
   await d.getByRole('button',{name:'Continue'}).click();
   await d.getByRole('heading',{name:'Open a job application'}).waitFor();
   assert.equal(await d.getByRole('link',{name:'Open practice application'}).getAttribute('href'),'#demo-application');
-  assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:1,setup:true},{type:'orbit-apply-readiness',expectedAccountId:'owner'},{type:'orbit-apply-readiness',expectedAccountId:'owner'}]);
+  assert.deepEqual(messages.filter(x=>x.type!=='orbit-installed-ping'),[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:1,setup:true},{type:'orbit-apply-readiness',expectedAccountId:'owner'},{type:'orbit-apply-readiness',expectedAccountId:'owner'}]);
   await d.getByRole('button',{name:'Continue'}).click();
   await d.getByRole('heading',{name:'Open Orbit',exact:true}).waitFor();
   await d.getByRole('button',{name:'Continue'}).click();

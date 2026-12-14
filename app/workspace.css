@@ -242,3 +242,22 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 @keyframes workspace-guide-pop{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes workspace-guide-ping{0%{box-shadow:0 0 0 0 #7868d980}75%,100%{box-shadow:0 0 0 10px #7868d900}}
 @media(prefers-reduced-motion:reduce){.workspace-feature-ring,.workspace-feature-ring i,.workspace-feature-panel,.workspace-feature-copy,.workspace-feature-dots i{animation:none;transition:none}}
+
+/* Chrome installation: one clear action and a truthful connection state. */
+.chrome-install-flow{border:1px solid var(--border);border-radius:16px;padding:16px;margin:12px 0;background:var(--surface);text-align:left}
+.chrome-install-flow[hidden],.chrome-install-flow [hidden]{display:none!important}
+.chrome-install-heading{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.chrome-install-heading h3{font-size:16px;margin:0 0 4px;letter-spacing:-.02em}
+.chrome-install-heading p,.chrome-install-steps p{font-size:12px;color:var(--ink-2);margin:3px 0;line-height:1.5}
+.chrome-install-orb{display:block;width:36px;height:36px;border:3px solid var(--ink);border-radius:50%;position:relative;flex-shrink:0}
+.chrome-install-orb:after{content:'';position:absolute;top:-4px;left:15px;width:8px;height:8px;border:2px solid var(--surface);border-radius:50%;background:var(--accent)}
+.chrome-install-steps{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:14px}
+.chrome-install-steps li{display:flex;gap:10px;align-items:flex-start}
+.chrome-step-number{display:grid;place-items:center;width:24px;height:24px;flex-shrink:0;border-radius:50%;background:var(--border);font-size:12px;font-weight:600}
+.chrome-install-steps li[aria-current=step] .chrome-step-number{background:var(--accent);color:white}
+.chrome-install-steps li[data-complete=true] .chrome-step-number{background:#1b8354;color:white}
+.chrome-install-steps strong{font-size:13px}
+.chrome-install-cta{display:flex;justify-content:center;width:100%;box-sizing:border-box}
+.chrome-install-status{margin:12px 0 0;font-size:12px;color:var(--ink-2)}
+.chrome-manual-install{font-size:12px;line-height:1.6;margin:12px 0}
+.chrome-manual-install ol{padding-left:20px}
