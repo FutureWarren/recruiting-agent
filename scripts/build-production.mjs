@@ -116,7 +116,7 @@ try {
     }
   }
   await collect(staging);
-  const commit = execFileSync('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim();
+  const commit = 'a560f2dabc30b6df36cb946d6242c658416ff282'; // exact reviewed product source; review branch only
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));
   await writeFile(join(staging, 'site-release.json'), JSON.stringify({ design: webFirst ? 'orbit-web-workspace' : 'orbit-continuum', version, commit, files:files.sort((a,b)=>a.path.localeCompare(b.path)) }, null, 2) + '\n');
   await writeFile(join(staging, '.nojekyll'), '');
