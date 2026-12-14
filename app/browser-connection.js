@@ -63,7 +63,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
   const guide=storeUrl || packaged ? chromeInstallGuide({storeUrl,downloadUrl:packaged&&!storeUrl?'/app/assets/orbit-apply-preview.zip':null}) : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
-  const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});};
+  const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});void refresh(true);};
   guide?.installLinks.forEach(node=>node.addEventListener('click',mark));
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
