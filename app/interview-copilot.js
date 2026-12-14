@@ -26,7 +26,7 @@ export function interviewCopilot(ctx) {
   const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
   const detectedText=el('p',{});
   const detected=el('details',{class:'script-question',hidden:true},el('summary',{},'Question'),detectedText);
-  const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type or paste a practice question…',hidden:true});
+  const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type a question · Enter to generate',hidden:true});
   const voiceConsent=el('input',{type:'checkbox','aria-label':'All participants consent to audio processing'});
   const consent=el('label',{class:'script-consent',hidden:true},voiceConsent,' All participants consent to audio processing and AI assistance is permitted.');
   const voiceMeter=el('meter',{min:0,max:1,value:0,'aria-label':'Microphone signal'});
@@ -315,6 +315,11 @@ export function interviewCopilot(ctx) {
   }
   voiceConsent.addEventListener('change',update);
   typed.addEventListener('input',update);
+  typed.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+    event.preventDefault();
+    if(!event.repeat&&inputMode==='text'&&!detect.disabled)void generateFromInput();
+  },{signal});
   detect.addEventListener('click',()=>{
     if(inputMode==='screen')void detectQuestion();
     else if(inputMode==='voice'&&busy)stopVoice();
