@@ -35,7 +35,9 @@ export async function chooseBrowserExtension(config) {
   if(!validId(store) || store===config.extensionId)return config;
   const installed=id=>storeMessage(id,'orbit-installed-ping',{},1500).then(reply=>reply?.installed===true && reply.extensionId===id,()=>false);
   if(validId(config.extensionId) && await installed(config.extensionId))return config;
-  if(await installed(store))config.extensionId=store;
+  // New users get the configured store edition even before installing it.
+  await installed(store);
+  config.extensionId=store;
   return config;
 }
 

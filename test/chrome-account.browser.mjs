@@ -72,7 +72,7 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
 
 test('The workspace uses the store extension for browser features when the internal connector is not installed',async t=>{
   const connectorId='cccccccccccccccccccccccccccccccc';
-  for(const [installed,expected] of [[[storeExtensionId],storeExtensionId],[[connectorId,storeExtensionId],connectorId],[[],connectorId]]){
+  for(const [installed,expected] of [[[storeExtensionId],storeExtensionId],[[connectorId,storeExtensionId],connectorId],[[],storeExtensionId]]){
     const f=await fixture(t,{dispatch:()=>({json:{}}),extension:()=>null});
     const chosen=await f.page.evaluate(async([connectorId,installed])=>{
       window.extensionBridge=async(id,message)=>installed.includes(id) && message.type==='orbit-installed-ping'?{installed:true,extensionId:id}:null;

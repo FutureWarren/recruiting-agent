@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { el, action, muted, link, announce } from './ui.js';
 import { leverPostingUrl } from './jobs.js';
 import { applyProfileTransfer } from './apply-profile-transfer.js';
+import { chromeInstallGuide } from './chrome-install-guide.js';
 
 const previewOrigin='https://web-first-preview-staging.up.railway.app';
 const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
@@ -38,16 +39,6 @@ export function extensionMessage(extensionId,type,extra={}) {
   });
 }
 
-function previewInstallation() {
-  const download=el('a',{href:'/app/assets/orbit-apply-preview.zip',download:'orbit-apply-preview.zip'},'Download Orbit Apply for staging');
-  return el('details',{class:'extension-guide'},el('summary',{},'Install the preview extension'),
-    el('ol',{},
-      el('li',{},download,' and unzip the file on the computer where you use Chrome.'),
-      el('li',{},'In Chrome, enter ',el('code',{},'chrome://extensions'),' in the address bar. Turn on ',
-        el('strong',{},'Developer mode'),', choose ',el('strong',{},'Load unpacked'),', and select the extracted folder containing ',el('code',{},'manifest.json'),'.'),
-      el('li',{},'Return to this Orbit page. Orbit connects automatically after an installation you started here. If needed, choose ',el('strong',{},'Connect extension'),'.')));
-}
-
 export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
     const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
@@ -69,17 +60,11 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const installation=el('p',{class:'muted',role:'status'},'Looking for Orbit Apply in this browser…');
   const hint=muted('');
   const versionNote=el('p',{class:'connection-error',role:'status',hidden:true});
-  const guide=packaged?previewInstallation():null;
   const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
-  const installLink=storeUrl ? el('a',{href:storeUrl,target:'_blank',rel:'noopener',class:'primary',hidden:true},'Install Orbit for Chrome') : null;
+  const guide=storeUrl || packaged ? chromeInstallGuide({storeUrl,downloadUrl:packaged&&!storeUrl?'/app/assets/orbit-apply-preview.zip':null}) : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
-  // The install opens in a separate tab; only a user who clicked install
-  // explicitly asks the new extension to return to this exact onboarding tab.
-  if(embeddedSetup || fromSetup){
-    const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);};
-    installLink?.addEventListener('click',mark);
-    guide?.querySelector('a[download]')?.addEventListener('click',mark);
-  }
+  const mark=()=>{const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});};
+  guide?.installLinks.forEach(node=>node.addEventListener('click',mark));
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
   const target=apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
@@ -141,7 +126,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const hasInstallIntent=()=>new URL(location.href).searchParams.get('orbitInstall')==='1';
   function clearInstallIntent(){const url=new URL(location.href);url.searchParams.delete('orbitInstall');history.replaceState(null,'',url.href);}
   function maybeAutoPair(){
-    if(!(embeddedSetup || fromSetup) || !hasInstallIntent() || !installed || !hasPanel || !compatible || ctx.signal.aborted || document.hidden)return;
+    if(!hasInstallIntent() || !installed || !hasPanel || !compatible || ctx.signal.aborted || document.hidden)return;
     if(status==='Connected'){clearInstallIntent();return;}
     if(status!=='Stopped' && status!=='Disconnected' && status!=='Not connected')return;
     if(autoPairAttempted || connect.disabled)return;
@@ -155,20 +140,21 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     try { await change(); } finally {connect.disabled=false;disconnect.disabled=false;}
   }
   function showInstall(found) {
-    if(guide && !compact && (found!==installed || !compatible))guide.open=!found || !compatible;
-    if(guide && compact)guide.hidden=found && compatible;
-    if(guide && taskId)guide.hidden=found && hasPanel && compatible;
     installed=found;
-    
-    if(installLink)installLink.hidden=found && compatible;
-    installation.textContent=found?(hasPanel?'Orbit Apply is installed in this Chrome profile.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
-      packaged?'Extension not detected in this browser. Install it in desktop Chrome, then reload this page.':
+    updateInstallGuide();
+    installation.textContent=found?(hasPanel?'Orbit for Chrome is installed.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
+      packaged?'Orbit is not installed in this Chrome profile yet.':
         'Extension not detected in this browser. Load the extension supplied by your workspace in desktop Chrome, then reload this page.';
     updateConnect();
   }
+  function updateInstallGuide(){
+    if(!guide)return;
+    guide.hidden=installed===true && compatible && status==='Connected';
+    guide.update({installed:installed===true,compatible,online:status==='Connected',checking:installed===undefined,started:hasInstallIntent()});
+  }
   function updateConnect() {
     const active=status==='Connected' || status==='Reconnecting';
-    connect.hidden=!compatible || (packaged && installed===false) || (active && (justPaired || !installed));
+    connect.hidden=!compatible || (Boolean(guide) && installed!==true) || (active && (justPaired || !installed));
     connect.textContent=active?'Connect this Chrome profile':'Connect extension';
   }
   function checkInstall() {
@@ -209,8 +195,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     let message,help;
     if(!compatible || (online && !matchingRelease)) {
       message='Update Orbit to continue';
-      help='Install the matching Orbit preview in this Chrome profile, then reconnect this account. Your task has been kept.';
-      if(guide){guide.hidden=false;if(!compact)guide.open=true;}
+      help='Update Orbit for Chrome, then reconnect this account. Your task has been kept.';
+      if(guide)guide.hidden=false;
       if(target)target.hidden=true;
     } else if(linkedInReady) {
       message='Ready · LinkedIn tab authorized';
@@ -224,7 +210,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       help='Open the Chrome profile you previously connected and keep it online. Orbit checks again automatically.';
     } else {
       message='No Chrome connection for this Orbit account.';
-      help=installed===false?'After installing, reload this page and choose Connect extension. Your task stays here.':'Choose Connect extension in the Chrome profile you want to use.';
+      help=installed===false?'After installing, return here. Orbit will detect the extension and connect. Your task stays here.':'Choose Connect extension in the Chrome profile you want to use.';
     }
     if(compact && !taskId){
       if(!compatible || (online && !matchingRelease)){message='Update Orbit';help='Update the existing extension, then refresh.';}
@@ -236,8 +222,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       if(target)target.hidden=true;
       next.hidden=true;
     }
+    updateInstallGuide();
     if(accountState.textContent!==message)accountState.textContent=message;
-    if(taskId && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Use this LinkedIn tab.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
+    if(taskId && !apply && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Use this LinkedIn tab.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
     if(hint.textContent!==help)hint.textContent=help;
     onConnectionChange?.({installed:installed===true,compatible:compatible && matchingRelease,online,ready:researchReady,hasPanel});
     accountState.dataset.phase=(compatible && matchingRelease && (linkedInReady || (apply && online)))?'ready':online || waiting?'waiting':'idle';
@@ -278,7 +265,6 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     section.classList.add('compact-browser-connection');
     section.append(accountState,hint,failure);
   }else section.append(accountState,installation,versionNote,hint,failure);
-  if(installLink)section.append(installLink);
   if(guide)section.append(guide);
   section.append(el('div',{class:'actions'},resume,target,connect,compact?null:next,refreshButton,manage||compact?null:disconnect));
   if(compact){

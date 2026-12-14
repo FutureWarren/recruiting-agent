@@ -118,7 +118,7 @@ for(const product of ['auto-apply','outreach']){
       await page.getByRole('link',{name:'Review your browser connection'}).click();
     }
     const originalGoal=task.goal;
-    await page.getByRole('link',{name:'Download Orbit Apply for staging'}).waitFor();
+    await page.getByRole('link',{name:'Download Orbit for Chrome'}).waitFor();
     await capture('install');
     await page.reload();
     await page.getByText(originalGoal,{exact:true}).waitFor();
