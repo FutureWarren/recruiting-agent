@@ -1,7 +1,7 @@
 import { api, session } from './api.js';
 
 const API='/api/workspace/interview/voice';
-export async function captureVoiceQuestion(signal,onListening,onPartial){
+export async function captureVoiceQuestion(signal,onListening,onPartial,onLevel=()=>{},deviceId=''){
   let stream,context,node,source,id,timer;
   const ownerSession=session();
   const aborted=()=>new DOMException('Voice stopped','AbortError');
@@ -9,14 +9,14 @@ export async function captureVoiceQuestion(signal,onListening,onPartial){
   const release=()=>{
     if(node){node.port.onmessage=null;try{node.disconnect();}catch{}}
     try{source?.disconnect();}catch{}
-    stream?.getTracks().forEach(t=>t.stop());
+    stream?.getTracks().forEach(t=>t.stop());onLevel(0);
     if(context&&context.state!=='closed')void context.close().catch(()=>{});
   };
   signal.addEventListener('abort',release,{once:true});
   try{
     check();
     if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone access is unavailable in this browser.');
-    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,...(deviceId?{deviceId:{exact:deviceId}}:{})},video:false});
     check();
     context=new AudioContext({sampleRate:16000});
     if(context.sampleRate!==16000)throw Error('This browser cannot provide 16 kHz audio.');
@@ -28,7 +28,7 @@ export async function captureVoiceQuestion(signal,onListening,onPartial){
     source=context.createMediaStreamSource(stream);
     node=new AudioWorkletNode(context,'orbit-voice-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
     const transcript=await new Promise((resolve,reject)=>{
-      let done=false,sending=false;
+      let done=false,sending=false,peak=0;
       const queue=[];
       const finish=(error,value)=>{
         if(done)return;
@@ -37,7 +37,7 @@ export async function captureVoiceQuestion(signal,onListening,onPartial){
       };
       const cancel=()=>finish(aborted());
       signal.addEventListener('abort',cancel,{once:true});
-      timer=setTimeout(()=>finish(Error('No complete question detected. Start again.')),85000);
+      timer=setTimeout(()=>finish(Error(peak<0.003?'No microphone signal. Check the selected input and microphone permissions.':'Audio received, but no complete question was transcribed. Try a short spoken question.')),85000);
       const pump=async()=>{
         if(sending||done||!queue.length)return;
         sending=true;
@@ -56,6 +56,9 @@ export async function captureVoiceQuestion(signal,onListening,onPartial){
       };
       node.port.onmessage=e=>{
         if(done||signal.aborted||!(e.data instanceof ArrayBuffer))return;
+        const view=new DataView(e.data);let sum=0;
+        for(let i=0;i+1<view.byteLength;i+=2){const sample=view.getInt16(i,true)/32768;sum+=sample*sample;}
+        const level=Math.sqrt(sum/(view.byteLength/2));peak=Math.max(peak,level);onLevel(level);
         queue.push(new Uint8Array(e.data));
         if(queue.length>12){finish(Error('Voice connection is too slow. Start again.'));return;}
         void pump();
