@@ -29,9 +29,16 @@ export function interviewCopilot(ctx) {
   const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type or paste a practice question…',hidden:true});
   const voiceConsent=el('input',{type:'checkbox','aria-label':'All participants consent to audio processing'});
   const consent=el('label',{class:'script-consent',hidden:true},voiceConsent,' All participants consent to audio processing and AI assistance is permitted.');
-  const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on');
+  const voiceMeter=el('meter',{min:0,max:1,value:0,'aria-label':'Microphone signal'});
+  const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on',voiceMeter);
+  const micSelect=el('select',{'aria-label':'Microphone'},el('option',{value:''},'System default'));
+  const micControl=el('label',{class:'script-mic-select',hidden:true},'Microphone',micSelect);
+  const signalHint=el('p',{class:'script-signal-hint',hidden:true},'Speak into the selected microphone.');
+  async function refreshMics(){
+    try{const current=micSelect.value;const devices=await navigator.mediaDevices.enumerateDevices();if(signal.aborted)return;micSelect.replaceChildren(el('option',{value:''},'System default'),...devices.filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default').map((d,i)=>el('option',{value:d.deviceId},d.label||'Microphone '+(i+1))));micSelect.value=Array.from(micSelect.options).some(o=>o.value===current)?current:'';}catch{}
+  }
   const partialText=el('p',{});
-  const transcript=el('details',{class:'script-transcript',hidden:true},el('summary',{},'Transcript'),partialText);
+  const transcript=el('div',{class:'script-transcript',hidden:true,'aria-live':'polite'},partialText);
   const modes=el('div',{class:'script-modes',role:'group','aria-label':'Question input'});
   const modeButtons=new Map();
   for(const [id,label,glyph] of [['screen','Screen','▣'],['voice','Voice','♩'],['text','Text','⌨']]){
@@ -114,7 +121,7 @@ export function interviewCopilot(ctx) {
   help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();});
   renderGuide();
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
-    answer,detected,personalization,guide,status,voiceNotice,transcript,consent,typed,controls,modes,privacy,
+    answer,detected,personalization,guide,status,voiceNotice,signalHint,transcript,micControl,consent,typed,controls,modes,privacy,
     el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('span',{class:'script-free'},'Free')),stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
@@ -125,6 +132,8 @@ export function interviewCopilot(ctx) {
     typed.hidden=inputMode!=='text';typed.disabled=busy;
     consent.hidden=inputMode!=='voice'||busy||!voiceAvailable;
     voiceNotice.hidden=!voiceListening;
+    signalHint.hidden=!voiceListening||Boolean(partialText.textContent);
+    micControl.hidden=inputMode!=='voice'||busy||!voiceAvailable;
     transcript.hidden=inputMode!=='voice'||!partialText.textContent;
     styleButton.disabled=busy||signal.aborted;
     detectLabel.textContent=label;detect.setAttribute('aria-label',label);
@@ -249,7 +258,7 @@ export function interviewCopilot(ctx) {
   function switchMode(next){
     if(busy||next===inputMode||signal.aborted)return;
     if(styleOpen)closeStyle();
-    stopSharing();inputMode=next;
+    stopSharing();inputMode=next;if(next==='voice')void refreshMics();
     guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
     try{localStorage.setItem(guideKey,'1');}catch{}
     say(next==='voice'&&!voiceAvailable?'Voice service unavailable. Use Screen or Text.':'Ready');
@@ -275,11 +284,15 @@ export function interviewCopilot(ctx) {
       if(selected==='voice'){
         const spoken=await captureVoiceQuestion(ownRequest.signal,()=>{
           if(request!==ownRequest||ownRequest.signal.aborted)return;
-          voiceListening=true;say('Listening · microphone on');update();
+          voiceListening=true;say('Listening · microphone on');update();void refreshMics();
         },text=>{
           if(request!==ownRequest||ownRequest.signal.aborted)return;
           partialText.textContent=text;update();
-        });
+        },level=>{
+          if(request!==ownRequest||ownRequest.signal.aborted)return;
+          voiceMeter.value=Math.min(1,level*12);
+          signalHint.textContent=level<0.003?'No signal yet. Speak into the selected microphone.':'Audio detected. Waiting for transcription…';
+        },micSelect.value);
         if(request!==ownRequest||signal.aborted||ownRequest.signal.aborted)return;
         voiceListening=false;partialText.textContent=spoken;update();
         if(!spoken){say('No clear question detected. Start again.');clearAnswer();return;}
@@ -291,7 +304,7 @@ export function interviewCopilot(ctx) {
     }catch(error){
       if(signal.aborted||request!==ownRequest||ownRequest.signal.aborted)return;
       clearAnswer('No new answer.');
-      say(error?.name==='NotAllowedError'?'Microphone permission denied.':error.message||'Could not generate an answer.',true);
+      say(error?.name==='NotAllowedError'?'Microphone permission denied. Allow microphone access in browser site settings and your operating system.':error.message||'Could not generate an answer.',true);
     }finally{
       if(request===ownRequest){
         request=null;voiceRequest=null;busy=false;voiceListening=false;voiceConsent.checked=false;
