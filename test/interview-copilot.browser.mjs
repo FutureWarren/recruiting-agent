@@ -195,8 +195,12 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
     const panel=page.getByRole('complementary',{name:'Script Copilot'});
     await panel.getByText('Ready',{exact:true}).waitFor();
     await panel.getByRole('button',{name:'Text',exact:true}).click();
-    await panel.getByRole('textbox',{name:'Practice question'}).fill('What is DCF?');
-    await panel.getByRole('button',{name:'Generate answer',exact:true}).click();
+    const typed=panel.getByRole('textbox',{name:'Practice question'});
+    await typed.fill('What is DCF?');
+    await typed.press('Shift+Enter');
+    assert.equal(await typed.inputValue(),'What is DCF?\n');
+    assert.equal(coached.length,0);
+    await typed.press('Enter');
     await panel.getByText('A DCF discounts future cash flows.',{exact:true}).waitFor();
     assert.equal(coached[0].question,'What is DCF?');
     assert.equal(await page.evaluate(()=>window.voiceCaptures),0);
