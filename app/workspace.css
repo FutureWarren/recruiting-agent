@@ -308,3 +308,8 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .unified-onboard .onboard-choice-copy small{font-size:12px;color:#6b607c;line-height:1.4}
 .unified-onboard .first-run-actions{margin-top:18px}
 @media(prefers-reduced-motion:reduce){.unified-onboard .onboard-choice{transition:none}.unified-onboard .onboard-choice:hover{transform:none}}
+
+/* The durable task link is useful on every signed-in route, including mobile. */
+#workspace .active-task-nav:not([hidden]){display:inline-flex;align-items:center;flex:none;text-decoration:none;max-width:100%;min-width:0}
+#workspace .active-task-nav:hover{text-decoration:underline}
+@media(max-width:760px){#workspace .product-topbar:has(.active-task-nav:not([hidden])){flex-wrap:wrap;height:auto;min-height:58px;padding-block:8px}}
