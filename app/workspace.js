@@ -4,6 +4,7 @@ import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewB
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
+import { watchActiveTasks } from './task-controls.js';
 import { chromeApplicationsPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
@@ -141,7 +142,7 @@ async function toggleInterviewDrawer(trigger) {
 }
 function shell() {
   const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#home'),
-    el('span',{id:'route-state',class:'topbar-state',hidden:true}));
+    el('a',{id:'route-state',class:'topbar-state active-task-nav',hidden:true}));
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
     el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
     el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
@@ -276,6 +277,9 @@ async function route() {
   showHandoff();
   const routeState=document.getElementById('route-state');
   routeState.hidden=true;
+  routeState.removeAttribute('href');
+  routeState.textContent='';
+  let watchingTasks=false;
   const productLinks=root.querySelectorAll('.product-nav a');
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
@@ -370,6 +374,8 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
+    watchActiveTasks(signal,routeState,content.matches('.outreach-home')?content:null);
+    watchingTasks=true;
     if(!modal && self===top && (name==='onboarding' || (['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferUnified(ctx)))) {
       modal=unifiedOnboarding(ctx);
     }
@@ -394,13 +400,7 @@ async function route() {
     }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
-      const updateStatus=()=>{
-        const status=content.dataset.orbitState;
-        markProduct(content.dataset.product,true);
-        routeState.hidden=!status;
-        routeState.textContent=({'Searching':'Working','Waiting for Chrome':'Paused','Action needed':'Paused',
-          'Paused by you':'Paused','Completed':'Results','Queued':'In queue','Failed':'Task failed','Stopped':'Task stopped'})[status] || 'Task';
-      };
+      const updateStatus=()=>markProduct(content.dataset.product,true);
       updateStatus();
       const observer=new MutationObserver(updateStatus);
       observer.observe(content,{attributes:true,attributeFilter:['data-orbit-state','data-product']});
@@ -412,6 +412,7 @@ async function route() {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
+    if(!watchingTasks)watchActiveTasks(signal,routeState,null);
   }
 }
 async function boot(providerSignIn=false) {
