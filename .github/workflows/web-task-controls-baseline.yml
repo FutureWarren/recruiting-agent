@@ -1,0 +1,89 @@
+name: Web task controls baseline comparison
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: web-task-baseline-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.head_ref == 'chatgpt/web-active-task-controls'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: b37866290cd30f876258b6e09a51fb60f8cc35fb
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            candidate/package-lock.json
+            baseline/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: candidate
+      - run: npm ci --no-audit --no-fund
+        working-directory: baseline
+      - run: npx playwright install --with-deps chromium
+        working-directory: candidate
+      - name: Build baseline and candidate
+        run: |
+          (cd baseline && npm run build:web)
+          (cd candidate && npm run build:web)
+      - name: Execute identical browser suites on both revisions
+        shell: bash
+        run: |
+          mkdir -p comparison
+          set +e
+          (cd baseline && npm run test:web) > comparison/baseline.log 2>&1
+          baseline_status=$?
+          (cd candidate && npm run test:web) > comparison/candidate.log 2>&1
+          candidate_status=$?
+          set -e
+          printf '%s\n' "$baseline_status" > comparison/baseline.exit
+          printf '%s\n' "$candidate_status" > comparison/candidate.exit
+          cat comparison/baseline.log
+          cat comparison/candidate.log
+      - name: Compare named failures without relaxing existing CI
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+          const read = name => readFileSync('comparison/'+name,'utf8');
+          const summary = name => {
+            const log = read(name+'.log');
+            const counts = [...log.matchAll(/^# (tests|pass|fail) (\d+)\s*$/gm)];
+            const stats = Object.fromEntries(counts.map(m=>[m[1],Number(m[2])]));
+            const failures = [...log.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map(m=>m[1].trim());
+            const exit = Number(read(name+'.exit').trim());
+            if (!Number.isInteger(stats.tests) || !Number.isInteger(stats.fail) || (exit!==0 && !failures.length) || (stats.fail && !failures.length)) throw Error(name+' did not complete with comparable TAP results');
+            return {stats,failures:[...new Set(failures)].sort(),exit};
+          };
+          const baseline=summary('baseline'),candidate=summary('candidate');
+          const added=candidate.failures.filter(name=>!baseline.failures.includes(name));
+          const resolved=baseline.failures.filter(name=>!candidate.failures.includes(name));
+          const result={baseline,candidate,added,resolved};
+          writeFileSync('comparison/result.json',JSON.stringify(result,null,2)+'\n');
+          const report=['## Exact baseline / candidate browser comparison','',
+            'Baseline b378662: '+baseline.stats.fail+' failing tests / '+baseline.stats.tests+' total.',
+            'Candidate: '+candidate.stats.fail+' failing tests / '+candidate.stats.tests+' total.',
+            'New named failures: '+added.length,...added.map(name=>'- '+name),
+            'Resolved named failures: '+resolved.length,...resolved.map(name=>'- '+name)].join('\n');
+          console.log(report);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,report+'\n');
+          if (added.length || candidate.stats.fail>baseline.stats.fail) process.exitCode=1;
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-task-controls-comparison
+          path: comparison/
+          retention-days: 7
