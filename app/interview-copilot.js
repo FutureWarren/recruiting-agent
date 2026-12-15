@@ -27,8 +27,6 @@ export function interviewCopilot(ctx) {
   const detectedText=el('p',{});
   const detected=el('details',{class:'script-question',hidden:true},el('summary',{},'Question'),detectedText);
   const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type a question · Enter to generate',hidden:true});
-  const voiceConsent=el('input',{type:'checkbox','aria-label':'All participants consent to audio processing'});
-  const consent=el('label',{class:'script-consent',hidden:true},voiceConsent,' All participants consent to audio processing and AI assistance is permitted.');
   const voiceMeter=el('meter',{min:0,max:1,value:0,'aria-label':'Microphone signal'});
   const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on',voiceMeter);
   const micSelect=el('select',{'aria-label':'Microphone'},el('option',{value:''},'System default'));
@@ -92,7 +90,7 @@ export function interviewCopilot(ctx) {
   let guideStep=0;
   const guideSteps=[
     ['Choose your input','Use Screen, Voice or Text for an allowed practice question.','Screen · Voice · Text'],
-    ['Get a practice answer','Press D for Screen, or start a consented Voice question or type it.','Detect question'],
+    ['Get a practice answer','Press D for Screen, or start a Voice question or type it.','Detect question'],
     ['Make it yours','Choose full answers or an outline in Style.','Your style']
   ];
   const guideDone=el('button',{type:'button',class:'script-guide-done'},'Next →');
@@ -121,16 +119,15 @@ export function interviewCopilot(ctx) {
   help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();});
   renderGuide();
   const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
-    answer,detected,personalization,guide,status,voiceNotice,signalHint,transcript,micControl,consent,typed,controls,modes,privacy,
+    answer,detected,personalization,guide,status,voiceNotice,signalHint,transcript,micControl,typed,controls,modes,privacy,
     el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('span',{class:'script-free'},'Free')),stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
     const label=inputMode==='voice'?(busy?'Stop':'Start listening'):inputMode==='text'?(busy?'Generating…':'Generate answer'):busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
-    detect.disabled=signal.aborted||styleOpen||(inputMode==='voice'?(busy?false:!ready||!voiceAvailable||!voiceConsent.checked):!ready||busy||(inputMode==='text'&&!typed.value.trim()));
+    detect.disabled=signal.aborted||styleOpen||(inputMode==='voice'?(busy?false:!ready||!voiceAvailable):!ready||busy||(inputMode==='text'&&!typed.value.trim()));
     for(const [id,button] of modeButtons){button.disabled=busy||signal.aborted;button.setAttribute('aria-pressed',String(id===inputMode));}
     typed.hidden=inputMode!=='text';typed.disabled=busy;
-    consent.hidden=inputMode!=='voice'||busy||!voiceAvailable;
     voiceNotice.hidden=!voiceListening;
     signalHint.hidden=!voiceListening||Boolean(partialText.textContent);
     micControl.hidden=inputMode!=='voice'||busy||!voiceAvailable;
@@ -146,7 +143,7 @@ export function interviewCopilot(ctx) {
   }
   function clearAnswer(message='Your answer appears here.'){answer.classList.remove('script-answer-enter');answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.open=false;detectedText.textContent='';}
   function stopSharing(){
-    request?.abort();request=null;voiceRequest?.abort();voiceRequest=null;voiceListening=false;voiceConsent.checked=false;partialText.textContent='';busy=false;
+    request?.abort();request=null;voiceRequest?.abort();voiceRequest=null;voiceListening=false;partialText.textContent='';busy=false;
     const old=stream;stream=null;
     if(old)for(const t of old.getTracks())t.stop();
     video.srcObject=null;clearAnswer();update();
@@ -270,7 +267,7 @@ export function interviewCopilot(ctx) {
   async function generateFromInput(){
     if(!ready||busy||styleOpen||signal.aborted)return;
     const selected=inputMode;
-    if(selected==='voice'&&(!voiceAvailable||!voiceConsent.checked))return;
+    if(selected==='voice'&&!voiceAvailable)return;
     if(selected==='text'&&!typed.value.trim())return;
     const ownRequest=new AbortController();
     request=ownRequest;
@@ -307,13 +304,12 @@ export function interviewCopilot(ctx) {
       say(error?.name==='NotAllowedError'?'Microphone permission denied. Allow microphone access in browser site settings and your operating system.':error.message||'Could not generate an answer.',true);
     }finally{
       if(request===ownRequest){
-        request=null;voiceRequest=null;busy=false;voiceListening=false;voiceConsent.checked=false;
+        request=null;voiceRequest=null;busy=false;voiceListening=false;
         if(ownRequest.signal.aborted)say('Voice stopped.');
         update();
       }
     }
   }
-  voiceConsent.addEventListener('change',update);
   typed.addEventListener('input',update);
   typed.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;

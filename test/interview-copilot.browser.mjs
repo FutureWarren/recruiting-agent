@@ -206,16 +206,14 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
     assert.equal(await page.evaluate(()=>window.voiceCaptures),0);
     await panel.getByRole('button',{name:'Voice',exact:true}).click();
     const start=panel.getByRole('button',{name:'Start listening',exact:true});
-    assert.ok(await start.isDisabled());
     assert.equal(starts,0);
-    await panel.getByRole('checkbox',{name:'All participants consent to audio processing'}).check();
+    assert.equal(await panel.getByRole('checkbox').count(),0,'Voice needs no consent checkbox');
     await start.click();
     await panel.getByText('WACC is the weighted average cost of capital.',{exact:true}).waitFor();
     assert.equal(coached[1].voiceTranscript,'What is WACC?');
     assert.equal(coached[1].question,undefined);
     assert.equal(starts,1);assert.ok(chunks>=2);assert.equal(stops,1);
     assert.equal(await page.evaluate(()=>window.voiceTracks.every(t=>t.readyState==='ended')),true);
-    assert.ok(await start.isDisabled(),'A new question requires explicit consent');
     await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
     assert.equal(await panel.count(),0);
   }finally{await browser.close();await server.close();}
