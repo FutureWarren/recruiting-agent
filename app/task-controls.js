@@ -233,9 +233,17 @@ export function taskControls(ctx,id,render){
     }
   });
   toolbar.addEventListener('focusout',event=>{if(menuOpen && !toolbar.contains(event.relatedTarget))closeMenu();});
-  // The menu occupies its own layout row. Dismiss after hit-testing the click,
-  // rather than moving content under a pointer between pointerdown and click.
-  document.addEventListener('click',event=>{if(menuOpen && !toolbar.contains(event.target)){closeMenu();}},{capture:true,signal});
+  // Keep layout stable until the outside click has been hit-tested. Suppress
+  // the first outside click so it dismisses the menu without activating another
+  // control (or retargeting the click as the toolbar collapses).
+  document.addEventListener('pointerdown',event=>{
+    if(menuOpen && !toolbar.contains(event.target) && event.button===0)event.preventDefault();
+  },{capture:true,signal});
+  document.addEventListener('click',event=>{
+    if(menuOpen && !toolbar.contains(event.target)){
+      event.preventDefault();event.stopPropagation();closeMenu(true);
+    }
+  },{capture:true,signal});
   keep.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',event=>{if(stopping)event.preventDefault();});
   dialog.addEventListener('close',()=>{if(!signal.aborted && trigger.isConnected){
