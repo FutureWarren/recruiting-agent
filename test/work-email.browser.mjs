@@ -45,6 +45,7 @@ test('provider errors preserve a manually entered recipient and never trigger wr
       if(path==='/api/me')return respond({account:{email:'fixture@example.test'}});
       if(path==='/api/workspace/profile')return respond({profile:{name:'Sample',savedGoals:[]}});
       if(path==='/api/workspace/outreach-preparation/pending')return respond({id:null});
+      if(path==='/api/workspace/tasks' && route.request().method()==='GET')return respond({tasks:[{id:taskId,goal:'Sample goal',status:'completed'}]});
       if(path==='/api/workspace/tasks/'+taskId)return respond({task:{id:taskId,goal:'Sample goal',status:'completed',people:[person],
         withheldProfiles,outreachPreparation:preparation}});
       if(path.endsWith('/outreach'))return respond({drafts});

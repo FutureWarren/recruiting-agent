@@ -201,3 +201,146 @@ test('a sample task opens without an account and shows evidence and draft on sma
     assert.deepEqual(writes,[]);
   } finally {await browser.close();await server.close();}
 });
+
+
+test('running task survives product navigation; More options is keyboard accessible, exports privately and confirms stop',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:360,height:800},acceptDownloads:true});
+    page.setDefaultTimeout(8000);
+    let task={id:taskId,kind:'web_people_search',status:'running',stage:'searching',
+      goal:'Find a synthetic recruiter',people:[{name:'Private Example',email:'person@example.test'}],
+      permissions:{linkedin:true},limits:{peopleLimit:5},createdAt:now(),updatedAt:now(),
+      latestResult:{status:'matched',email:'latest@example.test',name:'Private Example'},
+      events:[{type:'search',timestamp:now(),message:'Found private@example.test'}],
+      draft:{recipient:'draft@example.test',body:'Confidential text'}};
+    let stopCalls=0,detailReads=0,additionalTasks=[],olderReads=0;
+    await page.addInitScript(token=>{
+      sessionStorage.setItem('orbit.web.session.v1',token);
+      localStorage.setItem('orbit.web.first-run.test-owner.apply-tutorial',JSON.stringify({completed:true}));
+      for(const name of ['task','history','outreach','apply'])localStorage.setItem('orbit.web.feature-guide.v2.test-owner.'+name,'1');
+    },token);
+    await page.route('**/api/**',route=>{
+      const request=route.request(),path=new URL(request.url()).pathname;
+      const reply=(json,status=200)=>route.fulfill({status,json});
+      if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true});
+      if(path==='/api/auth/config')return reply({accountsEnabled:true});
+      if(path==='/api/me')return reply({account:{email:'owner@example.test',credits:{remaining:100}}});
+      if(path==='/api/workspace/profile')return reply({profile:{name:'Fixture',goal:'',savedGoals:[]},firstRunEligible:false});
+      if(path==='/api/workspace/tasks'&&request.method()==='GET'){
+        if(new URL(request.url()).searchParams.has('before')){olderReads++;return reply({tasks:[]});}
+        return reply({tasks:[task,...additionalTasks],nextCursor:'fixture-older'});
+      }
+      if(path==='/api/workspace/tasks/'+taskId+'/outreach')return reply({drafts:[]});
+      if(path==='/api/workspace/tasks/'+taskId&&request.method()==='GET'){
+        detailReads++;return reply({task,events:task.events,mailbox:'owner@example.test'});
+      }
+      if(path==='/api/workspace/tasks/'+taskId+'/stop'&&request.method()==='POST'){
+        stopCalls++;assert.deepEqual(request.postDataJSON(),{});
+        task={...task,status:'stopped',stage:'stopped',updatedAt:now()};
+        return reply({task});
+      }
+      return reply({},404);
+    });
+    await page.goto(server.base+'/app/#task/'+taskId);
+    const more=page.getByRole('button',{name:'More options',exact:true});
+    await more.waitFor();
+    const nav=page.getByRole('navigation',{name:'Workspace tools'});
+    const running=page.getByRole('link',{name:'1 running',exact:true});
+    await running.waitFor();
+    assert.equal(olderReads,0,'Active watcher requests only page one');
+    assert.equal(await running.getAttribute('href'),'#task/'+taskId);
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
+    const strip=page.getByRole('region',{name:'Running tasks',exact:true});
+    const row=strip.getByRole('link',{name:/Find a synthetic recruiter/});
+    await row.waitFor();
+    assert.match(await row.innerText(),/Working/);
+    assert.match(await row.innerText(),/1 person found/);
+    const stripBox=await strip.boundingBox(),composer=await page.locator('.native-task-editor').boundingBox();
+    assert.ok(stripBox.y+stripBox.height<=composer.y,'Running tasks precede the composer');
+    assert.ok(stripBox.x>=0&&stripBox.x+stripBox.width<=360,'Running strip fits mobile width');
+    await row.click();
+    await page.waitForURL(url=>url.hash==='#task/'+taskId);
+    await more.waitFor();
+    additionalTasks=['queued','paused_user','paused_browser','paused_attention'].map((status,index)=>({
+      id:'12000000-0000-4000-8000-00000000000'+(index+1),kind:'web_application',
+      goal:'Other task '+(index+1),status,peopleCount:0
+    }));
+    await nav.getByRole('link',{name:'Auto Apply',exact:true}).click();
+    await strip.getByRole('link',{name:/Find a synthetic recruiter/}).waitFor();
+    const multiple=page.getByRole('link',{name:'5 running',exact:true});
+    await multiple.waitFor();
+    assert.equal(await strip.locator('.active-task-row').count(),3);
+    assert.match(await strip.innerText(),/Queued/);
+    assert.match(await strip.innerText(),/Paused/);
+    await strip.getByRole('link',{name:'View all in Task history',exact:true}).waitFor();
+    additionalTasks=[];
+    await multiple.click();
+    await page.waitForURL(url=>url.hash==='#task/'+taskId);
+    await more.waitFor();
+    const menu=page.getByRole('menu');
+    await more.focus();await more.press('Enter');
+    await menu.waitFor();
+    assert.equal(await more.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Results & details','Agent console','Export report','End task','New task','Settings']);
+    const menuBox=await menu.boundingBox();
+    assert.ok(menuBox.x>=0&&menuBox.x+menuBox.width<=360,'Menu fits mobile width');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await menu.getByRole('menuitem',{name:'Agent console'}).evaluate(node=>node===document.activeElement),true);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await more.getAttribute('aria-expanded'),'false');
+    assert.equal(await more.evaluate(node=>node===document.activeElement),true);
+    await more.click();
+    const heading=page.getByRole('heading',{name:'Searching',exact:true});
+    const headingBox=await heading.boundingBox(),openMenuBox=await menu.boundingBox(),buttonBox=await more.boundingBox();
+    assert.ok(openMenuBox.y>=buttonBox.y+buttonBox.height,'Menu is below its trigger');
+    assert.ok(openMenuBox.y+openMenuBox.height<=headingBox.y,'Menu never overlays the title');
+    await heading.click();
+    await menu.waitFor({state:'hidden'});
+    assert.equal(new URL(page.url()).hash,'#task/'+taskId,'Outside click does not navigate');
+    assert.equal(stopCalls,0);
+    await more.click();await menu.getByRole('menuitem',{name:'Agent console'}).click();
+    const consolePanel=page.getByRole('region',{name:'Agent console',exact:true});
+    await consolePanel.getByRole('heading',{name:'Event timeline'}).waitFor();
+    assert.match(await consolePanel.innerText(),/peopleLimit/);
+    await more.click();await menu.getByRole('menuitem',{name:'Agent console'}).click();
+    await consolePanel.waitFor({state:'hidden'});
+    await more.click();
+    const beforeExport=detailReads;
+    const downloaded=page.waitForEvent('download');
+    await menu.getByRole('menuitem',{name:'Export report'}).click();
+    const download=await downloaded;
+    assert.equal(download.suggestedFilename(),'orbit-report-task-'+taskId+'.json');
+    const raw=await readFile(await download.path(),'utf8'),report=JSON.parse(raw);
+    assert.equal(report.task.id,taskId);
+    assert.equal(report.task.status,'running');
+    assert.equal(report.task.peopleCount,1);
+    assert.ok(detailReads>beforeExport,'Export requests fresh task data');
+    assert.doesNotMatch(raw,/@|Private Example|Confidential text|example\.test/);
+    const visibleStop=page.getByRole('button',{name:'Stop',exact:true});
+    await visibleStop.waitFor();await visibleStop.click();
+    const dialog=page.getByRole('dialog',{name:'End this task?'});
+    await dialog.waitFor();assert.match(await dialog.innerText(),/drafts already created will be kept/);
+    assert.equal(stopCalls,0);
+    await dialog.getByRole('button',{name:'Keep working'}).click();
+    await dialog.waitFor({state:'hidden'});assert.equal(stopCalls,0);
+    assert.equal(await visibleStop.evaluate(node=>node===document.activeElement),true);
+    await more.click();await menu.getByRole('menuitem',{name:'End task'}).click();
+    await dialog.getByRole('button',{name:'End task',exact:true}).click();
+    await page.getByRole('heading',{name:'Stopped',exact:true}).waitFor();
+    assert.equal(stopCalls,1);
+    await visibleStop.waitFor({state:'hidden'});
+    await running.waitFor({state:'hidden'});
+    const footer=page.locator('.task-end-footer');
+    await footer.getByRole('button',{name:'New task'}).waitFor();
+    await footer.getByRole('button',{name:'See people'}).click();
+    assert.equal(await page.getByRole('region',{name:'Search results'}).evaluate(node=>node===document.activeElement),true);
+    await more.click();assert.equal(await menu.getByRole('menuitem',{name:'End task'}).count(),0);
+    await page.keyboard.press('Escape');
+    await footer.getByRole('button',{name:'New task'}).click();
+    await page.waitForURL(url=>url.hash==='#outreach');
+    await page.locator('.outreach-page').waitFor();
+    await strip.waitFor({state:'hidden'});
+  }finally{await browser.close();await server.close();}
+});

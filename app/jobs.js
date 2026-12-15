@@ -153,7 +153,8 @@ export function jobTask(ctx,task,refresh){
   const submitted=stage==='submitted' && task.receipt?.source==='Lever confirmation page' && task.receipt?.url===job.url;
   const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
   const receipt=()=>op('application.receipt',{taskId:task.id}).then(next);
-  if(submitted){
+  if(task.status==='stopped')panel.append(muted('This task has been stopped. Any information already found is retained.'));
+  else if(submitted){
     panel.append(muted(task.receipt.source+' · '+new Date(task.receipt.confirmedAt).toLocaleString()),el('h3',{},'Ask for a referral'));
     panel.append(
       task.referralId ? el('p',{class:'referral-state',role:'status'},referralProgress(task)) : muted(ctx.config.outreachPreparationEnabled?'Orbit can find a current employee and prepare a referral email for review. A newly discovered address costs 3 credits. Saving the Gmail draft costs 5.':'Orbit can look for a current employee at '+job.company+' using your authorized LinkedIn tab.'),
@@ -174,6 +175,6 @@ export function jobTask(ctx,task,refresh){
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
   if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
   panel.append(link('Back to matching postings','#task/'+task.searchId));
-  const title=submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  const title=task.status==='stopped'?'Stopped':submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
   return el('div',{class:'job-work'},header(title),panel,platformGuide(task.id,'auto-apply',1));
 }

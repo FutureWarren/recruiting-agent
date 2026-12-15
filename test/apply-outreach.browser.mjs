@@ -54,6 +54,7 @@ test('an employer receipt unlocks the linked referral, and Gmail approval and pr
       if (path === '/api/me') return reply({ account: { email: approvedAddress } });
       if (path === '/api/workspace/profile') return reply({ profile: { name: 'Example Student', goal: 'Explore finance' } });
       if (path === '/api/workspace/outreach-preparation/pending') return reply({ id: null });
+      if (path === tasks && method === 'GET') return reply({ tasks: [application, ...(referralStarted ? [referral] : [])] });
       if (path === tasks + '/' + applicationId && method === 'GET') return reply({ task: {
         ...application, referralId: referralStarted ? referralId : null, referralStatus: referralStarted ? referral.status : null,
         referralPreparationStatus: referralStarted ? referral.outreachPreparation.status : null, ...counts()
@@ -76,6 +77,11 @@ test('an employer receipt unlocks the linked referral, and Gmail approval and pr
 
     await page.goto(server.base + '/app/#task/' + applicationId);
     await page.getByRole('heading', { name: 'Awaiting employer confirmation' }).waitFor();
+    const more=page.getByRole('button',{name:'More options',exact:true});
+    await more.click();
+    assert.equal(await page.getByRole('menuitem',{name:'End task',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Stop',exact:true}).count(),0);
+    await page.keyboard.press('Escape');
     const findContact = page.getByRole('button', { name: 'Find a referral contact' });
     assert.equal(await findContact.count(), 0);
     assert.deepEqual(writes, []);
