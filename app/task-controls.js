@@ -8,6 +8,7 @@ const activeLabels={
   paused_browser:'Waiting for Chrome',paused_attention:'Action needed'
 };
 export const isActiveTask=task=>Boolean(task && task.kind!=='web_job_search' && Object.hasOwn(activeLabels,task.status));
+export const canStopTask=task=>isActiveTask(task) && ['web_people_search','web_goal'].includes(task.kind);
 const taskLink=task=>'#task/'+encodeURIComponent(task.id);
 const personCount=task=>{
   const count=task.peopleCount ?? task.foundCount ?? task.peopleFound ?? task.people?.length;
@@ -27,9 +28,10 @@ export function watchActiveTasks(signal,nav,host) {
     if(editor)editor.before(section);
     else host.prepend(section);
   }
-  let timer,inFlight=false,again=false,lastSignature;
+  let timer,inFlight=false,again=false,lastSignature,activeCount=0;
   function show(tasks){
-    if(signal.aborted)return;
+    if(signal.aborted || document.hidden)return;
+    activeCount=tasks.length;
     const signature=JSON.stringify(tasks.map(task=>[task.id,task.goal,task.status,task.kind,personCount(task)]));
     if(signature===lastSignature)return;
     lastSignature=signature;
@@ -54,38 +56,34 @@ export function watchActiveTasks(signal,nav,host) {
   }
   async function refresh(){
     clearTimeout(timer);
-    if(signal.aborted)return;
+    if(signal.aborted || document.hidden)return;
     if(inFlight){again=true;return;}
     inFlight=true;
     try{
-      const active=[],seen=new Set(),cursors=new Set();
-      let cursor;
-      do{
-        const page=await api(taskBase+(cursor?'?before='+encodeURIComponent(cursor):''),{signal});
-        if(!Array.isArray(page.tasks))throw Error('Task list unavailable');
-        for(const task of page.tasks){
-          if(!validTaskId(task.id) || seen.has(task.id))continue;
-          seen.add(task.id);
-          if(isActiveTask(task))active.push(task);
-        }
-        cursor=page.nextCursor;
-        if(cursor && cursors.has(cursor))break;
-        if(cursor)cursors.add(cursor);
-      }while(cursor && !signal.aborted);
+      const page=await api(taskBase,{signal});
+      if(!Array.isArray(page.tasks))throw Error('Task list unavailable');
+      const seen=new Set(),active=[];
+      for(const task of page.tasks){
+        if(!validTaskId(task.id) || seen.has(task.id))continue;
+        seen.add(task.id);
+        if(isActiveTask(task))active.push(task);
+      }
       show(active);
     }catch{
       // A transient list failure must not erase the last verified running tasks.
     }finally{
       inFlight=false;
-      if(!signal.aborted){
+      if(!signal.aborted && !document.hidden){
         if(again){again=false;void refresh();}
-        else timer=setTimeout(refresh,5000);
-      }
+        else timer=setTimeout(refresh,activeCount?5000:30000);
+      }else again=false;
     }
   }
-  window.addEventListener('focus',refresh,{signal});
   window.addEventListener('orbit:task-progress',refresh,{signal});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();},{signal});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){clearTimeout(timer);again=false;}
+    else void refresh();
+  },{signal});
   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   void refresh();
 }
@@ -172,7 +170,7 @@ function consoleContent(task,payload){
 // A single menu/dialog per task route; listeners are removed by the route signal.
 export function taskControls(ctx,id,render){
   const {signal}=ctx;
-  let task,resultSection,menuOpen=false,stopping=false;
+  let task,resultSection,menuOpen=false,stopping=false,stopOrigin;
   const toolbar=el('header',{class:'task-option-toolbar'});
   const menu=el('div',{id:'task-more-options',class:'task-option-menu',role:'menu',hidden:true});
   const trigger=el('button',{type:'button',class:'task-option-trigger','aria-label':'More options','aria-haspopup':'menu','aria-controls':menu.id,'aria-expanded':'false'},'⋯');
@@ -209,10 +207,13 @@ export function taskControls(ctx,id,render){
   consoleItem.setAttribute('aria-controls',consolePanel.id);
   consoleItem.setAttribute('aria-expanded','false');
   const exportItem=item('Export report',()=>exportReport(id,signal));
-  const endItem=item('End task',()=>{
-    if(!isActiveTask(task)||stopping||signal.aborted)return;
+  function confirmStop(origin){
+    if(!canStopTask(task)||stopping||signal.aborted||dialog.open)return;
+    stopOrigin=origin;
     error.textContent='';dialog.showModal();keep.focus();
-  });
+  }
+  const endItem=item('End task',()=>confirmStop(trigger));
+  const stopButton=el('button',{type:'button',class:'secondary task-stop-button',hidden:true,onclick:()=>confirmStop(stopButton)},'Stop');
   const newTask=()=>{location.hash=task?.kind==='web_application'?'#auto-apply':'#outreach';};
   menu.append(details,consoleItem,exportItem,endItem,item('New task',newTask),item('Settings',()=>{location.hash='#settings/'+encodeURIComponent(id);}));
   toolbar.append(trigger,menu,dialog);
@@ -232,12 +233,17 @@ export function taskControls(ctx,id,render){
     }
   });
   toolbar.addEventListener('focusout',event=>{if(menuOpen && !toolbar.contains(event.relatedTarget))closeMenu();});
-  document.addEventListener('pointerdown',event=>{if(menuOpen && !toolbar.contains(event.target))closeMenu();},{signal});
+  // The menu occupies its own layout row. Dismiss after hit-testing the click,
+  // rather than moving content under a pointer between pointerdown and click.
+  document.addEventListener('click',event=>{if(menuOpen && !toolbar.contains(event.target)){closeMenu();}},{capture:true,signal});
   keep.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('cancel',event=>{if(stopping)event.preventDefault();});
-  dialog.addEventListener('close',()=>{if(!signal.aborted && trigger.isConnected)trigger.focus();});
+  dialog.addEventListener('close',()=>{if(!signal.aborted && trigger.isConnected){
+    const origin=stopOrigin?.isConnected&&!stopOrigin.hidden?stopOrigin:trigger;
+    origin.focus();
+  }});
   end.addEventListener('click',async()=>{
-    if(stopping || !isActiveTask(task))return;
+    if(stopping || !canStopTask(task) || !dialog.open)return;
     stopping=true;keep.disabled=end.disabled=true;error.textContent='';
     try{
       const payload=await api(taskBase+'/'+encodeURIComponent(id)+'/stop',{method:'POST',body:{},signal});
@@ -245,7 +251,6 @@ export function taskControls(ctx,id,render){
       if(payload.task?.id!==id || payload.task.status!=='stopped')throw Error('Orbit could not confirm that this task stopped. Please try again.');
       dialog.close();
       await render(payload.task,payload);
-      window.dispatchEvent(new Event('orbit:task-progress'));
     }catch(e){
       if(!signal.aborted){
         if(dialog.open)error.textContent=e.message;
@@ -255,11 +260,11 @@ export function taskControls(ctx,id,render){
   });
   signal.addEventListener('abort',()=>{if(dialog.open)dialog.close();},{once:true});
   return {
-    toolbar,consolePanel,footer,
+    toolbar,consolePanel,footer,stopButton,
     isInteracting:()=>menuOpen || dialog.open || stopping,
     update(next,payload,results){
       task=next;resultSection=results;
-      endItem.hidden=!isActiveTask(task);
+      endItem.hidden=stopButton.hidden=!canStopTask(task);
       consolePanel.replaceChildren(...consoleContent(task,payload));
       const terminal=['completed','stopped','failed'].includes(task.status);
       footer.hidden=!terminal;
