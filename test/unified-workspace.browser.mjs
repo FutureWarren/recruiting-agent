@@ -396,3 +396,33 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
   assert.equal(await f.page.locator('dialog[open]').count(),0);
   assert.equal(f.requests.filter(r=>r.method==='POST').length,0);
 });
+
+for(const choice of ['Auto Apply','Cold Emailing']){
+  test('unified onboarding permits reconnecting and routes to '+choice,async t=>{
+    let status='Stopped';
+    const f=await fixture(t,call=>({json:call.path==='/api/extension-beta/state'?{status,releaseId}: {}}));
+    const messages=[];
+    await f.page.exposeFunction('unifiedBridge',message=>{
+      messages.push(message);
+      return message.type==='orbit-installed-ping'?{installed:true,extensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1}}:{};
+    });
+    await f.page.evaluate(async()=>{
+      window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.unifiedBridge(message).then(done);}}});
+      const {unifiedOnboarding}=await import('/app/unified-onboarding.js');
+      const modal=unifiedOnboarding(window.testContext);
+      document.getElementById('root').append(modal.dialog);modal.show();
+    });
+    const next=f.page.getByRole('button',{name:'Continue',exact:true});
+    await next.waitFor();assert.equal(await next.isDisabled(),true);
+    status='Reconnecting';
+    await f.page.getByRole('button',{name:'Check again'}).click();
+    await next.click();
+    await f.page.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+    await f.page.getByRole('button',{name:/Auto Apply/}).waitFor();
+    await f.page.getByRole('button',{name:/Cold Emailing/}).waitFor();
+    await f.page.getByRole('button',{name:new RegExp(choice)}).click();
+    await f.page.waitForURL(url=>url.hash===(choice==='Auto Apply'?'#auto-apply':'#setup/outreach'));
+    assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,0);
+    assert.equal(messages.some(m=>m.type==='orbit-application-profile-sync'),false);
+  });
+}

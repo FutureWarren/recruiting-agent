@@ -1,7 +1,7 @@
 import { api, resultKey } from './api.js';
 import { firstRunStep, leaveFirstRun, readFirstRun, saveFirstRunProfile, writeFirstRun } from './first-run.js';
 import { el, field, input } from './ui.js';
-import { browserConnection, extensionMessage } from './browser-connection.js';
+import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
 
 const industries = [
   'Investment Banking', 'Consulting', 'Technology', 'Private Equity',
@@ -25,7 +25,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? (expectedProfile.name || readFirstRun(ctx, 'auto-apply').name || '') : '';
   }
   const missing = questions.findIndex(({key}) => !answers[key].trim());
-  const firstStep = guided ? -1 : answers.name.trim() ? 1 : 0;
+  const firstStep = guided && !readFirstRun(ctx,'unified-onboarding').choice ? -1 : guided ? 0 : answers.name.trim() ? 1 : 0;
   let step = Number.isInteger(restored.step)
     ? Math.max(guided ? -1 : 0,Math.min(restored.step, missing < 0 ? 3 : missing)) : firstStep;
   const draftId = restored.draftId || crypto.randomUUID();
@@ -33,7 +33,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   let working = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
   let launchButton;
-  const connected=()=>Boolean(chromeState.installed && chromeState.compatible && chromeState.online && chromeState.hasPanel);
+  const connected=()=>chromeSetupReady(chromeState);
   function updateLaunch(){ if(launchButton)launchButton.disabled=working || !connected(); }
   function getConnection(){
     connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
@@ -54,7 +54,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
 
   async function start() {
     if (working) return;
-    if(guided && (!chromeState.installed || !chromeState.compatible || !chromeState.online || !chromeState.hasPanel))throw Error('Connect Orbit for Chrome first.');
+    if(guided && !connected())throw Error('Connect Orbit for Chrome first.');
     working = true;
     // Prevent the custom-task and Edit buttons from changing a confirmed request in flight.
     host.querySelectorAll('button').forEach(button => { button.disabled = true; });
@@ -175,15 +175,15 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
 }
 
 
-function onboardingScene(phase){
-  const captions={connect:['Your browser. Connected.','One setup for everything.'],research:['Find the right people.','A little context goes a long way.'],draft:['Make it personal.','From a real connection to a thoughtful email.']};
+export function onboardingScene(phase){
+  const captions={choose:['Make Orbit yours.','Two ways to get closer to your next role.'],connect:['Your browser. Connected.','One setup for everything.'],research:['Find the right people.','A little context goes a long way.'],draft:['Make it personal.','From a real connection to a thoughtful email.']};
   const [title,subtitle]=captions[phase];
   const chip=(className,label,detail)=>el('div',{class:'onboard-object '+className},el('span',{},label),el('small',{},detail));
   return el('aside',{class:'onboard-scene','data-phase':phase,'aria-hidden':'true'},
     el('div',{class:'onboard-stage'},el('div',{class:'onboard-halo'}),
       el('orbit-native-orb',{size:142,state:'idle',class:'onboard-core'}),
-      chip('onboard-object-a',phase==='connect'?'Chrome':phase==='research'?'LinkedIn':'Connection',phase==='connect'?'Browser extension':phase==='research'?'Find relevant people':'Research complete'),
-      chip('onboard-object-b',phase==='connect'?'Orbit':phase==='research'?'Match':'Email draft',phase==='connect'?'Your AI workspace':phase==='research'?'Education · Role':'Personalized outreach'),
+      chip('onboard-object-a',phase==='choose'?'Auto Apply':phase==='connect'?'Chrome':phase==='research'?'LinkedIn':'Connection',phase==='choose'?'Fill applications':phase==='connect'?'Browser extension':phase==='research'?'Find relevant people':'Research complete'),
+      chip('onboard-object-b',phase==='choose'?'Cold Emailing':phase==='connect'?'Orbit':phase==='research'?'Match':'Email draft',phase==='choose'?'Find people & write':phase==='connect'?'Your AI workspace':phase==='research'?'Education · Role':'Personalized outreach'),
       el('span',{class:'onboard-particle p1'}),el('span',{class:'onboard-particle p2'})),
     el('div',{class:'onboard-scene-copy'},el('strong',{},title),el('p',{},subtitle)));
 }

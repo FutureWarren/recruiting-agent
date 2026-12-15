@@ -9,6 +9,7 @@ import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumabl
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
+import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
@@ -88,7 +89,7 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     localStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
-    for(const product of ['auto-apply','outreach','opportunity'])clearFirstRun(state,product);
+    for(const product of ['auto-apply','outreach','opportunity','unified-onboarding'])clearFirstRun(state,product);
     localStorage.removeItem('orbit.web.apply-target.'+state.owner);
     clearBrowserHandoff(state.owner);
     forgetTask(state.owner);
@@ -326,7 +327,7 @@ async function route() {
     }
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
-    else if(product==='outreach')content=await outreachPage(ctx);
+    else if(product==='outreach' || name==='onboarding')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;
@@ -369,7 +370,10 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
-    if(!modal && self===top && ['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal &&
+    if(!modal && self===top && (name==='onboarding' || (['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferUnified(ctx)))) {
+      modal=unifiedOnboarding(ctx);
+    }
+    if(!modal && self===top && ['home','outreach'].includes(name) && readFirstRun(ctx,'unified-onboarding').choice!=='auto-apply' && !window.OrbitNetworkingBridge?.read()?.goal &&
       ((ctx.firstRunEligibleByProduct?.outreach ?? ctx.firstRunEligible) || Number.isInteger(readFirstRun(ctx,'outreach').step)) && !isFirstRunDeferred(ctx,'outreach') &&
       (ctx.config.releaseId || ctx.config.storeExtensionId)) {
       modal=dialogShell(ctx,'Welcome to Orbit',()=>deferFirstRun(ctx,'outreach'));
@@ -377,7 +381,7 @@ async function route() {
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
       if(signal.aborted)return;
     }
-    // Auto Apply setup is opt-in: only the explicit setup action below opens its tutorial.
+    if(!modal && self===top && name==='auto-apply' && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
     const tutorial=content.querySelector('[data-apply-tutorial]');
     if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
     if(modal){main.append(modal.dialog);modal.show();}

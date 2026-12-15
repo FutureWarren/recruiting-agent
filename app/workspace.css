@@ -298,3 +298,13 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 @keyframes onboard-card-b{0%,100%{transform:translateY(0) rotate(8deg)}50%{transform:translateY(-8px) rotate(5deg)}}
 @media(max-width:680px){.outreach-onboarding-modal:has(.orbit-onboard-v2){width:calc(100vw - 20px)}.outreach-onboarding-modal .orbit-onboard-v2{grid-template-columns:1fr;min-height:0}.onboard-scene{min-height:160px;padding:10px;border-right:0;border-bottom:1px solid #e7e2f2}.onboard-stage{max-width:210px;aspect-ratio:2}.onboard-core{transform:scale(.6);animation:none}.onboard-object{min-width:80px;padding:8px 10px}.onboard-object span{font-size:11px}.onboard-object small{font-size:8px}.onboard-scene-copy{margin:0}.onboard-scene-copy strong{font-size:16px}.onboard-scene-copy p{display:none}.orbit-onboard-v2 .first-run{padding:24px 20px}}
 @media(prefers-reduced-motion:reduce){.onboard-core,.onboard-object{animation:none!important}}
+
+.unified-onboard .onboard-choices{display:grid;gap:12px;margin:24px 0}
+.unified-onboard .onboard-choice{display:flex;align-items:center;gap:13px;text-align:left;width:100%;padding:17px 14px;border:1px solid #e4ddef;border-radius:15px;background:#fff;color:#21192e;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.unified-onboard .onboard-choice:hover{background:#faf8ff;border-color:#9e8ee5;transform:translateY(-2px)}
+.unified-onboard .onboard-choice-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:#eee9ff;color:#6552bb;font-size:21px}
+.unified-onboard .onboard-choice-copy{display:grid;gap:4px;flex:1}
+.unified-onboard .onboard-choice-copy strong{font-size:16px}
+.unified-onboard .onboard-choice-copy small{font-size:12px;color:#6b607c;line-height:1.4}
+.unified-onboard .first-run-actions{margin-top:18px}
+@media(prefers-reduced-motion:reduce){.unified-onboard .onboard-choice{transition:none}.unified-onboard .onboard-choice:hover{transform:none}}

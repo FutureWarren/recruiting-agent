@@ -1,3 +1,4 @@
+import { releaseAccepted } from './release-compat.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
@@ -502,7 +503,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(ctx.signal.aborted || !browserStatus.isConnected)return;
       const apply=container.dataset.product==='auto-apply';
       const connected=data.status==='Connected';
-      if(ctx.config.releaseId && connected && data.releaseId!==ctx.config.releaseId){
+      if(ctx.config.releaseId && connected && !releaseAccepted(ctx.config,data.releaseId)){
         browserStatus.textContent='Update Orbit and reconnect Chrome to continue this saved task.';
         return;
       }

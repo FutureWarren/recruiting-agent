@@ -17,8 +17,8 @@ export function chromeInstallGuide({storeUrl=null,downloadUrl=null}={}) {
     const phase=checking?'checking':installed&&!compatible?'update':installed&&online?'connected':installed?'connect':started?'installing':'install';
     root.dataset.phase=phase;
     const active=phase==='connected'?4:phase==='connect'?3:phase==='installing'?2:1;
-    nodes.forEach((node,i)=>{node.dataset.complete=String(i===0?installed:i===2?online:false);if(i+1===active)node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');});
-    status.textContent={checking:'Checking Chrome…',update:'Update Orbit for Chrome, then check again.',connected:'Orbit is installed and connected.',connect:'Orbit is installed. Connect your account to continue.',installing:'Waiting for installation. Return here when done.',install:'Orbit will detect the extension after installation.'}[phase];
+    nodes.forEach((node,i)=>{node.dataset.complete=String(i===0?installed:online);if(i+1===active)node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');});
+    status.textContent={checking:'Checking Chrome…',update:storeUrl?'Chrome updates Orbit automatically. Restart Chrome to finish the update, then return here.':'Download the latest Orbit below, remove the old copy in chrome://extensions, then load the new folder.',connected:'Orbit is connected. Tip: pin Orbit from Chrome’s puzzle-piece menu so it’s one click away.',connect:'Orbit is installed. Connect your account to continue.',installing:'Waiting for installation. Return here when done.',install:'Orbit will detect the extension after installation.'}[phase];
     if(primary)primary.hidden=installed&&compatible;
     if(manual)manual.hidden=installed&&compatible;
   }

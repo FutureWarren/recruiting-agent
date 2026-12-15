@@ -1,3 +1,4 @@
+import { releaseAccepted } from './release-compat.js';
 import { platformGuide } from './platform-guide.js';
 import { markBrowserHandoff } from './task-return.js';
 import { api } from './api.js';
@@ -7,6 +8,8 @@ import { applyProfileTransfer } from './apply-profile-transfer.js';
 import { chromeInstallGuide } from './chrome-install-guide.js';
 
 const previewOrigin='https://web-first-preview-staging.up.railway.app';
+// Chrome extensions cannot be installed on a phone or tablet.
+const handheld=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'') || (navigator.maxTouchPoints>1 && /Macintosh/.test(navigator.userAgent||''));
 const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 
 export function extensionMessage(extensionId,type,extra={}) {
@@ -95,7 +98,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const connect=action('Connect extension',()=>changeConnection(async()=>{
     try {
       const current=await extensionMessage(extensionId,'orbit-installed-ping');
-      if(ctx.config.releaseId && (current.releaseId!==ctx.config.releaseId || current.capabilities?.unifiedWorkspace!==1))
+      if(ctx.config.releaseId && (!releaseAccepted(ctx.config,current.releaseId) || current.capabilities?.unifiedWorkspace!==1))
         throw Error('Update Orbit in this Chrome profile before reconnecting. Your saved task will stay here.');
       if(ctx.signal.aborted)return;
       showInstall(true);
@@ -143,13 +146,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     installed=found;
     updateInstallGuide();
     installation.textContent=found?(hasPanel?'Orbit for Chrome is installed.':'The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.'):
+      handheld()?'Orbit for Chrome works on a computer. Open Orbit in Chrome on your laptop or desktop to install it — your account and saved work will be there.':
       packaged?'Orbit is not installed in this Chrome profile yet.':
         'Extension not detected in this browser. Load the extension supplied by your workspace in desktop Chrome, then reload this page.';
     updateConnect();
   }
   function updateInstallGuide(){
     if(!guide)return;
-    guide.hidden=installed===true && compatible && status==='Connected';
+    guide.hidden=(installed===true && compatible && status==='Connected') || (installed===false && handheld());
     guide.update({installed:installed===true,compatible,online:status==='Connected',checking:installed===undefined,started:hasInstallIntent()});
   }
   function updateConnect() {
@@ -161,10 +165,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(!installRequest)installRequest=Promise.resolve().then(()=>extensionMessage(extensionId,'orbit-installed-ping'))
       .then(result=>{
         hasPanel=result.orbitApplyPanel===true;
-        compatible=!ctx.config.releaseId || (result.releaseId===ctx.config.releaseId && result.capabilities?.unifiedWorkspace===1);
+        compatible=!ctx.config.releaseId || (releaseAccepted(ctx.config,result.releaseId) && result.capabilities?.unifiedWorkspace===1);
         if(!ctx.signal.aborted){
           versionNote.hidden=compatible;
-          versionNote.textContent=compatible?'':'Update Orbit in this Chrome profile to continue. This workspace needs Orbit '+ctx.config.releaseId+'. Your saved tasks will stay here.';
+          versionNote.textContent=compatible?'':'Update Orbit in this Chrome profile to continue. This workspace needs Orbit '+(ctx.config.minimumReleaseId?ctx.config.minimumReleaseId+' or newer':ctx.config.releaseId)+'. Your saved tasks will stay here.';
         }
         return true;
       },()=>{compatible=true;return false;}).then(found=>{if(!ctx.signal.aborted)showInstall(found);})
@@ -174,7 +178,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   function render(data) {
     status=data.status;
     const online=status==='Connected',waiting=status==='Reconnecting';
-    const matchingRelease=!ctx.config.releaseId || data.releaseId===ctx.config.releaseId;
+    const matchingRelease=releaseAccepted(ctx.config,data.releaseId);
     const linkedInReady=online && !apply && data.browserReady===true && data.authorizedTabs?.linkedin>0;
     if(!online && !waiting)justPaired=false;
     interval=waiting?2200:online?4500:12000;
@@ -226,7 +230,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(accountState.textContent!==message)accountState.textContent=message;
     if(taskId && !apply && online && !linkedInReady)help+=hasPanel?' Open Orbit Apply from the toolbar and choose Use this LinkedIn tab.':' If “Return to Orbit” opens an earlier Orbit tab, use the link there to continue this task.';
     if(hint.textContent!==help)hint.textContent=help;
-    onConnectionChange?.({installed:installed===true,compatible:compatible && matchingRelease,online,ready:researchReady,hasPanel});
+    onConnectionChange?.({installed:installed===true,compatible:compatible && matchingRelease,online,waiting,ready:researchReady,hasPanel});
     accountState.dataset.phase=(compatible && matchingRelease && (linkedInReady || (apply && online)))?'ready':online || waiting?'waiting':'idle';
     icon.textContent=online?'✓':'↗';
     icon.classList.toggle('connected',online);
@@ -297,3 +301,6 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   return section;
 }
+
+// Setup can proceed during a verified reconnect; actual browser work still checks its own readiness.
+export const chromeSetupReady = s=>Boolean(s.installed&&s.compatible&&s.hasPanel&&(s.online||s.waiting));
