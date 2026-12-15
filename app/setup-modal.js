@@ -2,7 +2,7 @@ import { el, link } from './ui.js';
 import { readFirstRun, writeFirstRun } from './first-run.js';
 import { applicationProfileEditor } from './application-profile.js';
 import { resumeEditor } from './resume-editor.js';
-import { browserConnection, extensionMessage } from './browser-connection.js';
+import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
 import { api } from './api.js';
 
 const setupKey='profile-onboarding';
@@ -122,7 +122,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
 
 // First-time Apply is a tutorial, not another full application manager.
 // Connected, or paired and briefly reconnecting: either is enough to continue.
-const chromeReady=s=>Boolean(s.installed&&s.compatible&&s.hasPanel&&(s.online||s.waiting));
+const chromeReady=chromeSetupReady;
 export function applyTutorialModal(ctx) {
   const key='apply-tutorial';
   const remember=()=>writeFirstRun(ctx,key,{completed:true});

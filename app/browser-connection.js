@@ -301,3 +301,6 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   return section;
 }
+
+// Setup can proceed during a verified reconnect; actual browser work still checks its own readiness.
+export const chromeSetupReady = s=>Boolean(s.installed&&s.compatible&&s.hasPanel&&(s.online||s.waiting));

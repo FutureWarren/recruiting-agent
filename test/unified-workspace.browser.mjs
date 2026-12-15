@@ -340,17 +340,23 @@ test('guided Outreach cannot create first research before the compatible extensi
     const {outreachFirstRun}=await import('/app/outreach-first-run.js');
     document.getElementById('root').append(await outreachFirstRun(window.testContext,{guided:true}));
   });
+  await f.page.getByRole('heading',{name:'Connect Orbit for Chrome'}).waitFor();
+  const connectNext=f.page.getByRole('button',{name:'Continue',exact:true});
+  assert.equal(await connectNext.isDisabled(),true);
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
+  installed=true;online=true;
+  await f.page.getByRole('button',{name:'Check again'}).click();
+  await connectNext.click();
   await f.page.getByLabel('Your name',{exact:true}).fill('Alex');
   await f.page.getByRole('button',{name:'Continue',exact:true}).click();
   await f.page.getByLabel('Your university').fill('Example University');
   await f.page.getByRole('button',{name:'Continue',exact:true}).click();
   await f.page.getByRole('button',{name:'Technology',exact:true}).click();
   const start=f.page.getByRole('button',{name:'Start research',exact:true});
-  await start.waitFor();assert.equal(await start.isDisabled(),true);
+  await start.waitFor();
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
-  installed=true;online=true;
-  await f.page.getByRole('button',{name:'Check again'}).click();
-  // The confirmed installation/connection now starts research automatically.
+  // A real connection is necessary, but never creates a task without the final click.
+  await start.click();
   await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
   assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[{type:'orbit-research-window',accountId:'owner'}]);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
@@ -390,3 +396,33 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
   assert.equal(await f.page.locator('dialog[open]').count(),0);
   assert.equal(f.requests.filter(r=>r.method==='POST').length,0);
 });
+
+for(const choice of ['Auto Apply','Cold Emailing']){
+  test('unified onboarding permits reconnecting and routes to '+choice,async t=>{
+    let status='Stopped';
+    const f=await fixture(t,call=>({json:call.path==='/api/extension-beta/state'?{status,releaseId}: {}}));
+    const messages=[];
+    await f.page.exposeFunction('unifiedBridge',message=>{
+      messages.push(message);
+      return message.type==='orbit-installed-ping'?{installed:true,extensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1}}:{};
+    });
+    await f.page.evaluate(async()=>{
+      window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.unifiedBridge(message).then(done);}}});
+      const {unifiedOnboarding}=await import('/app/unified-onboarding.js');
+      const modal=unifiedOnboarding(window.testContext);
+      document.getElementById('root').append(modal.dialog);modal.show();
+    });
+    const next=f.page.getByRole('button',{name:'Continue',exact:true});
+    await next.waitFor();assert.equal(await next.isDisabled(),true);
+    status='Reconnecting';
+    await f.page.getByRole('button',{name:'Check again'}).click();
+    await next.click();
+    await f.page.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+    await f.page.getByRole('button',{name:/Auto Apply/}).waitFor();
+    await f.page.getByRole('button',{name:/Cold Emailing/}).waitFor();
+    await f.page.getByRole('button',{name:new RegExp(choice)}).click();
+    await f.page.waitForURL(url=>url.hash===(choice==='Auto Apply'?'#auto-apply':'#setup/outreach'));
+    assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,0);
+    assert.equal(messages.some(m=>m.type==='orbit-application-profile-sync'),false);
+  });
+}
