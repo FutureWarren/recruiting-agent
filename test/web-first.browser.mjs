@@ -214,7 +214,7 @@ test('running task survives product navigation; More options is keyboard accessi
       latestResult:{status:'matched',email:'latest@example.test',name:'Private Example'},
       events:[{type:'search',timestamp:now(),message:'Found private@example.test'}],
       draft:{recipient:'draft@example.test',body:'Confidential text'}};
-    let stopCalls=0,detailReads=0,additionalTasks=[];
+    let stopCalls=0,detailReads=0,additionalTasks=[],olderReads=0;
     await page.addInitScript(token=>{
       sessionStorage.setItem('orbit.web.session.v1',token);
       localStorage.setItem('orbit.web.first-run.test-owner.apply-tutorial',JSON.stringify({completed:true}));
@@ -228,9 +228,8 @@ test('running task survives product navigation; More options is keyboard accessi
       if(path==='/api/me')return reply({account:{email:'owner@example.test',credits:{remaining:100}}});
       if(path==='/api/workspace/profile')return reply({profile:{name:'Fixture',goal:'',savedGoals:[]},firstRunEligible:false});
       if(path==='/api/workspace/tasks'&&request.method()==='GET'){
-        return new URL(request.url()).searchParams.has('before')
-          ? reply({tasks:additionalTasks})
-          : reply({tasks:[task],nextCursor:additionalTasks.length?'fixture-older':null});
+        if(new URL(request.url()).searchParams.has('before')){olderReads++;return reply({tasks:[]});}
+        return reply({tasks:[task,...additionalTasks],nextCursor:'fixture-older'});
       }
       if(path==='/api/workspace/tasks/'+taskId+'/outreach')return reply({drafts:[]});
       if(path==='/api/workspace/tasks/'+taskId&&request.method()==='GET'){
@@ -249,6 +248,7 @@ test('running task survives product navigation; More options is keyboard accessi
     const nav=page.getByRole('navigation',{name:'Workspace tools'});
     const running=page.getByRole('link',{name:'1 running',exact:true});
     await running.waitFor();
+    assert.equal(olderReads,0,'Active watcher requests only page one');
     assert.equal(await running.getAttribute('href'),'#task/'+taskId);
     await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     const strip=page.getByRole('region',{name:'Running tasks',exact:true});
@@ -292,8 +292,14 @@ test('running task survives product navigation; More options is keyboard accessi
     assert.equal(await more.getAttribute('aria-expanded'),'false');
     assert.equal(await more.evaluate(node=>node===document.activeElement),true);
     await more.click();
-    await page.getByRole('heading',{name:'Searching',exact:true}).click();
+    const heading=page.getByRole('heading',{name:'Searching',exact:true});
+    const headingBox=await heading.boundingBox(),openMenuBox=await menu.boundingBox(),buttonBox=await more.boundingBox();
+    assert.ok(openMenuBox.y>=buttonBox.y+buttonBox.height,'Menu is below its trigger');
+    assert.ok(openMenuBox.y+openMenuBox.height<=headingBox.y,'Menu never overlays the title');
+    await heading.click();
     await menu.waitFor({state:'hidden'});
+    assert.equal(new URL(page.url()).hash,'#task/'+taskId,'Outside click does not navigate');
+    assert.equal(stopCalls,0);
     await more.click();await menu.getByRole('menuitem',{name:'Agent console'}).click();
     const consolePanel=page.getByRole('region',{name:'Agent console',exact:true});
     await consolePanel.getByRole('heading',{name:'Event timeline'}).waitFor();
@@ -312,16 +318,19 @@ test('running task survives product navigation; More options is keyboard accessi
     assert.equal(report.task.peopleCount,1);
     assert.ok(detailReads>beforeExport,'Export requests fresh task data');
     assert.doesNotMatch(raw,/@|Private Example|Confidential text|example\.test/);
-    await more.click();await menu.getByRole('menuitem',{name:'End task'}).click();
+    const visibleStop=page.getByRole('button',{name:'Stop',exact:true});
+    await visibleStop.waitFor();await visibleStop.click();
     const dialog=page.getByRole('dialog',{name:'End this task?'});
     await dialog.waitFor();assert.match(await dialog.innerText(),/drafts already created will be kept/);
     assert.equal(stopCalls,0);
     await dialog.getByRole('button',{name:'Keep working'}).click();
     await dialog.waitFor({state:'hidden'});assert.equal(stopCalls,0);
+    assert.equal(await visibleStop.evaluate(node=>node===document.activeElement),true);
     await more.click();await menu.getByRole('menuitem',{name:'End task'}).click();
     await dialog.getByRole('button',{name:'End task',exact:true}).click();
     await page.getByRole('heading',{name:'Stopped',exact:true}).waitFor();
     assert.equal(stopCalls,1);
+    await visibleStop.waitFor({state:'hidden'});
     await running.waitFor({state:'hidden'});
     const footer=page.locator('.task-end-footer');
     await footer.getByRole('button',{name:'New task'}).waitFor();
