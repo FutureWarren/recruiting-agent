@@ -121,6 +121,8 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
 }
 
 // First-time Apply is a tutorial, not another full application manager.
+// Connected, or paired and briefly reconnecting: either is enough to continue.
+const chromeReady=s=>Boolean(s.installed&&s.compatible&&s.hasPanel&&(s.online||s.waiting));
 export function applyTutorialModal(ctx) {
   const key='apply-tutorial';
   const remember=()=>writeFirstRun(ctx,key,{completed:true});
@@ -136,7 +138,7 @@ export function applyTutorialModal(ctx) {
     const progress=el('p',{class:'setup-modal-progress'},'Step '+(step+1)+' of '+steps.length);
     const body=[progress];
     if(step===0){
-      connectionPanel??=browserConnection(modal.ctx,{product:'auto-apply',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;if(step===0)next.disabled=!(state.installed&&state.compatible&&state.online&&state.hasPanel);}});
+      connectionPanel??=browserConnection(modal.ctx,{product:'auto-apply',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;if(step===0)next.disabled=!(chromeReady(state));}});
       body.push(connectionPanel);
     }
     if(step===1){
@@ -155,11 +157,11 @@ export function applyTutorialModal(ctx) {
     if(step===3)body.push(el('p',{class:'muted'},'If Orbit is not pinned, open the puzzle-piece menu and choose Orbit.'),link('Need to connect Chrome?','#settings/auto-apply/chrome'));
     if(step===4)body.push(el('p',{class:'muted'},'Orbit may ask for missing information. You always control the final Submit.'),link('Manage your profile','#profile'));
     modal.content.replaceChildren(...body);
-    back.hidden=step===0;next.disabled=step===0&&!(chromeState.installed&&chromeState.compatible&&chromeState.online&&chromeState.hasPanel);next.textContent=step===steps.length-1?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
+    back.hidden=step===0;next.disabled=step===0&&!(chromeReady(chromeState));next.textContent=step===steps.length-1?'Got it':'Continue';modal.footer.replaceChildren(back,later,next);
   }
   back.onclick=()=>{if(step>0){step--;render();}};
   next.onclick=async()=>{
-    if(step===0 && !(chromeState.installed&&chromeState.compatible&&chromeState.online&&chromeState.hasPanel))return;
+    if(step===0 && !(chromeReady(chromeState)))return;
     if(step===1){
       next.disabled=true;readinessStatus.textContent='Checking your saved setup…';
       try{const account=await api('/api/workspace/application-profile',{signal:modal.ctx.signal});

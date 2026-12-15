@@ -1,3 +1,4 @@
+import { releaseAccepted } from './release-compat.js';
 import { api } from './api.js';
 import { el } from './ui.js';
 import { notifyStoreExtension } from './chrome-account.js';
@@ -130,7 +131,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     try{
       const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
       if(ctx.signal.aborted)return;
-      if(result.version!==snapshot.version || (ctx.config.releaseId && result.releaseId!==ctx.config.releaseId))
+      if(result.version!==snapshot.version || (ctx.config.releaseId && !releaseAccepted(ctx.config,result.releaseId)))
         throw Error('Orbit has different saved details or needs an update. Reload and reconnect Chrome.');
       say('Ready in Chrome. Open Orbit → Profile to review and save.');
     }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
@@ -141,7 +142,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     try{
       const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version,true);
       if(ctx.signal.aborted)return;
-      if(result.version!==snapshot.version || (ctx.config.releaseId && result.releaseId!==ctx.config.releaseId))
+      if(result.version!==snapshot.version || (ctx.config.releaseId && !releaseAccepted(ctx.config,result.releaseId)))
         throw Error('Orbit needs an update. Reload and reconnect Chrome.');
       say('Continue setup in the Chrome tab. You can come back here anytime.');
     }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
