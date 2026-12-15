@@ -540,7 +540,6 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const application=jobTask(ctx,task,async()=>{const response=await api(path,{signal:ctx.signal});await render(response.task,response);});
       chrome.update(task,payload,application.querySelector('.job-card'));
       container.replaceChildren(chrome.toolbar,application,chrome.consolePanel,chrome.footer);
-      window.dispatchEvent(new Event('orbit:task-progress'));
       if(task.kind==='web_application' && task.stage==='needs_input' && ctx.config.extensionId)
         container.querySelector('.job-card')?.prepend(browserStatus);
       schedulePoll();
@@ -584,6 +583,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     for (const [verb,label,states] of [
       ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
     ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
+    controls.append(chrome.stopButton);
     if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
     if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
     if(controls.childElementCount)info.append(controls);
@@ -602,7 +602,6 @@ export async function taskView(ctx, id, verifiedTask=null) {
     currentVersion=versionOf(task); currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
-    window.dispatchEvent(new Event('orbit:task-progress'));
     schedulePoll();
   };
   // A linked email can progress after the employer has confirmed the application.
