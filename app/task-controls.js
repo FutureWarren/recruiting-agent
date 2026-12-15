@@ -49,7 +49,7 @@ export function watchActiveTasks(signal,nav,host) {
         el('strong',{class:'active-task-goal',title:task.goal || 'Untitled task'},task.goal || 'Untitled task'),
         el('span',{class:'task-status','data-state':task.status},activeLabels[task.status]),
         el('span',{class:'active-task-progress'},progressText(task)))),
-      tasks.length>3?link('View all in Task history','#history','active-task-history'):null);
+      ...(tasks.length?[link('View all in Task history','#history','active-task-history')]:[]));
     if(focused)[...section.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
   }
   async function refresh(){
@@ -170,7 +170,7 @@ function consoleContent(task,payload){
 }
 
 // A single menu/dialog per task route; listeners are removed by the route signal.
-export function taskControls(ctx,id,container,render){
+export function taskControls(ctx,id,render){
   const {signal}=ctx;
   let task,resultSection,menuOpen=false,stopping=false;
   const toolbar=el('header',{class:'task-option-toolbar'});
@@ -263,7 +263,7 @@ export function taskControls(ctx,id,container,render){
       consolePanel.replaceChildren(...consoleContent(task,payload));
       const terminal=['completed','stopped','failed'].includes(task.status);
       footer.hidden=!terminal;
-      footer.replaceChildren(action('New task',newTask),task.people?.length?action('See people',()=>focusSection(resultSection),true):null);
+      footer.replaceChildren(action('New task',newTask),...(task.people?.length?[action('See people',()=>focusSection(resultSection),true)]:[]));
     }
   };
 }
