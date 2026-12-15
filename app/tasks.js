@@ -2,6 +2,7 @@ import { releaseAccepted } from './release-compat.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
+import { taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun, writeFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
@@ -492,6 +493,7 @@ async function resultView(person, draft, task, ctx) {
 export async function taskView(ctx, id, verifiedTask=null) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
+  const chrome=taskControls(ctx,id,(...args)=>render(...args));
   let timer,refreshing=false,currentVersion,currentStatus,preparing;
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
   let checkingBrowser=false, lastBrowserCheck=0;
@@ -522,7 +524,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     if(!ctx.signal.aborted && !timer && !refreshing && (preparing || !['completed','stopped','failed'].includes(currentStatus)))
       timer=setTimeout(poll,2500);
   }
-  const render = async task => {
+  const render = async (task,payload=null) => {
     if(ctx.signal.aborted)return;
     ctx.rememberTask?.(task);
     if(task.kind==='web_job_search'){
@@ -535,7 +537,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
     if(applicationTask){
       currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
       container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input','manual_submit'].includes(task.stage)?'Action needed':statusText(task);
-      container.replaceChildren(jobTask(ctx,task,async()=>render((await api(path,{signal:ctx.signal})).task)));
+      const application=jobTask(ctx,task,async()=>{const response=await api(path,{signal:ctx.signal});await render(response.task,response);});
+      chrome.update(task,payload,application.querySelector('.job-card'));
+      container.replaceChildren(chrome.toolbar,application,chrome.consolePanel,chrome.footer);
+      window.dispatchEvent(new Event('orbit:task-progress'));
       if(task.kind==='web_application' && task.stage==='needs_input' && ctx.config.extensionId)
         container.querySelector('.job-card')?.prepend(browserStatus);
       schedulePoll();
@@ -577,8 +582,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       },true));
     }
     for (const [verb,label,states] of [
-      ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']],
-      ['stop','Stop',['queued','running','paused_user','paused_browser','paused_attention']]
+      ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
     ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
     if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
     if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
@@ -592,10 +596,13 @@ export async function taskView(ctx, id, verifiedTask=null) {
       el('header',{class:'native-people-title'},el('h2',{},'People found'),el('span',{},String(people.length))),
       ...(people.length ? people : [muted(task.status==='completed' ? 'No matching profiles were returned.' : 'Confirmed profiles will appear here.')]));
     const back=task.sourceApplicationId ? link('Back to application','#task/'+task.sourceApplicationId,'task-history-link') : link('← Task history','#history','task-history-link');
-    container.replaceChildren(el('div',{class:'native-run-main'},back,info),results,platformGuide(task.id,'outreach',2));
+    if(ctx.signal.aborted)return;
+    chrome.update(task,payload,results);
+    container.replaceChildren(chrome.toolbar,el('div',{class:'native-run-main'},back,info),results,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
     currentVersion=versionOf(task); currentStatus=task.status;
     preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
     if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
+    window.dispatchEvent(new Event('orbit:task-progress'));
     schedulePoll();
   };
   // A linked email can progress after the employer has confirmed the application.
@@ -604,17 +611,19 @@ export async function taskView(ctx, id, verifiedTask=null) {
     timer=undefined;
     if(ctx.signal.aborted || !container.isConnected)return;
     refreshing=true;
+    const versionAtStart=currentVersion;
     if(Date.now()-lastBrowserCheck>9000)void checkBrowser();
     try {
       if(!document.hidden){
-        const {task}=await api(path,{signal:ctx.signal});
-        if(!ctx.signal.aborted && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]')))await render(task);
+        const payload=await api(path,{signal:ctx.signal}),task=payload.task;
+        if(!ctx.signal.aborted && !chrome.isInteracting() && currentVersion===versionAtStart && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]')))await render(task,payload);
       }
     }catch(error){if(!ctx.signal.aborted)announce('Progress refresh failed. Retrying when connected.',true);}
     finally{refreshing=false;schedulePoll();}
   }
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
-  await render(verifiedTask || (await api(path,{signal:ctx.signal})).task);
+  const payload=verifiedTask?{task:verifiedTask}:await api(path,{signal:ctx.signal});
+  await render(payload.task,payload);
   requestAnimationFrame(checkBrowser);
   return container;
 }
