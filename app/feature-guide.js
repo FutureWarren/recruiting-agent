@@ -13,7 +13,7 @@ export const featureGuides=Object.freeze({
     {target:'.outreach-history h2',title:'Reuse a favorite',body:'Find prompts you have saved.'}]},
   task:{label:'Task progress',steps:[
     {target:'.task-progress',title:'Watch Orbit work',body:'See your status and results in real time.'},
-    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause or resume your task. Open More options to end it.'},
+    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause, resume or stop your Outreach task. More options has additional controls.'},
     {target:'.person-actions, .task-progress',title:'Build your network',body:'Save relevant people to Contacts.'}]},
   profile:{label:'Profile',steps:[
     {target:'.profile-hero',title:'Make Orbit yours',body:'Keep your profile and goals up to date.'},
