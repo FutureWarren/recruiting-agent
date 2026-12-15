@@ -377,7 +377,7 @@ async function route() {
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
       if(signal.aborted)return;
     }
-    if(!modal && self===top && name==='auto-apply' && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
+    // Auto Apply setup is opt-in: only the explicit setup action below opens its tutorial.
     const tutorial=content.querySelector('[data-apply-tutorial]');
     if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
     if(modal){main.append(modal.dialog);modal.show();}

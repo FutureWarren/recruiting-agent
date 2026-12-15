@@ -12,7 +12,7 @@ export function chromeInstallGuide({storeUrl=null,downloadUrl=null}={}) {
     el('li',{},'Open ',el('code',{},'chrome://extensions'),' in Chrome. Turn on Developer mode.'),
     el('li',{},'Choose Load unpacked and select the folder containing manifest.json.'),
     el('li',{},'Return here. Orbit will check for the extension.'))):null;
-  root.append(el('div',{class:'chrome-install-heading'},el('span',{class:'chrome-install-orb','aria-hidden':'true'}),el('div',{},el('h3',{},'Get Orbit for Chrome'),el('p',{},'Install once. Use it for every application.'))),steps,primary,manual,status);
+  root.append(el('div',{class:'chrome-install-heading'},el('span',{class:'chrome-install-orb','aria-hidden':'true'}),el('div',{},el('h3',{},'Get Orbit for Chrome'),el('p',{},'Install once. Use Orbit for outreach and applications.'))),steps,primary,manual,status);
   function update({installed=false,compatible=true,online=false,checking=false,started=false}={}){
     const phase=checking?'checking':installed&&!compatible?'update':installed&&online?'connected':installed?'connect':started?'installing':'install';
     root.dataset.phase=phase;

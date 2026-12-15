@@ -329,7 +329,7 @@ async function resultView(person, draft, task, ctx) {
     result.append(withheldNotice(),networkAction);
     return result;
   }
-  const review = el('details',{class:'review result-review'});
+  const review = el('details',{class:'review result-review',open:Boolean(task.firstResearch && matched)});
   const address=el('div',{class:'review-address'},
     el('div',{class:'review-fields'},field('Company',company),field('Recipient email',recipient)),
     muted('Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.'));
@@ -551,7 +551,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       stage && task.status!=='completed'?el('p',{class:'task-stage'},stage):null);
     const controls=el('div',{class:'actions'});
     if(firstResult) {
-      if(task.people?.length)info.append(muted('Their education lists '+task.firstResearch.school+'. Review their current role to check your interest in '+task.firstResearch.industry+'.'));
+      if(task.people?.length)info.append(muted('Their education lists '+task.firstResearch.school+'. Review their current role, then prepare a personalized email if they match your interest in '+task.firstResearch.industry+'.'));
       else controls.append(link('Try another research task','#setup/outreach','primary'));
       controls.append(link('Finish for now','#outreach','secondary'));
     }
