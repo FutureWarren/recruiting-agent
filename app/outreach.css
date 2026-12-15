@@ -186,10 +186,10 @@
 .active-task-row .task-status,.active-task-progress{white-space:nowrap;font-size:11px}
 .active-task-progress{color:var(--ink-2)}
 .active-task-history{display:inline-block;font-size:12px;margin:7px 7px 0}
-.task-option-toolbar{grid-column:1/-1;min-width:0;display:flex;justify-content:flex-end;position:relative;padding:8px clamp(14px,2.6vw,32px);border-bottom:1px solid var(--border);background:var(--surface)}
+.task-option-toolbar{grid-column:1/-1;min-width:0;display:grid;justify-items:end;align-content:start;align-self:start;gap:6px;position:relative;padding:8px clamp(14px,2.6vw,32px);border-bottom:1px solid var(--border);background:var(--surface)}
 .task-option-trigger{border:1px solid var(--border);background:var(--surface);color:var(--ink);border-radius:8px;width:36px;height:34px;font-size:23px;line-height:1;cursor:pointer}
 .task-option-trigger:hover{background:var(--surface-2)}
-.task-option-menu{position:absolute;right:clamp(14px,2.6vw,32px);top:calc(100% - 2px);z-index:10;display:grid;gap:2px;width:min(230px,calc(100% - 28px));padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg)}
+.task-option-menu{position:static;display:grid;gap:2px;width:min(230px,100%);box-sizing:border-box;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg)}
 .task-option-menu button{min-width:0;border:0;background:none;padding:10px 12px;color:var(--ink);font-size:13px;text-align:left;border-radius:6px;cursor:pointer}
 .task-option-menu button:hover,.task-option-menu button:focus-visible{background:var(--surface-2)}
 .task-option-menu button:nth-child(4){color:var(--danger,#b42318)}
@@ -207,4 +207,6 @@
 .task-end-dialog .task-end-destructive{background:#b42318;color:#fff;border-color:#b42318}
 .task-end-error{color:var(--danger,#b42318)!important}
 .outreach-task[data-product="auto-apply"] .job-work{grid-column:1/-1;width:100%;min-width:0}
-@media(max-width:480px){.active-task-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.active-task-goal{grid-column:1/-1}.active-task-row .task-status{justify-self:start}.active-task-progress{justify-self:end}.task-option-menu{max-width:calc(100% - 28px)}}
+@media(max-width:480px){.active-task-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.active-task-goal{grid-column:1/-1}.active-task-row .task-status{justify-self:start}.active-task-progress{justify-self:end}.task-option-menu{max-width:100%}}
+
+.outreach-task:has(.task-option-toolbar){align-content:start}
