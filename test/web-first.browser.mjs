@@ -214,7 +214,7 @@ test('running task survives product navigation; More options is keyboard accessi
       latestResult:{status:'matched',email:'latest@example.test',name:'Private Example'},
       events:[{type:'search',timestamp:now(),message:'Found private@example.test'}],
       draft:{recipient:'draft@example.test',body:'Confidential text'}};
-    let stopCalls=0,detailReads=0;
+    let stopCalls=0,detailReads=0,additionalTasks=[];
     await page.addInitScript(token=>{
       sessionStorage.setItem('orbit.web.session.v1',token);
       localStorage.setItem('orbit.web.first-run.test-owner.apply-tutorial',JSON.stringify({completed:true}));
@@ -227,7 +227,11 @@ test('running task survives product navigation; More options is keyboard accessi
       if(path==='/api/auth/config')return reply({accountsEnabled:true});
       if(path==='/api/me')return reply({account:{email:'owner@example.test',credits:{remaining:100}}});
       if(path==='/api/workspace/profile')return reply({profile:{name:'Fixture',goal:'',savedGoals:[]},firstRunEligible:false});
-      if(path==='/api/workspace/tasks'&&request.method()==='GET')return reply({tasks:[task]});
+      if(path==='/api/workspace/tasks'&&request.method()==='GET'){
+        return new URL(request.url()).searchParams.has('before')
+          ? reply({tasks:additionalTasks})
+          : reply({tasks:[task],nextCursor:additionalTasks.length?'fixture-older':null});
+      }
       if(path==='/api/workspace/tasks/'+taskId+'/outreach')return reply({drafts:[]});
       if(path==='/api/workspace/tasks/'+taskId&&request.method()==='GET'){
         detailReads++;return reply({task,events:task.events,mailbox:'owner@example.test'});
@@ -258,9 +262,20 @@ test('running task survives product navigation; More options is keyboard accessi
     await row.click();
     await page.waitForURL(url=>url.hash==='#task/'+taskId);
     await more.waitFor();
+    additionalTasks=['queued','paused_user','paused_browser','paused_attention'].map((status,index)=>({
+      id:'12000000-0000-4000-8000-00000000000'+(index+1),kind:'web_application',
+      goal:'Other task '+(index+1),status,peopleCount:0
+    }));
     await nav.getByRole('link',{name:'Auto Apply',exact:true}).click();
     await strip.getByRole('link',{name:/Find a synthetic recruiter/}).waitFor();
-    await running.click();
+    const multiple=page.getByRole('link',{name:'5 running',exact:true});
+    await multiple.waitFor();
+    assert.equal(await strip.locator('.active-task-row').count(),3);
+    assert.match(await strip.innerText(),/Queued/);
+    assert.match(await strip.innerText(),/Paused/);
+    await strip.getByRole('link',{name:'View all in Task history',exact:true}).waitFor();
+    additionalTasks=[];
+    await multiple.click();
     await page.waitForURL(url=>url.hash==='#task/'+taskId);
     await more.waitFor();
     const menu=page.getByRole('menu');
