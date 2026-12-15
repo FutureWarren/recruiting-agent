@@ -251,6 +251,7 @@ export function taskControls(ctx,id,render){
       if(payload.task?.id!==id || payload.task.status!=='stopped')throw Error('Orbit could not confirm that this task stopped. Please try again.');
       dialog.close();
       await render(payload.task,payload);
+      window.dispatchEvent(new Event('orbit:task-progress'));
     }catch(e){
       if(!signal.aborted){
         if(dialog.open)error.textContent=e.message;
