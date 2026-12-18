@@ -1,3 +1,4 @@
+import { buildGoalEmailRequest } from './goal-email-preview.js';
 import { releaseAccepted } from './release-compat.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
@@ -50,7 +51,7 @@ function readEditor(key) {
 
 export async function outreachPage(ctx) {
   const {owner,config,profile,signal}=ctx;
-  const recent=await recentTasks(ctx,task=>!task.kind || task.kind==='web_people_search');
+  const recent=await recentTasks(ctx,task=>!task.kind || ['web_people_search','web_goal'].includes(task.kind));
   const oldKey='orbit.web.pending-task.'+owner;
   const key=oldKey+'.cold-email';
   const editorKey='orbit.web.cold-email-editor.'+owner;
@@ -67,7 +68,7 @@ export async function outreachPage(ctx) {
   let plan=sameGoal?.planSignature && Array.isArray(sameGoal.qualificationCriteria) && sameGoal.query
     ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature}
     : null;
-  const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:500,rows:3,
+  const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:config.goalEmailEnabled?8000:500,rows:3,
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
   const keywords=input(sameGoal?.query || (!restored?savedApplication?.query:'') || '',{maxlength:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
@@ -78,6 +79,21 @@ export async function outreachPage(ctx) {
   const form=el('form',{class:'native-task-editor'},
     el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal));
   const settings=el('div',{class:'native-task-settings'});
+  // The preview is a separate opt-in. Existing searches and saved tasks retain
+  // their stable route and review behavior when the server flag is off.
+  const unified=el('input',{type:'checkbox',checked:Boolean(sameGoal?.unified)});
+  const delivery=el('select',{'aria-label':'Email delivery'},
+    el('option',{value:'draft'},'Save Gmail drafts'),
+    el('option',{value:'send',disabled:!config.goalEmailSendEnabled},'Send emails'),
+    el('option',{value:'research'},'Research / other browser action'));
+  if(['draft','send','research'].includes(sameGoal?.delivery))delivery.value=sameGoal.delivery;
+  const target=input(String(sameGoal?.targetCount || 1),{type:'number',min:1,max:20,step:1,'aria-label':'Maximum recipients'});
+  const targetField=field('Number of recipients',target);
+  const previewFields=el('div',{class:'outreach-option'},field('Email delivery',delivery),targetField,
+    muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. Automatic sending is not enabled in this preview. A newly obtained email costs 3 credits; a confirmed Gmail draft costs 5 credits.'));
+  if(config.goalEmailEnabled)settings.append(el('div',{class:'outreach-option'},
+    el('label',{class:'check'},unified,'Use Action Mode + Cold Email (preview)'),previewFields));
+
   const queryDetails=el('details',{class:'search-terms'},el('summary',{},'LinkedIn search terms'),field('Search terms',keywords),
     muted(config.plannerEnabled?'Use suggested terms to verify profiles against your goal, or enter keywords to review people yourself. Searches run in your authorized LinkedIn tab.'
       :'Enter keywords to search your authorized LinkedIn tab for people to review.'),planPreview);
@@ -117,6 +133,20 @@ export async function outreachPage(ctx) {
     finally{reminderOpen=false;}
   }
   function renderForm() {
+    const preview=config.goalEmailEnabled&&unified.checked;
+    previewFields.hidden=!preview;
+    delivery.disabled=target.disabled=submitting||!preview;
+    targetField.hidden=delivery.value==='research';
+    goal.maxLength=preview?8000:500;
+    queryDetails.hidden=preview;legacyOption.hidden=preview;
+    keywords.required=!preview&&!config.plannerEnabled;
+    if(preview) {
+      prepare.disabled=true;submitLabel.textContent='Run Action Mode';
+      submit.disabled=saveGoal.disabled=submitting||!goal.value.trim();
+      goal.readOnly=keywords.readOnly=submitting;unified.disabled=submitting;
+      return;
+    }
+    unified.disabled=submitting;
     prepare.disabled=submitting || !config.outreachPreparationEnabled || (!config.plannerEnabled && !plan);
     if(!submitting && prepare.disabled)prepare.checked=false;
     submitLabel.textContent=prepare.checked?'Find a match and draft an email':'Find people';
@@ -127,7 +157,7 @@ export async function outreachPage(ctx) {
       : plan ? 'Add a role, employer, school or location to your goal to verify a match.' : '';
   }
   function rememberEditor() {
-    writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,
+    writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,unified:unified.checked,delivery:delivery.value,targetCount:Number(target.value),
       ...(plan?{qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature}:{})});
   }
   async function preparePlan(value) {
@@ -144,23 +174,36 @@ export async function outreachPage(ctx) {
     revision++;plan=null;renderForm();rememberEditor();
   });
   prepare.addEventListener('change',()=>{renderForm();rememberEditor();});
+  for(const control of [unified,delivery,target])control.addEventListener('change',()=>{renderForm();rememberEditor();});
   if(config.plannerEnabled)queryDetails.append(action('Suggest terms from goal',async()=>{
     if(!submitting && goal.reportValidity())await preparePlan(goal.value.trim());
   },true));
   settings.append(queryDetails);
-  if(canPrepare)settings.append(el('div',{class:'outreach-option'},
+  const legacyOption=canPrepare?el('div',{class:'outreach-option'},
     el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
-    el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.')));
-  else settings.append(muted('You can review the people found and prepare outreach from their results.'));
+    el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.')):muted('You can review the people found and prepare outreach from their results.');
+  settings.append(legacyOption);
   if(!profile?.name || !profile?.goal)settings.append(link('Add your background →','#profile'));
   form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submit.disabled || reminderOpen)return;
-    if(!await offerProfileReminder() || signal.aborted || submit.disabled)return;
+    if(!(config.goalEmailEnabled&&unified.checked)&&!await offerProfileReminder())return;
+    if(signal.aborted || submit.disabled)return;
     const value=goal.value.trim();
     submitting=true;renderForm();
     try {
+      if(config.goalEmailEnabled&&unified.checked){
+        const previewKey=key+'.goal';
+        const body=buildGoalEmailRequest({goal:value,mode:delivery.value,count:Number(target.value),
+          sendEnabled:Boolean(config.goalEmailSendEnabled),prior:readEditor(previewKey),newId:()=>crypto.randomUUID()});
+        sessionStorage.setItem(previewKey,JSON.stringify(body));
+        const {task}=await api('/api/workspace/goal-tasks',{method:'POST',body});
+        if(signal.aborted)return;
+        sessionStorage.removeItem(previewKey);clearComposer(editorKey);clearApplicationHandoff(owner);
+        location.hash='task/'+encodeURIComponent(task.id);
+        return;
+      }
       if(!keywords.value.trim() && config.plannerEnabled) {
         try {await preparePlan(value);}
         catch(error){queryDetails.open=true;keywords.focus();throw Error('Enter LinkedIn search terms to continue. '+error.message);}
@@ -215,7 +258,7 @@ export async function outreachPage(ctx) {
       restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
         goal.value=savedApplication.goal;keywords.value=savedApplication.query;plan=null;prepare.checked=false;rememberEditor();renderForm();goal.focus();
       },true):null):null,
-    choices,form,el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),
+    choices,form,el('p',{class:'native-task-assurance'},config.goalEmailEnabled?'Standard Outreach requests review. The preview uses the delivery and count you select.':'You’ll review outreach before Orbit creates a Gmail draft.'),
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity);
 }
@@ -544,6 +587,50 @@ export async function taskView(ctx, id, verifiedTask=null) {
         container.querySelector('.job-card')?.prepend(browserStatus);
       schedulePoll();
       return;
+    }
+    if(task.kind==='web_goal'){
+      currentVersion=versionOf(task);currentStatus=task.status;preparing=false;
+      container.dataset.orbitState=statusText(task);
+      const state=task.agentState||{},email=task.goalContract?.emailDelivery,receipts=state.emailOutcomes||[];
+      const confirmed=receipts.filter(r=>r.status===(email?.mode==='send'?'sent':'draft_saved')).length;
+      const pending=task.pendingBrowserAction;
+      const progress=el('section',{class:'task-progress','aria-label':'Action Mode progress'},
+        nativeOrb(118,task.status==='running'?'working':task.status==='completed'?'success':'waiting'),
+        el('h1',{},statusText(task)),el('h2',{class:'native-run-goal'},task.goal),
+        email?el('p',{role:'status'},confirmed+' / '+email.targetCount+' '+(email.mode==='send'?'emails sent':'Gmail drafts confirmed')):null,
+        state.summary?muted(state.summary):null,task.errorCode?muted(task.errorCode.replaceAll('_',' ')):null);
+      if(pending?.status==='pending'){
+        const proposal=pending.proposal;
+        const decide=async decision=>{
+          await api('/api/workspace/goal-tasks/'+encodeURIComponent(id)+'/approve',{method:'POST',body:{actionId:pending.actionId,goalRevision:pending.goalRevision,decision}});
+          await render((await api(path,{signal:ctx.signal})).task);
+        };
+        progress.append(el('section',{class:'card'},el('h3',{},'Browser action needs review'),
+          muted((proposal?.action?.kind||'Action')+' · '+(proposal?.target?.name||'Selected control')),
+          el('p',{},proposal?.url||''),proposal?.action?.value?el('p',{},proposal.action.value):null,
+          el('div',{class:'actions'},action('Reject',()=>decide('reject'),true),task.goalContract?.permission==='send_authorized'?action('Approve',()=>decide('approve')):null)));
+      }
+      if(task.status==='paused_browser')progress.append(el('p',{},'Connect Chrome and authorize the tab you want Orbit to use.'),browserStatus);
+      const list=el('section',{class:'native-people','aria-label':'Email receipts'},el('h2',{},'Email results'));
+      if(email){
+        const {drafts=[]}=await api(path+'/outreach',{signal:ctx.signal}).catch(()=>({drafts:[]}));
+        for(const person of task.people||[]){
+          const result=receipts.find(r=>r.profileUrl===person.profileUrl);
+          const draft=drafts.find(d=>d.profileUrl===person.profileUrl);
+          const item=el('article',{class:'card'},el('strong',{},person.name),muted([person.title,person.company].filter(Boolean).join(' · ')),
+            el('p',{},(result?.status||'processing').replaceAll('_',' ')),result?.reason?muted(result.reason.replaceAll('_',' ')):null);
+          if(person.sourceUrl)item.append(el('a',{href:person.sourceUrl,target:'_blank',rel:'noopener noreferrer'},'Research source'));
+          if(draft)item.append(el('details',{},el('summary',{},'View email'),el('p',{},draft.recipient),el('strong',{},draft.subject),el('p',{class:'email-body'},draft.body)));
+          list.append(item);
+        }
+        if(!list.querySelector('article'))list.append(muted('Results will appear when Orbit verifies a recipient.'));
+      }else{
+        list.append(el('h3',{},'Agent progress'),...(state.history||[]).slice(-10).map(item=>muted(item.summary)));
+      }
+      if(ctx.signal.aborted)return;
+      chrome.update(task,payload,list);
+      container.replaceChildren(chrome.toolbar,progress,list,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
+      schedulePoll();return;
     }
     container.dataset.orbitState=statusText(task);
     const stage=[task.stage,task.errorCode].filter(Boolean).join(' · ').replaceAll('_',' ');

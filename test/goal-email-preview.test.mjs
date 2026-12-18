@@ -1,0 +1,18 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {buildGoalEmailRequest} from '../app/goal-email-preview.js'
+const opts={goal:'Find founders and save Gmail drafts.',mode:'draft',count:3,newId:()=> 'new-id'}
+test('preview carries the original goal and explicit count/draft selection, with no keyword pipeline',()=>{
+  assert.deepEqual(buildGoalEmailRequest(opts),{goal:opts.goal,requestId:'new-id',emailDelivery:{mode:'draft',targetCount:3}})
+})
+test('retry reuses a request ID only for unchanged goal and authority',()=>{
+  const prior={...buildGoalEmailRequest(opts),requestId:'previous'}
+  assert.equal(buildGoalEmailRequest({...opts,prior}).requestId,'previous')
+  assert.equal(buildGoalEmailRequest({...opts,prior,count:4}).requestId,'new-id')
+  assert.equal(buildGoalEmailRequest({...opts,prior,mode:'research'}).requestId,'new-id')
+})
+test('send is gated independently of Gmail permissions; research does not acquire email authority',()=>{
+  assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send'}),/not enabled/)
+  assert.throws(()=>buildGoalEmailRequest({...opts,count:21}),/1 and 20/)
+  assert.equal(buildGoalEmailRequest({...opts,mode:'research'}).emailDelivery,undefined)
+})
