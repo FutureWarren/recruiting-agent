@@ -34,10 +34,10 @@ test('neutral and product links show the same sign-in and open the two sample jo
     await page.route('**/api/auth/config',route=>route.fulfill({json:{
       accountsEnabled:true,linkedinEnabled:true,googleClientId:'fixture'
     }}));
-    for(const [hash,headline] of [['','Your Orbit workspace'],['#jobs','Auto Apply'],['#cold-email','Outreach'],
-      ['#auto-apply','Auto Apply'],['#outreach','Outreach']]) {
+    for(const [hash,headline] of [['','Your next opportunity starts here.'],['#jobs','Prepare your application.'],['#cold-email','Meet the right people.'],
+      ['#auto-apply','Prepare your application.'],['#outreach','Meet the right people.']]) {
       await page.goto(server.base+'/app/'+hash);
-      await page.getByRole('heading',{name:'Log in',exact:true}).waitFor();
+      await page.getByRole('heading',{name:'Log in or create an account',exact:true}).waitFor();
       await page.getByRole('heading',{level:1,name:headline,exact:true}).waitFor();
       const signIn=page.getByRole('button',{name:'Continue with LinkedIn',exact:true});
       const googleSignIn=page.getByRole('button',{name:'Continue with Google',exact:true});
@@ -48,7 +48,10 @@ test('neutral and product links show the same sign-in and open the two sample jo
       assert.equal(await page.locator('orbit-native-demo').count(),0);
       assert.equal(await page.getByRole('link',{name:'Auto Apply',exact:true}).count(),0);
       assert.equal(await page.getByRole('link',{name:'Outreach',exact:true}).count(),0);
-      assert.equal(await page.locator('a[href^="#preview/"]').count(),1);
+      const example = page.getByRole('complementary',{name:'Product example',includeHidden:true});
+      const destination = ['#jobs','#auto-apply'].includes(hash) ? '#preview/jobs' : '#preview/goal';
+      assert.equal(await example.locator('a').getAttribute('href'),destination);
+      assert.equal(await page.locator('a[href^="#preview/"]').count(),2);
       assert.equal(await samples.getAttribute('href'),'#preview/start');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       for(const action of [signIn,googleSignIn,samples]) {
@@ -118,14 +121,16 @@ test('product navigation on mobile preserves separate editors and filters recent
     await prepare.uncheck();
     await apply.click();
     await page.locator('.chrome-applications-primary h1').waitFor();
-    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Set up later',exact:true}).click();
     assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
-    await page.evaluate(()=>{location.hash='jobs';});
-    await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
-    assert.equal(new URL(page.url()).hash,'#jobs');
+    await jobRow.waitFor();assert.equal(await personRow.count(),0);
+    await page.getByRole('link',{name:'Search employer job boards'}).click();
+    await page.getByRole('heading',{name:'Search employer job boards',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#job-search');
     assert.equal(await apply.getAttribute('aria-current'),'page');
     assert.equal(await goal.count(),0);
-    await jobRow.waitFor();assert.equal(await personRow.count(),0);
+    assert.equal(await jobRow.count(),0);
+    assert.equal(await personRow.count(),0);
     assert.equal(await role.inputValue(),'');
     await role.fill('Product analytics');
     await checkMobileNavigation(page);
@@ -135,7 +140,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     await page.reload();
     assert.equal(await goal.inputValue(),edited);
     assert.equal(await prepare.isChecked(),false);
-    await page.goto(server.base+'/app/#jobs');
+    await page.goto(server.base+'/app/#job-search');
     assert.equal(await role.inputValue(),'Product analytics');
     await page.locator('.account-menu summary').click();
     await page.getByRole('link',{name:'Task history',exact:true}).click();
@@ -148,9 +153,9 @@ test('product navigation on mobile preserves separate editors and filters recent
     assert.equal(await prepare.isChecked(),true);
     await apply.click();
     await page.locator('.chrome-applications-primary h1').waitFor();
-    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
+    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Set up later',exact:true}).click();
     assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
-    await page.evaluate(()=>{location.hash='jobs';});
+    await page.getByRole('link',{name:'Search employer job boards'}).click();
     assert.equal(await role.inputValue(),'');
     await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('first'));
     await page.reload();
@@ -198,17 +203,18 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     });
     const page=await ctx.newPage();
     page.setDefaultTimeout(6500);
-    await page.goto(server.base+'/app/#jobs');
+    await page.goto(server.base+'/app/#job-search');
     const apply=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Auto Apply',exact:true});
     const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true});
-    await page.getByRole('heading',{name:'Which role would you like to apply to?',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Search employer job boards',exact:true}).waitFor();
     await page.getByLabel('Job title',{exact:true}).fill('finance intern');
     await page.getByLabel('Location',{exact:true}).fill('New York');
     await page.getByLabel('Number of roles').fill('3');
-    await page.getByLabel('Autofill applications').check();
+    assert.equal(await page.getByLabel('Autofill applications').count(),0);
     assert.equal(requests.filter(r=>r.method!=='GET').length,0);
-    await page.getByRole('button',{name:'Prepare applications'}).click();
-    await page.getByRole('link',{name:'Continue application'}).click();
+    await page.getByRole('button',{name:'Find matching roles'}).click();
+    await page.getByRole('link',{name:/Continue application/}).click();
+    assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.fill')).length,0);
     const approve=page.getByRole('button',{name:'Prepare for my final review'});
     await approve.waitFor();
     assert.equal(await apply.getAttribute('aria-current'),'location');
@@ -234,7 +240,7 @@ test('Auto Apply searches structured roles, confirms a reviewed application and 
     assert.equal(await page.getByRole('link',{name:'Open referral task'}).getAttribute('href'),'#task/'+referral);
     const saved=requests.filter(r=>r.path.endsWith('/operations/jobs.search') && !r.body.previewOnly);
     assert.equal(saved.length,1);assert.deepEqual(saved[0].body.filters,{role:'finance intern',location:'New York',limit:3});
-    assert.equal(saved[0].body.prepareApplications,true);
+    assert.equal(saved[0].body.prepareApplications,false);
     assert.equal(requests.filter(r=>r.path.endsWith('/tasks') && r.method==='POST').length,1);
     assert.ok(!requests.some(r=>r.path.endsWith('/workspace/plan')));
     assert.equal(requests.filter(r=>r.path.endsWith('/operations/application.submit')).length,0);
@@ -322,38 +328,47 @@ test('a pasted Lever posting resumes after a failed request and opens the applic
       if(path==='/api/workspace/tasks')return reply({tasks:[]});
       if(path==='/api/workspace/operations/jobs.search'){
         if(writes.length===1)return route.fulfill({status:503,json:{error:'Try the posting again.'}});
-        return reply({task:{id:searchId},applicationId});
+        return reply({task:{id:searchId}});
+      }
+      if(path==='/api/workspace/tasks/'+searchId)return reply({task:{id:searchId,kind:'web_job_search',status:'completed',goal:'Review a posting',jobs:[posting]}});
+      if(path==='/api/workspace/operations/application.fill'){
+        assert.deepEqual(request.postDataJSON(),{searchId,url});
+        return reply({task:{id:applicationId}});
       }
       if(path==='/api/workspace/tasks/'+applicationId)return reply({task:{id:applicationId,searchId,kind:'web_application',
         status:'completed',stage:'ready',job:posting,summary:'Review the employer form.',review:'b'.repeat(64)}});
       return route.fulfill({status:404,json:{}});
     });
-    await page.goto(server.base+'/app/#jobs');
+    await page.goto(server.base+'/app/#job-search');
     await page.getByRole('button',{name:'Paste a job link'}).click();
     const target=page.getByLabel('Lever job URL');
-    const prepare=page.getByRole('button',{name:'Prepare application',exact:true});
+    const lookup=page.getByRole('button',{name:'View posting',exact:true});
     await target.fill('https://jobs.lever.co/example');
-    await prepare.click();
+    await lookup.click();
     assert.equal(await target.evaluate(node=>node.validity.customError),true);
     assert.equal(writes.length,0);
     await target.fill(url+'/apply?ref=campus');
-    await prepare.click();
+    await lookup.click();
     await page.getByText('Try the posting again.').waitFor();
     await page.reload();
     assert.equal(await target.inputValue(),url+'/apply?ref=campus');
-    await prepare.click();
-    await page.getByRole('heading',{name:'Review your application'}).waitFor();
-    assert.equal(new URL(page.url()).hash,'#task/'+applicationId);
+    await lookup.click();
+    await page.getByRole('heading',{name:'Job search results'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#task/'+searchId);
     assert.equal(writes.length,2);
     assert.deepEqual(writes[1],writes[0]);
     assert.equal(writes[0].path,'/api/workspace/operations/jobs.search');
     assert.equal(writes[0].body.url,url);
-    assert.equal(writes[0].body.prepareApplications,true);
+    assert.equal(writes[0].body.prepareApplications,false);
+    await page.getByRole('button',{name:'Prepare application',exact:true}).click();
+    await page.getByRole('heading',{name:'Review your application'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#task/'+applicationId);
+    assert.deepEqual(writes.slice(2),[{path:'/api/workspace/operations/application.fill',body:{searchId,url}}]);
     assert.match(writes[0].body.requestId,/^[a-f0-9-]{36}$/i);
   } finally {await browser.close();await server.close();}
 });
 
-test('the Auto Apply brief preserves search intent, manual opt-out and saved goals',async()=>{
+test('structured search preserves draft filters and clean posting URLs without opting into fill; saved goals remain independent',async()=>{
   const server=await serve(),browser=await chromium.launch();
   const id='32000000-0000-4000-8000-000000000007';
   const posting='https://jobs.lever.co/example/'+id;
@@ -381,81 +396,87 @@ test('the Auto Apply brief preserves search intent, manual opt-out and saved goa
       if(path==='/api/workspace/tasks/'+id)return reply({task:{id,kind:'web_job_search',status:'completed',goal:'Search results',jobs:[]}});
       return route.fulfill({status:404,json:{}});
     });
-    await page.goto(server.base+'/app/#jobs');
+    await page.goto(server.base+'/app/#job-search');
     const nav=page.getByRole('navigation',{name:'Workspace tools'});
     const apply=nav.getByRole('link',{name:'Auto Apply',exact:true});
-    const brief=page.getByRole('textbox',{name:'Your task',exact:true});
     const role=page.getByLabel('Job title',{exact:true});
-    const batch=page.getByLabel('Autofill applications');
+    const place=page.getByLabel('Location',{exact:true});
+    const limit=page.getByLabel('Number of roles');
     const search=page.getByRole('button',{name:'Find matching roles',exact:true});
     const results=page.getByRole('heading',{name:'Job search results',exact:true});
     const searchGoal='Find 3 finance internships in New York';
+    const gotoSearch=async()=>{
+      await apply.click();
+      await page.locator('.chrome-applications-primary h1').waitFor();
+      const tutorial=page.locator('dialog[open]');
+      if(await tutorial.count())await tutorial.getByRole('button',{name:'Set up later',exact:true}).click();
+      assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
+      await page.getByRole('link',{name:'Search employer job boards'}).click();
+      await role.waitFor();
+    };
 
-    assert.equal(await brief.inputValue(),'Apply to one software engineer role');
-    assert.equal(await batch.isChecked(),true);
-    await brief.fill('Find 2 '+'x'.repeat(121)+' roles');
-    assert.equal(await batch.isChecked(),false);
+    assert.equal(await role.inputValue(),'');
+    assert.equal(await role.evaluate(node=>node.maxLength),120);
     await search.click();
-    assert.equal(await role.evaluate(node=>node.validity.valid),false);
-    await brief.fill(searchGoal);
-    assert.equal(await role.evaluate(node=>node.validity.valid),true);
+    assert.equal(await role.evaluate(node=>node.validity.valueMissing),true);
+    await role.fill('finance intern');
+    await place.fill('New York');
+    await limit.fill('11');
+    await search.click();
+    assert.equal(await limit.evaluate(node=>node.validity.rangeOverflow),true);
+    await limit.fill('3');
     assert.deepEqual(writes,[]);
+
+    // The retired free-form application brief is no longer a goal parser.
+    // Saved goals live in Outreach. Reusing one must not start either workflow.
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
+    const brief=page.getByLabel('Who do you want to reach?');
+    await brief.fill(searchGoal);
     await page.getByRole('button',{name:'Save goal',exact:true}).click();
     await page.getByText('Goal saved to Task history.',{exact:true}).waitFor();
     assert.deepEqual(profile.savedGoals,[searchGoal]);
     await brief.fill('Apply to one data analyst role');
-    assert.equal(await batch.isChecked(),true);
     await page.locator('.account-menu summary').click();
     await page.getByRole('link',{name:'Task history',exact:true}).click();
-    await page.getByRole('button',{name:'Use in Auto Apply'}).click();
+    await page.getByRole('button',{name:'Use goal',exact:true}).click();
     assert.equal(await brief.inputValue(),searchGoal);
-    assert.equal(await batch.isChecked(),false);
+    await gotoSearch();
+    assert.equal(await role.inputValue(),'finance intern');
+    assert.equal(await place.inputValue(),'New York');
+    assert.equal(await limit.inputValue(),'3');
     await search.click();
     await results.waitFor();
     assert.deepEqual(writes[1].body.filters,{role:'finance intern',location:'New York',limit:3});
     assert.equal(writes[1].body.prepareApplications,false);
 
-    await apply.click();
-    await page.locator('.chrome-applications-primary h1').waitFor();
-    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
-    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
-    await page.evaluate(()=>{location.hash='jobs';});
-    await brief.fill('Apply to two data analyst roles');
-    await batch.uncheck();
-    await brief.fill('Apply to two data analyst roles in London');
+    await gotoSearch();
+    await role.fill('data analyst');
+    await place.fill('London');
+    await limit.fill('2');
+    await page.getByRole('button',{name:'Paste a job link'}).click();
+    const target=page.getByLabel('Lever job URL');
+    await target.fill(posting+'/apply?ref=campus');
     await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
-    await apply.click();
-    await page.locator('.chrome-applications-primary h1').waitFor();
-    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
-    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
-    await page.evaluate(()=>{location.hash='jobs';});
-    assert.equal(await batch.isChecked(),false);
+    await page.goto(server.base+'/app/#job-search');
+    assert.equal(await target.inputValue(),posting+'/apply?ref=campus');
+    await page.getByRole('button',{name:'Search roles'}).click();
+    assert.equal(await role.inputValue(),'data analyst');
     await search.click();
     await results.waitFor();
     assert.deepEqual(writes[2].body.filters,{role:'data analyst',location:'London',limit:2});
     assert.equal(writes[2].body.prepareApplications,false);
+    assert.equal('url' in writes[2].body,false);
 
-    await apply.click();
-    await page.locator('.chrome-applications-primary h1').waitFor();
-    if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Skip',exact:true}).click();
-    assert.equal(await page.locator('.chrome-applications-primary form').count(),0);
-    await page.evaluate(()=>{location.hash='jobs';});
-    await brief.fill('Show me '+posting+'/apply?ref=campus');
-    await page.getByRole('button',{name:'Save goal',exact:true}).click();
-    await page.getByText('Goal saved to Task history.',{exact:true}).waitFor();
-    const savedPosting=profile.savedGoals.find(value=>value.includes(posting));
-    assert.ok(savedPosting);
-    assert.ok(!savedPosting.includes('?ref=campus'));
-    await page.locator('.account-menu summary').click();
-    await page.getByRole('link',{name:'Task history',exact:true}).click();
-    const savedRow=page.locator('.row').filter({has:page.getByText(savedPosting,{exact:true})});
-    await savedRow.getByRole('button',{name:'Use in Auto Apply'}).click();
+    await gotoSearch();
+    await page.getByRole('button',{name:'Paste a job link'}).click();
     await page.getByRole('button',{name:'View posting',exact:true}).click();
     await results.waitFor();
-    assert.equal(writes[4].body.url,posting);
-    assert.equal(writes[4].body.prepareApplications,false);
+    assert.equal(writes[3].body.url,posting);
+    assert.ok(!JSON.stringify(writes[3]).includes('?ref=campus'));
+    assert.equal(writes[3].body.prepareApplications,false);
+    assert.equal('filters' in writes[3].body,false);
     const updateProfile='/api/workspace/profile',findJobs='/api/workspace/operations/jobs.search';
-    assert.deepEqual(writes.map(write=>write.path),[updateProfile,findJobs,findJobs,updateProfile,findJobs]);
+    assert.deepEqual(writes.map(write=>write.path),[updateProfile,findJobs,findJobs,findJobs]);
   } finally {await browser.close();await server.close();}
 });
