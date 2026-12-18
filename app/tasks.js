@@ -90,7 +90,7 @@ export async function outreachPage(ctx) {
   const target=input(String(sameGoal?.targetCount || 1),{type:'number',min:1,max:20,step:1,'aria-label':'Maximum recipients'});
   const targetField=field('Number of recipients',target);
   const previewFields=el('div',{class:'outreach-option'},field('Email delivery',delivery),targetField,
-    muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. Automatic sending is not enabled in this preview. A newly obtained email costs 3 credits; a confirmed Gmail draft costs 5 credits.'));
+    muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. ' + (config.goalEmailSendEnabled ? 'For send tasks, the intermediate draft is free; 5 outreach credits are charged only after a confirmed send.' : 'Automatic sending is not enabled in this preview.') + ' A newly obtained email costs 3 credits; a confirmed draft-only delivery costs 5 credits.'));
   if(config.goalEmailEnabled)settings.append(el('div',{class:'outreach-option'},
     el('label',{class:'check'},unified,'Use Action Mode + Cold Email (preview)'),previewFields));
 
