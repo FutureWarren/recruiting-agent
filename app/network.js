@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { followupPlanner } from './followups.js';
-import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
+import { h, el, card, field, area, input, link, action, muted, personLink } from './ui.js';
 
 function date(value) {
   if(!value)return '';
@@ -48,13 +48,33 @@ export async function network(ctx) {
     el('span',{},'Person'),el('span',{},'Latest task'),el('span',{},'Status'));
   const query=input('',{type:'search',maxlength:160,placeholder:'Name, company or email'});
   const form=el('form',{class:'network-search'},field('Search your network',query),el('button',{class:'secondary'},'Search'));
-  let sequence=0;
-  const fetchPage=async(cursor='')=>{
-    const revision=++sequence, term=query.value.trim();
+  const feedback=el('div',{role:'status',class:'network-feedback'});
+  let pending;
+  const fetchPage=async(cursor='',term=query.value.trim())=>{
+    pending?.abort();
+    const request=pending=new AbortController();
+    const signal=AbortSignal.any([ctx.signal,request.signal]);
+    listing.setAttribute('aria-busy','true');
+    next.hidden=true;
+    feedback.textContent=cursor?'Loading more contacts…':'Looking up contacts…';
     const params=new URLSearchParams({limit:'30',q:term});
     if(cursor)params.set('cursor',cursor);
-    const reply=await api('/api/tracker/contacts?'+params,{signal:ctx.signal});
-    if(sequence!==revision || ctx.signal.aborted)return;
+    let reply;
+    try{
+      reply=await api('/api/tracker/contacts?'+params,{signal});
+      if(signal.aborted)return;
+      if(!Array.isArray(reply.contacts))throw Error('Could not read the contact list.');
+    }catch(error){
+      if(signal.aborted)return;
+      feedback.replaceChildren(muted(error.message),error.status===402
+        ?link('View membership','#billing','secondary')
+        :action('Retry search',()=>fetchPage(cursor,term),true));
+      return;
+    }finally{
+      if(!signal.aborted)listing.removeAttribute('aria-busy');
+    }
+    feedback.textContent=term?'Results for “'+term+'”':'';
+    next.hidden=false;
     if(!cursor)listing.replaceChildren();
     for(const c of reply.contacts)listing.append(contactRow(c));
     empty.replaceChildren();
@@ -64,20 +84,27 @@ export async function network(ctx) {
     if(!hasRows && !term)empty.append(el('section',{class:'network-empty'},el('orbit-native-orb',{size:42,'aria-hidden':'true'}),
       el('h2',{},'Save your first contact'),muted('Start a networking task, then choose Save to My Network on a person you want to follow up with.'),
       el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
-    next.replaceChildren(...(reply.nextCursor?[action('Load more',()=>fetchPage(reply.nextCursor),true)]:[]));
+    next.replaceChildren(...(reply.nextCursor?[action('Load more',()=>fetchPage(reply.nextCursor,term),true)]:[]));
   };
-  form.addEventListener('submit',event=>{event.preventDefault();fetchPage().catch(e=>{if(!ctx.signal.aborted)announce(e.message,true);});});
-  try{await fetchPage();}catch(error){
-    if(error.status!==402)throw error;
-    return el('div',{class:'network-page'},h('My Network'),card(muted(error.message),link('View membership','#billing','secondary')));
-  }
-  return el('div',{class:'network-page'},link('‹ Workspace','#home','settings-back'),h('My Network','Keep track of the people you meet and what you want to do next.'),form,empty,columns,listing,next);
+  form.addEventListener('submit',event=>{event.preventDefault();void fetchPage();});
+  await fetchPage();
+  return el('div',{class:'network-page'},link('‹ Workspace','#home','settings-back'),h('My Network','Keep track of the people you meet and what you want to do next.'),form,feedback,empty,columns,listing,next);
 }
 
 export async function contactView(ctx,id) {
   const endpoint='/api/tracker/contacts/'+encodeURIComponent(id), content=el('div',{class:'network-page network-contact-page'});
   const edits={tasks:'',notes:''}, pending=new Map();
   let revision=0;
+  const recovered=el('div',{role:'status',class:'network-feedback'});
+  async function refreshSaved(){
+    try{await refresh();}
+    catch(error){
+      if(ctx.signal.aborted)return;
+      recovered.replaceChildren(muted('Saved. The contact view could not refresh. '+error.message),
+        action('Refresh contact',refreshSaved,true));
+      content.prepend(recovered);
+    }
+  }
   const refresh=async()=>{
     const requested=++revision;
     const {contact,events,notes,tasks,readOnly,progress}=await api(endpoint,{signal:ctx.signal});
@@ -91,7 +118,7 @@ export async function contactView(ctx,id) {
     const open=tasks.filter(task=>task.status==='open');
     if(!open.length)steps.append(muted('No open next steps.'));
     for(const task of open)steps.append(el('div',{class:'row'},el('div',{},el('strong',{},task.title),el('small',{},date(task.due_at))),
-      readOnly?null:action('Mark done',async()=>{await api('/api/tracker/tasks/'+task.id,{method:'PATCH',body:{version:task.version,status:'done'},signal:ctx.signal});await refresh();},true)));
+      readOnly?null:action('Mark done',async button=>{await api('/api/tracker/tasks/'+task.id,{method:'PATCH',body:{version:task.version,status:'done'},signal:ctx.signal});button.disabled=true;button.textContent='Done';await refreshSaved();},true)));
     const noteBox=card(el('h2',{},'Notes'));
     for(const note of notes)noteBox.append(el('p',{class:'contact-note'},note.body),el('small',{},[friendly(note.visibility),date(note.created_at)].filter(Boolean).join(' · ')));
     if(!readOnly){
@@ -106,8 +133,8 @@ export async function contactView(ctx,id) {
           control.disabled=true;
           try{
             await api(endpoint+'/'+kind,{method:'POST',body,signal:ctx.signal});
-            if(edits[kind].trim()===value)edits[kind]='';
-            pending.delete(kind);await refresh();
+            if(edits[kind].trim()===value)control.value=edits[kind]='';
+            pending.delete(kind);await refreshSaved();
           }
           finally{control.disabled=false;}
         },true);

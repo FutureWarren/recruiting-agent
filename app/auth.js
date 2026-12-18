@@ -36,8 +36,14 @@ export async function googleButton(element, clientId, onLogin, onError) {
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
-      script.onload = resolve;
-      script.onerror = () => reject(Error('Google sign-in could not load. Refresh to try again.'));
+      const fail=()=>{
+        clearTimeout(timeout);
+        script.remove();
+        reject(Error('Google sign-in could not load. Check your connection or allow accounts.google.com, then retry.'));
+      };
+      const timeout=setTimeout(fail,12000);
+      script.onload = () => {clearTimeout(timeout);if(window.google?.accounts?.id)resolve();else fail();};
+      script.onerror = fail;
       document.head.append(script);
     });
   }

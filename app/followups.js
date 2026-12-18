@@ -12,8 +12,21 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
   const canPrepare=Boolean(ctx.config.releaseId && !suppressed);
   async function load(){
     const revision=++sequence;
-    const result=await api(endpoint,{signal:ctx.signal});
-    if(ctx.signal.aborted || revision!==sequence)return;
+    history.setAttribute('aria-busy','true');
+    let result;
+    try{
+      result=await api(endpoint,{signal:ctx.signal});
+      if(ctx.signal.aborted || revision!==sequence)return;
+      if(!Array.isArray(result.followups))throw Error('Could not read follow-up history.');
+    }catch(error){
+      if(ctx.signal.aborted || revision!==sequence)return;
+      const message=error.status===503?'Follow-up history is unavailable. Check your Gmail connection or try again later.':error.message;
+      history.replaceChildren(muted(message),el('div',{class:'actions'},
+        action('Retry history',load,true),link('Open Gmail settings','#settings/gmail')));
+      return;
+    }finally{
+      if(revision===sequence)history.removeAttribute('aria-busy');
+    }
     history.replaceChildren();
     for(const job of result.followups || []){
       const controls=el('div',{class:'actions'});
@@ -47,11 +60,19 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
     const approve=el('button',{type:'submit',class:'primary',disabled:true},'Approve and schedule follow-up');
     const update=()=>{approve.disabled=!permitted || !consent.checked || submitting;};
     consent.addEventListener('change',update);
+    for(const field of [message,due])field.addEventListener('input',()=>{
+      consent.checked=false;update();
+    });
     const save=action('Save follow-up draft',async()=>{
       if(!message.reportValidity())return;
-      const changed=await api('/api/tracker/followups/'+job.id+'/draft',{method:'PATCH',body:{version:job.version,body:message.value.trim()},signal:ctx.signal});
-      if(ctx.signal.aborted)return;
-      job=changed;feedback.textContent='Draft saved. Sending has not been scheduled.';await load();
+      if(submitting)return;
+      submitting=true;message.readOnly=true;update();
+      try{
+        const changed=await api('/api/tracker/followups/'+job.id+'/draft',{method:'PATCH',body:{version:job.version,body:message.value.trim()},signal:ctx.signal});
+        if(ctx.signal.aborted)return;
+        if(changed.id!==job.id || changed.state!=='draft')throw Error('Review the latest draft in follow-up history.');
+        job=changed;feedback.textContent='Draft saved. Sending has not been scheduled.';await load();
+      }finally{submitting=false;message.readOnly=false;update();}
     },true);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -60,7 +81,7 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
       if(!Number.isFinite(scheduled.getTime()) || scheduled.getTime()<=Date.now()){
         feedback.textContent='Choose a future date and time.';due.focus();return;
       }
-      submitting=true;update();save.disabled=true;
+      submitting=true;update();save.disabled=consent.disabled=message.readOnly=due.readOnly=true;
       try{
         const result=await api('/api/tracker/followups/'+job.id+'/approve',{method:'POST',body:{version:job.version,body:message.value.trim(),sendAt:scheduled.toISOString(),consent:true},signal:ctx.signal});
         if(ctx.signal.aborted)return;
@@ -70,9 +91,10 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
       }catch(error){
         if(ctx.signal.aborted)return;
         // Read back any uncertain approval. Do not repeat the approval automatically.
+        consent.checked=false;permitted=false;
         feedback.textContent=error.message+' Refresh follow-up history to check the saved state.';
         await load().catch(()=>{});
-      }finally{if(!ctx.signal.aborted){submitting=false;update();save.disabled=false;}}
+      }finally{if(!ctx.signal.aborted){submitting=false;update();save.disabled=consent.disabled=message.readOnly=due.readOnly=false;}}
     });
     form.append(el('div',{class:'actions'},save,approve,action('Close review',()=>editor.replaceChildren(),true)));
     editor.replaceChildren(form);
@@ -84,7 +106,7 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
         mailbox.email===job.mailbox && mailbox.send_authorized && mailbox.read_authorized);
       feedback.replaceChildren(permitted
         ?'Review the exact message and choose when it should be sent.'
-        :el('span',{},'Connect Gmail with permission to read replies and send approved follow-ups. ',link('Open Gmail settings','#settings')));
+        :el('span',{},'Connect Gmail with permission to read replies and send approved follow-ups. ',link('Open Gmail settings','#settings/gmail')));
       update();
     }catch(error){if(!ctx.signal.aborted)feedback.textContent=error.message;}
   }
@@ -102,9 +124,16 @@ export function followupPlanner(ctx,contact,{suppressed=false}={}){
       if(pending?.signature!==signature)pending={signature,requestId:crypto.randomUUID()};
       localStorage.setItem(requestKey,JSON.stringify(pending));
       status.textContent='Preparing a follow-up for your review…';
-      const draft=await api(endpoint,{method:'POST',body:{...body,requestId:pending.requestId},signal:ctx.signal});
+      let draft;
+      try{
+        draft=await api(endpoint,{method:'POST',body:{...body,requestId:pending.requestId},signal:ctx.signal});
+      }catch(error){
+        if(!ctx.signal.aborted)status.replaceChildren(el('span',{},error.message+' Check follow-up history before retrying. '),
+          link('Open Gmail settings','#settings/gmail'));
+        return;
+      }
       if(ctx.signal.aborted)return;
-      if(draft.state!=='draft'){await load();throw Error('The draft is not ready yet. Check follow-up history before retrying.');}
+      if(draft.state!=='draft' || !draft.id){status.textContent='The draft is not ready yet. Check follow-up history before retrying.';await load();return;}
       if(JSON.parse(localStorage.getItem(requestKey) || 'null')?.requestId===pending.requestId)localStorage.removeItem(requestKey);
       status.textContent='Follow-up prepared. Review and schedule it below.';
       await load();await openDraft(draft);
