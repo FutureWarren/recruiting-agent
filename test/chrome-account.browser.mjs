@@ -54,7 +54,7 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
   await f.mount();
   await f.page.getByRole('heading',{name:'Connect Chrome'}).waitFor();
   await f.page.getByRole('button',{name:'Connect Chrome'}).click();
-  await f.page.getByText('Chrome is connected.').waitFor();
+  await f.page.getByText('Orbit is signed in on this Chrome profile.').waitFor();
   const order=f.requests.map(call=>call.method+' '+call.path);
   assert.ok(order.indexOf('PUT /api/workspace/application-profile')<order.indexOf('POST /api/extension-beta/offers'),'sharing before the code');
   assert.deepEqual(f.messages.map(entry=>entry.message),[{type:'orbit-installed-ping'},{type:'orbit-connect',code}]);
@@ -93,7 +93,7 @@ test('Without the extension, Connect Chrome offers Add to Chrome; already signed
   const signedIn=await fixture(t,{dispatch:()=>({json:{accountId:'owner',version:1,profile:{},profileSyncEnabled:true}}),
     extension:message=>message.type==='orbit-installed-ping'?{installed:true,edition:'store',signedIn:true}:{ok:true}});
   await signedIn.mount();
-  await signedIn.page.getByText('Chrome is connected.').waitFor();
+  await signedIn.page.getByText('Orbit is signed in on this Chrome profile.').waitFor();
   assert.equal(await signedIn.page.getByRole('button',{name:'Connect Chrome'}).isHidden(),true);
   assert.equal(signedIn.requests.filter(call=>call.path==='/api/extension-beta/offers').length,0);
 });

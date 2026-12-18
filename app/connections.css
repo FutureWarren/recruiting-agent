@@ -174,3 +174,23 @@
 
 /* Grouped settings links use the same list presentation as the main profile. */
 .settings-destination{display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit;gap:16px}.settings-destination strong{display:block;font-weight:600}.settings-destination small{display:block;margin-top:4px;font-size:13px;opacity:.72}.settings-chevron{font-size:22px;opacity:.6}.application-setup-intro{padding:20px;margin:0 0 24px;border:1px solid rgba(128,128,128,.22);border-radius:16px}.application-setup-intro h2{margin:0 0 8px;font-size:19px}.application-setup-intro p{margin:0 0 16px;line-height:1.5}
+
+/* Shared by Settings, the install dialog and guided setup. */
+.orbit-chrome [hidden] { display:none !important; }
+.orbit-chrome .connection-state { line-height:1.4; margin:12px 0 4px; }
+.orbit-chrome .connection-state + .muted { margin-top:4px; }
+.orbit-chrome .connection-error { color:var(--danger, #ac3342); overflow-wrap:anywhere; }
+.orbit-chrome .connection-options { color:var(--ink-2); font-size:13px; line-height:1.5; }
+.orbit-chrome .connection-options summary { width:fit-content; padding:7px 0; cursor:pointer; }
+.orbit-chrome .connection-options summary:hover { text-decoration:underline; }
+.orbit-chrome .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.orbit-chrome .chrome-install-flow,
+.orbit-onboard-v2 .orbit-chrome .chrome-install-flow {
+  background:transparent; border:none; padding:0; margin:16px 0; text-align:left;
+}
+.orbit-chrome .chrome-install-status { margin-top:8px; line-height:1.5; }
+.orbit-chrome .chrome-manual-install { background:transparent; border:none; padding:0; }
+.orbit-chrome .chrome-manual-install summary { padding-block:5px; }
+.orbit-chrome .chrome-manual-install ol { margin:4px 0; }
+.orbit-chrome .chrome-manual-install code { font-family:ui-monospace,monospace; color:var(--ink); }
+.orbit-chrome button[aria-busy=true] { cursor:progress; opacity:.65; }

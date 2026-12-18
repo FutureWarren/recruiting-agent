@@ -1,6 +1,63 @@
-.popup-shell .mode-switch{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-.workspace-browser-status:not([hidden]){padding:10px 12px;margin:0 0 10px;border-radius:12px;background:var(--paper);font:13px/1.4 system-ui}
-.workspace-browser-status p{margin:0 0 5px}
-.workspace-browser-status button,.workspace-browser-status a{margin:3px 8px 2px 0}
-.workspace-browser-status details{font-size:12px;margin-top:6px}
-.workspace-browser-status details summary{cursor:pointer}
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --paper: #f7f7fa; --ink: #202126; --ink-2: #575964; --ink-3: #696b78;
+  --signal: #5148ce; --signal-ink: #5148ce; --signal-soft: #efefff;
+  --line: #e6e6eb; --line-strong: #cccdd4; --radius: 12px; --success: #177752;
+}
+.popup-shell { padding: 16px 18px 8px; }
+.popup-shell .mode-switch {
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  gap: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--line);
+  margin-bottom: 0; padding: 0;
+}
+.popup-shell .mode-switch button {
+  color: var(--ink-2); height: 38px; border-radius: 0; margin-bottom: -1px; border-bottom: 2px solid transparent;
+}
+.popup-shell .mode-switch button[aria-pressed="true"] {
+  background: none; box-shadow: none; color: var(--signal-ink); border-color: currentColor;
+}
+.popup-shell .mode-switch button:focus-visible { outline-offset: -3px; }
+.popup-shell .button-primary, .popup-shell #autofill-save {
+  background: #5148ce; color: white; border-radius: 9px; min-height: 40px; font-size: 14px;
+}
+.popup-shell .button-primary:hover:not(:disabled) { background: #443ab9; }
+.popup-shell .start { padding: 24px 16px; }
+.popup-shell .start h2 { font-weight: 620; font-size: 20px; }
+.popup-shell .start p { max-width: 230px; font-size: 14px; margin: 2px auto 14px; }
+.workspace-browser-status {
+  padding: 12px 0; margin: 0 0 16px; border-bottom: 1px solid var(--line);
+  font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.workspace-line { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.workspace-state { display:flex; align-items:center; gap:7px; margin-right:auto; font-weight: 560; }
+.workspace-state::before { content:''; width:7px; height:7px; background:var(--ink-3); border-radius:50%; }
+.workspace-browser-status[data-phase="online"] .workspace-state::before { background:var(--success); }
+.workspace-browser-status[data-phase="waiting"] .workspace-state::before { background:var(--warning); }
+.workspace-browser-status p { margin: 6px 0; color: var(--ink-2); }
+.workspace-browser-status :is(button:not(.button),a,summary) {
+  background: none; color: var(--signal-ink); font-weight: 520; border: 0;
+  padding: 4px 0; cursor: pointer; min-height: 28px;
+}
+.workspace-browser-status :is(button:not(.button),a,summary):hover { text-decoration: underline; }
+.workspace-browser-status button.button { margin-right: 12px; }
+.workspace-browser-status details { font-size: 12px; color: var(--ink-2); }
+.workspace-browser-status summary { width: fit-content; color: inherit; }
+.workspace-browser-status .workspace-disconnect, .workspace-browser-status .workspace-error { color: var(--danger); }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181d; --paper:#23242b; --ink:#f1f1f4; --ink-2:#bec0ce; --ink-3:#a3a5b5;
+    --signal:#aea7ff; --signal-ink:#b4aeff; --signal-soft:#302d51;
+    --line:#383a44; --line-strong:#4e5261; --success:#66d6a8; --danger:#ff9999; --warning:#f2c377;
+    --success-soft:#19392e; --danger-soft:#42252b; --warning-soft:#3d321f;
+  }
+  .wordmark { filter:invert(1) hue-rotate(180deg); }
+  .avatar { color:var(--bg); }
+  .todo-row:hover,.written-review,.written-review select,.written-review textarea { background:var(--paper); }
+  .queue-group[data-group="attention"] .queue-card,.queue-question { background:var(--warning-soft); }
+  .agent-status,.agent-status[data-tone],.continuous-status,.fill-review-ai-offer,.fill-review-ai-block,
+  .autofill-feedback[data-kind],.fill-review-reused,.fill-review-questions-block,.fill-review-resume-block {
+    background:var(--paper); border-color:var(--line-strong); color:var(--ink);
+  }
+  .button.button-danger { background:#b53844; }
+}
+@media (max-width:330px) { .popup-shell { padding-inline:12px; } }
