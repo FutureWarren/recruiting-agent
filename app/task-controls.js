@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { el, link, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
-import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText } from './task-status.js';
+import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText, submitted } from './task-status.js';
 
 export { isActiveTask };
 const taskBase='/api/workspace/tasks';
@@ -14,6 +14,22 @@ const subscribers=new WeakMap();
 export function observeTasks(signal,receive){
   subscribers.set(signal,receive);
   signal.addEventListener('abort',()=>subscribers.delete(signal),{once:true});
+}
+
+// The navigation element survives route changes but belongs to a single signed-in
+// shell. Compare successful snapshots only. Row order, text and timestamps can
+// change without a new outcome. The account API remains the source of credits.
+const balanceSnapshots=new WeakMap();
+function checkBackgroundTasks(nav,tasks){
+  const previous=balanceSnapshots.get(nav);
+  const current=new Map(tasks.map(task=>[task.id,JSON.stringify([
+    task.status,task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
+  ])]));
+  balanceSnapshots.set(nav,current);
+  if(!previous)return;
+  // The open task's detail poll already reports its own changes.
+  const changed=tasks.some(task=>location.hash!==taskLink(task) && current.get(task.id)!==previous.get(task.id));
+  if(changed || current.size<previous.size)window.dispatchEvent(new Event('orbit:balance-changed'));
 }
 
 export function watchActiveTasks(signal,nav,host) {
@@ -67,6 +83,7 @@ export function watchActiveTasks(signal,nav,host) {
         lastPage={...page,tasks};
       }catch{stale=true;}
       if(signal.aborted || document.hidden)return;
+      if(!stale)checkBackgroundTasks(nav,lastPage.tasks);
       show(lastTasks,stale);
       subscribers.get(signal)?.(lastPage,stale,refresh);
     }finally{

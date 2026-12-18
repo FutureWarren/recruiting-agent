@@ -30,7 +30,7 @@ test('application receipts and outreach preparation remain distinct from search 
   assert.equal(statusText({...search,approvedDraftCount:1,confirmedDraftCount:1}),'Gmail draft saved');
 });
 
-async function workspace(t,handle){
+async function workspace(t,handle,credits=()=>({remaining:8})){
   const server=await serve(),browser=await chromium.launch();
   const errors=[];
   t.after(async()=>{await browser.close();await server.close();assert.deepEqual(errors,[]);});
@@ -50,7 +50,7 @@ async function workspace(t,handle){
     const reply=(json,status=200)=>route.fulfill({json,status});
     if(path==='/api/workspace/config')return reply({enabled:true});
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
-    if(path==='/api/me')return reply({account:{email:'qa@example.test',credits:{remaining:8}}});
+    if(path==='/api/me')return reply({account:{email:'qa@example.test',credits:credits()}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'QA member',savedGoals:[]}});
     if(path==='/api/tracker/gmail-agent/capability')return reply({available:false});
     return handle({path,url,request,reply}) ?? reply({},404);
@@ -147,4 +147,73 @@ test('history filters loaded pages and retains a single row on overlapping curso
   await page.getByRole('button',{name:'Clear filters'}).click();
   assert.equal(await page.locator('.task-row').count(),2);
   assert.deepEqual(calls,[null,id]);
+});
+
+test('background changes refresh account credits once per snapshot, including after a list outage and navigation',async t=>{
+  const search={id,kind:'web_people_search',goal:'Background research',status:'running'};
+  const job={id:'7e07a305-4233-43f2-89a4-6041a04c25a1',kind:'web_application',goal:'Review application',
+    status:'completed',stage:'submitted',job:{url:'https://jobs.lever.co/example/'+id}};
+  const tasks=[search,job];
+  let failed=false,remaining=8,reads=0;
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return failed?reply({},503):reply({tasks});
+  },()=>{reads++;return {remaining};});
+  const page=await open('history');
+  const refresh=()=>page.evaluate(()=>window.dispatchEvent(new Event('orbit:task-progress')));
+  const balance=()=>page.locator('[data-credits]').filter({hasText:remaining+' credits'}).waitFor({state:'attached'});
+  await page.getByText('Receipt missing',{exact:true}).waitFor();
+  tasks.reverse();
+  search.updatedAt='2026-12-01T18:00:00Z';
+  search.goal='Renamed research';
+  await refresh();
+  await page.getByText(search.goal,{exact:true}).waitFor();
+  failed=true;
+  await refresh();
+  await page.getByText(/Couldn’t refresh task history/).waitFor();
+  assert.equal(reads,1);
+  failed=false;
+  remaining=6;
+  search.status='completed';
+  search.outreachPreparation={status:'preparing'};
+  job.receipt={source:'Lever confirmation page',url:job.job.url};
+  await page.getByRole('button',{name:'Try again'}).click();
+  await balance();
+  assert.equal(reads,2);
+  search.outreachPreparation.status='awaiting_approval';
+  remaining=5;
+  await page.evaluate(()=>{location.hash='outreach';});
+  await balance();
+  assert.equal(reads,3);
+  search.confirmedDraftCount=1;
+  remaining=4;
+  await refresh();
+  await balance();
+  assert.equal(reads,4);
+});
+
+test('a second receipt while the balance is loading triggers a fresh account read',async t=>{
+  const task={id,kind:'web_people_search',goal:'One review',status:'completed',approvedDraftCount:1,confirmedDraftCount:0};
+  const open=await workspace(t,({path,reply})=>path===base?reply({tasks:[task]}):undefined);
+  const page=await open('history');
+  await page.getByText('Gmail confirmation pending',{exact:true}).waitFor();
+  let release,reads=0;
+  const hold=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/me',async route=>{
+    const remaining=++reads===1?7:6;
+    if(reads===1)await hold;
+    await route.fulfill({json:{account:{credits:{remaining}}}});
+  });
+  const refresh=()=>page.evaluate(()=>window.dispatchEvent(new Event('orbit:task-progress')));
+  const request=page.waitForRequest('**/api/me');
+  task.confirmedDraftCount=1;
+  await refresh();
+  await request;
+  try{
+    await page.getByText('Gmail draft saved',{exact:true}).waitFor();
+    task.approvedDraftCount=2;
+    await refresh();
+    await page.getByText('Gmail confirmation pending',{exact:true}).waitFor();
+  }finally{release();}
+  await page.locator('[data-credits]').filter({hasText:'6 credits'}).waitFor({state:'attached'});
+  assert.equal(reads,2);
 });
