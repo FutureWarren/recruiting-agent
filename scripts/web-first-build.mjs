@@ -44,4 +44,30 @@ export async function installWebWorkspace(staging) {
     minify: true,
     legalComments: 'linked'
   });
+  // Only fetch document readers after an explicit file selection. No third-party requests.
+  const vendor=join(staging,'app/vendor');
+  await Promise.all([
+    cp('node_modules/pdfjs-dist/build/pdf.min.mjs',join(vendor,'pdf.js')),
+    cp('node_modules/pdfjs-dist/build/pdf.worker.min.mjs',join(vendor,'pdf.worker.js')),
+    cp('node_modules/pdfjs-dist/LICENSE',join(vendor,'pdf-LICENSE.txt')),
+    cp('node_modules/fflate/LICENSE',join(vendor,'fflate-LICENSE.txt')),
+    build({stdin:{contents:"export {unzipSync} from 'fflate';",resolveDir:process.cwd()},
+      outfile:join(vendor,'docx.js'),bundle:true,minify:true,platform:'browser',format:'esm'})
+  ]);
+  // Collapse the module waterfall. Leave original module URLs available to
+  // existing integrations and test harnesses. Keep route code together so
+  // open tabs cannot lose a deferred chunk when a new release replaces it.
+  await build({
+    entryPoints:['app/workspace.js'],bundle:true,minify:true,
+    external:['/app/vendor/*'],platform:'browser',format:'esm',target:'es2022',
+    outdir:join(staging,'app/bundle')
+  });
+  const index=join(staging,'app/index.html');
+  const html=await readFile(index,'utf8');
+  const css=[...html.matchAll(/<link rel="stylesheet" href="(\/app\/[^"]+)">/g)];
+  await build({stdin:{contents:css.map(([,path])=>'@import ".'+path+'";').join('\n'),loader:'css',resolveDir:staging},
+    outfile:join(staging,'app/bundle/styles.css'),bundle:true,minify:true,external:['/app/*','/resume-score/*']});
+  await writeFile(index,html.replace('/app/workspace.js','/app/bundle/workspace.js')
+    .replace(/<link rel="stylesheet" href="\/app\/[^"]+">\s*/g,'')
+    .replace('</head>','<link rel="stylesheet" href="/app/bundle/styles.css">\n</head>'));
 }

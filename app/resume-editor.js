@@ -22,7 +22,14 @@ export function resumeEditor(ctx, { application = false } = {}) {
     if (!ctx.signal.aborted) state.textContent = error.message;
   });
 
+  let uploading=false;
   async function uploadSelected() {
+    if(uploading)return;
+    uploading=true;file.disabled=true;
+    try{return await upload();}
+    finally{uploading=false;file.disabled=false;}
+  }
+  async function upload() {
     const selected = file.files[0];
     if (!selected || !selected.size || selected.size > 5 * 1024 * 1024) throw Error('Choose a PDF or Word document up to 5 MB.');
     const contentType = types[selected.name.split('.').pop().toLowerCase()];
@@ -37,6 +44,7 @@ export function resumeEditor(ctx, { application = false } = {}) {
     if (ctx.signal.aborted) return;
     const body = { filename: selected.name, contentType, dataBase64, attachToOutreach: 'preserve' };
     const { resume } = await api('/api/profile/resume', { method: 'PUT', body, signal: ctx.signal });
+    if(!resume?.filename)throw Error('Upload not confirmed. Check your résumé before trying again.');
     if (ctx.signal.aborted) return;
     state.textContent = 'On file · ' + resume.filename;
     file.value = '';

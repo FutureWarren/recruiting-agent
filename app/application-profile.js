@@ -10,6 +10,21 @@ export const ACCOUNT_APPLICATION_FIELDS = Object.freeze([
   'firstName','lastName','email','phone','city','school','major','graduationYear',
   'linkedin','github','portfolio','degree','country','state'
 ]);
+export function sharingDisclosure() {
+  return el('details',{class:'sharing-fields'},el('summary',{},'What is shared with Chrome?'),
+    el('p',{},ACCOUNT_APPLICATION_FIELDS.map(key=>AUTOFILL_FIELD_LABELS[key]).join(', ')+'.'),
+    el('p',{},'Your résumé file and private answers are separate. Work eligibility and voluntary disclosures stay in Chrome.'));
+}
+export async function shareReviewedProfile(ctx,account){
+  if(account.accountId!==ctx.owner || !Number.isSafeInteger(account.version) || !account.profile)throw Error('Reload your account details before sharing.');
+  const reviewed=validateAutofillProfile(account.profile);
+  const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.filter(key=>Object.hasOwn(account.profile,key)).map(key=>[key,reviewed[key]]));
+  const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:account.version,consent:true},signal:ctx.signal});
+  if(result.accountId!==ctx.owner || result.profileSyncEnabled!==true || !Number.isSafeInteger(result.version))
+    throw Error('Orbit could not confirm sharing. Reload your profile to check.');
+  return result;
+}
+
 // How the page groups them, like a Settings list.
 const GROUPS = [
   ['Name',['firstName','lastName']],
@@ -61,10 +76,12 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const status=el('p',{role:'status',class:'list-status'});
   const controls=new Map();
   let dirty=false,mutating=false,snapshot;
+  const imported=new Map(), touched=new Set();
   const groups=GROUPS.map(([title,keys])=>group(title,keys.map(key=>{
     const control=el('input',{maxlength:AUTOFILL_FIELD_LIMITS[key],type:TYPES[key] || 'text',autocomplete:AUTOCOMPLETE[key] || 'off',
       placeholder:PLACEHOLDERS[key] || '',name:key,...(key==='graduationYear'?{inputmode:'numeric'}:{})});
     controls.set(key,control);
+    control.addEventListener('input',()=>{touched.add(key);imported.delete(key);control.removeAttribute('data-suggestion');});
     return row(AUTOFILL_FIELD_LABELS[key],control);
   })));
   groups.at(-1).append(el('p',{class:'list-note'},'Orbit fills applications with these. They sync to Orbit for Chrome.'));
@@ -73,19 +90,41 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
   const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
   const guided=el('button',{type:'button',class:'primary pill',hidden:sync.hidden},'Set up Auto Apply');
+  const share=el('button',{type:'button',class:'secondary',hidden:true},'Enable sharing with Chrome');
+  share.onclick=async()=>{
+    if(mutating || dirty || !snapshot || !form.reportValidity())return;
+    mutating=true;update();say('Checking sharing…');
+    try{
+      const profile=reviewedFields();
+      const result=await shareReviewedProfile(ctx,{...snapshot,profile});
+      if(!ctx.signal.aborted){accept(result);say('Sharing enabled. Continue in Chrome to review your profile.');}
+    }catch(error){if(!ctx.signal.aborted){say(error.message,true);reload.hidden=false;}}
+    finally{mutating=false;update();}
+  };
   const remove=el('button',{type:'button',class:'text-button destructive'},'Delete from account');
   const say=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const update=()=>{
     save.disabled=mutating || !snapshot;
+    for(const control of controls.values())control.disabled=save.disabled;
     sync.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
     guided.disabled=sync.disabled;
+    share.hidden=inPanel || !snapshot || snapshot.profileSyncEnabled!==false || dirty;
+    share.disabled=mutating;
+    if(embedded && !sync.hidden)guided.hidden=!share.hidden;
     remove.disabled=mutating || !snapshot;
   };
   function accept(result){
     if(result?.accountId!==ctx.owner || !Number.isSafeInteger(result.version) || !result.profile)
       throw Error('Orbit could not verify these application details for your signed-in account.');
     const profile=validateAutofillProfile(result.profile);
+    if(!Object.hasOwn(result.profile,'firstName') && !Object.hasOwn(result.profile,'lastName') && ctx.profile?.name){
+      const parts=ctx.profile.name.trim().split(/\s+/);
+      if(parts.length===2)[profile.firstName,profile.lastName]=parts;
+    }
+    if(!Object.hasOwn(result.profile,'email') && ctx.applicationEmail)profile.email=ctx.applicationEmail;
     snapshot=result;
+    imported.clear();touched.clear();
+    for(const control of controls.values())control.removeAttribute('data-suggestion');
     for(const [key,control] of controls)control.value=profile[key];
     dirty=false;reload.hidden=true;update();
   }
@@ -94,10 +133,23 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
       const result=await api('/api/workspace/application-profile',{signal:ctx.signal});
       if(ctx.signal.aborted)return;
       accept(result);
-      say(result.profileSyncEnabled===false?'Sharing with Chrome is off. Save to turn it back on.':'');
+      say(result.profileSyncEnabled===false?'Sharing is off. Review your details before enabling it.':'');
     }catch(error){
-      if(!ctx.signal.aborted){say(error.status===404?'Application details aren’t available here.':error.message,true);if(snapshot)reload.hidden=false;}
+      if(!ctx.signal.aborted){say(error.status===404?'Application details aren’t available here.':error.message,true);reload.hidden=false;}
     }
+  }
+  function reviewedFields(){
+    const values=validateAutofillProfile(Object.fromEntries([...controls].map(([key,control])=>[key,control.value])));
+    const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.map(key=>[key,values[key]]));
+    // The API treats an explicit blank as removal. A display name with
+    // ambiguous parts can't be split safely and must remain untouched.
+    if(!profile.firstName && !profile.lastName && ctx.profile?.name &&
+       !touched.has('firstName') && !touched.has('lastName') &&
+       !Object.hasOwn(snapshot.profile,'firstName') && !Object.hasOwn(snapshot.profile,'lastName')){
+      delete profile.firstName;
+      delete profile.lastName;
+    }
+    return profile;
   }
   /** Saves if there is anything to save. Resolves true when saved or unchanged. */
   async function submit(){
@@ -106,8 +158,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     if(!form.reportValidity())return false;
     mutating=true;update();say('Saving…');
     try {
-      const validated=validateAutofillProfile(Object.fromEntries([...controls].map(([key,control])=>[key,control.value])));
-      const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.map(key=>[key,validated[key]]));
+      const profile=reviewedFields();
       const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
       if(ctx.signal.aborted)return false;
       accept(result);say('Saved.');
@@ -162,7 +213,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     finally{mutating=false;update();}
   });
   const node=el('div',{class:'application-profile',id:'application-profile'},
-    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'About 5 minutes. Start with your résumé, answer missing questions, and review what Orbit can reuse. Private application answers stay in Chrome.'),guided),form,
+    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'About 5 minutes. Start with your résumé, answer missing questions, and review what Orbit can reuse. Private application answers stay in Chrome.'),sharingDisclosure(),share,guided),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
       :sync,reload),status,
@@ -173,6 +224,28 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   node.isReady=()=>Boolean(snapshot) && !mutating;
   node.removeButton=remove;
   update();
-  void load();
+  const ready=load();
+  node.suggest=async fields=>{
+    await ready;
+    if(!snapshot || mutating || ctx.signal.aborted)return null;
+    for(const [key,control] of controls){
+      // Replace only untouched suggestions from the previous file.
+      if(imported.has(key)){
+        control.value='';control.removeAttribute('data-suggestion');imported.delete(key);
+      }
+      const value=fields[key];
+      if(control.value || touched.has(key) || !value || value.length>AUTOFILL_FIELD_LIMITS[key])continue;
+      control.value=value;
+      if(!control.validity.valid){control.value='';continue;}
+      imported.set(key,value);
+      control.dataset.suggestion='true';
+    }
+    dirty=touched.size>0 || imported.size>0;
+    update();
+    return [...imported.keys()].map(k=>AUTOFILL_FIELD_LABELS[k]);
+  };
+  node.discardSuggestions=()=>node.suggest({});
+  node.focusMissing=()=>[...controls.values()].find(c=>!c.value.trim() && !c.disabled)?.focus();
+  node.hasSuggestions=()=>imported.size>0;
   return node;
 }
