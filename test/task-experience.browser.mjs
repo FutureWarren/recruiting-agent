@@ -217,3 +217,38 @@ test('a second receipt while the balance is loading triggers a fresh account rea
   await page.locator('[data-credits]').filter({hasText:'6 credits'}).waitFor({state:'attached'});
   assert.equal(reads,2);
 });
+
+test('a multi-person search can expand and collapse without claiming alumni verification or Gmail delivery',async t=>{
+  const people=Array.from({length:10},(_,index)=>({
+    name:'Member '+index,profileUrl:'https://www.linkedin.com/in/test-only-'+index,
+    company:'An employer with an unusually long name',title:'Software Engineer'
+  }));
+  const task={id,kind:'web_people_search',status:'completed',goal:'Review profiles',people};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach')return reply({drafts:[]});
+  });
+  const page=await open('task/'+id);
+  const panel=page.getByRole('region',{name:'Search results'});
+  const all=panel.getByRole('button',{name:'See all'});
+  await all.waitFor();
+  assert.equal(await panel.locator('.person-disclosure').count(),10);
+  assert.equal(await panel.getByText('Live',{exact:true}).isVisible(),false);
+  assert.equal(await panel.getByText('Unverified',{exact:true}).count(),10);
+  assert.equal(await page.getByText('Gmail draft saved',{exact:true}).count(),0);
+  assert.equal(await page.getByText('School verified',{exact:true}).count(),0);
+  for(const width of [320,1180]){
+    await page.setViewportSize({width,height:800});
+    await all.click();
+    const links=panel.getByRole('link',{name:'View LinkedIn profile'});
+    assert.equal(await links.count(),10);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await panel.getByRole('button',{name:'Collapse all'}).click();
+    await all.waitFor();
+    assert.equal(await links.count(),0);
+    await panel.locator('.person-disclosure summary').first().click();
+    assert.equal(await links.count(),1);
+    await panel.locator('.person-disclosure summary').first().click();
+  }
+});

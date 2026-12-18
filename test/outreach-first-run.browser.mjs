@@ -28,6 +28,8 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
     if(method!=='GET')calls.push(path);
     if(path==='/api/workspace/config')return send({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true});
     if(path==='/api/auth/config')return send({accountsEnabled:true});
+    if(method==='GET' && path==='/api/tracker/gmail-agent/capability')return send({enabled:false});
+    if(method==='GET' && path==='/api/profile/resume')return send({resume:null});
     if(path==='/api/me')return send({account:{onboardingCompleted:false}});
     if(path==='/api/workspace/outreach-preparation/pending')return send({id:null});
     if(path==='/api/workspace/profile'){
@@ -81,7 +83,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await page.goto(server.base+'/app/');
   await page.getByRole('heading',{name:'Which industry interests you?',exact:true}).waitFor();
   await page.getByRole('button',{name:'Consulting',exact:true}).click();
-  await page.getByRole('button',{name:'Change School'}).click();
+  await page.getByRole('button',{name:'Edit School'}).click();
   await page.getByLabel('Your university').fill('Example University');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByLabel('Or type your own').fill('Industrial design');
@@ -121,13 +123,17 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await repeat.waitFor();
   const products=page.getByRole('navigation',{name:'Workspace tools'});
   await page.goto(server.base+'/app/#details/auto-apply');
-  await page.getByLabel('Job title').fill('Design fellow');
-  await page.getByRole('button',{name:'Continue',exact:true}).click();
-  await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
-  assert.equal(await page.getByLabel('Your name').inputValue(),'Sam Example');
+  await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  assert.equal(new URL(page.url()).hash,'#auto-apply');
+  await page.getByRole('link',{name:'Your profile',exact:true}).click();
+  await page.getByRole('heading',{name:'Sam Example'}).waitFor();
+  assert.equal(await page.getByLabel('Name',{exact:true}).inputValue(),'Sam Example');
   await page.goto(server.base+'/app/#outreach');
   await page.goto(server.base+'/app/#details/outreach');
-  await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
+  await page.getByRole('heading',{name:'Which industry interests you?'}).waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  assert.equal(await page.getByLabel('Your university').inputValue(),'Example University');
   await page.getByRole('button',{name:'Back',exact:true}).click();
   assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Sam Example');
   assert.deepEqual(calls,writesAfterResearch);

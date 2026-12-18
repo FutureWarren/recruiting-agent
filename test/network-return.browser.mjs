@@ -204,7 +204,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('button','Read tracked conversation');await page.getByText('Happy to meet next week.').waitFor();
     await click('link','← My Network');await page.getByRole('searchbox').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await page.getByLabel('Account',{exact:true}).click();
+    await page.getByLabel(/^Account /).click();
     await click('link','Profile');
     await page.locator('.profile-hero h1').waitFor();
     await page.getByText('On file · Recruiting resume.pdf',{exact:true}).waitFor();
