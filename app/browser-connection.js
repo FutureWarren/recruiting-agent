@@ -160,22 +160,43 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     else await pair();
   }));
   connect.hidden=true;
-  const disconnect=action('Disconnect Chrome from this account',()=>changeConnection('disconnect',async()=>{
-    await api('/api/extension-beta/stop',{method:'POST',body:{},signal:timedSignal()});
+  function closeWarning(){
+    warning.hidden=true;
+    disconnect.setAttribute('aria-expanded','false');
+  }
+  const disconnect=action('Disconnect Chrome from this account',()=>{
+    if(!warning.hidden){closeWarning();return;}
+    warning.hidden=false;
+    disconnect.setAttribute('aria-expanded','true');
+    cancel.focus();
+  },true);
+  const cancel=action('Cancel',()=>{closeWarning();disconnect.focus();},true);
+  const confirm=action('Disconnect all profiles',()=>changeConnection('disconnect',async()=>{
+    const receipt=await api('/api/extension-beta/stop',{method:'POST',body:{},signal:timedSignal()});
     if(ctx.signal.aborted)return;
-    // This revokes the signed-in account only. Never stop another local grant.
+    if(receipt?.status!=='Stopped')throw Error('Orbit could not confirm the disconnection. Try again.');
+    // This endpoint revokes all devices on the current account. It never
+    // touches the local extension's grant for a different account.
+    closeWarning();
     pairedHere=false;
     clearInstallIntent();
     announce('Chrome access revoked for this Orbit account.');
   }),true);
+  const warning=el('div',{class:'chrome-revoke-warning',role:'group','aria-label':'Disconnect all Chrome profiles?',hidden:true},
+    el('strong',{},'Disconnect all Chrome profiles?'),
+    el('p',{},'This revokes Chrome access on every device for this Orbit account and pauses queued or running browser tasks.'),
+    el('p',{},'To disconnect just one profile, open Browser connection in that profile’s Orbit side panel.'),
+    el('div',{class:'actions'},cancel,confirm));
+  closeWarning();
   disconnect.hidden=true;
   const refreshButton=action('Refresh connection',()=>refresh(true),true);
 
   async function changeConnection(kind,change) {
     if(changePending || ctx.signal.aborted)return;
     changePending=true;
+    failedAction=undefined;
     failure.hidden=true;
-    connect.disabled=disconnect.disabled=refreshButton.disabled=true;
+    connect.disabled=disconnect.disabled=cancel.disabled=confirm.disabled=refreshButton.disabled=true;
     clearTimeout(timer);
     try{
       await checking;
@@ -188,19 +209,24 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       }
     } finally {
       changePending=false;
-      connect.disabled=disconnect.disabled=refreshButton.disabled=false;
+      connect.disabled=disconnect.disabled=cancel.disabled=confirm.disabled=refreshButton.disabled=false;
       if(!ctx.signal.aborted)await refresh(true);
     }
   }
 
   function render(snapshot,device,ping,probeError){
+    // A failed relay revoke can hide the device from /state before the
+    // server confirms revocation. Keep retry available and disable handoffs.
+    const retryStop=failedAction==='disconnect';
+    if(retryStop)snapshot={...snapshot,online:false,waiting:false,ready:false,authorized:false,setupComplete:false};
     state=snapshot;
     const {online,waiting,ready,authorized,active,accountOnline,installed,compatible,incompatible,staleDevice,local,accountVerified}=snapshot;
     if(!active && !accountVerified)pairedHere=false;
     const busy=active && (pairedHere || accountVerified || !installed);
-    connect.hidden=!installed || incompatible || busy || accountVerified || Boolean(guidance[local]);
+    connect.hidden=retryStop || !installed || incompatible || busy || accountVerified || Boolean(guidance[local]);
     connect.textContent=active?'Connect this Chrome profile':'Connect extension';
-    disconnect.hidden=!active;
+    disconnect.hidden=!active && !retryStop;
+    if(disconnect.hidden)closeWarning();
     if(manage)manage.hidden=disconnect.hidden;
     resume.hidden=!(taskId && taskStatus==='paused_browser' && ready);
     next.hidden=compact || (!scoped && !ready);
@@ -223,7 +249,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       guide.update({installed,compatible:!incompatible,online,started:hasInstallIntent()});
     }
     let message,help;
-    if(incompatible){
+    if(retryStop){
+      message='Disconnection not confirmed';
+      help='Check your network, then retry disconnecting all Chrome profiles.';
+    } else if(incompatible){
       message='Update Orbit to continue';
       help='Update this extension and check the connection again.';
     } else if(!installed){
@@ -239,7 +268,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       help=guidance[local];
     } else if(authorized) {
       message=ready?'Ready · LinkedIn tab authorized':'LinkedIn tab authorized';
-      help=ready?'Keep the authorized LinkedIn tab open while Orbit researches people.':'Networking searches are paused in this workspace.';
+      help='This account has an authorized LinkedIn tab. It may be in another Chrome profile. '+
+        (ready?'Keep that tab open during the search.':'Networking searches are paused in this workspace.');
     } else if(online){
       message=accountVerified?'Chrome connected':'A Chrome extension is connected to this Orbit account.';
       help=apply?(posting?'Open the employer form and choose “Use this application tab” in Orbit. Then return to the task to check the form.':'Open an application in Chrome and choose Orbit from your toolbar.'):
@@ -257,7 +287,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }
     if(accountState.textContent!==message)accountState.textContent=message;
     if(hint.textContent!==help)hint.textContent=help;
-    if((failedAction==='connect' && accountVerified) || (failedAction==='disconnect' && !active))failure.hidden=true;
+    if(failedAction==='connect' && accountVerified)failure.hidden=true;
     accountState.dataset.phase=ready || (apply && online)?'ready':active || !compatible || guidance[local]?'waiting':'idle';
     icon.textContent=online?'✓':'↗';
     icon.classList.toggle('connected',online);
@@ -294,6 +324,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       if(guide)guide.hidden=true;
       if(target)target.hidden=true;
       resume.hidden=connect.hidden=disconnect.hidden=true;
+      closeWarning();
       next.hidden=compact || !scoped;next.className='secondary';
       icon.textContent='↗';icon.classList.remove('connected');
       if(manage)manage.hidden=true;
@@ -301,7 +332,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       checking=undefined;
       if(ctx.signal.aborted || document.hidden || changePending)return;
       const interval=state?.waiting || (!state?.installed && hasInstallIntent()) ? 2800 :
-        state?.online && taskId ? 4500 : state?.installed && state.online ? 15000 : 8000;
+        state?.online && (taskId || compact) ? 4500 : state?.installed && state.online ? 15000 : 8000;
       timer=setTimeout(()=>refresh(),interval);
       maybeAutoPair();
     });
@@ -316,12 +347,13 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }else section.append(accountState,installation,versionNote,hint,failure);
   if(guide)section.append(guide);
   section.append(el('div',{class:'actions'},resume,target,connect,compact?null:next,refreshButton,manage||compact?null:disconnect));
+  if(!compact && !manage)section.append(warning);
   if(compact){
     refreshButton.textContent='Check again';
-    const advanced=el('details',{class:'connection-options compact-connection-details'},el('summary',{},'Connection details'),installation,versionNote,disconnect);
+    const advanced=el('details',{class:'connection-options compact-connection-details'},el('summary',{},'Connection details'),installation,versionNote,disconnect,warning);
     section.append(advanced);
   }
-  if(manage){manage.hidden=true;manage.append(disconnect);section.append(manage);}
+  if(manage){manage.hidden=true;manage.append(disconnect,warning);section.append(manage);}
   if(apply && !taskId && !compact){
     if(ctx.config.releaseId || ctx.config.storeExtensionId){
       section.append(link('Manage application profile','#profile/application','secondary'));

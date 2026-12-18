@@ -176,6 +176,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     browserReady=true;
     await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
     await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
+    await page.getByText(/It may be in another Chrome profile/).waitFor();
     assert.equal(writes.filter(([path])=>path.endsWith('/offers')).length,1);
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
@@ -333,7 +334,13 @@ test('Auto Apply checks local installation separately from the account and prese
       if(path==='/api/workspace/tasks')return json({tasks:[]});
       if(path==='/api/workspace/tasks/'+taskId)return json({task:{id:taskId,kind:'web_application',goal:'Application at Northline',job:{url:posting}}});
       if(path==='/api/extension-beta/state')return json({status,browserReady:true,authorizedTabs:{linkedin:1}});
-      if(path==='/api/extension-beta/stop'){status='Stopped';return json({status});}
+      if(path==='/api/extension-beta/stop'){
+        status='Stopped';
+        // The server hides a pending revocation from /state, even if the
+        // relay has not yet confirmed it. Keep explicit retry available.
+        if(posts.length===1)return route.fulfill({status:502,json:{error:'Retry to confirm disconnection.'}});
+        return json({status});
+      }
       if(path==='/api/extension-beta/offers')return json({code:'fixture-code'});
       return route.fulfill({status:404,json:{error:'Fixture route missing'}});
     });
@@ -379,17 +386,28 @@ test('Auto Apply checks local installation separately from the account and prese
     await page.getByRole('button',{name:'Refresh connection'}).click();
     await page.getByText('Check this Chrome profile',{exact:true}).waitFor();
     await page.getByText('Connection options',{exact:true}).click();
-    await page.getByRole('button',{name:'Disconnect Chrome from this account'}).click();
+    const disconnect=page.getByRole('button',{name:'Disconnect Chrome from this account'});
+    await disconnect.click();
+    const warning=page.getByRole('group',{name:'Disconnect all Chrome profiles?'});
+    await warning.getByText(/every device.*pauses queued or running browser tasks/).waitFor();
+    await warning.getByRole('button',{name:'Cancel'}).click();
+    assert.equal(await warning.isVisible(),false);
+    assert.deepEqual(posts,[],'Opening and cancelling a warning must not revoke access');
+    await disconnect.click();
+    await warning.getByRole('button',{name:'Disconnect all profiles'}).click();
+    await page.getByText('Disconnection not confirmed',{exact:true}).waitFor();
+    assert.deepEqual(posts,['/api/extension-beta/stop'],'A failed revoke must never auto-retry');
+    await warning.getByRole('button',{name:'Disconnect all profiles'}).click();
     await page.getByText('Orbit not detected',{exact:true}).waitFor();
     assert.equal(messages.includes('orbit-local-stop'),false);
     assert.equal(await page.getByRole('button',{name:'Connect extension'}).count(),0);
-    assert.deepEqual(posts,['/api/extension-beta/stop'],'An unverified local extension must never receive an offer');
+    assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/stop'],'An unverified local extension must never receive an offer');
     await page.evaluate(()=>{window.fixtureExtensionMatches=true});
     await page.getByRole('button',{name:'Refresh connection'}).click();
     await page.getByText('The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.').waitFor();
     await page.getByRole('button',{name:'Connect extension'}).click();
     await page.getByText(/To switch accounts/).first().waitFor();
-    assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/offers']);
+    assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/stop','/api/extension-beta/offers']);
     assert.equal(messages.filter(type=>type==='orbit-connect').length,1);
     assert.equal(messages.includes('orbit-local-stop'),false);
   }finally{await browser.close();await server.close();}
