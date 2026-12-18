@@ -1,3 +1,4 @@
+import { navigation, initialsFor, accountLabel } from './navigation.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
 import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewBrowserSession, restoreBrowserSession } from './browser-session.js';
@@ -5,7 +6,7 @@ import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
 import { h, el, card, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
 import { watchActiveTasks } from './task-controls.js';
-import { chromeApplicationsPage } from './applications-page.js';
+import { chromeApplicationsPage, jobSearchPage } from './applications-page.js';
 import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumableTask, validTaskId } from './task-return.js';
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
@@ -69,7 +70,7 @@ async function signOut() {
     });
     if(state!==startingState || browserSessionVersion()!==version)return;
     if(me?.csrf) {
-      const response=await fetch('/api/tracker/logout',{method:'POST',credentials:'same-origin',headers:{'X-Tracker-CSRF':me.csrf},redirect:'error'});
+      const response=await fetch('/api/tracker/logout',{signal:AbortSignal.timeout(20000),method:'POST',credentials:'same-origin',headers:{'X-Tracker-CSRF':me.csrf},redirect:'error'});
       if(!response.ok)throw Error('Tracker sign-out failed. Try again to sign out of both sessions.');
     }
     if(state!==startingState || browserSessionVersion()!==version)return;
@@ -85,6 +86,8 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
     localStorage.removeItem('orbit.web.job-request.'+state.owner);
+    localStorage.removeItem('orbit.web.job-search.'+state.owner);
+    sessionStorage.removeItem('orbit.web.job-search.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
     localStorage.removeItem('orbit.web.auto-apply-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
@@ -141,37 +144,61 @@ async function toggleInterviewDrawer(trigger) {
   }
 }
 function shell() {
-  const bar=el('header',{class:'simple-top-bar web-topbar product-topbar'},brand('#home'),
-    el('a',{id:'route-state',class:'topbar-state active-task-nav',hidden:true}));
-  const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
-    el('a',{href:'#outreach','data-product':'outreach'},'Outreach'),
-    el('a',{href:'#auto-apply','data-product':'auto-apply'},'Auto Apply'));
-  const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'});
-  const scriptEntry=link('Script Copilot','#prompter');
-  scriptEntry.setAttribute('aria-expanded','false');
-  scriptEntry.setAttribute('aria-controls','orbit-script-drawer');
-  scriptEntry.addEventListener('click',e=>{
-    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;
-    e.preventDefault();void toggleInterviewDrawer(scriptEntry);
+  root.replaceChildren(navigation(state,toggleInterviewDrawer));
+  connectionNotice();
+}
+function connectionNotice(){
+  const alert=root.querySelector('.service-alert');
+  if(!alert)return;
+  alert.hidden=navigator.onLine;
+  alert.textContent=alert.hidden?'':'You’re offline. Task status and credits may be out of date. Reconnect before making changes.';
+}
+window.addEventListener('offline',connectionNotice);
+window.addEventListener('online',()=>{connectionNotice();void refreshAccount();});
+window.addEventListener('keydown',event=>{
+  if(!(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='k' || event.altKey || event.isComposing)return;
+  const search=root.querySelector('.quick-switch');
+  if(!search || document.querySelector('dialog[open]'))return;
+  event.preventDefault();search.openSearch();
+});
+
+let balanceRequest;
+async function refreshAccount(event){
+  const current=state;
+  if(!current || !session() || !navigator.onLine)return;
+  if(balanceRequest?.owner===current){
+    // A receipt arriving in flight may be newer than the requested balance.
+    if(event)balanceRequest.refreshAgain=true;
+    return balanceRequest.promise;
+  }
+  const entry={owner:current};
+  balanceRequest=entry;
+  entry.promise=api('/api/me').then(({account})=>{
+    if(state!==current)return;
+    if(!Number.isFinite(account?.credits?.remaining))throw Error('Balance unavailable');
+    Object.assign(current.account,account);
+    current.balanceStale=false;
+    const count=root.querySelector('[data-credits]');
+    if(count)count.textContent=String(account.credits.remaining ?? '—')+' credits';
+    window.dispatchEvent(new Event('orbit:balance-updated'));
+  }).catch(()=>{
+    if(state!==current)return;
+    current.balanceStale=true;
+    const count=root.querySelector('[data-credits]');
+    if(count)count.textContent='Check credits';
+    window.dispatchEvent(new Event('orbit:balance-updated'));
+  }).finally(()=>{
+    if(balanceRequest!==entry)return;
+    balanceRequest=null;
+    if(entry.refreshAgain && state===current)return refreshAccount();
   });
-  nav.append(scriptEntry,link('Contacts','#network'),link(String(state.account.credits?.remaining ?? '—')+' credits','#billing'));
-  const menu=el('details',{class:'account-menu'});
-  const identity=state.profile.name || state.account.email || 'Orbit member';
-  const trigger=el('summary',{'aria-label':'Account',title:identity},initialsFor(identity));
-  const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
-    link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
-    link('Recruiting tools','#tools'),link('Billing and credits','#billing'),link('Help & support','/support/'));
-  menu.append(trigger,links);
-  menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
-  menu.addEventListener('focusout',event=>{if(!menu.contains(event.relatedTarget))menu.open=false;});
-  bar.insertBefore(products,bar.querySelector('#route-state'));
-  bar.append(nav,menu);
-  root.replaceChildren(el('div',{class:'shell conversation-shell'},bar,el('div',{class:'body'},
-    el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}))));
+  return entry.promise;
 }
-function initialsFor(name) {
-  return name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
-}
+window.addEventListener('orbit:balance-changed',refreshAccount);
+window.addEventListener('orbit:verify-session',refreshAccount);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && state && ['#billing','#history'].includes(location.hash))void refreshAccount();
+});
 function renderSample() {
   root.replaceChildren(sampleTask(Boolean(state)));
   document.title='Sample task · Orbit';
@@ -194,7 +221,18 @@ function renderGuest() {
   const [entry,product]=location.hash.slice(1).split('/');
   root.replaceChildren(welcome(buttons,['start','setup','details'].includes(entry)?product:entry));
   document.title='Log in · Orbit';
-  if(auth.googleClientId)void googleButton(google,auth.googleClientId,()=>boot(true),e=>announce(e.message,true)).catch(e=>announce(e.message,true));
+  async function mountGoogle() {
+    google.replaceChildren(el('span',{role:'status',class:'provider-loading'},'Loading Google sign-in…'));
+    try{
+      await googleButton(google,auth.googleClientId,()=>boot(true),e=>announce(e.message,true));
+      google.querySelector('.provider-loading')?.remove();
+    }catch(e){
+      if(!google.isConnected)return;
+      announce(e.message,true);
+      google.replaceChildren(action('Retry Google sign-in',()=>{announce('');return mountGoogle();},true));
+    }
+  }
+  if(auth.googleClientId)void mountGoogle();
 }
 function hasGuideDraft(product) {
   return Number.isInteger(readFirstRun(state,product).step);
@@ -209,6 +247,8 @@ function homeDestination() {
   // Resume a legacy setup only if the user explicitly started it.
   const drafts=productKeys.filter(product=>!isFirstRunDeferred(state,product) && hasGuideDraft(product));
   if(drafts.length===1)return drafts[0]==='auto-apply'?'auto-apply':(state.config.releaseId || state.config.storeExtensionId)?'outreach':'setup/outreach';
+  const preference=readFirstRun(state,'unified-onboarding');
+  if(!preference.dismissed && preference.choice==='auto-apply' && !isFirstRunDeferred(state,'apply-tutorial') && !readFirstRun(state,'apply-tutorial').completed)return 'auto-apply';
   const draft=readFirstRun(state,'opportunity');
   if(!draft.completed && !draft.dismissed && productKeys.includes(draft.mode))return 'start/'+draft.mode;
   return 'outreach';
@@ -217,7 +257,7 @@ async function route() {
   closeInterviewDrawer();
   controller?.abort();
   if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
-  if(!state){if(publicAuth)renderGuest();else await boot();return;}
+  if(!state){if(publicAuth && !session())renderGuest();else await boot();return;}
   if(!root.querySelector('.shell'))shell();
   controller=new AbortController();
   const signal=controller.signal;
@@ -257,8 +297,10 @@ async function route() {
   if(menu) {
     menu.open=false;
     const identity=state.profile.name || state.account.email || 'Orbit member';
-    menu.querySelector('summary').textContent=initialsFor(identity);
+    menu.querySelector('.rail-avatar').textContent=initialsFor(identity);
+    menu.querySelector('.rail-name').textContent=identity;
     menu.querySelector('summary').title=identity;
+    menu.querySelector('summary').setAttribute('aria-label',accountLabel(identity));
     menu.querySelector('.account-name').textContent=identity;
   }
   const handoffNotice=el('aside',{class:'browser-handoff',hidden:true,'aria-label':'Browser task'});
@@ -291,13 +333,13 @@ async function route() {
     }
   };
   markProduct(introProduct || setupProduct || product);
-  for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a')) {
+  for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a,.rail-bottom a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   announce('');
-  main.replaceChildren(muted('Loading…'));
+  main.replaceChildren(el('div',{class:'route-loading',role:'status'},el('span',{},'Loading…'),el('i'),el('i'),el('i')));
   try {
-    const ctx={...state,signOut,signal,rememberTask(task){
+    const ctx={...state,signOut,signal,refreshAccount,balanceUnavailable:()=>state?.balanceStale || !navigator.onLine,rememberTask(task){
       if(task?.id===id && !signal.aborted)rememberTask(state.owner,task);
     },profileSaved(result){
       state.firstRunEligible=result.firstRunEligible===true;
@@ -325,11 +367,15 @@ async function route() {
     else if(setupProduct==='outreach' && self===top && (ctx.config.releaseId || ctx.config.storeExtensionId)){
       content=await outreachPage(ctx);
       modal=dialogShell(ctx,'Welcome to Orbit',()=>{deferFirstRun(ctx,'outreach');location.hash='outreach';});
-      modal.dialog.setAttribute('aria-label','Welcome to Orbit');modal.dialog.removeAttribute('aria-labelledby');
+      modal.dialog.setAttribute('aria-labelledby','first-run-title');
       modal.dialog.classList.add('outreach-onboarding-modal');
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
     }
     else if(setupProduct==='outreach')content=await (await import('./outreach-first-run.js')).outreachFirstRun(ctx);
+    else if(name==='job-search'){
+      if(ctx.config.capabilities?.job_search?.status==='Integrated')markProduct('auto-apply');
+      content=await jobSearchPage(ctx);
+    }
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
     else if(product==='outreach' || name==='onboarding')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
@@ -348,8 +394,9 @@ async function route() {
       const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
       const form=el('form',{class:'list-form',autocomplete:'off'},...fields.map(([label,auto,type])=>el('label',{class:'list-row'},el('span',{class:'list-label'},label),el('input',{name:auto,autocomplete:auto,type}))));
       form.addEventListener('submit',event=>event.preventDefault());
-      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('This is a local practice form. Nothing is submitted or stored on the server. Open Orbit in Chrome, choose Fill this page if needed, then Autofill. Close this tab when finished.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
+      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Open Orbit in Chrome. Choose “Autofill anyway” if prompted, then “Autofill this page”. Nothing is submitted. Chrome keeps the practice result in Tracker.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
     }
+    else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await interviewCopilot(ctx);
     else if(name==='script') content=await prompter(ctx);
@@ -383,11 +430,11 @@ async function route() {
       ((ctx.firstRunEligibleByProduct?.outreach ?? ctx.firstRunEligible) || Number.isInteger(readFirstRun(ctx,'outreach').step)) && !isFirstRunDeferred(ctx,'outreach') &&
       (ctx.config.releaseId || ctx.config.storeExtensionId)) {
       modal=dialogShell(ctx,'Welcome to Orbit',()=>deferFirstRun(ctx,'outreach'));
-      modal.dialog.setAttribute('aria-label','Welcome to Orbit');modal.dialog.removeAttribute('aria-labelledby');modal.dialog.classList.add('outreach-onboarding-modal');
+      modal.dialog.setAttribute('aria-labelledby','first-run-title');modal.dialog.classList.add('outreach-onboarding-modal');
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
       if(signal.aborted)return;
     }
-    if(!modal && self===top && name==='auto-apply' && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
+    if(!modal && self===top && product==='auto-apply' && !isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
     const tutorial=content.querySelector('[data-apply-tutorial]');
     if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
     if(modal){main.append(modal.dialog);modal.show();}
@@ -396,7 +443,7 @@ async function route() {
     const guidePage=featureGuidePage(name,product,section);
     if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
       const nav=root.querySelector('.workspace-nav');
-      if(nav)nav.prepend(featureGuide(ctx,guidePage,{autoOpen:!modal&&!['home','outreach','cold-email','auto-apply','jobs'].includes(name)}));
+      if(nav)nav.prepend(featureGuide(ctx,guidePage,{autoOpen:false}));
     }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
@@ -407,7 +454,10 @@ async function route() {
       signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
     }
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
-    if(!modal?.dialog.open)main.focus({preventScroll:true}); window.scrollTo(0,0);
+    if(!modal?.dialog.open)main.focus({preventScroll:true});
+    window.scrollTo(0,0);
+    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals'})[id]:name==='settings' && id==='gmail'?'#mailbox':null;
+    if(jump)main.querySelector(jump)?.scrollIntoView({block:'start'});
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
@@ -471,7 +521,7 @@ async function boot(providerSignIn=false) {
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
-    if(state.applicationHandoffNotice)announce(state.applicationHandoffNotice);
+    if(state?.applicationHandoffNotice)announce(state.applicationHandoffNotice);
   } catch(error) {
     if(revision!==bootVersion)return;
     root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',()=>boot(),true))));

@@ -1,3 +1,4 @@
+import { productDemo } from './product-demo.js';
 import { el, link } from './ui.js';
 
 // The sign-in and sample screens use the same Orb and presentation layer as the desktop renderer.
@@ -16,16 +17,18 @@ function masthead() {
 export function welcome(buttons,entry='home') {
   const applying=['auto-apply','jobs','setup/auto-apply'].includes(entry);
   const outreach=['outreach','cold-email','setup/outreach'].includes(entry);
-  const headline=applying?'Auto Apply':outreach?'Outreach':'Your Orbit workspace';
-  const introduction=applying?'Find a role and prepare your application for review.'
-    :outreach?'Find people on LinkedIn and prepare a personal introduction.'
-    :'Find your first opportunity or someone from your school. One account keeps both searches together.';
-  return el('main',{id:'content',class:'workspace-sign-in',tabindex:'-1'},
-    el('div',{class:'login-card'},
-      el('header',{},brand('/',38),el('h1',{},headline),el('p',{},introduction)),
-      el('section',{'aria-labelledby':'welcome-title'},
-        el('h2',{id:'welcome-title'},'Log in'),el('p',{},'New to Orbit? Continue below to create your account.'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})),
-      link('Explore sample tasks','#preview/start','sample-entry')));
+  const headline=applying?'Prepare your application.':outreach?'Meet the right people.':'Your next opportunity starts here.';
+  const introduction=applying?'Fill supported forms in Chrome, then review each answer before submitting.'
+    :outreach?'Find people on LinkedIn and review a personal introduction before sending.'
+    :'Find people to reach out to, draft introductions, and prepare job applications in Chrome.';
+  return el('main',{id:'content',class:'workspace-sign-in entry-page',tabindex:'-1'},
+    el('div',{class:'entry-intro'},brand('/',34),
+      el('div',{class:'entry-copy'},el('header',{},el('h1',{},headline),el('p',{},introduction)),
+        el('section',{'aria-labelledby':'welcome-title'},
+          el('h2',{id:'welcome-title'},'Log in or create an account'),buttons,el('p',{id:'notice',role:'status','aria-live':'polite'})),
+        link('Explore sample tasks','#preview/start','sample-entry')),
+      el('footer',{},link('Help & support','/support/'),link('Privacy','/privacy/'),link('Terms','/terms/'))),
+    productDemo(applying?'auto-apply':'outreach'));
 }
 function evidenceRow(label,value,source) {
   return el('div',{class:'example-evidence'},el('dt',{},label),
@@ -94,10 +97,10 @@ export function sampleTask(signedIn=false) {
     header.append(el('span',{class:'sample-label'},'Sample tasks · Fictional data'));
     return el('div',{class:'sample-wrap'},header,
       el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
-        el('section',{class:'sample-composer'},sampleOrb(112),el('h1',{},'Explore the workspace'),
+        el('section',{class:'sample-composer'},sampleOrb(112),el('h1',{},'Explore the workspace'),el('p',{class:'muted'},'Follow a fictional task step by step. No account or extension required.'),
           el('div',{class:'native-guide-options sample-choices'},
             el('a',{href:'#preview/goal'},el('strong',{},'Outreach'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
-            el('a',{href:'#preview/jobs'},el('strong',{},'Auto Apply'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))))));
+            el('a',{href:'#preview/jobs'},el('strong',{},'Auto Apply'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))),link('← '+back,'#home','sample-back'))));
   }
   const application=applicationSteps.some(step=>step.key===selected);
   const sequence=application?applicationSteps:steps;

@@ -13,7 +13,7 @@ export function chromeApplicationsPage(ctx) {
     matches:task=>task.kind==='web_application',empty:'No application tasks yet. Jobs saved from Chrome appear separately in the Tracker.'});
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
   const returning=readFirstRun(ctx,'apply-tutorial').completed;
-  const step=(title,detail,control)=>el('li',{},el('div',{},el('h3',{},title),muted(detail)),control);
+  const step=(title,detail,control)=>el('li',{},el('div',{},el('h2',{},title),muted(detail)),control);
   return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
     el('header',{class:'native-task-intro'},el('h1',{},'Auto Apply'),
       el('p',{},'Fill applications in Chrome. Review your answers and submit on the employer’s site.')),

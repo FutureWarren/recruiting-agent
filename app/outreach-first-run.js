@@ -1,3 +1,5 @@
+import { productDemo } from './product-demo.js';
+import { validTaskId } from './task-return.js';
 import { api, resultKey } from './api.js';
 import { firstRunStep, leaveFirstRun, readFirstRun, saveFirstRunProfile, writeFirstRun } from './first-run.js';
 import { el, field, input } from './ui.js';
@@ -19,21 +21,37 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   const restored = readFirstRun(ctx, product);
   let expectedProfile = structuredClone(ctx.profile);
   let needsCompletion = ctx.firstRunEligibleByProduct?.[product] === true;
-  const answers = {};
-  for (const {key,max} of questions) {
-    const stored = restored[key];
-    answers[key] = typeof stored === 'string' ? stored.slice(0,max) : key === 'name' ? (expectedProfile.name || readFirstRun(ctx, 'auto-apply').name || '') : '';
+  // Only use saved, account-verified fields. Free-form recruiting goals are not industries.
+  let shared={};
+  if(guided && (!restored.school || !restored.name) && ctx.config.applicationProfileEnabled){
+    try{
+      const data=await api('/api/workspace/application-profile',{signal:ctx.signal});
+      if(data.accountId===ctx.owner && data.profile)shared=data.profile;
+    }catch{ctx.signal.throwIfAborted();}
   }
-  const missing = questions.findIndex(({key}) => !answers[key].trim());
-  const firstStep = guided && !readFirstRun(ctx,'unified-onboarding').choice ? -1 : guided ? 0 : answers.name.trim() ? 1 : 0;
-  let step = Number.isInteger(restored.step)
-    ? Math.max(guided ? -1 : 0,Math.min(restored.step, missing < 0 ? 3 : missing)) : firstStep;
+  const known={
+    name:expectedProfile.name || [shared.firstName,shared.lastName].filter(Boolean).join(' ') || readFirstRun(ctx,'auto-apply').name || '',
+    school:shared.school || expectedProfile.preferences?.match(/^School: ([^\n]+)$/)?.[1] || '',
+    industry:''
+  };
+  const answers = {};
+  for(const {key,max} of questions){
+    const value=restored[key] ?? known[key];
+    answers[key]=typeof value==='string' && value.length<=max?value:'';
+  }
+  function firstUnknown(from=0){
+    const index=questions.findIndex(({key},i)=>i>=from && !answers[key].trim());
+    return index<0?questions.length:index;
+  }
+  const missing=firstUnknown();
+  let step=Number.isInteger(restored.step)?Math.max(0,Math.min(restored.step,missing)):missing;
+  if(guided && !restored.draftId)step=missing;
   const draftId = restored.draftId || crypto.randomUUID();
   let pending = restored.pending || null;
   let working = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
   let launchButton;
-  const connected=()=>chromeSetupReady(chromeState);
+  const connected=()=>chromeSetupReady(chromeState) && chromeState.online;
   function updateLaunch(){ if(launchButton)launchButton.disabled=working || !connected(); }
   function getConnection(){
     connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
@@ -57,7 +75,8 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     if(guided && !connected())throw Error('Connect Orbit for Chrome first.');
     working = true;
     // Prevent the custom-task and Edit buttons from changing a confirmed request in flight.
-    host.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    const disabled=host.querySelectorAll('button:enabled');
+    for(const button of disabled)button.disabled=true;
     try {
       const name = answers.name.trim(), school = answers.school.trim(), industry = answers.industry.trim();
       const emptyProfile = !expectedProfile.name && !expectedProfile.goal && !expectedProfile.preferences;
@@ -86,7 +105,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
         // The paired extension independently verifies that it belongs to this account.
         // No arbitrary URL or page command is accepted.
         const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
-        if(!account?.accountId)throw Error('Your Orbit account could not be verified.');
+        if(!account?.accountId || account.accountId!==ctx.owner)throw Error('Your Orbit account could not be verified.');
         if(ctx.signal.aborted)return;
         await extensionMessage(ctx.config.extensionId,'orbit-research-window',{accountId:account.accountId});
         if(ctx.signal.aborted)return;
@@ -104,7 +123,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       }
       const {task} = await api('/api/workspace/tasks',{method:'POST',body:pending,signal:ctx.signal});
       if (ctx.signal.aborted) return;
-      if (!task?.id) throw Error('Your search receipt is unavailable. Try again to reopen the same task.');
+      if (!validTaskId(task?.id)) throw Error('Your search receipt is unavailable. Try again to reopen the same task.');
       leaveFirstRun(ctx,product,{destination:'#task/'+encodeURIComponent(task.id)});
     } catch(error) {
       if(!guided)throw error;
@@ -112,14 +131,14 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       if(status)status.textContent=error.message;
     } finally {
       working = false;
-      host.querySelectorAll('button').forEach(button => { button.disabled = false; });
+      for(const button of disabled)button.disabled=false;
       updateLaunch();
     }
   }
 
   function render() {
     const question = questions[step], content = [];
-    const connecting=guided && step===-1;
+
     let control;
     const descriptions = [
       'We’ll use your name when you choose to introduce yourself.',
@@ -128,9 +147,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       guided ? 'Connect Chrome and Orbit will look for your first '+answers.industry.trim()+' connection.' : 'Orbit will look for one person whose LinkedIn education lists '+answers.school.trim()+
         '. '+answers.industry.trim()+' guides the search. You can review their current work in the result.'
     ];
-    if(connecting){
-      content.push(getConnection(),el('p',{class:'onboard-privacy'},'One connection for all Orbit tools. Your browser session stays yours.'));
-    } else if (question) {
+    if(question) {
       const {key,label,placeholder,autocomplete,max} = question;
       const change = value => { answers[key] = value; pending = null; persist(); };
       if (key === 'industry') {
@@ -142,48 +159,33 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       control.addEventListener('input',() => { control.setCustomValidity(''); change(control.value); });
       content.push(field(label,control));
     } else {
+      const summary=el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
+        ...['Your name','School','Industry'].map((label,index)=>el('div',{},el('dt',{},label),
+          el('dd',{},el('span',{},answers[questions[index].key].trim()),
+            el('button',{type:'button','aria-label':'Edit '+label,onclick:()=>move(index)},'Edit')))));
       if(guided){
-        const panel=getConnection();
-        const reconnect=el('details',{class:'onboard-reconnect',open:!connected()},el('summary',{},'Chrome connection'),panel);
-        content.push(el('div',{class:'onboard-summary'},el('span',{},'Your first search'),el('strong',{},answers.school.trim()+' · '+answers.industry.trim())),reconnect,el('p',{class:'guided-research-error connection-error',role:'alert'}),el('p',{class:'muted'},'Orbit will look for one relevant connection on LinkedIn. Then review your match and prepare a personal email. Nothing is sent automatically.'));
-      }else content.push(el('dl',{class:'alumni-summary','aria-label':'Review your answers'},
-        ...['Your name','School','Industry'].map((label,index) => el('div',{},el('dt',{},label),
-          el('dd',{},answers[questions[index].key].trim()),
-          el('button',{type:'button','aria-label':'Change '+label,onclick:() => move(index)},'Edit')))),
+        content.push(summary,getConnection(),el('p',{class:'guided-research-error connection-error',role:'alert'}),
+          el('p',{class:'muted'},'This task looks for one person on LinkedIn. You decide whether to draft an email.'));
+      }else content.push(summary,
         el('p',{class:'muted'},'Orbit needs a signed-in LinkedIn tab to check education and current work. If Chrome needs connecting, you’ll do that next. This first task only researches profiles.'));
     }
-    const section = firstRunStep({product:guided?'Get started':'Outreach',step:guided?step+2:step+1,total:guided?5:4,title:connecting?'Connect Orbit for Chrome':question?.title || (guided?'Find your first connection':'Ready to meet your first connection?'),
-      description:connecting?'Connect once. Let Orbit find people and help you write personal outreach.':guided && step===3?'Start with one relevant person. Review the result before preparing your email.':descriptions[step],content,nextLabel:connecting?'Continue':question?'Continue':guided?'Start research':'Yes, start research',
+    const section = firstRunStep({product:guided?'Get started':'Outreach',step:step+1,total:4,title:question?.title || (guided?'Find your first connection':'Ready to meet your first connection?'),
+      description:guided && step===3?'Review your search and check Chrome.':descriptions[step],content,nextLabel:question?'Continue':guided?'Start research':'Yes, start research',
       onNext:() => {
-        if(connecting){if(connected())move(0);return;}
         if (!question) return start();
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }
-        move(step+1);
-      },onBack:step>(guided?-1:0) ? () => move(step-1) : undefined,onSkip:defer});
+        move(guided?firstUnknown(step+1):step+1);
+      },onBack:step>0 ? () => move(step-1) : undefined,onSkip:defer});
     section.append(el('footer',{class:'alumni-custom'},
       el('p',{},'No résumé needed. You can complete your profile later.'),
       el('button',{type:'button',class:'setup-skip',onclick:defer},'I have something specific in mind')));
     if(guided){
       host.classList.add('orbit-onboard-v2');
-      host.replaceChildren(onboardingScene(connecting?'connect':step===3?'draft':'research'),section);
+      host.replaceChildren(productDemo('outreach',false),section);
     }else host.replaceChildren(section);
     launchButton=guided && !question ? section.querySelector('button[type=submit]') : null;
     updateLaunch();
   }
   render();
   return host;
-}
-
-
-export function onboardingScene(phase){
-  const captions={choose:['Make Orbit yours.','Two ways to get closer to your next role.'],connect:['Your browser. Connected.','One setup for everything.'],research:['Find the right people.','A little context goes a long way.'],draft:['Make it personal.','From a real connection to a thoughtful email.']};
-  const [title,subtitle]=captions[phase];
-  const chip=(className,label,detail)=>el('div',{class:'onboard-object '+className},el('span',{},label),el('small',{},detail));
-  return el('aside',{class:'onboard-scene','data-phase':phase,'aria-hidden':'true'},
-    el('div',{class:'onboard-stage'},el('div',{class:'onboard-halo'}),
-      el('orbit-native-orb',{size:142,state:'idle',class:'onboard-core'}),
-      chip('onboard-object-a',phase==='choose'?'Auto Apply':phase==='connect'?'Chrome':phase==='research'?'LinkedIn':'Connection',phase==='choose'?'Fill applications':phase==='connect'?'Browser extension':phase==='research'?'Find relevant people':'Research complete'),
-      chip('onboard-object-b',phase==='choose'?'Cold Emailing':phase==='connect'?'Orbit':phase==='research'?'Match':'Email draft',phase==='choose'?'Find people & write':phase==='connect'?'Your AI workspace':phase==='research'?'Education · Role':'Personalized outreach'),
-      el('span',{class:'onboard-particle p1'}),el('span',{class:'onboard-particle p2'})),
-    el('div',{class:'onboard-scene-copy'},el('strong',{},title),el('p',{},subtitle)));
 }

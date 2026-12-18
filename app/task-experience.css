@@ -91,7 +91,7 @@
 .apply-checklist li {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;border-block-start:1px solid var(--border);padding:20px 0}
 .apply-checklist li:last-child {border-block-end:1px solid var(--border)}
 .apply-checklist li::before {counter-increment:step;content:counter(step);color:var(--accent-ink);font-size:13px;display:grid;place-items:center;font-weight:600;border-radius:50%;background:var(--wash);width:28px;height:28px}
-.apply-checklist h3 {margin:0;font-size:16px;letter-spacing:-.015em;font-weight:610}
+.apply-checklist h2 {margin:0;font-size:16px;letter-spacing:-.015em;font-weight:610}
 .apply-checklist p {margin:4px 0 0;font-size:14px;line-height:1.5}
 .apply-discovery {margin-top:18px}
 .saved-chrome-jobs {padding:16px 0;border-top:1px solid var(--border)}
@@ -163,3 +163,79 @@
 .task-search-brief dd {margin:0}
 .outreach-task .platform-guide {margin:0;padding-inline:0;border:0;border-radius:0}
 .outreach-task .platform-guide summary {font-size:13px;color:var(--ink-2)}
+
+/* Outreach execution follows the desktop task and results split. The review
+   pane can expand without narrowing the status column on small screens. */
+.outreach-task[data-product="outreach"] {grid-template-columns:minmax(0,1.42fr) minmax(320px,1fr);gap:16px 26px}
+.outreach-task[data-product="outreach"]:has(.result-review[open]) {grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+.outreach-task .task-sync:empty {display:none}
+.outreach-task .native-run-main {display:flex;flex-direction:column;align-self:stretch}
+.outreach-task .native-run-main .task-history-link {align-self:flex-start;font-size:13px}
+.outreach-task .task-progress {text-align:center;margin:clamp(22px,5vh,62px) auto 30px;width:100%;padding-inline:clamp(0px,1vw,16px)}
+.outreach-task .task-progress orbit-native-orb {margin-bottom:18px}
+.outreach-task .task-progress h1::before {display:none}
+.outreach-task .task-progress p {margin:10px auto 0;max-width:43ch}
+.outreach-task .task-progress .task-stage {margin-inline:auto;font-size:15px;line-height:1.5}
+.outreach-task .run-goal {margin:14px auto 0;font-size:13px;color:var(--ink-2)}
+.outreach-task .run-goal summary {margin:auto;width:fit-content;cursor:pointer;padding:4px 9px;font-weight:600}
+.outreach-task .run-goal .task-search-brief {text-align:left}
+.outreach-task .run-counts {margin:26px auto 18px;max-width:360px;color:var(--ink-2);font-size:13px;font-variant-numeric:tabular-nums}
+.outreach-task .run-figure {font-size:44px;letter-spacing:-.045em;font-weight:620;color:var(--ink);line-height:1.15}
+.outreach-task .run-figure small {font-size:20px;letter-spacing:-.035em;color:var(--ink-2)}
+.outreach-task .run-counts progress {display:block;margin:16px 0 12px;width:100%;height:5px;border:0;border-radius:4px;overflow:hidden;appearance:none;background:var(--border);accent-color:var(--accent-ink)}
+.outreach-task .run-counts progress::-webkit-progress-bar {background:var(--border)}
+.outreach-task .run-counts progress::-webkit-progress-value {background:var(--accent-ink)}
+.outreach-task .run-unit {margin-top:6px}
+.outreach-task .run-facts {margin-top:19px}
+.outreach-task .task-progress .actions {justify-content:center;margin-top:26px}
+.outreach-task .task-progress .actions a {margin:0}
+.outreach-task[data-product="outreach"] .native-people {padding:16px 0 24px 24px;align-self:stretch;min-height:clamp(430px,73dvh,760px)}
+.outreach-task .native-people-title {gap:7px;margin:0 0 22px}
+.outreach-task .native-people-title .run-live {margin-left:auto;color:var(--accent-ink);font-size:12px}
+.outreach-task .run-live::before {content:'';display:inline-block;vertical-align:2px;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px}
+.outreach-task .people-list>.muted {font-size:13px;line-height:1.55}
+.outreach-task .result-person-heading h3 {font-size:14px}
+.outreach-task .result-person-heading p {font-size:12px}
+@media(min-width:1011px),(min-width:741px) and (max-width:880px){
+  .outreach-task[data-product="outreach"] .native-people {border-top:0;border-left:1px solid var(--border)}
+}
+@media(max-width:1010px) and (min-width:881px),(max-width:740px){
+  .outreach-task[data-product="outreach"] .native-people {min-height:0;padding:20px 0 0}
+  .outreach-task .task-progress {margin:20px auto;padding:0}
+  .outreach-task .task-progress orbit-native-orb {margin-bottom:10px}
+  .outreach-task .run-counts {margin-block:18px 12px}
+  .outreach-task .task-progress .actions {margin-top:18px}
+}
+/* Keep the working area calm while a long result list can be reviewed. */
+.orbit-shell .body #content:has(> .outreach-task[data-product=outreach]) {
+  --run-pad:clamp(20px,3vw,46px);
+  width:100%;max-width:none;padding:0;
+}
+.outreach-task[data-product="outreach"] {gap:0;background:var(--rail-bg)}
+.outreach-task[data-product="outreach"] > .task-option-toolbar {margin:0;padding:12px var(--run-pad);background:var(--surface)}
+.outreach-task[data-product="outreach"] > .native-run-main {padding:20px var(--run-pad) 28px}
+.outreach-task[data-product="outreach"] > .native-people {background:var(--surface);padding:28px 24px;box-shadow:-10px 0 22px #17172e08}
+.outreach-task[data-product="outreach"] > :is(.task-sync:not(:empty),.task-end-footer,.task-agent-console,.platform-guide) {padding:18px var(--run-pad)}
+.outreach-task[data-product="outreach"] .native-people-title {align-items:center}
+.outreach-task .native-people-title .run-expand {font-size:13px;color:var(--ink-2);margin-left:auto;border:0;background:none;cursor:pointer;padding:6px}
+.outreach-task .run-expand:hover {color:var(--accent-ink)}
+.outreach-task .run-expand:not([hidden])+.run-live {margin-left:4px}
+.person-disclosure > summary {cursor:pointer;list-style:none}
+.person-disclosure > summary::-webkit-details-marker {display:none}
+.person-disclosure > summary::after {content:"";border:solid var(--ink-3);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);height:6px;width:6px;flex:none;margin-right:3px}
+.person-disclosure[open] > summary::after {transform:rotate(225deg)}
+.person-disclosure:not([open]) > summary :is(p,h3) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.person-disclosure > summary:hover h3 {color:var(--accent-ink)}
+.person-actions a {font-size:13px}
+@media(min-width:1011px),(min-width:741px) and (max-width:880px){
+  .outreach-task[data-product="outreach"] > .native-people {min-height:calc(100dvh - 68px)}
+  .outreach-task[data-product="outreach"] > .native-run-main {align-self:start;position:sticky;top:0}
+  .outreach-task[data-product="outreach"] > .native-run-main:has(details[open],.task-control-error:not(:empty)) {position:static}
+}
+@media(max-width:1010px) {
+  .outreach-task[data-product="outreach"] > .native-people {padding:20px 16px}
+  .person-disclosure > summary {gap:7px}
+}
+@media(max-height:760px){
+  .outreach-task[data-product="outreach"] > .native-run-main {position:static}
+}

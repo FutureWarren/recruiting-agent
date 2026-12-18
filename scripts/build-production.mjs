@@ -84,7 +84,10 @@ try {
     homepage = homepage.replace(
       /(<a class="nav-download" id="nav-download") data-orbit-download[^>]*>Get Orbit /,
       '$1 data-orbit-workspace href="/app/">Try Orbit '
-    );
+    ).replace('<a class="btn" id="dl-btn"', '<a class="btn" data-orbit-workspace href="/app/">Open workspace <span aria-hidden="true">↗</span></a><a class="btn btn-secondary" id="dl-btn"')
+      .replace('PERSONAL AI COLD EMAILING · BUILT FOR STUDENTS','OUTREACH &amp; AUTO APPLY · ORBIT FOR CHROME')
+      .replace('Find alumni and professionals, discover their work emails, and prepare personalized cold email drafts in Gmail. Orbit handles the research and writing. You review and approve before sending.', 'Find relevant people, prepare personal introductions, and fill job applications in Chrome. Review the work before you send or submit.');
+
   }
   // Version the homepage against the final assets, including staging's same-origin services.
   await writeFile(join(staging, 'index.html'), await versionAssets(homepage));
