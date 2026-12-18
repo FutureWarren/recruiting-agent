@@ -1,3 +1,5 @@
+import { validTaskId } from './task-return.js';
+import { submitted as hasReceipt, statusText } from './task-status.js';
 import { platformGuide } from './platform-guide.js';
 import { readFirstRun, writeFirstRun } from './first-run.js';
 import { api, resultKey } from './api.js';
@@ -48,7 +50,7 @@ export async function requestJobSearch(ctx, body, key) {
   });
   if (ctx.signal.aborted) return null;
   const id=applicationId || task?.id;
-  if (!id) throw Error('Orbit could not open this search. Try again.');
+  if (!validTaskId(id)) throw Error('Orbit could not confirm this search. Check history before retrying.');
   await editPendingRequests(ctx,key,requests=>{
     const index=requests.findIndex(item=>item.requestId===entry.requestId);
     if (index>=0) requests.splice(index,1);
@@ -107,11 +109,12 @@ function referralProgress(task){
 export function jobTask(ctx,task,refresh){
   const next=async result=>{
     if(ctx.signal.aborted)return;
+    if(!validTaskId(result?.task?.id))throw Error('Orbit could not confirm the task. Check your task history before trying again.');
     if(location.hash==='#task/'+result.task.id)await refresh();
     else location.hash='task/'+result.task.id;
   };
-  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply',task.kind==='web_job_search'?'#jobs':'#auto-apply','task-history-link'),
-    el('section',{class:'task-progress'},el('orbit-native-orb',{size:94,state:task.stage==='submitted'?'success':'idle','aria-hidden':'true'}),
+  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply','#auto-apply','task-history-link'),
+    el('section',{class:'task-progress'},el('span',{class:'task-status','data-state':task.status},statusText(task)),
       el('h1',{},title),el('p',{},task.goal)));
   if(task.kind==='web_job_search'){
     const jobs=task.jobs||[];
@@ -119,7 +122,7 @@ export function jobTask(ctx,task,refresh){
     if(task.boards?.length)section.append(muted('Employer boards · '+task.boards.join(', ')));
     if(task.unavailable?.length)section.append(muted('Could not check · '+task.unavailable.join(', ')));
     if(task.limited)section.append(muted('Large boards are limited to their first 100 published postings.'));
-    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),link('Change your search →','#start/auto-apply'),link('Find people in this field','#start/outreach'));
+    if(!jobs.length)section.append(muted('No posting matched these terms on the boards checked.'),ctx.config.capabilities?.job_search?.status==='Integrated'?link('Change your search →','#job-search'):null,link('Find people in this field','#start/outreach'));
     for(const job of jobs){
       const app=task.applications?.find(a=>a.url===job.url);
       const row=el('article',{class:'card job-card'},el('h3',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')),
@@ -130,7 +133,7 @@ export function jobTask(ctx,task,refresh){
           muted('On the employer page, open Orbit Apply in the Chrome toolbar and choose Apply.'),
           link('Set up Orbit Apply','#settings/auto-apply/chrome'));
       }
-      if(app)row.append(link(app.stage==='submitted'?'View application receipt →':'Continue application →','#task/'+app.id,'btn btn-primary'));
+      if(app)row.append(link(app.stage==='submitted'?'View application details →':'Continue application →','#task/'+app.id,'btn btn-primary'));
       else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));
       if(job.company && ctx.config.agentEnabled!==false){
         const school=readFirstRun(ctx,'opportunity').school?.trim() || ctx.profile?.preferences?.match(/^School: ([^\n]+)$/)?.[1] || '';
@@ -139,7 +142,8 @@ export function jobTask(ctx,task,refresh){
           const query=[school,job.company].filter(Boolean).join(' ');
           const requestId=await resultKey('people-at-posting',task.id,JSON.stringify([job.url,school]));
           const result=await api('/api/workspace/tasks',{method:'POST',signal:ctx.signal,body:{goal,query,requestId}});
-          if(ctx.signal.aborted || !result.task?.id)return;
+          if(ctx.signal.aborted)return;
+          if(!validTaskId(result.task?.id))throw Error('Orbit could not confirm this search. Check history before retrying.');
           writeFirstRun(ctx,'opportunity',{...readFirstRun(ctx,'opportunity'),peopleTaskId:result.task.id});
           await next(result);
         },true));
@@ -150,7 +154,7 @@ export function jobTask(ctx,task,refresh){
   }
   const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
   const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
-  const submitted=stage==='submitted' && task.receipt?.source==='Lever confirmation page' && task.receipt?.url===job.url;
+  const submitted=hasReceipt(task);
   const check=()=>op('application.fill',{searchId:task.searchId,url:job.url}).then(next);
   const receipt=()=>op('application.receipt',{taskId:task.id}).then(next);
   if(task.status==='stopped')panel.append(muted('This task has been stopped. Any information already found is retained.'));
@@ -174,7 +178,7 @@ export function jobTask(ctx,task,refresh){
   else panel.append(muted(task.reason||'Open this form in desktop Chrome. Choose “Use this application tab” in the Orbit extension, then check the form here.'),
     employerLink(job),link('Chrome connection','#settings/'+task.id+'/chrome'),action('Check authorized form',check));
   if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
-  panel.append(link('Back to matching postings','#task/'+task.searchId));
-  const title=task.status==='stopped'?'Stopped':submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
+  if(task.searchId)panel.append(link('Back to matching postings','#task/'+task.searchId));
+  const title=task.status==='stopped'?'Stopped':task.status==='failed'?'Application task failed':submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
   return el('div',{class:'job-work'},header(title),panel,platformGuide(task.id,'auto-apply',1));
 }

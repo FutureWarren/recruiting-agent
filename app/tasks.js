@@ -2,7 +2,9 @@ import { releaseAccepted } from './release-compat.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
-import { taskControls } from './task-controls.js';
+import { validTaskId } from './task-return.js';
+import { statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
+import { observeTasks, taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun, writeFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
@@ -11,34 +13,53 @@ import { reviewedSend } from './mail-actions.js';
 import { clearApplicationHandoff, readApplicationHandoff } from './application-handoff.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
-const labels = {
-  queued:'Queued', running:'Searching', paused_user:'Paused by you', paused_attention:'Action needed',
-  paused_browser:'Waiting for Chrome', completed:'Completed', failed:'Failed', stopped:'Stopped'
-};
-const taskBase = '/api/workspace/tasks';
-const statusText = task => task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
-  ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',manual_submit:'Finish on employer site',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
-const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
-const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
+const taskBase='/api/workspace/tasks';
+const balanceChanged=()=>window.dispatchEvent(new Event('orbit:balance-changed'));
 
-export function taskRow(task) {
-  const date=new Date(task.createdAt);
-  return el('a',{class:'row task-row feature-row', href:'#task/'+encodeURIComponent(task.id)},
-    el('div',{},el('strong',{},task.goal),task.createdAt && Number.isFinite(date.valueOf())
-      ? el('time',{dateTime:date.toISOString()},date.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})) : null),
-    statusMark(task));
+function taskDate(value){
+  const date=new Date(value);
+  if(!value || !Number.isFinite(date.valueOf()))return null;
+  return el('time',{datetime:date.toISOString(),title:date.toLocaleString()},
+    date.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}));
 }
 
-// The history API mixes product types and returns its newest page first.
-export async function recentTasks(ctx, matches) {
-  const recent=[];
-  let cursor;
-  do {
-    const page=await api(taskBase+(cursor?'?before='+encodeURIComponent(cursor):''),{signal:ctx.signal});
-    recent.push(...page.tasks.filter(matches));
-    cursor=page.nextCursor;
-  } while(recent.length<3 && cursor);
-  return recent.slice(0,3);
+export function taskRow(task) {
+  const date=taskDate(task.createdAt),progress=progressText(task);
+  return el('a',{class:'row task-row feature-row',href:'#task/'+encodeURIComponent(task.id)},
+    el('div',{},el('strong',{},task.goal || 'Untitled task'),
+      el('small',{},productName(task),progress && progress!==productName(task)?' · '+progress:null,date?' · ':null,date)),
+    el('span',{class:'task-status','data-state':task.status},statusText(task)));
+}
+
+function updateList(list,tasks,empty) {
+  const focused=list.contains(document.activeElement)?document.activeElement.hash:null;
+  list.replaceChildren(...(tasks.length?tasks.map(taskRow):[muted(empty)]));
+  if(focused)[...list.querySelectorAll('a')].find(a=>a.hash===focused)?.focus({preventScroll:true});
+}
+
+function taskListNotice(node,stale,retry) {
+  node.replaceChildren();
+  if(stale)node.append('Couldn’t refresh task history. ',action('Try again',retry,true));
+}
+
+// The first page also drives the active strip. Do not block the editor on
+// history or automatically walk an account's entire archive.
+export function recentActivity(ctx,{title,label,empty,matches}) {
+  const list=el('div',{class:'native-task-list'});
+  const status=el('div',{class:'history-status',role:'status'},'Loading recent activity…');
+  const section=el('section',{class:'native-recent','aria-label':label},
+    el('header',{},el('h2',{},title),link('View history ↗','#history')),status,list);
+  let tasks=[],signature;
+  observeTasks(ctx.signal,(page,stale,retry)=>{
+    taskListNotice(status,stale,retry);
+    if(!page)return;
+    tasks=page.tasks.filter(matches).slice(0,3);
+    const next=JSON.stringify(tasks.map(t=>[t.id,statusText(t),progressText(t),t.goal]));
+    if(next===signature)return;
+    signature=next;
+    updateList(list,tasks,page.nextCursor?'Open history to see earlier tasks.':empty);
+  });
+  return {section,get tasks(){return tasks;}};
 }
 
 function readEditor(key) {
@@ -50,7 +71,8 @@ function readEditor(key) {
 
 export async function outreachPage(ctx) {
   const {owner,config,profile,signal}=ctx;
-  const recent=await recentTasks(ctx,task=>!task.kind || task.kind==='web_people_search');
+  const activity=recentActivity(ctx,{label:'Recent outreach',title:'Recent outreach',
+    matches:task=>!task.kind || task.kind==='web_people_search',empty:'Your first people search will appear here.'});
   const oldKey='orbit.web.pending-task.'+owner;
   const key=oldKey+'.cold-email';
   const editorKey='orbit.web.cold-email-editor.'+owner;
@@ -78,10 +100,10 @@ export async function outreachPage(ctx) {
   const form=el('form',{class:'native-task-editor'},
     el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal));
   const settings=el('div',{class:'native-task-settings'});
-  const queryDetails=el('details',{class:'search-terms'},el('summary',{},'LinkedIn search terms'),field('Search terms',keywords),
-    muted(config.plannerEnabled?'Use suggested terms to verify profiles against your goal, or enter keywords to review people yourself. Searches run in your authorized LinkedIn tab.'
-      :'Enter keywords to search your authorized LinkedIn tab for people to review.'),planPreview);
-  if(!config.plannerEnabled)queryDetails.open=true;
+  const queryDetails=config.plannerEnabled
+    ? el('details',{class:'search-terms'},el('summary',{},'LinkedIn search terms'),field('Search terms',keywords),
+        muted('Use suggested terms to verify profiles against your goal. With custom terms, you review the matches yourself.'),planPreview)
+    : el('div',{class:'search-terms'},field('Search terms',keywords),planPreview);
   const submitLabel=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'submit'},submitLabel,el('span',{'aria-hidden':'true'},'→'));
   const saveGoal=action('Save goal',async()=>{
@@ -93,7 +115,7 @@ export async function outreachPage(ctx) {
   const reminderKey='outreach-profile-reminder';
   async function offerProfileReminder(){
     const state=readFirstRun(ctx,reminderKey);
-    if(state.dismissed || !(state.firstDraft || recent.some(task=>task.confirmedDraftCount>0)))return true;
+    if(state.dismissed || !(state.firstDraft || activity.tasks.some(task=>task.confirmedDraftCount>0)))return true;
     if(reminderOpen)return false;
     reminderOpen=true;
     try{
@@ -119,7 +141,8 @@ export async function outreachPage(ctx) {
   function renderForm() {
     prepare.disabled=submitting || !config.outreachPreparationEnabled || (!config.plannerEnabled && !plan);
     if(!submitting && prepare.disabled)prepare.checked=false;
-    submitLabel.textContent=prepare.checked?'Find a match and draft an email':'Find people';
+    form.setAttribute('aria-busy',String(submitting));
+    submitLabel.textContent=submitting?'Starting task…':prepare.checked?'Find a match and draft an email':'Find people';
     submit.disabled=saveGoal.disabled=submitting || !goal.value.trim();
     goal.readOnly=keywords.readOnly=submitting;
     planPreview.textContent=plan?.qualificationCriteria.length
@@ -150,15 +173,25 @@ export async function outreachPage(ctx) {
   settings.append(queryDetails);
   if(canPrepare)settings.append(el('div',{class:'outreach-option'},
     el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
-    el('p',{id:'outreach-cost'},'Orbit uses your saved profile and readable resume. A newly obtained email costs 3 credits. Approving a Gmail draft costs 5 credits.')));
-  else settings.append(muted('You can review the people found and prepare outreach from their results.'));
+    el('p',{id:'outreach-cost'},'A newly obtained email costs 3 credits. A new draft costs 5 credits once Gmail confirms it.')));
+
   if(!profile?.name || !profile?.goal)settings.append(link('Add your background →','#profile'));
-  form.append(settings,el('div',{class:'native-task-actions'},saveGoal,submit));
+  const problem=el('div',{class:'task-inline-error',role:'alert'});
+  const pendingNotice=el('div',{class:'task-pending-note',role:'status'});
+  if(pending?.requestId || legacy?.requestId || editor?.requestId)pendingNotice.append(
+    'A previous request may already have started. ',link('Check task history','#history'),' before trying again.');
+  form.append(settings,pendingNotice,problem,el('div',{class:'native-task-actions'},saveGoal,submit));
+  goal.addEventListener('keydown',event=>{
+    if(event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing){
+      event.preventDefault();form.requestSubmit();
+    }
+  });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submit.disabled || reminderOpen)return;
     if(!await offerProfileReminder() || signal.aborted || submit.disabled)return;
     const value=goal.value.trim();
+    problem.replaceChildren();pendingNotice.replaceChildren();
     submitting=true;renderForm();
     try {
       if(!keywords.value.trim() && config.plannerEnabled) {
@@ -175,17 +208,29 @@ export async function outreachPage(ctx) {
         throw Error('Use suggested terms for a goal with a role, employer, school or location, or turn off email preparation to search with keywords.');
       }
       // Reuse the same request ID if the server accepted a request but the browser missed the response.
-      const previous=[readEditor(key),readEditor(oldKey)].find(item=>item?.requestId && item.goal===value &&
+      const previous=[readEditor(key),readEditor(oldKey),readComposer(editorKey)].find(item=>item?.requestId && item.goal===value &&
         item.query===query && item.planSignature===planned?.planSignature && Boolean(item.prepareOutreach)===prepare.checked);
       const body={goal:value,query,requestId:previous?.requestId || crypto.randomUUID(),
         ...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
       sessionStorage.setItem(key,JSON.stringify(body));
+      // The account-scoped composer already stores this text and plan. Keep
+      // the same receipt with it across a browser restart until acknowledged.
+      writeComposer(editorKey,body);
       const {task}=await api(taskBase,{method:'POST',body});
       if(signal.aborted)return;
+      if(!validTaskId(task?.id))throw Error('Orbit didn’t confirm the task. Check history before retrying.');
+      balanceChanged();
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
       sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
       location.hash='task/'+encodeURIComponent(task.id);
-    } catch(error){if(!signal.aborted)announce(error.message,true);}
+    } catch(error){
+      if(signal.aborted)return;
+      problem.append(error.status===402?'There aren’t enough credits to start this task. ':
+        !navigator.onLine?'You’re offline. Reconnect and retry this task. ':error.message+' ');
+      if(error.status===402)problem.append(link('Review credits','#billing'));
+      else if(!profile?.name && prepare.checked)problem.append(link('Add your name','#profile'));
+      else if(readEditor(key)?.requestId)problem.append(link('Check task history','#history'));
+    }
     finally {submitting=false;renderForm();}
   });
   renderForm();
@@ -194,30 +239,27 @@ export async function outreachPage(ctx) {
     if(handoff)window.OrbitNetworkingBridge.clear();
   }
   const examples=[
-    ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.'],
-    ['Find boutique firms','Find partners at boutique investment banking firms in New York and draft an email asking about their work.']
+    ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.','NYU investment banking'],
+    ['Find boutique firms','Find partners at boutique investment banking firms in New York and draft an email asking about their work.','partner boutique investment banking New York']
   ];
   const choices=el('div',{class:'native-examples',role:'group','aria-label':'Outreach examples'},
-    el('span',{},'Try an example'),...examples.map(([label,text])=>el('button',{type:'button',onclick:()=>{
+    el('span',{},'Try an example'),...examples.map(([label,text,terms])=>el('button',{type:'button',onclick:()=>{
       if(submitting)return;
       goal.value=text;
-      keywords.value='';
+      keywords.value=config.plannerEnabled?'':terms;
       goal.dispatchEvent(new Event('input',{bubbles:true}));
       goal.focus();
-    }},label)),el('button',{type:'button',onclick:()=>{if(!submitting)goal.focus();}},'Write my own ↗'));
-  const activity=el('section',{class:'native-recent','aria-label':'Recent outreach'},
-    el('header',{},el('h2',{},'Pick up where you left off'),link('View history ↗','#history')),
-    recent.length?el('div',{class:'native-task-list'},...recent.map(taskRow)):muted('Your outreach searches and drafts will appear here.'));
+    }},label)),el('button',{type:'button',class:'write-own-task',onclick:()=>{if(!submitting)goal.focus();}},'Write my own'));
   return el('div',{class:'outreach-home outreach-page'},
-    el('header',{class:'native-task-intro'},nativeOrb(132),el('h1',{},'What should Orbit do?'),
-      el('p',{id:'outreach-audience-help'},'Start with an example, or describe your goal in your own words.')),
+    el('header',{class:'native-task-intro'},el('h1',{},'What should Orbit do?'),
+      el('p',{id:'outreach-audience-help'},'Describe who you want to meet and why. Orbit searches the LinkedIn tab you authorize.')),
     savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),
       restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
         goal.value=savedApplication.goal;keywords.value=savedApplication.query;plan=null;prepare.checked=false;rememberEditor();renderForm();goal.focus();
       },true):null):null,
-    choices,form,el('p',{class:'native-task-assurance'},'You’ll review outreach before Orbit creates a Gmail draft.'),
+    choices,form,el('p',{class:'native-task-assurance'},canPrepare?'You approve the Gmail draft. Sending needs separate approval.':'Review your results before preparing an email.'),
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
-      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity);
+      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity.section);
 }
 
 export async function historyView(ctx) {
@@ -242,17 +284,68 @@ export async function historyView(ctx) {
     if(!savedList.childElementCount)savedList.append(muted('Save a recruiting goal in the workspace to reuse it here.'));
   };
   showSaved();
-  const page=async cursor=>{
-    const { tasks,nextCursor }=await api(taskBase+(cursor?'?before='+encodeURIComponent(cursor):''));
-    list.append(...tasks.filter(task=>task.kind!=='web_job_search').map(taskRow));
-    if(!list.childElementCount)list.append(muted('You haven’t started a task yet.'));
-    next.replaceChildren(...(nextCursor?[action('Older tasks',()=>page(nextCursor),true)]:[]));
-  };
-  await page();
-  return el('div',{class:'outreach-history'},h('Task history'),list,next,el('h2',{},'Saved goals'),savedList);
-
+  const search=input('',{type:'search',placeholder:'Search loaded tasks', 'aria-label':'Search loaded tasks'});
+  const filter=el('select',{'aria-label':'Filter tasks'},
+    ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['outreach','Outreach and people'],
+      ['apply','Auto Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
+  const status=el('div',{class:'history-status',role:'status'},'Loading tasks…');
+  const controls=el('div',{class:'history-controls'},search,filter);
+  const known=new Map();
+  let cursor,loadedOlder=false,signature;
+  const seen=new Set();
+  function draw(){
+    const matches=task=>{
+      switch(filter.value){
+        case 'active':return ['queued','running'].includes(task.status) || preparingOutreach(task);
+        case 'paused':return task.status?.startsWith('paused_');
+        case 'outreach':return !task.kind || task.kind==='web_people_search';
+        case 'apply':return task.kind==='web_application';
+        case 'jobs':return task.kind==='web_job_search';
+        case 'failed':return task.status==='failed' || task.outreachPreparation?.status==='failed';
+        default:return true;
+      }
+    };
+    const query=search.value.trim().toLowerCase();
+    const tasks=[...known.values()].filter(task=>matches(task) && [task.goal,task.job?.company,productName(task),statusText(task)]
+      .some(value=>value?.toLowerCase().includes(query)));
+    updateList(list,tasks,known.size?'No loaded tasks match these filters.':'You haven’t started a task yet.');
+    if(!known.size)list.append(link('Start an outreach task','#outreach'),link('Set up Auto Apply','#auto-apply'));
+    if(known.size && !tasks.length)list.append(action('Clear filters',()=>{search.value='';filter.value='all';draw();search.focus();},true));
+  }
+  search.addEventListener('input',draw);
+  filter.addEventListener('change',draw);
+  const older=action('Older tasks',async()=>{
+    const before=cursor;
+    if(!before || seen.has(before))return;
+    older.textContent='Loading…';
+    try{
+      const page=await api(taskBase+'?before='+encodeURIComponent(before),{signal:ctx.signal});
+      if(ctx.signal.aborted)return;
+      if(!Array.isArray(page.tasks))throw Error('Could not load earlier tasks. Try again.');
+      loadedOlder=true;seen.add(before);
+      for(const task of page.tasks)if(validTaskId(task?.id) && !known.has(task.id))known.set(task.id,task);
+      cursor=page.nextCursor;
+      older.hidden=!cursor || seen.has(cursor);
+      draw();
+    }finally{older.textContent='Older tasks';}
+  },true);
+  older.hidden=true;next.append(older);
+  observeTasks(ctx.signal,(page,stale,retry)=>{
+    taskListNotice(status,stale,retry);
+    if(!page)return;
+    const digest=JSON.stringify([page.nextCursor,page.tasks.map(t=>[t.id,t.goal,t.status,statusText(t),progressText(t)])]);
+    if(digest===signature)return;
+    signature=digest;
+    const previous=loadedOlder?[...known.values()]:[];
+    known.clear();
+    for(const task of page.tasks)known.set(task.id,task);
+    for(const task of previous)if(!known.has(task.id))known.set(task.id,task);
+    if(!loadedOlder)cursor=page.nextCursor;
+    older.hidden=!cursor || seen.has(cursor);
+    draw();
+  });
+  return el('div',{class:'outreach-history'},h('Task history'),controls,status,list,next,el('h2',{},'Saved goals'),savedList);
 }
-
 const criterionLabels={current_role:'Current role',current_employer:'Current employer',education:'Education',location:'Location',unsupported:'Other requirement'};
 
 function qualificationView(person,profileUrl) {
@@ -351,6 +444,7 @@ async function resultView(person, draft, task, ctx) {
       const data=await api('/api/apollo/find-email',{method:'POST',taskResult,body:{name:person.name,company:employer,linkedinUrl:profileUrl},signal:ctx.signal});
       if(ctx.signal.aborted)return false;
       const outcome=lookupOutcome(data);
+      if(outcome.email)balanceChanged();
       if(outcome.withheld){
         withheld=true;
         const wasFocused=review.contains(document.activeElement),notice=withheldNotice();
@@ -431,6 +525,8 @@ async function resultView(person, draft, task, ctx) {
   let sendReview;
   const lockConfirmed=(draftId,requestId=draft?.requestId)=>{
     confirmed=true;
+    balanceChanged();
+    if(task.outreachPreparation && !task.confirmedDraftCount)result.dispatchEvent(new Event('orbit:draft-confirmed',{bubbles:true}));
     writeFirstRun(ctx,'outreach-profile-reminder',{...readFirstRun(ctx,'outreach-profile-reminder'),firstDraft:true});
     approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
@@ -478,7 +574,11 @@ async function resultView(person, draft, task, ctx) {
         } catch(error){if(error.status!==404)throw error;}
       }
       approveButton.disabled=!expectedMailbox || confirmed;
-    } catch(error){mailboxLabel.textContent=error.message;approveButton.disabled=true;}
+    } catch(error){
+      mailboxLabel.replaceChildren('Couldn’t verify Gmail. ',action('Check again',checkGmail,true),
+        ' ',action('Review Gmail connection',connectForTask,true));
+      approveButton.disabled=true;
+    }
     finally {loading=false;}
   }
   saveButton.disabled=automated;
@@ -490,139 +590,255 @@ async function resultView(person, draft, task, ctx) {
   return result;
 }
 
+// Refresh the status independently of saved drafts. A provider outage should
+// leave the controls and known profiles accessible without enabling a new write.
+function searchResults(ctx,path) {
+  const count=el('span',{});
+  const status=el('div',{class:'history-status',role:'status'});
+  const rows=el('div',{class:'people-list'});
+  const panel=el('section',{class:'native-people','aria-label':'Search results'},
+    el('header',{class:'native-people-title'},el('h2',{},'People found'),count),status,rows);
+  let current,signature,sequence=0,entries=new Map();
+  function update(task,force=false){
+    const people=task.people || [];
+    current=task;
+    const digest=JSON.stringify([people,task.outreachPreparation,task.withheldProfiles || [],!people.length && task.status]);
+    if(!force && digest===signature)return;
+    signature=digest;
+    const revision=++sequence;
+    count.textContent=String(people.length);
+    status.replaceChildren();
+    if(!people.length){
+      rows.inert=false;rows.removeAttribute('aria-busy');
+      entries.clear();
+      rows.replaceChildren(muted(task.status==='completed'?'No matching profiles were returned.':
+        ['stopped','failed'].includes(task.status)?'No profiles were saved.':'Profiles will appear here as Orbit finds them.'));
+      return;
+    }
+    // Fail closed until the server returns the reviews for this version.
+    const focus=rows.contains(document.activeElement)?document.activeElement:null;
+    rows.inert=true;
+    rows.setAttribute('aria-busy','true');
+    status.textContent='Checking saved outreach…';
+    void load();
+    async function load(){
+      try{
+        const {drafts}=await api(path+'/outreach',{signal:ctx.signal});
+        if(ctx.signal.aborted || sequence!==revision)return;
+        if(!Array.isArray(drafts))throw Error();
+        const next=new Map();
+        for(const [index,person] of people.entries()){
+          const draft=drafts.find(d=>d.profileUrl===person.profileUrl);
+          const key=JSON.stringify([person,draft,task.outreachPreparation,task.withheldProfiles?.includes(person.profileUrl)===true,index]);
+          const node=entries.get(key) || await resultView(person,draft,task,ctx);
+          next.set(key,node);
+        }
+        if(ctx.signal.aborted || sequence!==revision)return;
+        entries=next;
+        rows.replaceChildren(...entries.values());
+        status.replaceChildren();
+      }catch{
+        if(ctx.signal.aborted || sequence!==revision)return;
+        rows.replaceChildren(...people.map(person=>{
+          const url=personLink(person.profileUrl);
+          return el('article',{class:'result-person'},el('h3',{},person.name),muted([person.title,person.company].filter(Boolean).join(' · ')),
+            url?el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},'View LinkedIn profile'):null);
+        }));
+        status.replaceChildren('Saved outreach is unavailable. ',action('Retry saved outreach',()=>update(current,true),true));
+      }finally{
+        if(revision===sequence){
+          rows.inert=false;rows.removeAttribute('aria-busy');
+          if(focus?.isConnected && document.activeElement===document.body)focus.focus({preventScroll:true});
+        }
+      }
+    }
+  }
+  return {panel,update};
+}
+
 export async function taskView(ctx, id, verifiedTask=null) {
-  const path = taskBase + '/' + id;
-  const container = el('div',{class:'outreach-task'});
-  const chrome=taskControls(ctx,id,(...args)=>render(...args));
-  let timer,refreshing=false,currentVersion,currentStatus,preparing;
+  const path=taskBase+'/'+id;
+  const container=el('div',{class:'outreach-task'});
+  const chrome=taskControls(ctx,id,render);
+  const sync=el('div',{class:'task-sync',role:'status'});
+  const problem=el('div',{class:'task-control-error',role:'alert'});
+  const main=el('div',{class:'native-run-main'});
+  const results=searchResults(ctx,path);
+  const title=el('span',{class:'task-context'});
+  const refresh=action('Refresh status',()=>poll(true),true);
+  chrome.toolbar.prepend(title,refresh);
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
-  let checkingBrowser=false, lastBrowserCheck=0;
+  let current,version,timer,refreshing=false,changing=false,failures=0;
+  let checkingBrowser=false,lastBrowserCheck=0;
   async function checkBrowser(){
     if(checkingBrowser || document.hidden || !browserStatus.isConnected || !ctx.config.extensionId)return;
     checkingBrowser=true;lastBrowserCheck=Date.now();
-    try {
+    try{
       const data=await api('/api/extension-beta/state',{signal:ctx.signal});
       if(ctx.signal.aborted || !browserStatus.isConnected)return;
       const apply=container.dataset.product==='auto-apply';
-      const connected=data.status==='Connected';
-      if(ctx.config.releaseId && connected && !releaseAccepted(ctx.config,data.releaseId)){
-        browserStatus.textContent='Update Orbit and reconnect Chrome to continue this saved task.';
-        return;
+      if(data.status==='Reconnecting'){
+        browserStatus.textContent='Chrome is reconnecting. Wait for a connection before resuming.';return;
       }
-      const ready=connected && data.browserReady===true && data.authorizedTabs?.linkedin>0 && data.agentReady!==false;
-      browserStatus.textContent=apply && connected
-        ? 'Chrome connected. Select this employer form in the extension, then check the authorized form here.'
-        : !apply && ready ? 'LinkedIn is ready. Choose Resume to continue this search.'
-        : connected ? 'Open Orbit Apply on your signed-in LinkedIn tab and choose “Use this LinkedIn tab” to continue this search.'
-        : 'Connect Chrome to continue with '+(apply?'this employer form.':'this LinkedIn search.');
-    } catch { if(!ctx.signal.aborted)browserStatus.textContent='Chrome status is unavailable. Open the connection to check again.'; }
-    finally { checkingBrowser=false; }
-  }
-  window.addEventListener('focus',checkBrowser,{signal:ctx.signal});
-  document.addEventListener('visibilitychange',checkBrowser,{signal:ctx.signal});
-  function schedulePoll(){
-    if(!ctx.signal.aborted && !timer && !refreshing && (preparing || !['completed','stopped','failed'].includes(currentStatus)))
-      timer=setTimeout(poll,2500);
-  }
-  const render = async (task,payload=null) => {
-    if(ctx.signal.aborted)return;
-    ctx.rememberTask?.(task);
-    if(task.kind==='web_job_search'){
-      history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-      return;
-    }
-    const applicationTask=task.kind==='web_application';
-    container.dataset.product=applicationTask?'auto-apply':'outreach';
-    if(applicationTask){
-      currentVersion=versionOf(task);currentStatus=task.status;preparing=Boolean(task.referralId) && !task.confirmedDraftCount;
-      container.dataset.orbitState=task.kind==='web_application' && ['ready','attempted','needs_input','manual_submit'].includes(task.stage)?'Action needed':statusText(task);
-      const application=jobTask(ctx,task,async()=>{const response=await api(path,{signal:ctx.signal});await render(response.task,response);});
-      chrome.update(task,payload,application.querySelector('.job-card'));
-      container.replaceChildren(chrome.toolbar,application,chrome.consolePanel,chrome.footer);
-      if(task.kind==='web_application' && task.stage==='needs_input' && ctx.config.extensionId)
-        container.querySelector('.job-card')?.prepend(browserStatus);
-      schedulePoll();
-      return;
-    }
-    container.dataset.orbitState=statusText(task);
-    const stage=[task.stage,task.errorCode].filter(Boolean).join(' · ').replaceAll('_',' ');
-    const orbState=({running:'working',queued:'thinking',completed:'success',failed:'error'})[task.status] ||
-      (String(task.status).startsWith('paused_')?'waiting':'idle');
-    const firstResult=Boolean(task.firstResearch && task.status==='completed');
-    const heading=firstResult ? (task.people?.length?'You found your first connection.':'No matching alumni verified yet.') : statusText(task);
-    const info=el('section',{class:'task-progress','aria-label':'Task progress'},
-      nativeOrb(118,orbState),el('h1',{},heading),el('h2',{class:'native-run-goal'},task.goal),
-      stage && task.status!=='completed'?el('p',{class:'task-stage'},stage):null);
-    const controls=el('div',{class:'actions'});
-    if(firstResult) {
-      if(task.people?.length)info.append(muted('Their education lists '+task.firstResearch.school+'. Review their current role, then prepare a personalized email if they match your interest in '+task.firstResearch.industry+'.'));
-      else controls.append(link('Try another research task','#setup/outreach','primary'));
-      controls.append(link('Finish for now','#outreach','secondary'));
-    }
-    const preparation=task.outreachPreparation;
-    if(preparation){
-      const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',
-        awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
-      if(task.approvedDraftCount>task.confirmedDraftCount)info.append(muted('Email approved · Gmail confirmation pending'));
-      else if(task.confirmedDraftCount>0)info.append(muted('Gmail confirmed the saved draft.'));
-      else if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
-      else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
-      const emailFailure=preparationEmailMessage(preparation);
-      if(emailFailure)info.append(muted(emailFailure));
-      else if(preparation.reason)info.append(muted(preparation.reason));
-      if(preparation.status==='awaiting_approval'){
-        info.append(muted('Discovered email · '+preparation.emailStatus));
-        if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded resume.'));
+      if(data.status!=='Connected'){
+        browserStatus.textContent='Connect Chrome to continue with '+(apply?'this employer form.':'this task.');return;
       }
-      if(ctx.config.outreachPreparationEnabled && !emailFailure && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
-        await api(path+'/prepare-outreach',{method:'POST',body:{retry:true}});
-        if(!ctx.signal.aborted)await render((await api(path,{signal:ctx.signal})).task);
-      },true));
-    }
-    for (const [verb,label,states] of [
-      ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
-    ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
-    controls.append(chrome.stopButton);
-    if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
-    if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
-    if(controls.childElementCount)info.append(controls);
-    let people=[];
-    if(task.people?.length) {
-      const { drafts }=await api(path+'/outreach');
-      people=await Promise.all(task.people.map(person=>resultView(person,drafts.find(d=>d.profileUrl===person.profileUrl),task,ctx)));
-    }
-    const results=el('section',{class:'native-people','aria-label':'Search results'},
-      el('header',{class:'native-people-title'},el('h2',{},'People found'),el('span',{},String(people.length))),
-      ...(people.length ? people : [muted(task.status==='completed' ? 'No matching profiles were returned.' : 'Confirmed profiles will appear here.')]));
-    const back=task.sourceApplicationId ? link('Back to application','#task/'+task.sourceApplicationId,'task-history-link') : link('← Task history','#history','task-history-link');
-    if(ctx.signal.aborted)return;
-    chrome.update(task,payload,results);
-    container.replaceChildren(chrome.toolbar,el('div',{class:'native-run-main'},back,info),results,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
-    currentVersion=versionOf(task); currentStatus=task.status;
-    preparing=task.status==='completed' && ['requested','preparing'].includes(preparation?.status);
-    if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
-    schedulePoll();
-  };
-  // A linked email can progress after the employer has confirmed the application.
-  const versionOf=task=>task.kind==='web_application' ? JSON.stringify([task.updatedAt,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,task.confirmedDraftCount]) : task.updatedAt;
-  async function poll(){
-    timer=undefined;
-    if(ctx.signal.aborted || !container.isConnected)return;
+      if(data.updateRequired || !releaseAccepted(ctx.config,data.releaseId)){
+        browserStatus.textContent='Update Orbit and reconnect Chrome to continue this saved task.';return;
+      }
+      browserStatus.textContent=apply?'Chrome connected. Select this employer form in the extension, then check the authorized form here.':
+        current.kind==='web_goal'?'Check access to the selected tab in the connected Chrome profile.':
+        data.agentReady===false?'Chrome is connected to your account. The browser agent isn’t ready yet. Check the connection before resuming.':
+        data.browserReady===true && data.authorizedTabs?.linkedin>0?'LinkedIn is authorized on the connected Chrome profile. Choose Resume to continue.':
+        'Chrome is connected to your account. Open Orbit on your signed-in LinkedIn tab and choose “Use this LinkedIn tab”.';
+    }catch{if(!ctx.signal.aborted)browserStatus.textContent='Chrome status is unavailable. Review your connection to check again.';}
+    finally{checkingBrowser=false;}
+  }
+
+  // Receipt counts can change without updating the task's own timestamp.
+  const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
+    task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
+    task.confirmedDraftCount,task.people?.length,task.withheldProfiles]);
+  function schedule(){
+    clearTimeout(timer);
+    if(ctx.signal.aborted || document.hidden || !navigator.onLine || refreshing || !needsRefresh(current))return;
+    const interval=current.referralPreparationStatus==='awaiting_approval' && !current.approvedDraftCount?5000:2500;
+    timer=setTimeout(()=>poll(),Math.min(30000,interval*2**Math.min(failures,4)));
+  }
+  async function poll(force=false){
+    if(ctx.signal.aborted || document.hidden || !container.isConnected || refreshing || changing || (!force && !needsRefresh(current)))return;
     refreshing=true;
-    const versionAtStart=currentVersion;
-    if(Date.now()-lastBrowserCheck>9000)void checkBrowser();
-    try {
-      if(!document.hidden){
-        const payload=await api(path,{signal:ctx.signal}),task=payload.task;
-        if(!ctx.signal.aborted && !chrome.isInteracting() && currentVersion===versionAtStart && versionOf(task)!==currentVersion && (preparing || !container.querySelector('details[open]')))await render(task,payload);
-      }
-    }catch(error){if(!ctx.signal.aborted)announce('Progress refresh failed. Retrying when connected.',true);}
-    finally{refreshing=false;schedulePoll();}
+    const start=version;
+    if(Date.now()-lastBrowserCheck>9000 || force)void checkBrowser();
+    try{
+      const payload=await api(path,{signal:ctx.signal});
+      if(ctx.signal.aborted || chrome.isInteracting() || changing || start!==version)return;
+      if(payload.task?.id!==id)throw Error();
+      failures=0;sync.replaceChildren();
+      if(versionOf(payload.task)!==version || force)render(payload.task,payload);
+    }catch{
+      if(ctx.signal.aborted || start!==version)return;
+      failures++;
+      sync.textContent=needsRefresh(current)?'Showing the last known status. Orbit will check again when connected.':'Couldn’t refresh this task. Check your connection and retry.';
+    }finally{refreshing=false;schedule();}
   }
-  ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+  function onVisibility(){
+    clearTimeout(timer);
+    if(!document.hidden && needsRefresh(current))void poll();
+  }
+
+  async function change(verb,controls){
+    if(changing || chrome.isInteracting())return;
+    changing=true;controls.inert=true;chrome.toolbar.inert=true;
+    controls.setAttribute('aria-busy','true');
+    try{
+      const payload=await api(path+'/'+verb,{method:'POST',body:{}});
+      if(ctx.signal.aborted)return;
+      if(payload.task?.id!==id)throw Error('Orbit couldn’t confirm the change. Refresh the task status before trying again.');
+      render(payload.task,payload);
+      window.dispatchEvent(new Event('orbit:task-progress'));
+    }catch(error){
+      if(!ctx.signal.aborted){
+        problem.textContent=error.message+' ';
+        if(error.status===409 && /reconnect|browser/i.test(error.message) && !main.querySelector('.task-reconnect'))
+          problem.append(link('Review your browser connection','#settings/'+id+'/chrome'));
+      }
+    }finally{
+      changing=false;controls.inert=false;chrome.toolbar.inert=false;controls.removeAttribute('aria-busy');schedule();
+    }
+  }
+
+  function render(task,payload=null){
+    if(ctx.signal.aborted)return;
+    if(task?.id!==id)throw Error('Orbit couldn’t verify this task. Reopen it from Task history.');
+    if(current && (current.status!==task.status || current.outreachPreparation?.status!==task.outreachPreparation?.status ||
+      current.approvedDraftCount!==task.approvedDraftCount || current.confirmedDraftCount!==task.confirmedDraftCount))balanceChanged();
+    current=task;version=versionOf(task);failures=0;
+    sync.replaceChildren();problem.replaceChildren();
+    ctx.rememberTask?.(task);
+    const application=task.kind==='web_application' || task.kind==='web_job_search';
+    container.dataset.product=application?'auto-apply':'outreach';
+    container.dataset.orbitState=statusText(task);
+    const date=taskDate(task.updatedAt);
+    title.replaceChildren(productName(task));
+    if(date){
+      const updated=new Date(task.updatedAt);
+      if(updated.toDateString()===new Date().toDateString())date.textContent=updated.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+      title.append(' · Updated ',date);
+    }
+    if(application){
+      const view=jobTask(ctx,task,async()=>{
+        const response=await api(path,{signal:ctx.signal});render(response.task,response);
+      });
+      chrome.update(task,payload,view.querySelector('.job-card,.native-people'));
+      container.replaceChildren(chrome.toolbar,sync,view,chrome.consolePanel,chrome.footer);
+      if(task.stage==='needs_input' && ctx.config.extensionId)view.querySelector('.job-card')?.prepend(browserStatus);
+    }else{
+      if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
+      const firstResult=Boolean(task.firstResearch && task.status==='completed');
+      const heading=firstResult?(task.people?.length?'You found your first connection.':'No matching alumni verified yet.'):statusText(task);
+      const detail=statusDetail(task);
+      const info=el('section',{class:'task-progress','aria-label':'Task progress','data-state':task.status},
+        el('h1',{'aria-live':'polite'},heading),el('h2',{class:'native-run-goal'},task.goal),
+        detail?el('p',{class:'task-stage'},detail):null);
+      const controls=el('div',{class:'actions'});
+      if(firstResult) {
+        if(task.people?.length)info.append(muted('Their education lists '+task.firstResearch.school+'. Review their current role, then prepare a personalized email if they match your interest in '+task.firstResearch.industry+'.'));
+        else controls.append(link('Try another research task','#setup/outreach','primary'));
+        controls.append(link('Finish for now','#outreach','secondary'));
+      }
+      const preparation=task.outreachPreparation;
+      if(preparation && !(['stopped','failed'].includes(task.status) && ['requested','preparing'].includes(preparation.status))){
+        const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',
+          awaiting_approval:'Outreach is ready for your review.',uncertain:'Provider confirmation needed.',failed:'Outreach preparation stopped.',no_match:'No eligible match for outreach.'};
+        if(task.approvedDraftCount>task.confirmedDraftCount)info.append(muted('Email approved · Gmail confirmation pending'));
+        else if(task.confirmedDraftCount>0)info.append(muted('Gmail confirmed the saved draft.'));
+        else if(!ctx.config.outreachPreparationEnabled && ['requested','preparing'].includes(preparation.status))info.append(muted('Automatic outreach is waiting for email discovery and writing to be available. Orbit has kept your request.'));
+        else info.append(muted(text[preparation.status] || 'Checking outreach progress.'));
+        const emailFailure=preparationEmailMessage(preparation);
+        if(emailFailure)info.append(muted(emailFailure));
+        else if(preparation.reason)info.append(muted(preparation.reason));
+        if(preparation.status==='awaiting_approval'){
+          if(preparation.emailStatus)info.append(muted('Discovered email · '+preparation.emailStatus));
+          if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded resume.'));
+        }
+        if(ctx.config.outreachPreparationEnabled && !emailFailure && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
+          await api(path+'/prepare-outreach',{method:'POST',body:{retry:true}});
+          if(!ctx.signal.aborted)await poll(true);
+        },true));
+      }
+      if(task.kind==='web_people_search' && task.query && task.query!==task.goal){
+        const criteria=(task.qualificationCriteria || []).map(item=>item.value).filter(Boolean);
+        const summary=el('dl',{class:'task-search-brief'},el('dt',{},'Search terms'),el('dd',{},task.query));
+        if(criteria.length)summary.append(el('dt',{},'Criteria'),el('dd',{},criteria.join(' · ')));
+        info.append(summary);
+      }
+      for(const [verb,label,states] of [
+        ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
+      ])if(states.includes(task.status))controls.append(action(label,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser'));
+      controls.append(chrome.stopButton);
+      if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
+      if(['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED')
+        info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome',
+          task.status==='paused_browser'?'task-reconnect primary':'task-reconnect'));
+      info.append(problem);
+      if(isActiveTask(task) || controls.childElementCount>1)info.append(controls);
+      const back=task.sourceApplicationId?link('Back to application','#task/'+task.sourceApplicationId,'task-history-link'):link('← Task history','#history','task-history-link');
+      main.replaceChildren(back,info);
+      chrome.update(task,payload,results.panel);
+      results.update(task);
+      if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
+    }
+    if(container.isConnected)document.title=container.querySelector('h1').textContent+' · Orbit';
+    schedule();
+    requestAnimationFrame(checkBrowser);
+  }
   const payload=verifiedTask?{task:verifiedTask}:await api(path,{signal:ctx.signal});
-  await render(payload.task,payload);
-  requestAnimationFrame(checkBrowser);
+  render(payload.task,payload);
+  results.panel.addEventListener('orbit:draft-confirmed',()=>poll(true),{signal:ctx.signal});
+  window.addEventListener('focus',checkBrowser,{signal:ctx.signal});
+  window.addEventListener('online',onVisibility,{signal:ctx.signal});
+  document.addEventListener('visibilitychange',onVisibility,{signal:ctx.signal});
+  ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   return container;
 }

@@ -1,0 +1,99 @@
+// Status is a projection of server checkpoints. A completed search may still
+// have an outstanding email operation or an unconfirmed employer receipt.
+export function personCount(task) {
+  const count=task.peopleCount ?? task.foundCount ?? task.peopleFound ?? task.people?.length;
+  return Number.isSafeInteger(count) && count>=0 ? count : null;
+}
+
+export function productName(task) {
+  if(task.kind==='web_application')return 'Auto Apply';
+  if(task.kind==='web_job_search')return 'Job search';
+  if(task.kind==='web_goal')return 'Action';
+  return task.outreachPreparation?'Outreach':'People search';
+}
+
+export const submitted=task=>Boolean(task.stage==='submitted' && task.job?.url &&
+  task.receipt?.source==='Lever confirmation page' && task.receipt.url===task.job.url);
+export const preparingOutreach=task=>task.status==='completed' && ['requested','preparing'].includes(task.outreachPreparation?.status);
+export const isActiveTask=task=>Boolean(task && task.kind!=='web_job_search' &&
+  ['running','queued','paused_user','paused_browser','paused_attention'].includes(task.status));
+
+export function needsRefresh(task) {
+  if(['stopped','failed'].includes(task.status))return false;
+  if(isActiveTask(task) || preparingOutreach(task))return true;
+  if(task.kind!=='web_application' || !task.referralId || task.confirmedDraftCount>0)return false;
+  return !['stopped','failed'].includes(task.referralStatus) && !['failed','no_match','uncertain'].includes(task.referralPreparationStatus);
+}
+
+export function statusText(task) {
+  const state=task.status;
+  if(state==='stopped')return 'Stopped';
+  if(state==='failed')return 'Failed';
+  if(state==='paused_user')return 'Paused';
+  if(state==='paused_browser')return 'Waiting for Chrome';
+  if(state==='paused_attention')return 'Action needed';
+  if(state==='queued')return 'Queued';
+  if(task.kind==='web_application') {
+    if(task.stage==='submitted')return submitted(task)?'Submitted':'Receipt missing';
+    return ({attempted:'Checking receipt',ready:'Ready to review',manual_submit:'Finish on employer site',
+      needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage] || 'Check application';
+  }
+  if(state==='running')return task.kind==='web_goal'?'Working':'Searching';
+  if(state!=='completed')return 'Status unavailable';
+  if(task.kind==='web_job_search')return task.jobs?.length?'Postings found':'No postings';
+  if(task.kind==='web_goal')return 'Task ended';
+  if(task.approvedDraftCount>task.confirmedDraftCount)return 'Gmail confirmation pending';
+  if(task.confirmedDraftCount>0)return 'Gmail draft saved';
+  const prep=task.outreachPreparation?.status;
+  if(prep==='awaiting_approval' && task.confirmedDraftCount==null)return 'Outreach prepared';
+  if(prep)return ({requested:'Outreach queued',preparing:'Preparing outreach',awaiting_approval:'Review outreach',
+    uncertain:'Confirmation needed',failed:'Preparation stopped',no_match:'No eligible match'})[prep] || 'Check outreach';
+  return personCount(task)===0?'No profiles found':'Search finished';
+}
+
+export function progressText(task) {
+  if(task.kind==='web_application'){
+    if(task.stage==='submitted')return submitted(task)?'Receipt received':'Receipt missing';
+    if(task.stage==='attempted')return 'Receipt pending';
+    if(task.job?.company)return task.job.company;
+    return 'Auto Apply';
+  }
+  if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
+  if(task.kind==='web_goal')return 'Action';
+  const count=personCount(task);
+  return count===null?'':count+' '+(count===1?'person':'people')+' found';
+}
+
+export function activeSummary(tasks){
+  const running=tasks.filter(t=>t.status==='running').length;
+  const queued=tasks.filter(t=>t.status==='queued').length;
+  const paused=tasks.filter(t=>t.status?.startsWith('paused_')).length;
+  const preparing=tasks.filter(preparingOutreach).length;
+  return [running && running+' running',queued && queued+' queued',paused && paused+' paused',preparing && preparing+' preparing'].filter(Boolean).join(' · ');
+}
+
+const recovery={
+  AGENT_DISABLED:'Browser tasks are unavailable in this workspace. Try again when access is restored.',
+  AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
+  LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
+  LINKEDIN_ATTENTION:'Check LinkedIn for a sign-in or verification prompt, then resume.',
+  OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t verify these results. Check your LinkedIn tab before resuming.',
+  GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
+  GOAL_BUDGET_REACHED:'This task reached its limit. Review the results before starting another task.',
+  GOAL_CAPABILITY_DISABLED:'This action is unavailable in your workspace.',
+  GOAL_RUNTIME_UNAVAILABLE:'The browser agent is unavailable right now. Check your connection and try later.',
+  GOAL_BROWSER_AUTHORIZATION_REQUIRED:'Select the tab you want Orbit to use in Chrome, then resume.'
+};
+export function statusDetail(task){
+  if(task.status==='completed')return '';
+  if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
+  if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
+  if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
+  if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';
+  if(task.status==='queued')return 'Waiting for a browser session to start.';
+  if(task.status==='failed')return 'Review the agent console for details before starting a new task.';
+  if(task.status!=='running')return '';
+  return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
+    openclaw:'Preparing the search.',linkedin_search:'Searching LinkedIn for people matching your goal.',
+    results:'Checking the results.'})[task.stage] || '';
+}
