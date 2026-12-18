@@ -1,4 +1,4 @@
-import { buildGoalEmailRequest } from './goal-email-preview.js';
+import { buildGoalEmailRequest, confirmedGoalEmailCount } from './goal-email-preview.js';
 import { releaseAccepted } from './release-compat.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
@@ -17,7 +17,7 @@ const labels = {
   paused_browser:'Waiting for Chrome', completed:'Completed', failed:'Failed', stopped:'Stopped'
 };
 const taskBase = '/api/workspace/tasks';
-const statusText = task => task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
+const statusText = task => task.kind==='web_goal'&&task.status==='running'?'Running':task.kind==='web_job_search'?'Postings found':task.kind==='web_application'?
   ({submitted:'Submitted',attempted:'Checking receipt',ready:'Ready to review',manual_submit:'Finish on employer site',needs_input:'Action needed',preparing:'Preparing form',approved:'Approved'})[task.stage]||labels[task.status]:labels[task.status] || task.status;
 const statusMark = task => el('span',{class:'task-status', 'data-state':task.status},statusText(task));
 const nativeOrb=(size,state='idle')=>el('orbit-native-orb',{size,state,class:'nt-brand-mark brand-original-orbit','aria-hidden':'true'});
@@ -592,7 +592,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       currentVersion=versionOf(task);currentStatus=task.status;preparing=false;
       container.dataset.orbitState=statusText(task);
       const state=task.agentState||{},email=task.goalContract?.emailDelivery,receipts=state.emailOutcomes||[];
-      const confirmed=receipts.filter(r=>r.status===(email?.mode==='send'?'sent':'draft_saved')).length;
+      const confirmed=confirmedGoalEmailCount(receipts,email?.mode);
       const pending=task.pendingBrowserAction;
       const progress=el('section',{class:'task-progress','aria-label':'Action Mode progress'},
         nativeOrb(118,task.status==='running'?'working':task.status==='completed'?'success':'waiting'),
@@ -611,7 +611,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
           el('div',{class:'actions'},action('Reject',()=>decide('reject'),true),task.goalContract?.permission==='send_authorized'?action('Approve',()=>decide('approve')):null)));
       }
       if(task.status==='paused_browser')progress.append(el('p',{},'Connect Chrome and authorize the tab you want Orbit to use.'),browserStatus);
-      const list=el('section',{class:'native-people','aria-label':'Email receipts'},el('h2',{},'Email results'));
+      const list=el('section',{class:'native-people','aria-label':email?'Email receipts':'Agent progress'},el('h2',{},email?'Email results':'Agent progress'));
       if(email){
         const {drafts=[]}=await api(path+'/outreach',{signal:ctx.signal}).catch(()=>({drafts:[]}));
         for(const person of task.people||[]){
@@ -624,9 +624,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
           list.append(item);
         }
         if(!list.querySelector('article'))list.append(muted('Results will appear when Orbit verifies a recipient.'));
-      }else{
-        list.append(el('h3',{},'Agent progress'),...(state.history||[]).slice(-10).map(item=>muted(item.summary)));
       }
+      if(state.plan?.length)list.append(el('section',{class:'card'},el('h3',{},'Current plan'),
+        el('ol',{},...state.plan.map(step=>el('li',{},step.title+' · '+step.status)))));
+      if(state.history?.length)list.append(el('section',{class:'card'},el('h3',{},'Recent activity'),
+        ...state.history.slice(-10).map(item=>muted(item.summary))));
       if(ctx.signal.aborted)return;
       chrome.update(task,payload,list);
       container.replaceChildren(chrome.toolbar,progress,list,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));

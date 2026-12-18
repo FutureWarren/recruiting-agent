@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {buildGoalEmailRequest} from '../app/goal-email-preview.js'
+import {buildGoalEmailRequest,confirmedGoalEmailCount} from '../app/goal-email-preview.js'
 const opts={goal:'Find founders and save Gmail drafts.',mode:'draft',count:3,newId:()=> 'new-id'}
 test('preview carries the original goal and explicit count/draft selection, with no keyword pipeline',()=>{
   assert.deepEqual(buildGoalEmailRequest(opts),{goal:opts.goal,requestId:'new-id',emailDelivery:{mode:'draft',targetCount:3}})
@@ -15,4 +15,10 @@ test('send is gated independently of Gmail permissions; research does not acquir
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send'}),/not enabled/)
   assert.throws(()=>buildGoalEmailRequest({...opts,count:21}),/1 and 20/)
   assert.equal(buildGoalEmailRequest({...opts,mode:'research'}).emailDelivery,undefined)
+})
+
+test('public progress counts verified unique receipts of the requested type only',()=>{
+  const valid={status:'draft_saved',draftId:'d',messageId:'m',threadId:'t'}
+  assert.equal(confirmedGoalEmailCount([valid,valid,{...valid,draftId:''},{status:'draft_saved'}],'draft'),1)
+  assert.equal(confirmedGoalEmailCount([valid,{status:'sent',messageId:'s',threadId:'t'}],'send'),1)
 })

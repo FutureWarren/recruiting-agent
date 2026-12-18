@@ -10,3 +10,14 @@ export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,prior,n
   const same=prior?.goal===value&&prior.requestId&&JSON.stringify(prior.emailDelivery)===JSON.stringify(selection)
   return {goal:value,requestId:same?prior.requestId:newId(),...(selection?{emailDelivery:selection}:{})}
 }
+
+export function confirmedGoalEmailCount(receipts,mode) {
+  const id=value=>typeof value==='string'&&value.trim().length>0&&value.length<=200;
+  const unique=new Set();
+  for(const row of Array.isArray(receipts)?receipts:[]) {
+    if(!id(row?.messageId)||!id(row?.threadId))continue;
+    if(mode==='draft'&&row.status==='draft_saved'&&id(row.draftId))unique.add(row.draftId);
+    else if(mode==='send'&&row.status==='sent')unique.add(row.messageId);
+  }
+  return unique.size;
+}

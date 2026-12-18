@@ -91,9 +91,9 @@ export function watchActiveTasks(signal,nav,host) {
 // Export an explicit operational projection, not a raw API dump. Free text,
 // names, email addresses, phone numbers, URLs, credentials, provider receipts,
 // profile metadata and draft bodies are intentionally excluded at every depth.
-const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome']);
+const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome','phase','mode']);
 const safeDates=new Set(['createdAt','updatedAt','startedAt','completedAt','stoppedAt','timestamp','at','observedAt','confirmedAt','finishedAt']);
-const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results']);
+const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
 function reportProjection(value){
   if(Array.isArray(value))return value.map(reportProjection).filter(item=>item!==undefined);
   if(!value || typeof value!=='object')return undefined;
@@ -142,16 +142,17 @@ function textValue(value){
 }
 function consoleContent(task,payload){
   const apply=task.kind==='web_application';
+  const goal=task.kind==='web_goal',email=task.goalContract?.emailDelivery;
   const permissions=textValue(task.permissions ?? payload?.permissions) ||
-    (apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit);
-  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult;
+    (goal?(email?'Orbit chooses recipients in the authorized Chrome tab. Only the selected email delivery mode and verified Gmail receipts are allowed.':'Orbit uses your authorized Chrome tab and original goal.'):apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
+  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? email?.targetCount ?? task.goalContract?.budget);
+  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
   const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
-  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline;
+  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
   const timeline=Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
-    return [event.timestamp ?? event.createdAt ?? event.at,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
+    return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
   if(!timeline.length){
     if(task.createdAt)timeline.push('Created · '+task.createdAt);
