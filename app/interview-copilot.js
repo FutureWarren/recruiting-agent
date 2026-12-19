@@ -23,7 +23,7 @@ export function interviewCopilot(ctx) {
   video.muted=true;video.autoplay=true;video.playsInline=true;
   video.setAttribute('aria-hidden','true');
   video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
-  const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer'},el('p',{class:'script-placeholder'},'Your answer appears here.'));
+  const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer',hidden:true});
   const detectedText=el('p',{});
   const detected=el('details',{class:'script-question',hidden:true},el('summary',{},'Question'),detectedText);
   const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type a question · Enter to generate',hidden:true});
@@ -39,8 +39,17 @@ export function interviewCopilot(ctx) {
   const transcript=el('div',{class:'script-transcript',hidden:true,'aria-live':'polite'},partialText);
   const modes=el('div',{class:'script-modes',role:'group','aria-label':'Question input'});
   const modeButtons=new Map();
-  for(const [id,label,glyph] of [['screen','Screen','▣'],['voice','Voice','♩'],['text','Text','⌨']]){
-    const button=el('button',{type:'button','aria-pressed':String(id==='screen')},el('span',{'aria-hidden':'true'},glyph),label);
+  const icons={
+    screen:'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1 M12 17v3 M8 20h8',
+    voice:'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v3',
+    text:'M5 8V5h14v3 M12 5v14 M9 19h6'
+  };
+  for(const [id,label] of [['screen','Screen'],['voice','Voice'],['text','Text']]){
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(icon.namespaceURI,'path');
+    path.setAttribute('d',icons[id]);icon.append(path);
+    const button=el('button',{type:'button','aria-pressed':String(id==='screen')},icon,label);
     button.addEventListener('click',()=>switchMode(id));modeButtons.set(id,button);modes.append(button);
   }
   const status=el('p',{class:'script-status',role:'status','aria-live':'polite'},statusText);
@@ -49,7 +58,8 @@ export function interviewCopilot(ctx) {
   const keyHint=el('kbd',{class:'script-key','aria-hidden':'true',hidden:true},SHORTCUT);
   const detect=el('button',{type:'button',class:'script-detect',disabled:true,'aria-label':'Share screen'},spinner,detectLabel,keyHint);
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
-  const privacy=el('p',{class:'script-disclosure'},'Practice or expressly permitted AI assistance only. Detect sends one frame or question and relevant saved context to AI. Voice sends microphone audio to Qwen only during an explicitly started question.');
+  const disclosure=el('span');
+  const privacy=el('p',{class:'script-disclosure'},'Practice or permitted AI use only. ',disclosure);
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works','aria-expanded':String(guideOpen)},'?');
   const styleButton=el('button',{type:'button',class:'script-style-button','aria-label':'Answer style',title:'Answer style','aria-expanded':'false'},'Style');
   const controls=el('div',{class:'script-controls'},detect,stop,styleButton,help);
@@ -60,20 +70,23 @@ export function interviewCopilot(ctx) {
   const saveStyle=el('button',{type:'button',class:'script-style-save'},'Save');
   const cancelStyle=el('button',{type:'button',class:'script-style-cancel'},'Cancel');
   const stylePanel=el('section',{class:'script-style-panel',hidden:true,'aria-label':'Customize answer style'},
-    el('strong',{},'Make it sound like you'),
-    el('p',{class:'script-style-note'},'Uses your saved profile, goals, preferences and résumé when available. Add an example to match your tone.'),
+    el('h2',{},'Answer style'),
+    el('p',{class:'script-style-note'},'Orbit uses your saved profile and résumé when available. Add an example to match your tone.'),
     el('label',{},'Format',format),
     el('label',{},'Example answer (optional)',example),
     el('label',{class:'script-style-upload'},'Upload example (.txt / .md)',upload),
-    el('p',{class:'script-style-note'},'Saved on this browser for your account. Your example guides tone and structure, not personal facts. Sent to AI only when you Detect.'),
+    el('p',{class:'script-style-note'},'Your example stays in this browser until you generate an answer. Then Orbit shares it with AI as a style reference.'),
     styleStatus,el('div',{class:'script-style-actions'},cancelStyle,saveStyle));
   let styleOpen=false,uploadVersion=0;
-  function closeStyle(){uploadVersion++;styleOpen=false;stylePanel.hidden=true;styleButton.setAttribute('aria-expanded','false');update();styleButton.focus();}
+  function closeStyle(){
+    uploadVersion++;styleOpen=false;stylePanel.hidden=true;practice.inert=false;
+    styleButton.setAttribute('aria-expanded','false');update();styleButton.focus();
+  }
   styleButton.addEventListener('click',()=>{
     if(styleOpen){closeStyle();return;}
     if(busy)return;
     format.value=answerStyle;example.value=styleExample;upload.value='';styleStatus.textContent='';
-    styleOpen=true;stylePanel.hidden=false;styleButton.setAttribute('aria-expanded','true');update();format.focus();
+    styleOpen=true;stylePanel.hidden=false;practice.inert=true;stylePanel.scrollTop=0;styleButton.setAttribute('aria-expanded','true');update();format.focus();
   });
   upload.addEventListener('change',async()=>{
     const version=++uploadVersion;const file=upload.files?.[0];if(!file)return;
@@ -89,38 +102,46 @@ export function interviewCopilot(ctx) {
   });
   let guideStep=0;
   const guideSteps=[
-    ['Choose your input','Use Screen, Voice or Text for an allowed practice question.','Screen · Voice · Text'],
-    ['Get a practice answer','Press D for Screen, or start a Voice question or type it.','Detect question'],
-    ['Make it yours','Choose full answers or an outline in Style.','Your style']
+    ['Practice an interview question','Share a question on screen, say it aloud, or type it below.'],
+    ['Get a practice answer','Share a window, then press D to read one question. Orbit waits for you before taking a snapshot.'],
+    ['Make it sound like you','Open Style to choose an outline or a full answer and add a writing sample.']
   ];
   const guideDone=el('button',{type:'button',class:'script-guide-done'},'Next →');
   const guideSkip=el('button',{type:'button',class:'script-guide-skip'},'Skip');
   const guideBack=el('button',{type:'button',class:'script-guide-back',hidden:true},'Back');
-  const guideCount=el('span'),guideArt=el('div'),guideTitle=el('h2'),guideText=el('p'),guideDots=el('span',{class:'script-guide-dots','aria-hidden':'true'});
-  const personalization=el('p',{class:'script-personalization'},'Personalized to your profile & résumé.');
+  const guideCount=el('span',{class:'script-tour-count'});
+  const orb=()=>el('orbit-native-orb',{size:104,'aria-hidden':'true',state:'idle'});
+  const guideTitle=el('h2'),guideText=el('p');
   const guide=el('section',{class:'script-guide',hidden:!guideOpen,'aria-label':'How to use Script Copilot'},
-    el('div',{class:'script-tour-top'},guideCount,guideSkip),guideArt,guideTitle,guideText,el('div',{class:'script-tour-footer'},guideDots,guideBack,guideDone));
+    orb(),el('div',{'aria-live':'polite'},guideTitle,guideText),
+    el('div',{class:'script-tour-footer'},guideBack,guideCount,guideDone,guideSkip));
   function renderGuide(){
-    const [title,body,chip]=guideSteps[guideStep];
-    guideCount.textContent='GET STARTED · '+(guideStep+1)+'/3';
-    guideArt.className='script-tour-art scene-'+guideStep;
-    guideArt.setAttribute('aria-hidden','true');
-    guideArt.replaceChildren(el('div',{class:'tour-mini-window'},el('div',{class:'tour-window-dots'},el('i'),el('i'),el('i')),
-      el('div',{class:'tour-mini-line'}),el('div',{class:'tour-mini-line short'}),el('span',{class:'tour-mini-chip'},chip),el('span',{class:'tour-mini-cursor'},'➤')),
-      el('div',{class:'tour-mini-answer'},el('i'),el('i'),el('i')));
+    const [title,body]=guideSteps[guideStep];
+    guideCount.textContent='GET STARTED · '+(guideStep+1)+'/'+guideSteps.length;
     guideTitle.textContent=title;guideText.textContent=body;
-    guideDots.replaceChildren(...guideSteps.map((_,i)=>el('i',{class:i===guideStep?'current':''})));
-    guideBack.hidden=guideStep===0;guideDone.textContent=guideStep===2?'Done':'Next →';
+    guideBack.hidden=guideStep===0;guideDone.textContent=guideStep===guideSteps.length-1?'Done':'Next →';
   }
-  function dismissGuide(){guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');try{localStorage.setItem(guideKey,'1');}catch{}}
-  guideSkip.addEventListener('click',dismissGuide);
-  guideBack.addEventListener('click',()=>{if(guideStep>0){guideStep--;renderGuide();}});
-  guideDone.addEventListener('click',()=>{if(guideStep===2)dismissGuide();else{guideStep++;renderGuide();}});
-  help.addEventListener('click',()=>{if(guideOpen){dismissGuide();return;}guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();});
+  function dismissGuide(){
+    guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
+    try{localStorage.setItem(guideKey,'1');}catch{}
+  }
+  const finishTour=()=>{dismissGuide();modeButtons.get(inputMode).focus();};
+  guideSkip.addEventListener('click',finishTour);
+  guideBack.addEventListener('click',()=>{if(guideStep>0){guideStep--;renderGuide();if(guideBack.hidden)guideDone.focus();}});
+  guideDone.addEventListener('click',()=>{if(guideStep===guideSteps.length-1)finishTour();else{guideStep++;renderGuide();}});
+  help.addEventListener('click',()=>{
+    if(guideOpen){dismissGuide();return;}
+    guideStep=0;guideOpen=true;guide.hidden=false;help.setAttribute('aria-expanded','true');renderGuide();guideDone.focus();
+  });
   renderGuide();
-  const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},
-    answer,detected,personalization,guide,status,voiceNotice,signalHint,transcript,micControl,typed,controls,modes,privacy,
-    el('header',{class:'script-head'},el('strong',{},'Script Copilot'),el('span',{class:'script-free'},'Free')),stylePanel,video);
+  const introTitle=el('h2'),introText=el('p');
+  const intro=el('div',{class:'script-intro'},orb(),introTitle,introText);
+  const header=el('header',{class:'script-head'},el(ctx.onClose?'strong':'h1',{},'Script Copilot'),
+    el('a',{href:'#script',onclick:()=>ctx.onClose?.()},'Script Prompter'));
+  const dock=el('div',{class:'script-dock'},modes,voiceNotice,signalHint,transcript,micControl,typed,controls);
+  const practice=el('div',{class:'script-practice'},header,answer,detected,intro,guide,
+    el('div',{class:'script-feedback'},status,el('span',{class:'script-free',hidden:true})),dock,privacy);
+  const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},practice,stylePanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
@@ -132,7 +153,20 @@ export function interviewCopilot(ctx) {
     signalHint.hidden=!voiceListening||Boolean(partialText.textContent);
     micControl.hidden=inputMode!=='voice'||busy||!voiceAvailable;
     transcript.hidden=inputMode!=='voice'||!partialText.textContent;
-    styleButton.disabled=busy||signal.aborted;
+    styleButton.disabled=help.disabled=busy||signal.aborted;
+    view.dataset.mode=inputMode;
+    const hints={
+      screen:stream?['Show a question','Choose Detect question or press D while Copilot is focused.']:
+        ['Practice from your screen','Share a tab or window with a question. You choose when Orbit reads it.'],
+      voice:['Ask a question aloud','Choose your microphone and start listening when you’re ready.'],
+      text:['Practice in your own words','Type an interview question. Press Enter to generate an answer.']
+    };
+    const [heading,detail]=hints[inputMode];
+    introTitle.textContent=heading;introText.textContent=detail;
+    disclosure.textContent=inputMode==='voice'?'While listening, Qwen receives microphone audio. AI uses the transcript and saved context.':
+      inputMode==='screen'?'Detect sends one frame and relevant saved context to AI.':
+      'Generate sends your question and relevant saved context to AI.';
+    styleButton.textContent=answerStyle==='outline'?'Outline':'Style';
     detectLabel.textContent=label;detect.setAttribute('aria-label',label);
     detect.setAttribute('aria-busy',String(busy));
     answer.setAttribute('aria-busy',String(busy));
@@ -141,7 +175,11 @@ export function interviewCopilot(ctx) {
     if(stream&&inputMode==='screen')detect.setAttribute('aria-keyshortcuts',SHORTCUT);else detect.removeAttribute('aria-keyshortcuts');
     stop.hidden=inputMode!=='screen'||!stream;
   }
-  function clearAnswer(message='Your answer appears here.'){answer.classList.remove('script-answer-enter');answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;detected.hidden=true;detected.open=false;detectedText.textContent='';}
+  function clearAnswer(message=''){
+    answer.hidden=!message;answer.classList.remove('script-answer-enter');
+    answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;
+    detected.hidden=true;detected.open=false;detectedText.textContent='';
+  }
   function stopSharing(){
     request?.abort();request=null;voiceRequest?.abort();voiceRequest=null;voiceListening=false;partialText.textContent='';busy=false;
     const old=stream;stream=null;
@@ -156,7 +194,7 @@ export function interviewCopilot(ctx) {
     const paragraphs=result.answer.trim().split(/\n\s*\n/).filter(Boolean);
     if(result.answerStyle==='outline'&&result.bullets?.length)answer.replaceChildren(el('ul',{class:'script-outline'},...result.bullets.map(bullet=>el('li',{},bullet))));
     else answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
-    answer.scrollTop=0;
+    answer.hidden=false;answer.scrollTop=0;
     answer.classList.add('script-answer-enter');
     if(result.missingFacts?.length){
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
@@ -203,7 +241,7 @@ export function interviewCopilot(ctx) {
     if(!ready||busy||styleOpen||signal.aborted)return;
     busy=true;update();
     // Clear previous answer before capture, including the secondary question label.
-    clearAnswer(stream?'Reading the current question…':'Your answer appears here.');say(stream?'Reading question…':'Choose a screen, window or tab.');
+    clearAnswer(stream?'Reading the current question…':'');say(stream?'Reading question…':'Choose a screen, window or tab.');
     let ownRequest=null;
     try{
       if(!stream){
@@ -215,7 +253,7 @@ export function interviewCopilot(ctx) {
         const track=selected.getVideoTracks()[0];
         if(!track){for(const t of selected.getTracks())t.stop();throw Error('No screen was selected.');}
         stream=selected;video.srcObject=selected;
-        track.addEventListener('ended',()=>{if(stream===selected){stopSharing();say('Sharing ended. Detect to start again.');}},{once:true});
+        track.addEventListener('ended',()=>{if(stream===selected){stopSharing();say('Sharing ended. Choose Share screen to start again.');}},{once:true});
         update();
         await video.play();
         if(signal.aborted||stream!==selected)return;
@@ -229,7 +267,7 @@ export function interviewCopilot(ctx) {
         // Sharing grants access, not permission to generate a speculative answer.
         guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
         try{localStorage.setItem(guideKey,'1');}catch{}
-        clearAnswer('Your answer appears here.');say('Screen shared. Show a question, then Detect.');return;
+        clearAnswer();say('Screen shared. Show a question, then Detect.');return;
       }
       if(signal.aborted||!stream)return;
       const selected=stream;
@@ -244,7 +282,7 @@ export function interviewCopilot(ctx) {
       if(result.question&&result.answer)status.textContent+=' · '+((performance.now()-started)/1000).toFixed(1)+'s';
     }catch(error){
       if(signal.aborted||ownRequest?.signal.aborted)return;
-      if(error?.name==='NotAllowedError')say('Sharing cancelled. Click Detect to try again.');
+      if(error?.name==='NotAllowedError')say('Sharing cancelled. Choose Share screen to try again.');
       else if(error?.name==='InvalidStateError')say('Focus the Orbit window and click Detect again.',true);
       else say(error.message||'Could not detect the question. Try again.',true);
       clearAnswer('No new answer.');
@@ -258,8 +296,9 @@ export function interviewCopilot(ctx) {
     stopSharing();inputMode=next;if(next==='voice')void refreshMics();
     guideOpen=false;guide.hidden=true;help.setAttribute('aria-expanded','false');
     try{localStorage.setItem(guideKey,'1');}catch{}
-    say(next==='voice'&&!voiceAvailable?'Voice service unavailable. Use Screen or Text.':'Ready');
+    if(ready)say(next==='voice'&&!voiceAvailable?'Voice service unavailable. Use Screen or Text.':'Ready');
     update();
+    if(next==='text')typed.focus();
   }
   function stopVoice(){
     voiceRequest?.abort();request?.abort();voiceListening=false;say('Stopping…');update();
@@ -323,6 +362,9 @@ export function interviewCopilot(ctx) {
   });
   stop.addEventListener('click',()=>{stopSharing();say('Sharing stopped.');});
   function keyboard(event){
+    if(event.key==='Escape'&&styleOpen&&!event.isComposing){
+      event.preventDefault();event.stopPropagation();closeStyle();return;
+    }
     if(event.repeat||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
     if(inputMode!=='screen'||!stream||!ready||busy||styleOpen||signal.aborted||event.key?.toLowerCase()!=='d')return;
     const target=event.target;
@@ -342,7 +384,19 @@ export function interviewCopilot(ctx) {
       if(signal.aborted){win.close();return false;}
       pip=win;
       const doc=win.document;doc.title='Script Copilot';
-      const css=doc.createElement('link');css.rel='stylesheet';css.href=new URL('/app/interview-copilot.css',location.origin).href;doc.head.append(css);
+      // Chromium can leave a new PiP document unstyled while its stylesheet request is pending.
+      // Carry the exact Copilot rules already loaded by this version of the workspace.
+      const sources=['/app/bundle/styles.css','/app/interview-copilot.css'].map(path=>new URL(path,location.origin).href);
+      try{
+        const source=Array.from(originalDocument.styleSheets).find(sheet=>sources.includes(sheet.href?.split('?')[0]));
+        const rules=Array.from(source.cssRules,rule=>rule.cssText).filter(css=>css.includes('script-'));
+        if(!rules.length)throw Error('Copilot styles missing');
+        const sheet=new win.CSSStyleSheet();
+        sheet.replaceSync(rules.join('\n'));
+        doc.adoptedStyleSheets=[sheet];
+      }catch{
+        const css=doc.createElement('link');css.rel='stylesheet';css.href=sources[1];doc.head.append(css);
+      }
       doc.body.classList.add('orbit-script-pip');
       doc.body.append(view);
       win.addEventListener('keydown',keyboard,{signal});
@@ -354,8 +408,27 @@ export function interviewCopilot(ctx) {
     finally{opening=false;}
   };
   signal.addEventListener('abort',()=>{stopSharing();if(pip&&!pip.closed){const win=pip;pip=null;win.close();}},{once:true});
-  void api(API+'/config',{signal}).then(result=>{if(signal.aborted)return;ready=result.enabled===true;say(ready?'Ready':'AI service unavailable.',!ready);update();}).catch(()=>{if(!signal.aborted)say('AI service unavailable.',true);});
-  void api(API+'/voice/config',{signal}).then(result=>{if(!signal.aborted){voiceAvailable=result.enabled===true;if(inputMode==='voice'&&!busy)say(voiceAvailable?'Ready':'Voice service unavailable. Use Screen or Text.',!voiceAvailable);update();}}).catch(()=>{});
+  const fee=practice.querySelector('.script-free');
+  const retry=el('button',{type:'button',class:'script-retry',hidden:true,onclick:connect},'Retry');
+  status.after(retry);
+  let connecting=false;
+  async function connect(){
+    if(connecting||signal.aborted)return;
+    connecting=true;retry.hidden=true;say('Connecting…');
+    try{
+      const result=await api(API+'/config',{signal});
+      if(signal.aborted)return;
+      ready=result.enabled===true;
+      fee.hidden=!ready||!Number.isInteger(result.creditsPerAnswer);
+      fee.textContent=result.creditsPerAnswer===0?'Free':result.creditsPerAnswer+' credits per answer';
+    }catch{ready=false;}finally{connecting=false;}
+    if(signal.aborted)return;
+    retry.hidden=ready;
+    say(!ready?'AI service unavailable.':inputMode==='voice'&&!voiceAvailable?'Voice service unavailable. Use Screen or Text.':'Ready',!ready);
+    update();
+  }
+  void connect();
+  void api(API+'/voice/config',{signal}).then(result=>{if(!signal.aborted){voiceAvailable=result.enabled===true;if(ready&&inputMode==='voice'&&!busy)say(voiceAvailable?'Ready':'Voice service unavailable. Use Screen or Text.',!voiceAvailable);update();}}).catch(()=>{});
   update();
   return view;
 }
