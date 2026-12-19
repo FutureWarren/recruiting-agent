@@ -1,5 +1,4 @@
 import { acceptsExtension, accountIssue, connectionSnapshot, supportsAccountCheck } from './chrome-state.js';
-import { platformGuide } from './platform-guide.js';
 import { markBrowserHandoff } from './task-return.js';
 import { api } from './api.js';
 import { el, action, muted, link, announce } from './ui.js';
@@ -459,7 +458,6 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       section.append(applyProfileTransfer(ctx,fromSetup));
     }
   }
-  if(scoped && !compact)section.append(platformGuide(taskId,product || 'outreach',2));
   if(extensionId) {
     for(const event of ['focus','online','offline','pageshow'])window.addEventListener(event,()=>void refresh(true),{signal:ctx.signal});
     document.addEventListener('visibilitychange',()=>{

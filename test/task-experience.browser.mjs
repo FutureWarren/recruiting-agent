@@ -62,6 +62,41 @@ async function workspace(t,handle,credits=()=>({remaining:8})){
   };
 }
 
+for(const empty of [true,false])test('first-search recovery with '+(empty?'no profiles':'unverified profiles')+' stays clear of the console and final actions',async t=>{
+  const task={id,kind:'web_people_search',goal:'Meet alumni',status:'completed',
+    firstResearch:{school:'New York University',industry:'Technology'},
+    people:empty?[]:[{name:'Alex Example',profileUrl:'https://www.linkedin.com/in/alex-example'}]};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach')return reply({drafts:[]});
+  });
+  const page=await open('task/'+id);
+  await page.getByRole('heading',{name:'No matching alumni verified yet.'}).waitFor();
+  const next=page.getByRole('link',{name:'Try another research task'});
+  await next.waitFor();
+  assert.equal(await next.getAttribute('href'),'#setup/outreach');
+  assert.equal(await page.getByRole('link',{name:'Finish for now'}).getAttribute('href'),'#outreach');
+  assert.equal(await page.getByRole('region',{name:'Search results'}).isVisible(),!empty);
+  if(!empty)await page.getByRole('heading',{name:'Alex Example'}).waitFor();
+  await page.getByRole('button',{name:'More options'}).click();
+  await page.getByRole('menuitem',{name:'New task'}).waitFor();
+  await page.getByRole('menuitem',{name:'Agent console'}).click();
+  const consolePanel=page.getByRole('region',{name:'Agent console'});
+  await consolePanel.waitFor();
+  const footer=page.locator('.task-end-footer');
+  assert.equal(await footer.isVisible(),!empty);
+  for(const [width,height] of [[1280,840],[800,820],[390,844]]){
+    await page.setViewportSize({width,height});
+    await (empty?consolePanel:footer).evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+    const bottom=await next.evaluate(el=>el.getBoundingClientRect().bottom);
+    assert.ok(bottom<=(await consolePanel.boundingBox()).y,`Recovery controls overlap the console at ${width}px`);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  }
+  assert.equal(await page.locator('.platform-guide').count(),0);
+  assert.equal(await page.getByRole('button',{name:/How to use/}).getAttribute('aria-expanded'),'false');
+});
+
 test('a failed list does not block composition and a missing task ID survives tab restart with the same receipt',async t=>{
   let reads=0;
   const requests=[];

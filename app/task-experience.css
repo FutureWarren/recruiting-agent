@@ -101,7 +101,7 @@
 }
 .outreach-task .task-option-toolbar {padding:0 0 12px;align-items:center;grid-template-columns:minmax(0,1fr) auto auto}
 .task-context {justify-self:start;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.task-option-menu,.task-sync,.outreach-task .platform-guide {grid-column:1/-1}
+.task-option-menu,.task-sync {grid-column:1/-1}
 .outreach-task .task-sync {margin:0}
 .outreach-task .native-run-main {padding:0}
 .outreach-task .task-progress {margin:20px 0 0;text-align:left}
@@ -152,8 +152,6 @@
 .task-search-brief {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:18px 0;padding-block:14px;border-block:1px solid var(--border);font-size:13.5px}
 .task-search-brief dt {color:var(--ink-2)}
 .task-search-brief dd {margin:0}
-.outreach-task .platform-guide {margin:0;padding-inline:0;border:0;border-radius:0}
-.outreach-task .platform-guide summary {font-size:13px;color:var(--ink-2)}
 
 /* Outreach execution follows the desktop task and results split. The review
    pane can expand without narrowing the status column on small screens. */
@@ -205,8 +203,15 @@
 .outreach-task[data-product="outreach"] {gap:0;background:var(--rail-bg)}
 .outreach-task[data-product="outreach"] > .task-option-toolbar {margin:0;padding:12px var(--run-pad);background:var(--surface)}
 .outreach-task[data-product="outreach"] > .native-run-main {padding:20px var(--run-pad) 28px}
+.outreach-task.empty-first-search > .native-run-main {
+  grid-column:1/-1;min-height:calc(100dvh - 62px);
+  background:linear-gradient(170deg,var(--surface),var(--surface-2) 85%);
+}
+.outreach-task.empty-first-search .task-progress {max-width:620px;margin-block:auto;padding-block:32px 10vh}
+.outreach-task.empty-first-search .task-progress h1 {text-wrap:balance}
+.outreach-task.empty-first-search .task-progress p {text-wrap:pretty}
 .outreach-task[data-product="outreach"] > .native-people {background:var(--surface);padding:28px 24px;box-shadow:-10px 0 22px #17172e08}
-.outreach-task[data-product="outreach"] > :is(.task-sync:not(:empty),.task-end-footer,.task-agent-console,.platform-guide) {padding:18px var(--run-pad)}
+.outreach-task[data-product="outreach"] > :is(.task-sync:not(:empty),.task-end-footer,.task-agent-console) {padding:18px var(--run-pad)}
 .outreach-task[data-product="outreach"] .native-people-title {align-items:center}
 .outreach-task .native-people-title .run-expand {font-size:13px;color:var(--ink-2);margin-left:auto;border:0;background:none;cursor:pointer;padding:6px}
 .outreach-task .run-expand:hover {color:var(--accent-ink)}
@@ -220,13 +225,15 @@
 .person-actions a {font-size:13px}
 @media(min-width:1011px),(min-width:741px) and (max-width:880px){
   .outreach-task[data-product="outreach"] > .native-people {min-height:calc(100dvh - 68px)}
-  .outreach-task[data-product="outreach"] > .native-run-main {align-self:start;position:sticky;top:0}
-  .outreach-task[data-product="outreach"] > .native-run-main:has(details[open],.task-control-error:not(:empty)) {position:static}
+  /* Constrain sticky progress to the results row. A sticky grid item would
+     follow the user into the console and cover the final actions. */
+  @media(min-height:761px) {
+    .outreach-task[data-product="outreach"]:not(.saved-work) .native-run-main > .task-progress:not(:has(details[open],.task-control-error:not(:empty))) {
+      position:sticky;top:20px;
+    }
+  }
 }
 @media(max-width:1010px) {
   .outreach-task[data-product="outreach"] > .native-people {padding:20px 16px}
   .person-disclosure > summary {gap:7px}
-}
-@media(max-height:760px){
-  .outreach-task[data-product="outreach"] > .native-run-main {position:static}
 }

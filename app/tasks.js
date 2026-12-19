@@ -4,7 +4,6 @@ import { actionEnabled, migrateActionEditor, actionReview, actionResults, hasRev
 import { releaseAccepted } from './release-compat.js';
 import { outreachConnection } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
-import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
 import { submitted, statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
@@ -1121,8 +1120,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
       container.replaceChildren(chrome.toolbar,sync,view,chrome.consolePanel,chrome.footer);
       if(task.stage==='needs_input' && ctx.config.extensionId)view.querySelector('.job-card')?.prepend(browserStatus);
     }else{
-      if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
+      if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer);
       const firstResult=Boolean(task.firstResearch && task.status==='completed');
+      const emptyFirstSearch=firstResult && !task.people?.length;
+      container.classList.toggle('empty-first-search',emptyFirstSearch);
       const archived=!firstResult && ['completed','failed','stopped'].includes(task.status) && !preparingOutreach(task) && !hasReview(task);
       if(archived && !container.classList.contains('saved-work'))goal.open=true;
       container.classList.toggle('saved-work',archived);
@@ -1134,17 +1135,17 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const info=el('section',{class:'task-progress','aria-label':'Task progress','data-state':task.status},
         archived?el('div',{class:'saved-work-meta'},productName(task),task.createdAt?' · ':null,taskDate(task.createdAt)):orb,
         el('h1',{'aria-live':'polite'},heading),
-        detail?el('p',{class:'task-stage'},detail):null,goal);
-      if(task.kind!=='web_goal')info.append(runCounts(task,matches));
-      else{
+        detail?el('p',{class:'task-stage'},detail):null,emptyFirstSearch?null:goal);
+      if(task.kind==='web_goal'){
         if(task.agentState?.summary)info.append(muted(task.agentState.summary));
         if(hasReview(task))info.append(actionReview(task,(body,row)=>change('decide',row,body)));
-      }
+      }else if(!emptyFirstSearch)info.append(runCounts(task,matches));
       const controls=el('div',{class:'actions'});
       if(firstResult) {
         if(matches)info.append(muted('LinkedIn education lists '+task.firstResearch.school+' for the verified match. Review the profile before drafting an email.'));
         else {
-          info.append(muted('Orbit could not verify attendance at '+task.firstResearch.school+' from the available LinkedIn education details. Try another school name or search.'));
+          if(emptyFirstSearch)info.append(muted('No LinkedIn profiles matched your search for alumni of '+task.firstResearch.school+'. Try a different school name or field.'),goal);
+          else info.append(muted('Orbit could not verify attendance at '+task.firstResearch.school+' from the available LinkedIn education details. Try another school name or search.'));
           controls.append(link('Try another research task','#setup/outreach','primary'));
         }
         controls.append(link('Finish for now','#outreach','secondary'));
@@ -1207,7 +1208,9 @@ export async function taskView(ctx, id, verifiedTask=null) {
         previous.replaceWith(next);
         chrome.update(task,payload,next);
       }else{
-        chrome.update(task,payload,results.panel);
+        results.panel.hidden=emptyFirstSearch;
+        chrome.update(task,payload,emptyFirstSearch?main:results.panel);
+        if(emptyFirstSearch)chrome.footer.hidden=true;
         results.update(task);
       }
       if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
