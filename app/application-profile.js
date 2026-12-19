@@ -35,7 +35,7 @@ const GROUPS = [
 ];
 const TYPES = {email:'email',phone:'tel',linkedin:'url',github:'url',portfolio:'url'};
 const AUTOCOMPLETE = {firstName:'given-name',lastName:'family-name',email:'email',phone:'tel',city:'address-level2',state:'address-level1',country:'country-name'};
-const PLACEHOLDERS = {linkedin:'linkedin.com/in/…',github:'github.com/…',portfolio:'https://…',graduationYear:'2027'};
+const PLACEHOLDERS = {linkedin:'https://linkedin.com/in/…',github:'https://github.com/…',portfolio:'https://…',graduationYear:'YYYY'};
 
 /** One labelled row of a grouped list. */
 export function row(label,control) {
@@ -71,21 +71,53 @@ function prepareInChrome(extensionId, expectedAccountId, expectedVersion, setup=
  * page shows one Save for everything, calls `editor.save()`, and places
  * `editor.removeButton` itself.
  */
-export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
+export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressive=false}={}) {
   const inPanel=self!==top;
-  const status=el('p',{role:'status',class:'list-status'});
+  const status=el('p',{role:'status',class:'list-status'},'Loading application details…');
   const controls=new Map();
   let dirty=false,mutating=false,snapshot;
   const imported=new Map(), touched=new Set();
   const groups=GROUPS.map(([title,keys])=>group(title,keys.map(key=>{
     const control=el('input',{maxlength:AUTOFILL_FIELD_LIMITS[key],type:TYPES[key] || 'text',autocomplete:AUTOCOMPLETE[key] || 'off',
-      placeholder:PLACEHOLDERS[key] || '',name:key,...(key==='graduationYear'?{inputmode:'numeric'}:{})});
+      placeholder:PLACEHOLDERS[key] || '',name:key,'aria-label':AUTOFILL_FIELD_LABELS[key],...(key==='graduationYear'?{inputmode:'numeric'}:{})});
     controls.set(key,control);
-    control.addEventListener('input',()=>{touched.add(key);imported.delete(key);control.removeAttribute('data-suggestion');});
+    control.addEventListener('input',()=>{
+      control.setCustomValidity('');
+      touched.add(key);imported.delete(key);control.removeAttribute('data-suggestion');
+      control.removeAttribute('aria-describedby');
+    });
     return row(AUTOFILL_FIELD_LABELS[key],control);
   })));
-  groups.at(-1).append(el('p',{class:'list-note'},'Orbit fills applications with these. They sync to Orbit for Chrome.'));
-  const form=el('form',{class:'list-form','aria-label':'Application details'},...groups);
+  const compact=embedded && !progressive;
+  const optional=(title,group)=>{
+    const details=el('details',{class:'profile-optional'},el('summary',{},title),group);
+    group.querySelector('h2').hidden=true;
+    return details;
+  };
+  const form=el('form',{class:'list-form','aria-label':'Application details'},...(
+    compact?[groups[0],groups[1],groups[3],optional('Location',groups[2]),optional('Profile links',groups[4])]:groups));
+  function reveal(control){
+    const group=control.closest('details');
+    if(group)group.open=true;
+    control.focus();
+  }
+  const resumeLink=compact?el('button',{type:'button',class:'text-button',onclick:()=>{
+    // A hash navigation would remount the editor and discard unsaved changes.
+    const resume=node.closest('.profile-page')?.querySelector('#profile-resume');
+    resume?.scrollIntoView({block:'center'});
+    resume?.querySelector('input[type=file]')?.focus({preventScroll:true});
+  }},'Review résumé'):null;
+  const review=el('button',{type:'button',class:'text-button',hidden:true},'Review résumé suggestions');
+  const source=el('span',{id:'suggested-resume-value',hidden:true},'Suggested from your résumé. Check before saving.');
+  let lastSuggestion;
+  review.addEventListener('click',()=>{
+    const pending=[...controls].filter(([key])=>imported.has(key));
+    if(!pending.length)return;
+    const index=pending.findIndex(([key])=>key===lastSuggestion);
+    const [key,input]=pending[(index+1)%pending.length];
+    lastSuggestion=key;
+    reveal(input);
+  });
   const save=el('button',{type:'submit',class:'primary pill'},'Save');
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
   const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
@@ -104,6 +136,8 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   const remove=el('button',{type:'button',class:'text-button destructive'},'Delete from account');
   const say=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const update=()=>{
+    review.hidden=!imported.size;
+    review.disabled=mutating;
     save.disabled=mutating || !snapshot;
     for(const control of controls.values())control.disabled=save.disabled;
     sync.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
@@ -113,19 +147,26 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     if(embedded && !sync.hidden)guided.hidden=!share.hidden;
     remove.disabled=mutating || !snapshot;
   };
-  function accept(result){
+  function accept(result,{cleared=false}={}){
     if(result?.accountId!==ctx.owner || !Number.isSafeInteger(result.version) || !result.profile)
       throw Error('Orbit could not verify these application details for your signed-in account.');
     const profile=validateAutofillProfile(result.profile);
-    if(!Object.hasOwn(result.profile,'firstName') && !Object.hasOwn(result.profile,'lastName') && ctx.profile?.name){
+    if(!cleared && !Object.hasOwn(result.profile,'firstName') && !Object.hasOwn(result.profile,'lastName') && ctx.profile?.name){
       const parts=ctx.profile.name.trim().split(/\s+/);
       if(parts.length===2)[profile.firstName,profile.lastName]=parts;
     }
-    if(!Object.hasOwn(result.profile,'email') && ctx.applicationEmail)profile.email=ctx.applicationEmail;
+    if(!cleared && !Object.hasOwn(result.profile,'email') && ctx.applicationEmail)profile.email=ctx.applicationEmail;
     snapshot=result;
-    imported.clear();touched.clear();
-    for(const control of controls.values())control.removeAttribute('data-suggestion');
-    for(const [key,control] of controls)control.value=profile[key];
+    imported.clear();touched.clear();lastSuggestion=undefined;
+    for(const [key,control] of controls){
+      control.removeAttribute('data-suggestion');
+      control.removeAttribute('aria-describedby');
+      control.setCustomValidity('');
+      control.value=profile[key];
+    }
+    for(const detail of form.querySelectorAll('.profile-optional')){
+      detail.open=[...detail.querySelectorAll('input')].some(input=>input.value);
+    }
     dirty=false;reload.hidden=true;update();
   }
   async function load(){
@@ -155,7 +196,21 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   async function submit(){
     if(!snapshot || mutating)return false;
     if(!dirty)return true;
-    if(!form.reportValidity())return false;
+    for(const [key,control] of controls){
+      const value=control.value.trim();
+      if(TYPES[key]==='url' && value){
+        let url;
+        try{url=new URL(value);}catch{}
+        if(url?.protocol!=='https:' || !url.hostname || url.username || url.password)
+          control.setCustomValidity('Use a complete https:// link without account credentials.');
+      }
+      if(key==='graduationYear' && value && !/^\d{4}$/.test(value))control.setCustomValidity('Use four digits for the graduation year.');
+      if(!control.validity.valid){
+        reveal(control);
+        control.reportValidity();
+        return false;
+      }
+    }
     mutating=true;update();say('Saving…');
     try {
       const profile=reviewedFields();
@@ -175,30 +230,26 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   form.addEventListener('submit',event=>{event.preventDefault();void submit();});
   reload.addEventListener('click',async()=>{
     if(dirty && !confirm('Replace your edits with the latest saved details?'))return;
-    await load();
+    if(mutating)return;
+    mutating=true;reload.disabled=true;update();
+    try{await load();}
+    finally{mutating=false;reload.disabled=false;update();}
   });
-  sync.addEventListener('click',async()=>{
-    if(sync.disabled || !ctx.config.extensionId)return;
+  async function openInChrome(setup){
+    if(mutating || (setup?guided:sync).disabled || !ctx.config.extensionId)return;
+    mutating=true;update();say('Opening your saved details in Chrome…');
     try{
-      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
+      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version,setup);
       if(ctx.signal.aborted)return;
-      if(result.version!==snapshot.version || (ctx.config.releaseId && !releaseAccepted(ctx.config,result.releaseId)))
+      if(result.version!==snapshot.version || !releaseAccepted(ctx.config,result.releaseId))
         throw Error('Orbit has different saved details or needs an update. Reload and reconnect Chrome.');
-      say('Ready in Chrome. Open Orbit → Profile to review and save.');
+      say(setup?'Continue setup in the Chrome tab. You can come back here anytime.':
+        'Ready in Chrome. Open Orbit → Profile to review and save.');
     }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
-  });
-  guided.addEventListener('click',async()=>{
-    if(guided.disabled || !ctx.config.extensionId)return;
-    guided.disabled=true;
-    try{
-      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version,true);
-      if(ctx.signal.aborted)return;
-      if(result.version!==snapshot.version || (ctx.config.releaseId && !releaseAccepted(ctx.config,result.releaseId)))
-        throw Error('Orbit needs an update. Reload and reconnect Chrome.');
-      say('Continue setup in the Chrome tab. You can come back here anytime.');
-    }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
-    finally{update();}
-  });
+    finally{mutating=false;update();}
+  }
+  sync.addEventListener('click',()=>openInChrome(false));
+  guided.addEventListener('click',()=>openInChrome(true));
   remove.addEventListener('click',async()=>{
     if(!snapshot || mutating)return;
     if(!confirm('Delete your application details from your Orbit account? Chrome stops syncing and keeps its own copy until you clear it there.'))return;
@@ -206,17 +257,17 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
     try{
       const result=await api('/api/workspace/application-profile',{method:'DELETE',body:{expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
       if(ctx.signal.aborted)return;
-      accept(result);
+      accept(result,{cleared:true});
       say('Deleted from your account. Sharing with Chrome is off.');
       try{await onCleared?.();}catch{say('Deleted from your account. Reload this page to refresh your other details.');}
     }catch(error){if(!ctx.signal.aborted){if(error.status===409)reload.hidden=false;say(error.status===409?'Changed somewhere else. Reload, then try again.':error.message,true);}}
     finally{mutating=false;update();}
   });
   const node=el('div',{class:'application-profile',id:'application-profile'},
-    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'About 5 minutes. Start with your résumé, answer missing questions, and review what Orbit can reuse. Private application answers stay in Chrome.'),sharingDisclosure(),share,guided),form,
+    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
-      :sync,reload),status,
+      :sync),
     embedded?null:el('div',{class:'list-danger'},remove));
   if(!embedded)save.addEventListener('click',event=>{event.preventDefault();void submit();});
   node.save=submit;
@@ -228,24 +279,32 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false}={}) {
   node.suggest=async fields=>{
     await ready;
     if(!snapshot || mutating || ctx.signal.aborted)return null;
+    lastSuggestion=undefined;
     for(const [key,control] of controls){
       // Replace only untouched suggestions from the previous file.
       if(imported.has(key)){
-        control.value='';control.removeAttribute('data-suggestion');imported.delete(key);
+        control.value='';control.removeAttribute('data-suggestion');control.removeAttribute('aria-describedby');imported.delete(key);
       }
       const value=fields[key];
-      if(control.value || touched.has(key) || !value || value.length>AUTOFILL_FIELD_LIMITS[key])continue;
+      if(control.value || touched.has(key) || typeof value!=='string' || !value.trim() || value.length>AUTOFILL_FIELD_LIMITS[key])continue;
       control.value=value;
       if(!control.validity.valid){control.value='';continue;}
       imported.set(key,value);
       control.dataset.suggestion='true';
+      control.setAttribute('aria-describedby',source.id);
+      const detail=control.closest('details');
+      if(detail)detail.open=true;
     }
     dirty=touched.size>0 || imported.size>0;
     update();
     return [...imported.keys()].map(k=>AUTOFILL_FIELD_LABELS[k]);
   };
   node.discardSuggestions=()=>node.suggest({});
-  node.focusMissing=()=>[...controls.values()].find(c=>!c.value.trim() && !c.disabled)?.focus();
+  node.focusMissing=()=>{
+    const empty=[...form.querySelectorAll('input')].find(c=>!c.value.trim() && !c.disabled);
+    if(empty)reveal(empty);
+    else say('All shared fields have a value. Review them before saving.');
+  };
   node.hasSuggestions=()=>imported.size>0;
   return node;
 }

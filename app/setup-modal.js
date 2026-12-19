@@ -49,7 +49,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
     if(returnHash)location.hash=returnHash;
   });
   ctx=modal.ctx;
-  const profile=applicationProfileEditor(ctx,{embedded:true});
+  const profile=applicationProfileEditor(ctx,{embedded:true,progressive:true});
   // Reuse the versioned account editor: never write a second profile or bypass consent.
   const groups=[...profile.querySelectorAll('.list-form > .list-group')];
   const resume=resumeEditor(ctx);
@@ -126,6 +126,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
 export function applyTutorialModal(ctx) {
   const key='apply-tutorial';
   const modal=dialogShell(ctx,'Apply with Orbit',()=>deferFirstRun(ctx,key));
+  modal.dialog.addEventListener('close',()=>window.dispatchEvent(new Event('orbit:apply-guide')),{once:true});
   const saved=readFirstRun(ctx,key);
   const panel=modal.ctx;
   const returning=saved.step>0 && !saved.completed;
@@ -137,8 +138,8 @@ export function applyTutorialModal(ctx) {
   const later=el('button',{type:'button',class:'text-button',onclick:()=>modal.dismiss()},'Set up later');
   const notice=el('p',{role:'status',class:'setup-modal-status'});
   const titles=['Connect Orbit for Chrome','Prepare your application profile','Fill a form in Chrome'];
-  const notes=['Connect this Chrome profile to your Orbit account.',
-    'Start with your résumé. Review the details Orbit can read and answer the remaining questions in Chrome.',
+  const notes=['Use the Chrome profile where you open job applications.',
+    'Review shared details, then finish private questions in Chrome.',
     'Open an employer’s application in Chrome. You control the final submission.'];
   let step=0, state={}, busy=false, initial=true;
   const persist=()=>writeFirstRun(ctx,key,{step,completed:false});
@@ -158,14 +159,22 @@ export function applyTutorialModal(ctx) {
     el('p',{},'Profile sharing is off. Enable it to review your saved details in Chrome, or set up locally from the extension.'),
     sharingDisclosure());
   const setup=el('button',{type:'button',class:'primary'},'Set up Auto Apply');
+  const reconnectHint='Check the Chrome connection below before continuing.';
+  const reconnect=el('details',{class:'onboard-reconnect'},el('summary',{},'Chrome connection'));
   const connection=browserConnection(panel,{product:'auto-apply',compact:true,embeddedSetup:true,onConnectionChange:s=>{
     state=s;
     if(initial && canContinue()){
       initial=false;
       if(s.setupComplete && !saved.completed)move(2);
       else if(returning || !saved.completed)move(1);
+    }else if(step===1 && !canContinue()){
+      reviewed=null;consent.hidden=true;setup.textContent='Set up Auto Apply';
+      notice.textContent=reconnectHint;
+      reconnect.open=true;
     }else if(step===1 && canContinue() && s.setupComplete && !busy){
       notice.textContent='Chrome verified your saved profile. Continue when you’re ready.';
+    }else if(step===1 && canContinue() && !busy && notice.textContent===reconnectHint){
+      notice.textContent='';
     }
     controls();
   }});
@@ -175,10 +184,12 @@ export function applyTutorialModal(ctx) {
     modal.heading.textContent=titles[step];modal.sub.textContent=notes[step];
     notice.textContent='';
     const body=[];
-    if(step===0)body.push(connection);
-    if(step===1)body.push(consent,setup,notice,el('p',{class:'muted'},'Eligibility and voluntary disclosures stay in Chrome.'),
-      link('Review shared profile','#profile/application'),practice(),
-      el('details',{class:'onboard-reconnect'},el('summary',{},'Chrome connection'),connection));
+    if(step===0)body.push(connection,link('Start with your résumé instead','#profile/resume'));
+    if(step===1){
+      reconnect.append(connection);
+      body.push(consent,setup,notice,el('p',{class:'muted'},'Eligibility and voluntary disclosures stay in Chrome.'),
+        el('div',{class:'apply-review-links'},link('Review shared profile','#profile/application'),practice()),reconnect);
+    }
     if(step===2)body.push(el('ol',{class:'apply-how'},
       el('li',{},'Open Orbit from the Chrome extensions menu.'),
       el('li',{},'Choose Apply and start Autopilot on the selected form.'),
@@ -208,12 +219,14 @@ export function applyTutorialModal(ctx) {
         return;
       }
       if(open){
+        if(!canContinue())throw Error('Reconnect Chrome before opening setup.');
         const result=await extensionMessage(ctx.config.extensionId,'orbit-application-profile-sync',{expectedAccountId:ctx.owner,expectedVersion:account.version,setup:true});
         if(result.version!==account.version || !releaseAccepted(ctx.config,result.releaseId))throw Error('Update Orbit and reload your saved profile before continuing.');
         notice.textContent='Save your answers in the new Chrome tab, then return here.';
       }else{
         const result=await extensionMessage(ctx.config.extensionId,'orbit-apply-readiness',{expectedAccountId:ctx.owner});
         if(panel.signal.aborted)return;
+        if(!canContinue())throw Error('Reconnect Chrome and check the profile again.');
         if(result.ready)move(2);
         else notice.textContent='Finish the required answers in Chrome and save your profile first.';
       }

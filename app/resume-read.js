@@ -16,7 +16,7 @@ async function readPdf(bytes, signal){
       const {items}=await page.getTextContent();
       let line='', baseline;
       for(const item of items){
-        if(!item.str)continue;
+        if(!item.str){if(item.hasEOL && line){lines.push(line);line='';}continue;}
         const y=item.transform[5];
         if(line && Math.abs(baseline-y)>3){lines.push(line);line='';}
         line+=item.str;
@@ -43,7 +43,13 @@ async function readDocx(bytes){
   const document=new DOMParser().parseFromString(xml,'application/xml');
   if(document.querySelector('parsererror'))return '';
   return Array.from(document.getElementsByTagNameNS('*','p'),p=>
-    Array.from(p.getElementsByTagNameNS('*','t'),t=>t.textContent).join('')).join('\n');
+    Array.from(p.getElementsByTagNameNS('*','*'),item=>{
+      // Preserve Word's visual boundaries between contact details and lines.
+      // Field instructions, tracked deletions and embedded objects are not text.
+      if(item.localName==='t')return item.textContent;
+      if(item.localName==='tab')return ' | ';
+      return ['br','cr'].includes(item.localName)?'\n':'';
+    }).join('')).join('\n');
 }
 
 export async function suggestFromFile(file, signal){

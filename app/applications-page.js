@@ -1,3 +1,4 @@
+import { api } from './api.js';
 import { recentActivity } from './tasks.js';
 import { el, field, input, link, muted } from './ui.js';
 import { savedApplications } from './saved-applications.js';
@@ -12,19 +13,40 @@ export function chromeApplicationsPage(ctx) {
   const {section}=recentActivity(ctx,{label:'Application task history',title:'Recent applications',
     matches:task=>task.kind==='web_application',empty:'No application tasks yet. Jobs saved from Chrome appear separately in the Tracker.'});
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
-  const returning=readFirstRun(ctx,'apply-tutorial').completed;
-  const step=(title,detail,control)=>el('li',{},el('div',{},el('h2',{},title),muted(detail)),control);
+  const resume=el('p',{class:'muted',role:'status'},'Use your résumé to fill missing details, then review them.');
+  if(saved){
+    // A file on the account says nothing about Chrome readiness or submission.
+    api('/api/profile/resume',{signal:ctx.signal}).then(result=>{
+      if(ctx.signal.aborted)return;
+      if(result.resume?.filename)resume.textContent='On file · '+result.resume.filename;
+      else if(result.resume===null)resume.textContent='Upload a résumé or enter your details by hand.';
+    }).catch(()=>{
+      if(!ctx.signal.aborted)resume.textContent='Couldn’t check your résumé. Open your profile to try again.';
+    });
+  }
+  const step=(title,detail,control)=>el('li',{},el('div',{},el('h2',{},title),detail),control);
+  const setup=el('button',{type:'button','data-apply-tutorial':''});
+  const practice=el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer'},'Try practice application');
+  function updateGuide(){
+    const tutorial=readFirstRun(ctx,'apply-tutorial');
+    setup.textContent=tutorial.completed?'Review setup':tutorial.step>0?'Continue setup':'Set up Auto Apply';
+    setup.className=tutorial.completed?'secondary':'primary';
+    practice.className=tutorial.completed?'primary':'secondary';
+  }
+  updateGuide();
+  window.addEventListener('orbit:apply-guide',updateGuide,{signal:ctx.signal});
   return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
-    el('header',{class:'native-task-intro'},el('h1',{},'Auto Apply'),
-      el('p',{},'Fill applications in Chrome. Review your answers and submit on the employer’s site.')),
+    el('header',{class:'native-task-intro'},
+      el('orbit-native-orb',{size:88,state:'idle','aria-hidden':'true'}),
+      el('h1',{},'Auto Apply'),
+      el('p',{},'Orbit fills the form in Chrome. You review and submit it.')),
     el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},
       el('ol',{class:'apply-checklist'},
-        step('Prepare your profile','Keep your résumé and answers up to date.',link('Your profile','#profile/application','secondary')),
-        step('Open a job in Chrome','On a supported form, open Orbit and choose Apply.',
-          el('button',{type:'button',class:returning?'secondary':'primary','data-apply-tutorial':''},returning?'Review setup':'Set up Auto Apply')),
-        step('Check the form before submitting','Try filling a practice form without sending an application.',
-          el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:returning?'primary':'secondary'},'Try practice application')))),
-    canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for an opening? ',link('Search employer job boards','#job-search')):null,
+        step('Set up Chrome',muted('Connect Orbit and save private answers in this browser.'),setup),
+        step('Review your details',resume,link('Your profile','#profile/application','secondary')),
+        step('Practice first',muted('Try filling a sample form. Nothing goes to an employer.'),practice))),
+    el('p',{class:'apply-discovery'},'Have a job in mind? Open the form in Chrome and choose Apply in Orbit.',
+      canSearch(ctx)?link('Search employer job boards','#job-search'):null),
     section,saved);
 }
 

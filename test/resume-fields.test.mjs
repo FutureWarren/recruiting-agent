@@ -40,3 +40,11 @@ test('do not truncate project and lookalike URLs into profiles',()=>{
     assert.equal(github,undefined,url);
   }
 });
+
+test('Word separators and degree labels are preserved, sensitive headings do not become names',()=>{
+  const result=resumeFields('Full Name: Lee Park | lee@example.test\nEducation\nExample University\nB.S., Economics | Expected May 2028');
+  assert.deepEqual(result,{firstName:'Lee',lastName:'Park',email:'lee@example.test',school:'Example University',degree:'B.S.',major:'Economics',graduationYear:'2028'});
+  for(const title of ['US Citizen','Veteran Status','Personal Details','Work Authorization']){
+    assert.deepEqual(resumeFields(title+'\na@example.test'),{email:'a@example.test'});
+  }
+});
