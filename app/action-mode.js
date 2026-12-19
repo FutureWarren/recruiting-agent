@@ -1,3 +1,5 @@
+import { taskDocuments } from './task-documents.js';
+import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { api } from './api.js';
@@ -72,13 +74,19 @@ export function actionEditor(ctx){
     else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on your signed-in LinkedIn tab or a company page.';
     update();
   }
+  const files=taskDocuments({signal,initialIds:draft?.documentIds ?? pending?.documentIds ?? [],onChange(){
+    if(signal.aborted)return;
+    consent.checked=false;
+    update();
+    try{persist();}catch{problem.textContent='Your browser couldn’t save the file selection.';}
+  }});
   const form=el('form',{class:'native-task-editor action-editor'},
-    el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal),
+    el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal),files.element,
     el('div',{class:'native-task-settings'},
       el('div',{class:'action-fields'},field('Delivery',delivery),targetField),notice,permission,
       checkExtension?extensionNote:null),
     warning,problem,el('div',{class:'native-task-actions'},link('Back to Outreach','#outreach'),saveGoal,submit));
-  const persist=()=>writeComposer(key,{goal:goal.value,delivery:delivery.value,targetCount:target.value,pending});
+  const persist=()=>writeComposer(key,{goal:goal.value,delivery:delivery.value,targetCount:target.value,documentIds:files.ids,pending});
   function update(){
     const other=delivery.value==='research',send=delivery.value==='send';
     target.max=send?'20':'25';
@@ -94,7 +102,8 @@ export function actionEditor(ctx){
       (valid?'':'Choose 1 to '+target.max+' recipients. ')+
       'Each new email address costs 3 credits, even if Orbit skips that contact. A confirmed '+
       (send?'send costs 5. The intermediate draft is free.':'Gmail draft costs 5.');
-    submit.disabled=busy || checking || needsUpdate || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);
+    files.setDisabled(busy);
+    submit.disabled=busy || !files.ready || checking || needsUpdate || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);
     submit.textContent=busy?'Starting…':other?'Run browser task':send?'Start and send emails':'Start draft task';
     form.setAttribute('aria-busy',String(busy));
   }
@@ -110,7 +119,7 @@ export function actionEditor(ctx){
     if(signal.aborted || submit.disabled || busy || !form.reportValidity())return;
     problem.replaceChildren();
     try{
-      const body=buildGoalEmailRequest({goal:goal.value,mode:delivery.value,count:target.valueAsNumber,
+      const body=buildGoalEmailRequest({goal:goal.value,documentIds:files.ids,mode:delivery.value,count:target.valueAsNumber,
         sendEnabled:config.goalEmailSendEnabled===true && consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
       busy=true;update();
       pending=body;
@@ -173,6 +182,8 @@ export function actionResults(task,path,signal){
     panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+' / '+email.targetCount+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
     const people=Array.isArray(task.people)?task.people:[];
+    const filter=peopleFilter({signal,key:path}),items=[];
+    filter.mount(panel);
     for(const person of people){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
       const result=matches.at(-1);
@@ -205,8 +216,12 @@ export function actionResults(task,path,signal){
         view.addEventListener('toggle',()=>{if(view.open && !body.childElementCount)void load();});
         item.append(view);
       }
+      const label=verified?(email.mode==='send'?'Email sent':'Gmail drafts'):
+        ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
+      items.push({node:item,person,tags:[label]});
       panel.append(item);
     }
+    filter.update(items);
     if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':'No confirmed recipients yet.'));
   }
   if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>el('li',{},step.title+' · '+step.status))));

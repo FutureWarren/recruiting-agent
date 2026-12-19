@@ -25,3 +25,13 @@ test('public progress counts verified unique receipts of the requested type only
   assert.equal(confirmedGoalEmailCount([valid,valid,{...valid,draftId:"another"},{...valid,draftId:''},{status:'draft_saved'}],'draft'),1)
   assert.equal(confirmedGoalEmailCount([valid,{status:'sent',messageId:'s',threadId:'t'}],'send'),1)
 })
+test('a retry is bound to the ordered reference files, including legacy empty selections',()=>{
+  const prior={...buildGoalEmailRequest(opts),requestId:'prior'}
+  const retry=documentIds=>buildGoalEmailRequest({...opts,prior,documentIds}).requestId
+  assert.equal(retry([]),'prior')
+  assert.equal(retry(['a']),'new-id')
+  prior.documentIds=['a','b']
+  assert.equal(retry(['a','b']),'prior')
+  assert.equal(retry(['b','a']),'new-id')
+  assert.equal(retry([]),'new-id')
+})

@@ -1,7 +1,7 @@
 import { api } from './api.js';
-import { el, link, action, announce, muted } from './ui.js';
+import { el, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
-import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText, submitted } from './task-status.js';
+import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, submitted } from './task-status.js';
 
 export { isActiveTask };
 const taskBase='/api/workspace/tasks';
@@ -32,37 +32,22 @@ function checkBackgroundTasks(nav,tasks){
   if(changed || current.size<previous.size)window.dispatchEvent(new Event('orbit:balance-changed'));
 }
 
-export function watchActiveTasks(signal,nav,host) {
-  const section=el('section',{class:'active-task-strip','aria-label':'Running tasks',hidden:true});
-  if(host){
-    const editor=host.querySelector('.native-examples,.native-task-editor');
-    if(editor)editor.before(section);
-    else host.prepend(section);
-  }
+export function watchActiveTasks(signal,nav) {
   let timer,inFlight=false,again=false,lastSignature,activeCount=0,lastTasks=[],lastPage;
   function show(tasks,stale){
     activeCount=tasks.length;
-    const signature=JSON.stringify([stale,tasks.map(t=>[t.id,t.goal,t.status,t.kind,statusText(t),progressText(t)])]);
+    const summary=activeSummary(tasks);
+    const signature=JSON.stringify([stale,summary,tasks[0]?.id]);
     if(signature===lastSignature)return;
     lastSignature=signature;
     nav.hidden=!tasks.length;
     if(tasks.length){
-      nav.textContent=stale?'Check task status':activeSummary(tasks);
+      nav.textContent=stale?'Check task status':summary;
       nav.href=taskLink(tasks[0]);
       nav.title=stale?'Status unavailable. Open your most recent active task.':'Open the most recent active task on the first page of history';
     }else{
       nav.removeAttribute('href');nav.removeAttribute('title');nav.textContent='';
     }
-    section.hidden=!tasks.length;
-    if(!host)return;
-    const focused=document.activeElement?.closest('.active-task-strip a')?.getAttribute('href');
-    section.replaceChildren(el('h2',{},stale?'Last known activity':'In progress'),
-      ...tasks.slice(0,3).map(task=>el('a',{class:'active-task-row',href:taskLink(task)},
-        el('strong',{class:'active-task-goal',title:task.goal || 'Untitled task'},task.goal || 'Untitled task'),
-        el('span',{class:'task-status','data-state':task.status},task.status==='running'?'Working':statusText(task)),
-        el('span',{class:'active-task-progress'},progressText(task)))),
-      ...(tasks.length?[link('View all in Task history','#history','active-task-history')]:[]));
-    if(focused)[...section.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
   }
   async function refresh(){
     clearTimeout(timer);

@@ -342,7 +342,7 @@ async function route() {
   routeState.removeAttribute('href');
   routeState.textContent='';
   let watchingTasks=false;
-  const productLinks=root.querySelectorAll('.product-nav a');
+  const productLinks=root.querySelectorAll('.product-nav a[data-product]');
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
       const tool=a.dataset.product;
@@ -353,7 +353,7 @@ async function route() {
     }
   };
   markProduct(introProduct || setupProduct || product);
-  for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a,.rail-bottom a')) {
+  for(const a of root.querySelectorAll('.workspace-nav a:not([data-product]),.account-menu nav a,.rail-bottom a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   announce('');
@@ -442,7 +442,7 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
-    watchActiveTasks(signal,routeState,content.matches('.outreach-home')?content:null);
+    watchActiveTasks(signal,routeState);
     watchingTasks=true;
     // A post-install URL can reopen in a second tab after setup was deferred
     // elsewhere. Keep explicit Getting started navigation available.
@@ -480,7 +480,7 @@ async function route() {
     const guidePage=featureGuidePage(name,product,section);
     if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
       const nav=root.querySelector('.workspace-nav');
-      if(nav)nav.prepend(featureGuide(ctx,guidePage,{autoOpen:false}));
+      if(nav)nav.before(featureGuide(ctx,guidePage,{autoOpen:false}));
     }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
@@ -499,7 +499,7 @@ async function route() {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
-    if(!watchingTasks)watchActiveTasks(signal,routeState,null);
+    if(!watchingTasks)watchActiveTasks(signal,routeState);
   }
 }
 async function boot(providerSignIn=false) {

@@ -47,10 +47,10 @@
 #workspace .orbit-rail :is(.product-nav,.workspace-nav,.rail-bottom){display:grid;grid-template-columns:minmax(0,1fr);gap:3px;margin:0;align-self:stretch}
 .orbit-rail .rail-label{display:block;margin:22px 10px 5px;color:var(--ink-3);font-size:12px;font-weight:520}
 .orbit-rail svg,.quick-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#workspace .orbit-rail :is(.product-nav,.workspace-nav,.rail-bottom) a,.quick-trigger,.quick-switch nav a {
+#workspace .orbit-rail :is(.product-nav,.workspace-nav,.rail-bottom) a,.quick-switch nav a {
   border:0;border-radius:7px;display:flex;align-items:center;gap:11px;color:var(--ink-2);font-weight:500;font-size:14px;padding:9px 11px;min-height:39px;text-decoration:none;line-height:1.35;background:none;
 }
-#workspace .orbit-rail nav a:hover,.quick-trigger:hover,#workspace .rail-bottom a:hover,.quick-switch nav a:hover,.orbit-rail .account-menu summary:hover{background:var(--surface-2);color:var(--ink)}
+#workspace .orbit-rail nav a:hover,#workspace .rail-bottom a:hover,.quick-switch nav a:hover,.orbit-rail .account-menu summary:hover{background:var(--surface-2);color:var(--ink)}
 #workspace .orbit-rail :is(nav,.rail-bottom) a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:630}
 .orbit-rail .product-nav a::after{display:none}
 #workspace .orbit-rail .active-task-nav{white-space:normal;overflow-wrap:anywhere;padding:8px 11px;border-radius:7px}
@@ -62,7 +62,7 @@
 .rail-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orbit-rail .account-menu nav{bottom:calc(100% - 4px);left:0;right:0;top:auto;max-height:70dvh;overflow:auto;z-index:8}
 .orbit-rail .account-menu nav a{font-size:13px;min-height:36px}
-.quick-trigger kbd,.quick-switch button{margin-left:auto;border:1px solid var(--border-strong);font:500 11px var(--font-sans);color:var(--ink-2);background:var(--surface);border-radius:5px;padding:3px 5px}
+.quick-switch button{margin-left:auto;border:1px solid var(--border-strong);font:500 11px var(--font-sans);color:var(--ink-2);background:var(--surface);border-radius:5px;padding:3px 5px}
 .orbit-rail .workspace-feature-guide{position:absolute;right:18px;top:24px}
 #workspace .quick-switch{margin:12vh auto auto;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-lg);width:min(490px,92vw);padding:0;color:var(--ink)}
 .quick-switch::backdrop,.orbit-setup-modal::backdrop{background:rgba(17,18,27,.34);backdrop-filter:blur(3px)}
@@ -111,15 +111,13 @@
   .orbit-shell{display:block}
   #workspace .orbit-rail{flex-flow:row wrap;align-items:center;height:auto;gap:3px 8px;padding:10px var(--gutter);border:0;border-bottom:1px solid var(--border);overflow:visible;position:relative}
   .orbit-rail .brand{margin:0 auto 0 0;font-size:17px}
-  #workspace .orbit-rail .workspace-nav{display:contents}
   #workspace .orbit-rail .product-nav{order:3;display:flex;align-items:center;gap:4px}
-  #workspace .orbit-rail .workspace-nav a{order:4}
   #workspace .orbit-rail :is(.workspace-nav,.product-nav) a{font-size:13px;padding:7px 9px;min-height:36px;gap:6px}
   .orbit-rail .workspace-feature-guide{position:static}
   .orbit-rail .account-menu{padding:0;margin:0;border:0}
-  .orbit-rail .account-menu summary,.quick-trigger{padding:5px}
+  .orbit-rail .account-menu summary{padding:5px}
   .orbit-rail .account-menu nav{top:100%;bottom:auto;width:min(232px,90vw);left:auto;right:0}
-  .orbit-rail .rail-label,.orbit-rail .rail-name,.quick-trigger kbd,.quick-trigger span,#workspace .orbit-rail .rail-bottom,#workspace .orbit-rail .workspace-nav a[href="#tools"]{display:none}
+  .orbit-rail .rail-label,.orbit-rail .rail-name,#workspace .orbit-rail .rail-bottom{display:none}
   #workspace .orbit-rail .active-task-nav {order:5}
   #workspace .entry-page{grid-template-columns:1fr}
   .entry-intro{min-height:min(750px,100dvh);padding:32px max(24px,7vw)}
@@ -127,7 +125,7 @@
 }
 @media(max-width:680px){
   .orbit-rail::after{content:'';flex-basis:100%;height:0;order:2}
-  #workspace .orbit-rail .workspace-nav a[href="#prompter"],.orbit-rail nav svg{display:none}
+  .orbit-rail nav svg{display:none}
   #workspace .orbit-rail :is(.workspace-nav,.product-nav) a{font-size:clamp(11px,3.15vw,14px);padding:7px clamp(4px,1.5vw,9px)}
   #workspace .orbit-rail{column-gap:4px}
   .orbit-shell .body #content{padding-top:27px}

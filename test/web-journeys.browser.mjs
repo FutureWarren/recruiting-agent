@@ -487,3 +487,97 @@ test('Outreach can start 25 drafts without enabling other browser tasks or sendi
   await page.getByText(/Receipt unavailable/).waitFor();
   assert.deepEqual(writes.map(w=>[w.path,w.body.emailDelivery]),[[goals,{mode:'draft',targetCount:25}]]);
 });
+
+test('task files survive reload, stay private and never cross the Outreach and Action Mode boundary',async t=>{
+  const file={id,name:'private-overview.txt',sizeBytes:7,textStatus:'ready'};
+  const documents='/api/workspace/documents';
+  let available=true;
+  const {open,writes}=await workspace(t,flags,({path,method,reply})=>{
+    if(path===documents && method==='POST')return reply({document:file},201);
+    if(path===documents)return reply({documents:available?[file]:[]});
+    if(path===tasks || path===goals)return reply({message:'No receipt'},503);
+  });
+  const page=await open('outreach');
+  await page.locator('#outreach-goal').fill('Find alumni in Boston.');
+  await page.getByLabel('Search terms',{exact:true}).fill('Boston alumni');
+  await page.locator('.task-documents input[type=file]').setInputFiles({
+    name:file.name,mimeType:'text/plain',buffer:Buffer.from('private')
+  });
+  const remove=button(page,'Remove '+file.name+' from this task');
+  await remove.waitFor();
+  await page.reload();
+  await remove.waitFor();
+  const saved=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+  assert.ok(saved.includes(id));
+  assert.doesNotMatch(saved,/private-overview|cHJpdmF0ZQ==/);
+  const search=button(page,'Find people');
+  await search.click();
+  await page.getByText(/No receipt/).waitFor();
+  await page.reload();
+  await search.click();
+  await page.getByText(/No receipt/).waitFor();
+  let requests=writes.filter(w=>w.path===tasks);
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[0].body.documentIds,[id]);
+  assert.deepEqual(requests[0].body,requests[1].body);
+  await page.locator('main a[href="#outreach/action"]').click();
+  await page.locator('#action-goal').fill('Draft a note to one person.');
+  assert.equal(await page.locator('.document-chip').count(),0);
+  await page.getByLabel('Email delivery').selectOption('send');
+  const consent=page.getByRole('checkbox',{name:/I authorize sending/});
+  await consent.check();
+  await page.locator('.document-saved summary').click();
+  await page.getByLabel('Use '+file.name).check();
+  assert.equal(await consent.isChecked(),false);
+  assert.equal(await button(page,'Start and send emails').isDisabled(),true);
+  await page.reload();
+  await remove.waitFor();
+  assert.equal(await page.getByLabel('Email delivery').inputValue(),'draft');
+  await button(page,'Start draft task').click();
+  await page.getByText(/No receipt/).waitFor();
+  const draft=writes.find(w=>w.path===goals);
+  assert.equal(draft.body.emailDelivery.mode,'draft');
+  assert.deepEqual(draft.body.documentIds,[file.id]);
+  assert.notEqual(draft.body.requestId,requests[0].body.requestId);
+  available=false;
+  await page.getByRole('link',{name:'Back to Outreach'}).click();
+  await page.getByText(/A selected file is unavailable/).waitFor();
+  assert.equal(await search.isDisabled(),true);
+  await button(page,'Remove Unavailable file from this task').click();
+  await search.click();
+  await page.getByText(/No receipt/).waitFor();
+  requests=writes.filter(w=>w.path===tasks);
+  assert.equal(requests.length,3);
+  assert.equal(requests[2].body.documentIds,undefined);
+  assert.notEqual(requests[0].body.requestId,requests[2].body.requestId);
+  assert.deepEqual(writes.map(w=>w.path),[documents,tasks,tasks,goals,tasks]);
+});
+
+test('Replacing a task with a quick pick, example or saved job clears private file context',async t=>{
+  const file={id,name:'previous-task.txt',sizeBytes:7,textStatus:'ready'};
+  const {open,writes}=await workspace(t,flags,({path,reply})=>{
+    if(path==='/api/workspace/documents')return reply({documents:[file]});
+    if(path===tasks)return reply({message:'No receipt'},503);
+  });
+  const page=await open('outreach');
+  await page.route('**/api/workspace/profile',route=>route.fulfill({json:{profile:{name:'Member',savedGoals:['Find a mentor']}}}));
+  await page.locator('#outreach-goal').fill('Original brief');
+  await page.evaluate(()=>sessionStorage.setItem('orbit.web.application-handoff.journey',JSON.stringify({
+    goal:'Find colleagues',query:'New company',expires:Date.now()+60000
+  })));
+  await page.reload();
+  const remove=button(page,'Remove '+file.name+' from this task');
+  for(const choice of ['Find a mentor','Build my network','Use this job in my search']){
+    await page.locator('.document-saved summary').click();
+    await page.getByLabel('Use '+file.name).check();
+    await remove.waitFor();
+    if(choice==='Find a mentor')await page.locator('.saved-picks summary').click();
+    await button(page,choice).click();
+    await remove.waitFor({state:'detached'});
+  }
+  await page.reload();
+  assert.equal(await page.locator('#outreach-goal').inputValue(),'Find colleagues');
+  await button(page,'Find people').click();
+  await page.getByText(/No receipt/).waitFor();
+  assert.deepEqual(writes.map(w=>[w.path,w.body.query,w.body.documentIds]),[[tasks,'New company',undefined]]);
+});

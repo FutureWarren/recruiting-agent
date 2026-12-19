@@ -64,10 +64,6 @@
 .native-task-settings p,.native-task-settings > a,.review-address > p,.review-writing > p {margin:7px 0;color:var(--ink-2);font-size:12.5px;line-height:1.5;}
 .native-task-settings :is(p,a):last-child {margin-bottom:0;}
 .native-task-settings p:empty,.outreach-task p:empty {display:none;}
-.outreach-option {border-top:1px solid var(--border);padding-top:10px;margin-top:10px;}
-.outreach-option .check {display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:550;color:var(--ink);}
-.outreach-option input {width:15px;height:15px;margin:2px 0 0;flex:none;accent-color:var(--accent);}
-.outreach-option p {margin:5px 0 0 23px;}
 .native-task-actions {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:74px;border-top:1px solid var(--border);padding:14px 19px 14px 17px;}
 .native-task-actions .secondary {font-size:12px;color:var(--ink-3);padding:9px 10px;border:0;background:none;border-radius:6px;font-weight:500;}
 .native-task-actions .primary {min-width:142px;min-height:42px;padding:12px 20px;font-size:13px;font-weight:635;}
@@ -178,14 +174,6 @@
 .sample-exits {display:flex;justify-content:center;flex-wrap:wrap;gap:16px;}
 
 /* Durable running-task links and the task-local More options surface. */
-.active-task-strip{min-width:0;margin:18px 0 12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);text-align:left}
-.active-task-strip h2{font-size:13px;font-weight:650;margin:0 0 5px}
-.active-task-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:9px 7px;border-radius:7px;text-decoration:none;min-width:0;font-size:12px}
-.active-task-row:hover{background:var(--surface-2)}
-.active-task-goal{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:550}
-.active-task-row .task-status,.active-task-progress{white-space:nowrap;font-size:11px}
-.active-task-progress{color:var(--ink-2)}
-.active-task-history{display:inline-block;font-size:12px;margin:7px 7px 0}
 .task-option-toolbar{grid-column:1/-1;min-width:0;display:grid;justify-items:end;align-content:start;align-self:start;gap:6px;position:relative;padding:8px clamp(14px,2.6vw,32px);border-bottom:1px solid var(--border);background:var(--surface)}
 .task-option-trigger{border:1px solid var(--border);background:var(--surface);color:var(--ink);border-radius:8px;width:36px;height:34px;font-size:23px;line-height:1;cursor:pointer}
 .task-option-trigger:hover{background:var(--surface-2)}
@@ -207,6 +195,6 @@
 .task-end-dialog .task-end-destructive{background:#b42318;color:#fff;border-color:#b42318}
 .task-end-error{color:var(--danger,#b42318)!important}
 .outreach-task[data-product="auto-apply"] .job-work{grid-column:1/-1;width:100%;min-width:0}
-@media(max-width:480px){.active-task-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.active-task-goal{grid-column:1/-1}.active-task-row .task-status{justify-self:start}.active-task-progress{justify-self:end}.task-option-menu{max-width:100%}}
+@media(max-width:480px){.task-option-menu{max-width:100%}}
 
 .outreach-task:has(.task-option-toolbar){align-content:start}

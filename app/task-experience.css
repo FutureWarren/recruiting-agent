@@ -39,9 +39,6 @@
 #workspace .outreach-page .native-task-part textarea:focus-visible {outline:0}
 .outreach-page .native-task-settings {padding:12px var(--composer-gutter) 18px}
 .outreach-page .native-task-settings p,.outreach-page .native-task-settings a {font-size:13px}
-.outreach-page .outreach-option .check {font-size:14px;line-height:1.5;gap:10px}
-.outreach-page .outreach-option input {width:16px;height:16px}
-.outreach-page .outreach-option p {margin-left:26px}
 .outreach-home .native-task-actions {padding:14px var(--composer-gutter);min-height:0;background:var(--rail-bg)}
 #workspace .outreach-home .native-task-actions .secondary {border:0;color:var(--ink-2);background:none;padding-inline:5px}
 #workspace .outreach-home .native-task-actions .secondary:enabled:hover {color:var(--accent-ink)}
@@ -49,13 +46,9 @@
 .outreach-page .native-task-assurance,.outreach-page .apply-setup-links,.apply-discovery {display:inline-block;font-size:13px;color:var(--ink-2);padding:0;margin:12px 12px 0 0}
 .outreach-page .apply-setup-links a,.apply-discovery a {font-size:13px;text-underline-offset:3px}
 .outreach-home .native-recent,.chrome-applications-primary .native-recent {max-width:none;margin:38px 0 0}
-.native-recent header h2,.outreach-history h2,.native-recent > summary,.active-task-strip h2 {font-size:16px;font-weight:610;letter-spacing:-.018em}
+.native-recent header h2,.outreach-history h2,.native-recent > summary {font-size:16px;font-weight:610;letter-spacing:-.018em}
 .native-recent header a {font-size:13px}
 .native-recent .muted,.outreach-history .list>.muted {font-size:14px;color:var(--ink-2)}
-.outreach-home .active-task-strip {margin:24px 0;border-radius:0;padding:0 0 16px;border:0;border-bottom:1px solid var(--border)}
-.outreach-home .active-task-row {padding:10px 0;gap:10px;font-size:14px}
-.active-task-row .task-status,.active-task-progress,.active-task-history {font-size:12.5px}
-.outreach-home .active-task-history {margin:6px 0 0}
 .task-inline-error,.task-pending-note,.history-status,.task-sync {font-size:14px;color:var(--ink-2);line-height:1.6;margin:12px 0}
 .task-inline-error,.task-sync {color:var(--danger)}
 .outreach-page .native-task-editor>:is(.task-inline-error,.task-pending-note) {padding:0 var(--composer-gutter)}
@@ -143,8 +136,6 @@
   .outreach-home .native-examples span {width:100%}
   .outreach-home .native-examples button {padding:8px 9px}
   .outreach-home .native-task-actions {padding:12px var(--composer-gutter) 8px}
-  .outreach-home .active-task-row {grid-template-columns:minmax(0,1fr) auto}
-  .outreach-home .active-task-goal {grid-column:1/-1}
   .history-controls select {flex-grow:1}
   :is(.native-task-list,.outreach-history .list) .task-row {grid-template-columns:1fr;gap:5px}
   .apply-checklist li {grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:start}

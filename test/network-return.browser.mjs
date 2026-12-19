@@ -181,12 +181,12 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','Contacts');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await click('link','Contact');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
-    await click('link','Contacts');await click('link','Review existing tasks');
+    await click('link','Contact');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
-    showContacts=true;await click('link','Contacts');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');await click('button','Search');
+    showContacts=true;await click('link','Contact');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');await click('button','Search');
     await click('button','Clear search');
     await page.getByText('Check Gmail',{exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();

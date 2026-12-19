@@ -405,3 +405,84 @@ test('a multi-person search can expand and collapse without claiming alumni veri
     await panel.locator('.person-disclosure summary').first().click();
   }
 });
+
+test('People search filters only loaded evidence and keeps the current query while results arrive',async t=>{
+  const person=(name,slug,company)=>({name,profileUrl:'https://www.linkedin.com/in/'+slug,company,title:'Analyst'});
+  const first=person('Zoë Sun','first','Delta Energy');
+  first.qualification={status:'matched',criteria:[{field:'title',value:'Analyst',status:'met',evidenceIndex:0}]};
+  first.evidence=[{field:'title',quote:'Analyst',sourceUrl:first.profileUrl}];
+  const task={id,kind:'web_people_search',goal:'Find analysts',status:'running',people:[first]};
+  let loads=0;const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach'){loads++;return reply({drafts:[]});}
+  });
+  const page=await open('task/'+id);
+  const panel=page.getByRole('region',{name:'Search results'});
+  const input=panel.getByRole('searchbox',{name:'Search people'});
+  const rows=panel.getByRole('article');
+  await panel.getByRole('heading',{name:first.name}).waitFor();
+  assert.equal(await input.count(),0);
+  task.people.push(person('Lynn Ray','second','Delta Energy'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await input.waitFor();
+  await panel.getByRole('button',{name:'Matched',exact:true}).click();
+  assert.equal(await rows.count(),1);
+  await input.fill('Ray');
+  await panel.getByText('No people match these filters.').waitFor();
+  await panel.getByRole('button',{name:'Clear filters'}).click();
+  await input.fill('zoe ENERGY');
+  assert.equal(await rows.count(),1);
+  await panel.getByRole('heading',{name:first.name}).waitFor();
+  assert.equal(loads,2,'Searching and changing filters do not query saved outreach');
+  task.people.push(person('Zoë Kim','third','Energy Partners'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await panel.getByText('2 of 3 people',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),'zoe ENERGY');
+  assert.ok(await input.evaluate(node=>node===document.activeElement));
+  await panel.getByRole('button',{name:'See all'}).click();
+  assert.equal(await panel.getByRole('link',{name:'View LinkedIn profile'}).count(),2);
+  await panel.getByRole('button',{name:'Clear filters'}).click();
+  assert.equal(await rows.count(),3);
+  assert.equal(await panel.locator('details.person-disclosure[open]').count(),2);
+  assert.equal(await panel.locator('.native-people-title>span').first().textContent(),'3');
+  assert.deepEqual(writes,[]);
+});
+
+test('Action results keep the search caret and selected receipt filter when the task refreshes',async t=>{
+  const people=['Alex','Lee','Taylor'].map(name=>({name,company:'Delta',profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase()}));
+  const receipts=[{profileUrl:people[0].profileUrl,status:'draft_saved',messageId:'msg',threadId:'thread',draftId:'draft'},
+    {profileUrl:people[1].profileUrl,status:'draft_saved',messageId:'incomplete',draftId:'draft2'},
+    {profileUrl:people[2].profileUrl,status:'uncertain'}];
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'running',people,
+    goalContract:{emailDelivery:{mode:'draft',targetCount:3}},agentState:{emailOutcomes:receipts}};
+  const activity=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(path===base+'/'+id+'/outreach' || request.method()!=='GET')activity.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  const panel=page.getByRole('region',{name:'Email receipts'});
+  const input=panel.getByRole('searchbox',{name:'Search people'});
+  const drafts=panel.getByRole('button',{name:'Gmail drafts',exact:true});
+  await drafts.click();
+  assert.equal(await panel.getByRole('article').count(),1,'Incomplete receipts stay out of confirmed drafts');
+  await panel.getByText('1 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
+  await input.fill('Delta');
+  await input.evaluate(node=>node.setSelectionRange(1,3));
+  receipts[1].threadId='thread2';
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await panel.getByText('2 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),'Delta');
+  assert.deepEqual(await input.evaluate(node=>[node===document.activeElement,node.selectionStart,node.selectionEnd]),[true,1,3]);
+  assert.equal(await drafts.getAttribute('aria-pressed'),'true');
+  assert.equal(await panel.getByRole('article').count(),2);
+  await panel.getByRole('button',{name:'Needs attention'}).click();
+  assert.equal(await panel.getByRole('article').count(),1);
+  await panel.getByRole('heading',{name:'Taylor'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(activity,[]);
+});

@@ -59,9 +59,6 @@
 .search-terms summary:before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-inline:3px}
 .search-terms[open] summary:before{transform:rotate(45deg)}
 .search-terms summary small{font-size:12px;margin-left:auto;color:var(--ink-2)}
-#workspace .native-task-settings .outreach-option .check{font-weight:510}
-#workspace .outreach-page .native-task-settings .outreach-option p{font-size:12.5px;line-height:1.5}
-.outreach-page .composer-context .action-entry{color:var(--accent-ink);font-weight:530}
 #workspace .outreach-page .native-task-actions .primary:disabled{opacity:1;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--border)}
 #workspace .outreach-page .native-task-actions .secondary:disabled{opacity:1;color:var(--ink-3)}
 #workspace .native-task-actions .primary[aria-busy=true]{cursor:progress}

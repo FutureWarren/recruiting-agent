@@ -125,9 +125,9 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByText('On file · resume.pdf').waitFor();
     await page.getByRole('button',{name:'Save',exact:true}).click();
     await page.getByLabel('Who do you want to reach?').fill('Meet a recruiter at Test Co');
-    await page.getByRole('button',{name:'Save goal'}).click();
+    await page.getByRole('button',{name:'Save as quick pick'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
-    await page.getByLabel('Find an email and prepare outreach for one verified match').check();
+    await page.getByLabel('Task outcome').selectOption('draft');
     await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
@@ -150,7 +150,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     assert.equal(draft.body,'My approved message');
     await page.getByRole('button',{name:'Save to My Network'}).click();
     await page.getByText('Saved to My Network.').waitFor();
-    await page.getByRole('link',{name:'Contacts',exact:true}).click();
+    await page.getByRole('link',{name:'Contact',exact:true}).click();
     await page.getByText(result.name,{exact:true}).waitFor();
     if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
@@ -251,14 +251,15 @@ test('running task survives product navigation; More options is keyboard accessi
     assert.equal(olderReads,0,'Active watcher requests only page one');
     assert.equal(await running.getAttribute('href'),'#task/'+taskId);
     await nav.getByRole('link',{name:'Outreach',exact:true}).click();
-    const strip=page.getByRole('region',{name:'Running tasks',exact:true});
-    const row=strip.getByRole('link',{name:/Find a synthetic recruiter/});
+    const recent=page.getByRole('region',{name:'Recent outreach',exact:true});
+    const row=recent.getByRole('link',{name:/Find a synthetic recruiter/});
     await row.waitFor();
-    assert.match(await row.innerText(),/Working/);
+    assert.match(await row.innerText(),/Searching/);
     assert.match(await row.innerText(),/1 person found/);
-    const stripBox=await strip.boundingBox(),composer=await page.locator('.native-task-editor').boundingBox();
-    assert.ok(stripBox.y+stripBox.height<=composer.y,'Running tasks precede the composer');
-    assert.ok(stripBox.x>=0&&stripBox.x+stripBox.width<=360,'Running strip fits mobile width');
+    const recentBox=await recent.boundingBox(),composer=await page.locator('.native-task-editor').boundingBox();
+    assert.ok(recentBox.y>=composer.y+composer.height,'Recent tasks stay below the composer');
+    assert.equal(await page.locator('main a[href="#task/'+taskId+'"]').count(),1);
+    assert.ok(recentBox.x>=0&&recentBox.x+recentBox.width<=360,'Recent work fits mobile width');
     await row.click();
     await page.waitForURL(url=>url.hash==='#task/'+taskId);
     await more.waitFor();
@@ -267,13 +268,15 @@ test('running task survives product navigation; More options is keyboard accessi
       goal:'Other task '+(index+1),status,peopleCount:0
     }));
     await nav.getByRole('link',{name:'Auto Apply',exact:true}).click();
-    await strip.getByRole('link',{name:/Find a synthetic recruiter/}).waitFor();
+    const applications=page.getByRole('region',{name:'Application task history'});
+    await applications.getByRole('link',{name:/Other task 1/}).waitFor();
+    assert.equal(await applications.getByRole('link',{name:/Find a synthetic recruiter/}).count(),0);
     const multiple=page.getByRole('link',{name:'1 running · 1 queued · 3 paused',exact:true});
     await multiple.waitFor();
-    assert.equal(await strip.locator('.active-task-row').count(),3);
-    assert.match(await strip.innerText(),/Queued/);
-    assert.match(await strip.innerText(),/Paused/);
-    await strip.getByRole('link',{name:'View all in Task history',exact:true}).waitFor();
+    assert.equal(await applications.locator('.task-row').count(),3);
+    assert.match(await applications.innerText(),/Queued/);
+    assert.match(await applications.innerText(),/Paused/);
+    await applications.getByRole('link',{name:/View history/}).waitFor();
     additionalTasks=[];
     await multiple.click();
     await page.waitForURL(url=>url.hash==='#task/'+taskId);
@@ -341,6 +344,7 @@ test('running task survives product navigation; More options is keyboard accessi
     await footer.getByRole('button',{name:'New task'}).click();
     await page.waitForURL(url=>url.hash==='#outreach');
     await page.locator('.outreach-page').waitFor();
-    await strip.waitFor({state:'hidden'});
+    await row.getByText(/Stopped/).waitFor();
+    assert.equal(await running.count(),0);
   }finally{await browser.close();await server.close();}
 });
