@@ -1,4 +1,6 @@
 import { el, link } from './ui.js';
+import { statusText, productName } from './task-status.js';
+import { actionEnabled } from './action-mode.js';
 import { brand } from './welcome.js';
 
 const paths = {
@@ -41,16 +43,24 @@ const destinations=[
   ['Choose a goal','#onboarding','outreach','getting started onboarding']
 ];
 
-function commandMenu() {
-  const input=el('input',{type:'search',placeholder:'Find a page or action…','aria-label':'Find a page or action',autocomplete:'off'});
+function commandMenu(config) {
+  let recent=[];
+  const pages=destinations.slice();
+  if(actionEnabled(config))pages.splice(2,0,['Action Mode','#outreach/action','outreach','agent gmail draft goal']);
+  const input=el('input',{type:'search',placeholder:'Find a page, action or recent task…','aria-label':'Find a page or action',autocomplete:'off'});
   const list=el('nav',{'aria-label':'Matching destinations'});
   const dialog=el('dialog',{class:'quick-switch','aria-label':'Go to'},el('div',{},glyph('search'),input,
     el('button',{type:'button',onclick:()=>dialog.close(),'aria-label':'Esc · Close navigation'},'Esc')),list);
   const render=()=>{
     const q=input.value.toLowerCase().trim();
-    const rows=destinations.filter(([label,,,keywords])=>(label+' '+keywords).toLowerCase().includes(q));
+    const rows=pages.filter(([label,,,keywords])=>(label+' '+keywords).toLowerCase().includes(q));
     list.replaceChildren(...rows.map(([label,href,icon])=>item(label,href,icon)));
-    if(!rows.length)list.append(el('p',{role:'status'},'No matches. Try “contacts” or “settings”.'));
+    const matches=recent.filter(task=>[task.goal,task.job?.company,productName(task),statusText(task)]
+      .some(value=>value?.toLowerCase().includes(q))).slice(0,5);
+    if(matches.length)list.append(el('span',{class:'quick-group'},'Recent tasks'),...matches.map(task=>
+      el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.goal || productName(task)),el('small',{},statusText(task)))));
+    if(!list.childElementCount)list.append(el('p',{role:'status'},'No matches. Try “contacts” or “settings”.'));
+    list.scrollTop=0;
   };
   input.addEventListener('input',render);
   list.addEventListener('click',event=>{if(event.target.closest('a'))dialog.close();});
@@ -59,9 +69,12 @@ function commandMenu() {
     if(event.key==='Enter' && i<0 && event.target===input)links[0]?.click();
     if(!['ArrowUp','ArrowDown'].includes(event.key))return;
     event.preventDefault();
-    const next=i+(event.key==='ArrowUp'?-1:1);
+    const next=event.key==='ArrowUp'?(i===-1?links.length-1:i-1):i+1;
     (links[next] || input).focus();
   });
+  // Use the shell's existing task snapshot. Freeze visible results during keyboard selection.
+  dialog.setTasks=tasks=>{recent=tasks;};
+  dialog.addEventListener('close',()=>{list.replaceChildren();input.value='';});
   dialog.openSearch=()=>{input.value='';render();dialog.showModal();input.focus();};
   return dialog;
 }
@@ -72,7 +85,7 @@ export function navigation(state,toggleInterviewDrawer) {
   const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
     item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
     item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}));
-  const search=commandMenu();
+  const search=commandMenu(state.config);
   const shortcut=/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K';
   const finder=el('button',{type:'button',class:'quick-trigger',onclick:()=>search.openSearch(),
     'aria-label':'Go to '+shortcut,'aria-keyshortcuts':'Control+k Meta+k'},glyph('search'),el('span',{},'Go to'),
