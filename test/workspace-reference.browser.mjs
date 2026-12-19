@@ -22,6 +22,7 @@ const fixture = {
   '/api/me': { account: { email: 'member@example.test' } },
   '/api/workspace/profile': { profile: { name: 'Sample Member', goal: '', preferences: '', savedGoals: [] } },
   '/api/workspace/tasks': { tasks: [application, postingSearch, outreach] },
+  '/api/workspace/plan': { query: 'NYU alumni', qualificationCriteria: [{ field: 'education', value: 'NYU' }], planSignature: 'a'.repeat(64) },
   '/api/workspace/outreach-preparation/pending': { id: null }
 };
 
@@ -104,13 +105,11 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     near(history.width, Math.min(540, card.width), 'Desktop recent work width');
     near(history.x + history.width / 2, card.x + card.width / 2, 'Recent work is centered');
     assert.equal(await editor.getByRole('checkbox').count(), 0);
-    const outcomes = editor.getByRole('group', { name: 'Task outcome' });
-    const review = outcomes.getByRole('radio', { name: 'Review first', exact: true });
-    assert.ok(await review.isChecked());
-    assert.equal(await review.inputValue(), 'draft');
-    assert.equal(await outcomes.getByRole('radio', { name: 'Find people', exact: true }).inputValue(), 'people');
-    assert.equal(await outcomes.getByRole('radio', { name: 'Gmail drafts', exact: true }).inputValue(), 'gmail');
-    assert.equal(await outcomes.getByRole('radio').count(), 3);
+    assert.ok(await editor.getByRole('button', { name: 'Review task', exact: true }).isDisabled());
+    assert.equal(await main.getByRole('group', { name: 'Task outcome' }).count(), 0);
+    assert.equal(await main.getByRole('button', { name: 'Start task', exact: true }).count(), 0);
+    assert.equal(await main.getByRole('spinbutton', { name: 'Maximum recipients' }).count(), 0);
+    assert.equal(await main.getByRole('textbox', { name: 'Search terms' }).count(), 0);
     assert.equal(await editor.locator('textarea').count(), 1);
     assert.equal(await main.locator('a[href="#outreach/action"]').count(), 0);
     assert.equal(await main.locator('.active-task-strip').count(), 0);
@@ -263,8 +262,29 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await page.waitForURL('**/#outreach');
       await checkComposition(page, view, 'Outreach');
       await page.getByRole('button', { name: 'Build my network' }).click();
-      assert.match(await page.getByRole('main').locator('textarea').first().inputValue(), /alumni/i);
-      assert.ok(await page.locator('main button[type="submit"]').isEnabled());
+      const goal = page.locator('#outreach-goal');
+      const copy = await goal.inputValue();
+      assert.match(copy, /alumni/i);
+      const reviewTask = page.getByRole('button', { name: 'Review task', exact: true });
+      assert.ok(await reviewTask.isEnabled());
+      await reviewTask.press('Enter');
+      await page.getByRole('heading', { name: 'Review task', exact: true }).waitFor();
+      assert.ok(await goal.isHidden());
+      await page.getByText(copy, { exact: true }).waitFor();
+      const outcomes = page.getByRole('group', { name: 'Task outcome' });
+      const review = outcomes.getByRole('radio', { name: 'Review a match', exact: true });
+      await review.check();
+      assert.equal(await review.inputValue(), 'draft');
+      assert.equal(await outcomes.getByRole('radio', { name: 'Find people', exact: true }).inputValue(), 'people');
+      assert.equal(await outcomes.getByRole('radio', { name: 'Gmail drafts', exact: true }).inputValue(), 'gmail');
+      assert.equal(await outcomes.getByRole('radio').count(), 3);
+      const start = page.getByRole('button', { name: 'Start task', exact: true });
+      assert.equal(await start.getAttribute('type'), 'button');
+      assert.ok(await start.isEnabled());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Review fits the viewport');
+      await page.getByRole('button', { name: 'Adjust task', exact: true }).click();
+      await goal.waitFor();
+      assert.equal(await goal.inputValue(), copy);
       await nav.getByRole('link', { name: 'Auto Apply', exact: true }).click();
       await checkApplyLanding(page, view);
       await page.getByRole('button', { name: /Set up Auto Apply|Review setup/ }).click();

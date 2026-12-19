@@ -254,19 +254,22 @@ test('a saved Chrome application prefills a reviewable Outreach task without tre
     await consumeApplicationHandoff(window.testContext);
     const {outreachPage}=await import('/app/tasks.js');document.getElementById('root').append(await outreachPage(window.testContext));
   },{applicationId,extensionId});
-  assert.match(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),/Example Capital/);
+  assert.match(await f.page.locator('#outreach-goal').inputValue(),/Example Capital/);
+  await f.page.getByRole('button',{name:'Review task',exact:true}).click();
+  await f.page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
   assert.equal(await f.page.getByLabel('Search terms',{exact:true}).inputValue(),'Example Capital Analyst');
-  assert.equal(await f.page.getByRole('button',{name:'Find people',exact:true}).isEnabled(),true);
+  assert.equal(await f.page.getByRole('button',{name:'Start task',exact:true}).isEnabled(),true);
   assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
   assert.equal(new URL(f.page.url()).search,'');
   assert.equal(await f.page.getByRole('heading',{name:'Application submitted'}).count(),0);
-  await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).fill('Keep my existing research draft');
+  await f.page.getByRole('button',{name:'Adjust task',exact:true}).click();
+  await f.page.locator('#outreach-goal').fill('Keep my existing research draft');
   await f.page.evaluate(async()=>{
     const {outreachPage}=await import('/app/tasks.js');document.getElementById('root').replaceChildren(await outreachPage(window.testContext));
   });
-  assert.equal(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),'Keep my existing research draft');
+  assert.equal(await f.page.locator('#outreach-goal').inputValue(),'Keep my existing research draft');
   await f.page.getByRole('button',{name:'Use this job in my search'}).click();
-  assert.match(await f.page.getByLabel('Your task. Who do you want to reach?',{exact:true}).inputValue(),/Example Capital/);
+  assert.match(await f.page.locator('#outreach-goal').inputValue(),/Example Capital/);
   assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
 });
 

@@ -1,8 +1,7 @@
-import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { api } from './api.js';
-import { readComposer, writeComposer, clearComposer } from './composer-draft.js';
+import { readComposer } from './composer-draft.js';
 import { buildGoalEmailRequest, confirmedGoalEmailCount } from './goal-email-preview.js';
 import { validTaskId } from './task-return.js';
 import { action, el, input, link, muted } from './ui.js';
@@ -26,26 +25,27 @@ export function migrateActionEditor(owner){
   return readComposer(key);
 }
 
-// The Outreach editor owns the single prompt. Goal tasks keep their own
-// receipts, documents and explicit permission. No text or URL can grant send.
-export function goalControls(ctx,onChange){
-  const {config,owner,signal}=ctx;
-  if(!actionEnabled(config))return null;
-  const key='orbit.web.action-editor.'+owner;
-  const legacyKey='orbit.web.pending-task.'+owner+'.cold-email.goal';
+// A bookmark may restore a separate pre-migration draft. Choosing a result in
+// review must never swap out the author's words or attach another task's files.
+export function previousGoal(owner){
   const saved=migrateActionEditor(owner);
-  const old=readComposer('orbit.web.cold-email-editor.'+owner);
+  const legacyKey='orbit.web.pending-task.'+owner+'.cold-email.goal';
   let pending=saved?.pending;
   try{pending??=JSON.parse(sessionStorage.getItem(legacyKey));}catch{}
+  if(!saved && !pending)return null;
+  return {...saved,goal:saved?.goal ?? pending?.goal,documentIds:saved?.documentIds ?? pending?.documentIds,pending};
+}
+
+export function goalControls(ctx,draft,onChange){
+  const {config,signal}=ctx;
+  if(!actionEnabled(config))return null;
+  let pending=draft?.pending;
   if(pending && typeof pending==='object')delete pending.sendConsent;
-  const draft=saved || (old?.unified?old:null);
-  let text=draft?.goal ?? pending?.goal ?? '';
   let mode='draft',active=false;
   const target=input(String(draft?.targetCount ?? pending?.emailDelivery?.targetCount ?? (config.outreachDraftsEnabled?'':1)),
     {type:'number',min:1,max:25,step:1,required:true,'aria-label':'Maximum recipients'});
-  const limit=el('label',{class:'recipient-limit'},'Up to',target);
+  const limit=el('label',{class:'recipient-limit'},'How many people',target);
   const notice=el('p',{class:'goal-cost',role:'status'});
-  const warning=el('div',{class:'task-pending-note',role:'status'});
   const consent=input('',{type:'checkbox',autocomplete:'off'});
   const permission=el('label',{class:'check'},consent,'I authorize sending to the recipients Orbit selects without reviewing each email.');
   const extensionNote=el('p',{class:'goal-extension',role:'status'});
@@ -64,25 +64,14 @@ export function goalControls(ctx,onChange){
     else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on LinkedIn or a company page.';
     if(active)onChange();
   }
-  const files=taskDocuments({signal,initialIds:draft?.documentIds ?? pending?.documentIds ?? [],onChange(){
-    if(signal.aborted || !active)return;
-    consent.checked=false;
-    onChange(true);
-  }});
-  files.options.append(limit);
-  files.element.append(notice,permission);
-  if(checkExtension)files.element.append(extensionNote);
-  if(pending)warning.append('A previous Action Mode request might already exist. ',link('Check task history','#history'),
-    pending.emailDelivery?.mode==='send'?' Re-select sending only if you intend to retry that same request.':'');
+  const element=el('fieldset',{class:'delivery-settings'},limit,notice,permission,checkExtension?extensionNote:null);
   target.addEventListener('input',()=>{consent.checked=false;onChange(true);});
   consent.addEventListener('change',()=>onChange());
   if(checkExtension)window.addEventListener('focus',()=>{if(!checking && !target.readOnly)void refreshExtension();},{signal});
 
   return {
-    files,warning,
-    get text(){return text;},
-    get hasRequest(){return Boolean(pending);},
-    setText(value){text=value;consent.checked=false;},
+    element,
+    snapshot(){return {targetCount:target.value,pending};},
     activate(outcome){
       const entering=!active;
       active=Boolean(outcome);
@@ -92,9 +81,6 @@ export function goalControls(ctx,onChange){
         checking=true;
         queueMicrotask(refreshExtension);
       }
-    },
-    persist(){
-      writeComposer(key,{goal:text,delivery:mode,targetCount:target.value,documentIds:files.ids,pending});
     },
     render(busy){
       const other=mode==='research',send=mode==='send';
@@ -108,26 +94,24 @@ export function goalControls(ctx,onChange){
         'Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.');
       if(notice.textContent!==cost)notice.textContent=cost;
       return {
-        label:other?'Run browser task':send?'Start and send emails':'Start draft task',
+        label:send?'Start and send emails':'Start task',
         disabled:checking || needsUpdate || (!other && !valid) || (send && !consent.checked),
         assurance:other?'Only the tab you authorize can be used.':send?'Orbit will select recipients and send emails without further review.':'Orbit saves drafts in Gmail. Nothing is sent.'
       };
     },
-    async start(){
-      if(!active || checking || needsUpdate || !files.ready || (mode==='research' && !config.goalAgentEnabled))return;
-      const body=buildGoalEmailRequest({goal:text,documentIds:files.ids,mode,count:target.valueAsNumber,
+    async start(goal,documentIds){
+      if(!active || checking || needsUpdate || (mode==='research' && !config.goalAgentEnabled))return;
+      const body=buildGoalEmailRequest({goal,documentIds,mode,count:target.valueAsNumber,
         sendEnabled:config.goalEmailSendEnabled===true,sendConsent:consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
       // Keep the exact retry identity, never the authorization.
       pending={goal:body.goal,requestId:body.requestId,emailDelivery:body.emailDelivery,documentIds:body.documentIds};
-      this.persist();
+      onChange(true);
       const {task}=await api(endpoint,{method:'POST',body});
       if(signal.aborted)return;
       if(!validTaskId(task?.id) || task.kind!=='web_goal')throw Error('Orbit could not confirm the task.');
-      sessionStorage.removeItem(legacyKey);
-      clearComposer(key);
-      window.dispatchEvent(new Event('orbit:balance-changed'));
-      location.hash='task/'+task.id;
+      return task;
     },
+    resetCount(){target.value=config.outreachDraftsEnabled?'':'1';},
     resetConsent(){consent.checked=false;}
   };
 }

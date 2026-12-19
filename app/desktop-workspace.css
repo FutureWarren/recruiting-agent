@@ -25,7 +25,7 @@
 .outreach-page .native-task-part .task-inline-error:empty{display:none}
 .outreach-outcomes{display:flex;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px}
 .outreach-outcomes[hidden],.recipient-limit[hidden],.native-task-editor .check[hidden]{display:none}
-.outreach-page .native-task-part .outreach-outcomes label{
+.outreach-page .review-mode .outreach-outcomes label{
   display:flex;position:relative;flex:1 0 auto;margin:0;min-width:0;cursor:pointer;
   font-size:12px;font-weight:500;line-height:1.35;color:var(--ink-2)
 }
@@ -49,8 +49,9 @@
 .action-editor .task-documents .check input{flex:none;width:16px;height:16px;align-self:start;margin:2px 0}
 @media(max-width:630px){
   .outreach-outcomes{width:100%}
-  .outreach-page .native-task-part .outreach-outcomes label{font-size:clamp(11px,3vw,12px)}
+  .outreach-page .review-mode .outreach-outcomes label{font-size:clamp(11px,3vw,12px)}
   .outreach-outcomes label span{padding:9px 4px}
+  .outreach-page .review-mode .outreach-outcomes:has(label:nth-child(4)) label{flex-basis:calc(50% - 2px)}
   #workspace .recipient-limit,.document-options small{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){.outreach-outcomes label span{transition:none}}
@@ -141,3 +142,54 @@
 }
 .saved-work .native-people .result-person {border:1px solid var(--border);border-radius:12px;margin:8px 0;padding:12px}
 .saved-work .action-results > article {padding:16px;border:1px solid var(--border);border-radius:12px;margin-top:10px}
+
+/* Desktop MissionReview. Goal, task permissions and optional plan share
+   one sheet. Actions stay in the page flow, even with the keyboard open. */
+#workspace .outreach-home [hidden]{display:none}
+#workspace .outreach-home.review-screen{max-width:744px;padding-top:18px}
+.review-screen .review-head{margin:0 4px 28px}
+#workspace .review-screen .review-head h1{font-size:34px;font-weight:650;line-height:1.2;letter-spacing:-1.1px;outline:none;margin:0}
+.review-head p{font-size:14px;line-height:1.65;margin:7px 0 0;color:var(--ink-2)}
+#workspace .review-screen .native-task-editor{border-radius:22px;padding:0 29px;text-align:left;border-color:var(--border);box-shadow:0 12px 34px -12px #17172920,0 1px 3px #17172906}
+.review-screen :is(.review-goal,.review-mode){padding:25px 0}
+.review-screen .review-mode{border-block-start:1px solid var(--border)}
+.review-section-head{margin-bottom:15px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px;font-size:14px;font-weight:550}
+.review-section-head small,.review-section-head .edit-goal{font:inherit;font-size:12.5px;font-weight:450;color:var(--ink-2)}
+.review-section-head .edit-goal{border:0;background:none;padding:4px;color:var(--accent-ink);cursor:pointer}
+.review-section-head .edit-goal:hover{text-decoration:underline}
+.review-screen .review-mission{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:19px;line-height:1.7;letter-spacing:-.3px;color:var(--ink)}
+#workspace .review-edit textarea{box-sizing:border-box;width:100%;min-height:140px;font:inherit;line-height:1.6;padding:12px;resize:vertical}
+.review-edit-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:12px}
+#workspace .review-edit-actions button{font-size:13px;min-height:36px;padding:7px 14px}
+#workspace .review-mode .outreach-outcomes{border:1px solid var(--border);gap:4px;padding:4px}
+#workspace .review-mode .outreach-outcomes label{font-size:13px;flex:1 0 auto}
+#workspace .review-mode .outreach-outcomes label span{min-height:34px;display:grid;place-items:center}
+#workspace .review-screen .native-task-assurance{margin:14px 0 0;font-size:14px;color:var(--ink-2);line-height:1.6}
+#workspace .review-screen .task-documents{padding:0 0 18px;border:0;margin-top:-10px}
+#workspace .review-screen .task-documents .document-help{display:none}
+#workspace .review-screen .native-task-settings{padding:18px 0;border-top:1px solid var(--border)}
+.review-mode .delivery-settings{min-width:0;border:0;padding:0;margin:16px 0 0}
+#workspace .delivery-settings .recipient-limit{margin:0;font-size:13px;justify-content:space-between;color:var(--ink)}
+#workspace .delivery-settings .recipient-limit input{width:74px;text-align:center}
+#workspace .review-screen :is(.goal-cost,.goal-extension,#outreach-cost:not(:empty)){margin:12px 0 0;font-size:12.5px;line-height:1.6;color:var(--ink-2)}
+#workspace .review-screen #outreach-cost:empty{display:none}
+#workspace .review-screen #outreach-cost:not(:empty){margin:0 0 12px}
+#workspace .review-screen .delivery-settings .check{align-items:start;gap:10px;font-size:14px;line-height:1.5;margin:16px 0 0}
+#workspace .delivery-settings .check input{flex:none;width:16px;height:16px;min-height:0;margin:2px 0}
+#workspace .review-screen .native-task-actions{padding:18px 4px;background:none;border:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#workspace .review-screen .native-task-actions .secondary{font-size:14px;background:none;border:0}
+#workspace .review-screen .task-inline-error:not(:empty){padding:12px 0}
+#workspace .review-screen .task-pending-note:not(:empty){padding:12px 0;background:none;overflow-wrap:anywhere}
+@media(max-width:620px){
+  #workspace .outreach-home.review-screen{padding-top:10px}
+  #workspace .review-screen .native-task-editor{border-radius:16px;padding:0 16px}
+  .review-screen .review-head{margin:0 0 18px}
+  #workspace .review-screen .review-head h1{font-size:27px}
+  .review-screen :is(.review-goal,.review-mode){padding:18px 0}
+  .review-screen .review-mission{font-size:16px;line-height:1.5}
+  #workspace .review-mode .outreach-outcomes label{font-size:12px}
+  #workspace .review-mode .outreach-outcomes:has(label:nth-child(4)) label{flex:1 0 calc(50% - 3px)}
+  #workspace .review-screen .native-task-actions{flex-direction:row;flex-wrap:wrap}
+  #workspace .review-screen .native-task-actions button{min-width:0;width:auto;padding:10px}
+  #workspace .review-screen .native-task-actions .secondary{padding-inline:0;font-size:13px}
+}

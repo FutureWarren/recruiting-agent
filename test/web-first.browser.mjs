@@ -124,11 +124,14 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await resumeInput.setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
     await page.getByText('On file · resume.pdf').waitFor();
     await page.getByRole('button',{name:'Save',exact:true}).click();
-    await page.getByLabel('Who do you want to reach?').fill('Meet a recruiter at Test Co');
+    await page.locator('#outreach-goal').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save as quick pick'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
-    await page.getByRole('radio',{name:'Review first',exact:true}).check();
-    await page.getByRole('button',{name:'Find a match and draft an email'}).click();
+    await page.getByRole('button',{name:'Review task',exact:true}).click();
+    await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
+    await page.getByRole('radio',{name:'Review a match',exact:true}).check();
+    assert.ok(!requests.some(r=>r.path==='/api/workspace/tasks' && r.method==='POST'));
+    await page.getByRole('button',{name:'Start task',exact:true}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
     await page.getByText('Outreach is ready for your review.').waitFor({timeout:18000});
@@ -154,7 +157,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByText(result.name,{exact:true}).waitFor();
     if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
-    assert.equal(await page.getByLabel('Who do you want to reach?').inputValue(),'Meet a recruiter at Test Co');
+    assert.equal(await page.locator('#outreach-goal').inputValue(),'Meet a recruiter at Test Co');
     const activated=await verifyArchivedContactInNetwork(page,{snapshot:'a'.repeat(64),installId:draftId});
     assert.equal(activated.contactId,'test-archived-contact');
     await page.setViewportSize({width:360,height:760});
