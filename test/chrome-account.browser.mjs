@@ -210,3 +210,36 @@ test('LinkedIn side panel distinguishes this tab from an existing grant and neve
   await page.getByText(/choose Resume/).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.commands),[]);
 });
+
+test('An Action tab is distinct from a LinkedIn search grant, including at Resume',async t=>{
+  const releaseId='0.10.1',id='2c5d7593-7fe7-43bc-a760-14fe4b0dc129';
+  let grant=false;
+  const f=await fixture(t,{
+    dispatch:({path})=>path==='/api/extension-beta/state'
+      ?{json:{status:'Connected',releaseId,agentReady:true,browserReady:true,goalBrowserReady:grant,
+          authorizedTabs:{linkedin:1,browser:grant?1:0}}}
+      :{json:{task:{id,kind:'web_goal',status:'paused_browser'}}},
+    extension:message=>message.type==='orbit-installed-ping'
+      ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}
+      :{checked:true,ready:true}
+  });
+  const {page,requests}=f;
+  await page.evaluate(async({releaseId,id})=>{
+    const {browserConnection}=await import('/app/browser-connection.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,releaseId});
+    document.getElementById('root').append(browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
+  },{releaseId,id});
+  const resume=page.getByRole('button',{name:'Continue this task'});
+  const missing=page.getByText('Action Mode needs a browser tab',{exact:true});
+  await missing.waitFor();
+  assert.equal(await resume.isVisible(),false);
+  assert.equal(await page.getByRole('link',{name:/Open LinkedIn/i}).count(),0);
+  grant=true;
+  await page.getByRole('button',{name:'Refresh connection'}).click();
+  await resume.waitFor();
+  grant=false;
+  await resume.click();
+  await missing.waitFor();
+  assert.deepEqual(requests.filter(r=>r.method!=='GET'),[]);
+});

@@ -126,6 +126,13 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       if (!validTaskId(task?.id)) throw Error('Your search receipt is unavailable. Try again to reopen the same task.');
       leaveFirstRun(ctx,product,{destination:'#task/'+encodeURIComponent(task.id)});
     } catch(error) {
+      if(ctx.signal.aborted)return;
+      // Retry ambiguous writes with the original receipt. Only a definite
+      // rejection permits a fresh plan, and only on another explicit click.
+      if(pending && error.status===409 && /^The plan changed\b/i.test(error.message)){
+        pending=null;persist();
+        error=Error('The search plan expired. Review your answers and start again for a fresh plan.');
+      }
       if(!guided)throw error;
       const status=host.querySelector('.guided-research-error');
       if(status)status.textContent=error.message;
@@ -171,6 +178,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     }
     const section = firstRunStep({product:guided?'Get started':'Outreach',step:step+1,total:4,title:question?.title || (guided?'Find your first connection':'Ready to meet your first connection?'),
       description:guided && step===3?'Review your search and check Chrome.':descriptions[step],content,nextLabel:question?'Continue':guided?'Start research':'Yes, start research',
+      canSubmit:guided && !question?connected:undefined,
       onNext:() => {
         if (!question) return start();
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }

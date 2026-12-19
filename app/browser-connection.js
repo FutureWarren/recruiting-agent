@@ -97,11 +97,11 @@ export async function outreachConnection(ctx) {
   return {...state,message};
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,goalTask=false,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
     const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
     return el('section',{class:'service-section'},el('h2',{},'Connect this Chrome profile'),
-      muted('Open secure setup in a browser tab to pair once. Then choose your LinkedIn or employer tab in Orbit for Chrome and continue your task here.'),
+      muted(goalTask?'Check the Chrome profile and selected tab for this action in secure setup.':'Open secure setup in a browser tab to pair once. Then choose your LinkedIn or employer tab in Orbit for Chrome and continue your task here.'),
       el('a',{href:'/app/'+setupHash,target:'_blank',rel:'noopener',class:'primary'},'Open Chrome setup'),
       taskId && link('Return to this task','#task/'+encodeURIComponent(taskId),'secondary'));
   }
@@ -127,7 +127,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const mark=()=>{autoPairAttempted=false;const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});void refresh(true);};
   guide?.installLinks.forEach(node=>node.addEventListener('click',mark));
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
-  const target=apply
+  const target=goalTask?null:apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
     : el('a',{href:'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open LinkedIn in a new tab');
   if(target) {
@@ -143,7 +143,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   const next=link(nextLabel,returnHash,'secondary');
   next.hidden=!scoped;
-  const resume=action('Continue this search',async()=>{
+  const resume=action(goalTask?'Continue this task':'Continue this search',async()=>{
     const path='/api/workspace/tasks/'+taskId;
     const {task}=await api(path,{signal:ctx.signal});
     if(task?.id!==taskId || ctx.signal.aborted)return;
@@ -161,7 +161,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const failure=el('p',{class:'connection-error',role:'alert',hidden:true});
 
   let state, timer, checking, changePending=false, autoPairAttempted=false, pairedHere=false;
-  let verification, lastStatus, failedAction;
+  let verification, lastStatus, failedAction, revocationDeadline=0;
+  const clearingGrant=()=>revocationDeadline>Date.now();
   const hasInstallIntent=()=>new URL(location.href).searchParams.get('orbitInstall')==='1';
   function clearInstallIntent(){
     const url=new URL(location.href);
@@ -204,6 +205,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(ctx.signal.aborted)return;
     await extensionMessage(extensionId,'orbit-connect',{code});
     pairedHere=true;
+    revocationDeadline=0;
     if(hasInstallIntent())clearInstallIntent();
   }
   const connect=action('Connect extension',()=>changeConnection('connect',async()=>{
@@ -232,6 +234,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // touches the local extension's grant for a different account.
     closeWarning();
     pairedHere=false;
+    verification=undefined;
+    revocationDeadline=Date.now()+30000;
     clearInstallIntent();
     announce('Chrome access revoked for this Orbit account.');
   }),true);
@@ -271,9 +275,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // A failed relay revoke can hide the device from /state before the
     // server confirms revocation. Keep retry available and disable handoffs.
     const retryStop=failedAction==='disconnect';
+    if(goalTask){
+      const authorized=snapshot.online && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
+      snapshot={...snapshot,authorized,ready:authorized && device.agentReady!==false};
+    }
     if(retryStop)snapshot={...snapshot,online:false,waiting:false,ready:false,authorized:false,setupComplete:false};
     state=snapshot;
     const {online,waiting,ready,authorized,active,accountOnline,installed,compatible,incompatible,staleDevice,local,accountVerified}=snapshot;
+    if(active || local!=='expired')revocationDeadline=0;
     if(!active && !accountVerified)pairedHere=false;
     const busy=active && (pairedHere || accountVerified || !installed);
     connect.hidden=retryStop || !installed || incompatible || busy || accountVerified || Boolean(guidance[local]);
@@ -316,9 +325,16 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     } else if(staleDevice){
       message='Reconnect after updating';
       help='The account still has an older connection. Disconnect it, then connect this Chrome profile.';
+    } else if(clearingGrant()){
+      message='Access revoked';
+      help='Waiting for this Chrome profile to clear its old connection. Orbit will check again automatically.';
     } else if(guidance[local]){
       message=local==='mismatch'?'Different Orbit accounts':local==='expired'?'Reconnect Chrome':'Unable to verify Chrome';
       help=guidance[local];
+    } else if(goalTask && online){
+      message=ready?'Action Mode tab authorized':authorized?'Waiting for the browser agent':'Action Mode needs a browser tab';
+      help=authorized?'Keep the selected tab open and check the task before resuming.':
+        'Check for Action Mode tab access in this Chrome profile. If the extension only offers LinkedIn search or application tabs, contact support for a compatible version.';
     } else if(authorized) {
       message=ready?'Ready · LinkedIn tab authorized':'LinkedIn tab authorized';
       help=(!accountVerified?'This account has an authorized LinkedIn tab. It may be in another Chrome profile. ':'')+
@@ -340,7 +356,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       help='Connect this Chrome profile to your signed-in Orbit account.';
     }
     if(accountState.textContent!==message)accountState.textContent=message;
-    toolbar.hidden=compact || apply || !online || authorized;
+    toolbar.hidden=compact || apply || goalTask || !online || authorized;
     if(hint.textContent!==help)hint.textContent=help;
     if(failedAction==='connect' && accountVerified)failure.hidden=true;
     accountState.dataset.phase=ready || (apply && online)?'ready':active || !compatible || guidance[local]?'waiting':'idle';
@@ -367,7 +383,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     clearTimeout(timer);
     if(!extensionId || ctx.signal.aborted || document.hidden || changePending)return Promise.resolve();
     if(checking)return checking;
-    checking=check(force).catch(error=>{
+    checking=check(force || clearingGrant()).catch(error=>{
       if(ctx.signal.aborted || changePending)return;
       state=undefined;verification=undefined;
       onConnectionChange?.({installed:false,compatible:false,online:false,ready:false});
@@ -385,14 +401,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }).finally(()=>{
       checking=undefined;
       if(ctx.signal.aborted || document.hidden || changePending)return;
-      const interval=state?.waiting || (!state?.installed && hasInstallIntent()) ? 2800 :
+      const interval=clearingGrant() || state?.waiting || (!state?.installed && hasInstallIntent()) ? 2800 :
         state?.online && (taskId || compact) ? 4500 : state?.installed && state.online ? 15000 : 8000;
       timer=setTimeout(()=>refresh(),interval);
       maybeAutoPair();
     });
     return checking;
   }
-  if(scoped && !compact)section.append(muted(apply
+  if(scoped && !compact)section.append(muted(goalTask?'This task needs the browser tab you authorize for Action Mode. Return here after checking the extension.':apply
     ? 'Orbit uses Chrome to prepare the employer form you select. Your application stays open here while you connect.'
     : 'Orbit uses the LinkedIn tab you select to verify people for this search. Your search stays open here while you connect.'));
   if(compact){

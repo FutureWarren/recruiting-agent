@@ -19,7 +19,9 @@ export async function startLinkedIn(config) {
 export async function finishLinkedIn() {
   const params = new URLSearchParams(location.search);
   if (!params.has('flowId')) return;
-  const pending = JSON.parse(sessionStorage.getItem(FLOW) || 'null');
+  let pending;
+  try { pending=JSON.parse(sessionStorage.getItem(FLOW)); }
+  catch { /* Clear the incomplete callback below and allow another sign-in. */ }
   sessionStorage.removeItem(FLOW);
   history.replaceState(null,'','/app/' + (pending?.route || ''));
   if (!pending || pending.flowId !== params.get('flowId') || pending.state !== params.get('state') ||
