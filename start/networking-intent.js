@@ -9,6 +9,9 @@
   const API = 'https://backend-production-2b40.up.railway.app';
   const KEY = 'orbit_networking_intent_v1';
   const SESSION_KEY = 'orbit_labs_tab_session_v1';
+  // Match the public acquisition endpoint. Workspace and acceptance builds
+  // reuse the free tools, but their traffic is outside the marketing funnel.
+  const MARKETING_ORIGINS = new Set(['https://orbit-reaches.com', 'https://www.orbit-reaches.com']);
   const STAGES = new Set(['result_viewed', 'networking_cta_viewed', 'networking_cta_clicked', 'share_clicked']);
   const SOURCES = new Set(['resume_evaluation', 'face_match']);
   const LIMIT_MS = 15 * 60 * 1000;
@@ -40,19 +43,26 @@
       return value;
     } catch { return 'a'; }
   }
-  function track(tool, stage, arm) {
-    if (!['resume-evaluation', 'face-match'].includes(tool) || !STAGES.has(stage)) return;
+  function record(tool, stage, arm) {
+    if (!['resume-evaluation', 'face-match'].includes(tool)) return;
     try {
+      if (!MARKETING_ORIGINS.has(location.origin)) return;
       if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
       const id = sessionId();
       if (!id) return;
-      void fetch(API + '/api/public-tools/event', {
+      const path = stage ? '/api/public-tools/event' : '/api/public-tools/view';
+      const data = stage ? { tool, sessionId: id, event: stage,
+        variant: ['a','b'].includes(arm) ? arm : 'none' } : { tool, sessionId: id };
+      void fetch(API + path, {
         method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', keepalive: true,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tool, sessionId: id, event: stage,
-          variant: ['a','b'].includes(arm) ? arm : 'none' })
+        body: JSON.stringify(data)
       }).catch(() => {});
     } catch { /* Telemetry must never block the task. */ }
+  }
+  function pageview(tool) { record(tool); }
+  function track(tool, stage, arm) {
+    if (STAGES.has(stage)) record(tool, stage, arm);
   }
   function prepare(options) {
     const source = SOURCES.has(options.source) ? options.source : '';
@@ -106,5 +116,5 @@
     });
     return '/start/?' + params.toString();
   }
-  window.OrbitNetworkingBridge = Object.freeze({ variant, track, prepare, read, clear, href });
+  window.OrbitNetworkingBridge = Object.freeze({ variant, pageview, track, prepare, read, clear, href });
 })();
