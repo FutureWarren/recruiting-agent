@@ -480,7 +480,7 @@ test('Outreach can start 25 drafts without enabling other browser tasks or sendi
   await page.locator('a[href="#outreach/action"]').first().click();
   await page.locator('#action-goal').fill('Draft introductions for 25 alumni');
   assert.equal(await page.locator('option[value="research"]').count(),0);
-  assert.ok(await page.locator('option[value="send"]').isDisabled());
+  assert.ok(await page.locator('option[value="send"]').evaluate(option=>option.disabled));
   assert.ok(await button(page,'Start draft task').isDisabled());
   await page.getByLabel('Maximum recipients').fill('25');
   await button(page,'Start draft task').click();
