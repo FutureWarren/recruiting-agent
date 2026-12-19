@@ -10,8 +10,6 @@
   font-size:29px;font-weight:640;letter-spacing:-.055em;line-height:1.18;
 }
 .outreach-page .native-task-part textarea {resize:none;field-sizing:content;max-height:284px}
-.outreach-page .composer-heading a {margin-inline-start:auto;font-size:12px;color:var(--ink-2)}
-.outreach-page .composer-heading small:empty {display:none}
 .outreach-page .document-toolbar .document-options {display:contents;font-size:12.5px}
 .outreach-page .task-documents #outreach-cost {margin:3px 0 0;color:var(--ink-2);font-size:12px;line-height:1.55}
 .outreach-page .saved-picks summary {list-style:none;font-weight:450}
@@ -22,18 +20,40 @@
 .outreach-page .saved-picks[open] summary::after {transform:rotate(225deg);margin-bottom:0}
 .outreach-page .saved-picks[open] {order:4;max-height:224px;overflow:auto}
 .outreach-page .saved-picks[open] button {padding:9px 0}
-.outreach-page .outcome-choice {margin-inline-start:auto;position:relative}
-.outcome-choice::after {
-  content:'';pointer-events:none;position:absolute;right:4px;top:44%;width:5px;height:5px;
-  border:solid currentColor;border-width:0 1.25px 1.25px 0;transform:translateY(-50%) rotate(45deg);
+.outreach-page .native-task-part .composer-heading{align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.outreach-page .native-task-part .composer-heading>label{margin:0}
+.outreach-page .native-task-part .task-inline-error:empty{display:none}
+.outreach-outcomes{display:flex;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px}
+.outreach-outcomes[hidden],.recipient-limit[hidden],.native-task-editor .check[hidden]{display:none}
+.outreach-page .native-task-part .outreach-outcomes label{
+  display:flex;position:relative;flex:1 0 auto;margin:0;min-width:0;cursor:pointer;
+  font-size:12px;font-weight:500;line-height:1.35;color:var(--ink-2)
 }
-#workspace .outreach-page .outcome-choice select {
-  color:var(--ink-2);border:0;background:transparent;font:inherit;font-weight:500;
-  box-shadow:none;appearance:none;padding:5px 19px 5px 4px;border-radius:6px;
-  width:auto;min-height:32px;cursor:pointer;
+#workspace .outreach-outcomes input[type=radio]{
+  position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer
 }
-#workspace .outreach-page .outcome-choice select:hover {background:var(--surface-2);color:var(--ink)}
-#workspace .outreach-page .outcome-choice select:focus-visible {outline:2px solid var(--accent-ink);outline-offset:2px}
+.outreach-outcomes label span{
+  text-align:center;width:100%;padding:7px 12px;border-radius:7px;transition:background .16s,color .16s;pointer-events:none
+}
+.outreach-outcomes input:checked+span{color:var(--ink);background:var(--surface);box-shadow:0 1px 3px #15152525,0 0 0 1px #1112220a;font-weight:610}
+.outreach-outcomes input:focus-visible+span{outline:2px solid var(--accent-ink);outline-offset:1px}
+.outreach-outcomes label:hover span{color:var(--ink)}
+.outreach-outcomes input:disabled+span{opacity:.65}
+.document-options small:empty,.goal-extension:empty{display:none}
+.document-options small,.outreach-page .document-options a{font-size:11.5px;color:var(--ink-3);margin-left:auto}
+#workspace .recipient-limit{align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);margin:0 0 0 auto}
+#workspace .recipient-limit:not([hidden]){display:flex}
+#workspace .recipient-limit input{min-height:32px;width:64px;padding:4px 7px;border:1px solid var(--border-strong);border-radius:7px;font:inherit;font-size:14px;color:var(--ink);background:var(--surface)}
+.task-documents .goal-extension,.task-documents .goal-cost{font-size:12px;line-height:1.55;margin:4px 0 0;color:var(--ink-2)}
+.action-editor .task-documents .check{margin:11px 0 6px;line-height:1.55;font-size:13px}
+.action-editor .task-documents .check input{flex:none;width:16px;height:16px;align-self:start;margin:2px 0}
+@media(max-width:630px){
+  .outreach-outcomes{width:100%}
+  .outreach-page .native-task-part .outreach-outcomes label{font-size:clamp(11px,3vw,12px)}
+  .outreach-outcomes label span{padding:9px 4px}
+  #workspace .recipient-limit,.document-options small{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){.outreach-outcomes label span{transition:none}}
 .outreach-page .saved-picks button {width:100%;overflow-wrap:anywhere}
 .outreach-page .native-task-settings .search-terms>a {
   margin-inline-start:8px;font-size:12px;color:var(--ink-2);text-underline-offset:3px;
@@ -75,7 +95,6 @@
   #workspace .orbit-rail .product-nav a {padding:8px clamp(3px,1vw,7px);font-size:clamp(11px,3.3vw,13px);min-height:40px}
   #workspace .outreach-page .native-task-intro h1 {font-size:27px}
   .outreach-page .native-recent {margin-top:20px}
-  .outreach-page .native-task-part .composer-heading small {font-size:10.5px}
   .outreach-page .native-task-intro orbit-native-orb {zoom:.6}
   .outreach-page .native-examples>span {display:none}
 }
@@ -84,8 +103,6 @@
   #workspace .orbit-rail .active-task-nav:not([hidden])+.rail-bottom {margin-top:0;padding-top:0}
 }
 @media(max-width:500px) {
-  .outreach-page .outcome-choice {margin-inline-start:0}
-  .outreach-page .composer-heading a {font-size:11.5px}
   .outreach-page .task-documents .document-toolbar {column-gap:12px}
   .outreach-page .task-documents :is(.document-help,#outreach-cost) {font-size:11.5px}
 }

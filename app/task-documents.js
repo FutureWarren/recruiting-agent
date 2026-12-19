@@ -176,10 +176,10 @@ export function taskDocuments({signal, initialIds=[], onChange=()=>{}}) {
       notice.textContent='Saved and added to this task.';
     });
   });
-  if(selected.size)queueMicrotask(load);
-  else render();
+  render();
   return {element,options,get ids(){return [...selected];},get ready(){return ready();},
     get busy(){return !!busy;},
+    recheck(){if(selected.size || saved.open)void load();},
     clearSelection(){
       if(locked())return;
       const hadFiles=selected.size>0;

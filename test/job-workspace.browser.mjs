@@ -103,7 +103,8 @@ test('product navigation on mobile preserves separate editors and filters recent
     await page.goto(server.base+'/app/#cold-email');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     const goal=page.getByLabel('Who do you want to reach?');
-    const prepare=page.getByLabel('Task outcome');
+    const people=page.getByRole('radio',{name:'Find people',exact:true});
+    const review=page.getByRole('radio',{name:'Review first',exact:true});
     const products=page.getByRole('navigation',{name:'Workspace tools'});
     const outreach=products.getByRole('link',{name:'Outreach',exact:true});
     const apply=products.getByRole('link',{name:'Auto Apply',exact:true});
@@ -120,7 +121,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     await checkMobileNavigation(page);
     const edited='Find a Northline researcher and ask about product analytics.';
     await goal.fill(edited);
-    await prepare.selectOption('people');
+    await people.check();
     await apply.click();
     await page.locator('.chrome-applications-primary h1').waitFor();
     if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Set up later',exact:true}).click();
@@ -138,10 +139,10 @@ test('product navigation on mobile preserves separate editors and filters recent
     await checkMobileNavigation(page);
     await outreach.click();
     assert.equal(await goal.inputValue(),edited);
-    assert.equal(await prepare.inputValue(),'people');
+    assert.ok(await people.isChecked());
     await page.reload();
     assert.equal(await goal.inputValue(),edited);
-    assert.equal(await prepare.inputValue(),'people');
+    assert.ok(await people.isChecked());
     await page.goto(server.base+'/app/#job-search');
     assert.equal(await role.inputValue(),'Product analytics');
     await page.locator('.account-menu summary').click();
@@ -152,7 +153,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     await page.evaluate(value=>sessionStorage.setItem('orbit.web.session.v1',value),token('second'));
     await page.reload();
     assert.equal(await goal.inputValue(),'');
-    assert.equal(await prepare.inputValue(),'draft');
+    assert.ok(await review.isChecked());
     await apply.click();
     await page.locator('.chrome-applications-primary h1').waitFor();
     if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Set up later',exact:true}).click();
@@ -164,7 +165,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     assert.equal(await role.inputValue(),'Product analytics');
     await outreach.click();
     assert.equal(await goal.inputValue(),edited);
-    assert.equal(await prepare.inputValue(),'people');
+    assert.ok(await people.isChecked());
     assert.deepEqual(mutations,[]);
   } finally {await browser.close();await server.close();}
 });
@@ -280,11 +281,12 @@ test('cold outreach starts a people task directly and keeps email preparation un
     page.setDefaultTimeout(6500);
     await page.goto(server.base+'/app/#outreach');
     const goal=page.getByLabel('Who do you want to reach?');
-    const prepare=page.getByLabel('Task outcome');
+    const people=page.getByRole('radio',{name:'Find people',exact:true});
+    const review=page.getByRole('radio',{name:'Review first',exact:true});
     await goal.fill(personGoal);
-    assert.equal(await prepare.inputValue(),'draft');
-    await prepare.selectOption('people');await goal.fill(personGoal+'.');
-    assert.equal(await prepare.inputValue(),'people');
+    assert.ok(await review.isChecked());
+    await people.check();await goal.fill(personGoal+'.');
+    assert.ok(await people.isChecked());
     assert.equal(await page.getByLabel('Job title',{exact:true}).count(),0);
     assert.equal(created.length,0);
     await page.getByRole('button',{name:'Find people',exact:true}).click();
@@ -293,7 +295,7 @@ test('cold outreach starts a people task directly and keeps email preparation un
     assert.equal(created[0].goal,personGoal+'.');
     await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
     await goal.fill(personGoal);
-    await prepare.selectOption('draft');
+    await review.check();
     await page.getByText(/3 credits per new email address/).waitFor();
     await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.waitForURL('**/#task/'+id);
@@ -524,7 +526,7 @@ test('signed scope survives a reload, a plan conflict and a lost create response
     }
   });
   await page.getByLabel('Who do you want to reach?').fill(goal);
-  await page.getByLabel('Task outcome').selectOption('people');
+  await page.getByRole('radio',{name:'Find people',exact:true}).check();
   await page.locator('.search-terms summary').click();
   const suggest=page.getByRole('button',{name:'Suggest terms from goal'});
   const submit=page.getByRole('button',{name:'Find people',exact:true});
@@ -561,7 +563,7 @@ test('manual searches explain missing criteria and this composer never authorize
     if(path.endsWith('/tasks') && req.method()==='POST'){writes.push(req.postDataJSON());return reply({},503);}
   });
   await page.getByLabel('Who do you want to reach?').fill('Find alumni');
-  await page.getByLabel('Task outcome').selectOption('people');
+  await page.getByRole('radio',{name:'Find people',exact:true}).check();
   const submit=page.getByRole('button',{name:'Find people',exact:true});
   await submit.click();
   await page.getByText(/This search supports people research/).waitFor();

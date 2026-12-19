@@ -64,13 +64,7 @@
 #workspace .native-task-actions .primary[aria-busy=true]{cursor:progress}
 #workspace .outreach-page .native-task-editor .task-pending-note:not(:empty){margin:0;padding-block:14px;background:var(--wash);border-top:1px solid var(--border)}
 #workspace .composer-foot .apply-setup-links a{font-weight:520}
-.outreach-page .native-task-editor .action-fields{display:grid;grid-template-columns:minmax(0,1fr) 106px;gap:16px;margin-bottom:6px}
-#workspace .action-fields :is(select,input){width:100%;font-size:15px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;color:var(--ink);min-height:40px;padding:7px 10px}
-#workspace .action-fields .field{display:grid;gap:6px;margin:0;min-width:0}
-.action-home .native-task-editor{margin-top:28px}
 .action-editor .check{display:flex;font-size:14px;gap:9px;align-items:baseline}
-.action-editor .native-task-actions a{font-size:14px;color:var(--ink-2)}
-.action-editor .native-task-settings p{line-height:1.6;margin:10px 0}
 .action-results,.action-review{min-width:0;overflow-wrap:anywhere}
 .action-results article{border-top:1px solid var(--border);padding:16px 0;font-size:14px}
 .action-results :is(h2,h3,p){margin:0 0 8px}
@@ -122,7 +116,6 @@
   #workspace .outreach-page .native-task-settings{padding-block:10px}
   #workspace .outreach-page .composer-context{gap:7px 14px;padding-block:10px}
   .outreach-page .composer-context a:last-child{margin-left:0}
-  .outreach-page .native-task-editor .action-fields{grid-template-columns:minmax(0,1fr)}
   #workspace .history-controls :is(input,select){font-size:16px;flex:1 1 100%}
   .history-top{margin-bottom:14px}
   .quick-switch nav a small{max-width:39%;overflow:hidden;text-overflow:ellipsis}

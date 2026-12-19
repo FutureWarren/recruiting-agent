@@ -127,7 +127,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByLabel('Who do you want to reach?').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save as quick pick'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
-    await page.getByLabel('Task outcome').selectOption('draft');
+    await page.getByRole('radio',{name:'Review first',exact:true}).check();
     await page.getByRole('button',{name:'Find a match and draft an email'}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();

@@ -1,6 +1,5 @@
 import { el, link } from './ui.js';
 import { statusText, productName } from './task-status.js';
-import { actionEnabled } from './action-mode.js';
 import { brand } from './welcome.js';
 
 const paths = {
@@ -29,7 +28,7 @@ function glyph(name) {
 
 const item=(label,href,icon,extra={})=>el('a',{href,...extra},glyph(icon),label);
 const destinations=[
-  ['Outreach','#outreach','outreach','cold email people search'],
+  ['Outreach','#outreach','outreach','cold email people search action mode gmail drafts send'],
   ['Auto Apply','#auto-apply','apply','application job'],
   ['Task history','#history','history','activity running paused results'],
   ['Contacts','#network','network','my network tracker follow-ups'],
@@ -46,7 +45,6 @@ const destinations=[
 function commandMenu(config) {
   let recent=[];
   const pages=destinations.slice();
-  if(actionEnabled(config))pages.splice(2,0,['Action Mode','#outreach/action','outreach','agent gmail draft goal']);
   const input=el('input',{type:'search',placeholder:'Find a page, action or recent task…','aria-label':'Find a page or action',autocomplete:'off'});
   const list=el('nav',{'aria-label':'Matching destinations'});
   const dialog=el('dialog',{class:'quick-switch','aria-label':'Go to'},el('div',{},glyph('search'),input,

@@ -1,4 +1,3 @@
-import { actionEditor } from './action-mode.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
@@ -397,8 +396,15 @@ async function route() {
       content=await jobSearchPage(ctx);
     }
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
-    else if(name==='outreach' && id==='action')content=actionEditor(ctx);
-    else if(product==='outreach' || name==='onboarding')content=await outreachPage(ctx);
+    else if(product==='outreach' || name==='onboarding'){
+      // Old bookmarks enter the same composer. Never restore sending from a URL.
+      const legacy=name==='outreach' && id==='action';
+      if(legacy){
+        const url=new URL(location.href);url.hash='outreach';
+        history.replaceState({outreachDraftFor:ctx.owner},'',url);
+      }
+      content=await outreachPage(ctx,{initialAction:legacy || history.state?.outreachDraftFor===ctx.owner});
+    }
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;

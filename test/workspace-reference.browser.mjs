@@ -16,6 +16,7 @@ const outreach = { id: '12000000-0000-4000-8000-000000000002',
   goal: 'Meet a climate researcher', status: 'completed' };
 const fixture = {
   '/api/workspace/config': { enabled: true, plannerEnabled: true, outreachPreparationEnabled: true,
+    goalEmailEnabled: true, outreachDraftsEnabled: true,
     capabilities: { job_search: { status: 'Integrated' }, auto_fill: { status: 'Integrated' } } },
   '/api/auth/config': { accountsEnabled: true },
   '/api/me': { account: { email: 'member@example.test' } },
@@ -103,7 +104,15 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     near(history.width, Math.min(540, card.width), 'Desktop recent work width');
     near(history.x + history.width / 2, card.x + card.width / 2, 'Recent work is centered');
     assert.equal(await editor.getByRole('checkbox').count(), 0);
-    assert.equal(await editor.getByLabel('Task outcome').inputValue(), 'draft');
+    const outcomes = editor.getByRole('group', { name: 'Task outcome' });
+    const review = outcomes.getByRole('radio', { name: 'Review first', exact: true });
+    assert.ok(await review.isChecked());
+    assert.equal(await review.inputValue(), 'draft');
+    assert.equal(await outcomes.getByRole('radio', { name: 'Find people', exact: true }).inputValue(), 'people');
+    assert.equal(await outcomes.getByRole('radio', { name: 'Gmail drafts', exact: true }).inputValue(), 'gmail');
+    assert.equal(await outcomes.getByRole('radio').count(), 3);
+    assert.equal(await editor.locator('textarea').count(), 1);
+    assert.equal(await main.locator('a[href="#outreach/action"]').count(), 0);
     assert.equal(await main.locator('.active-task-strip').count(), 0);
     if (!mobile) assert.ok(bottom(card) <= height, 'The entire composer fits above the fold');
   }

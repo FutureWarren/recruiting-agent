@@ -250,6 +250,7 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   const {page,requests}=await fixture(t,{
     dispatch:({path})=>path==='/api/extension-beta/state'
       ?{json:{status:'Connected',releaseId,agentReady:true,browserReady:true,goalBrowserReady:grant,authorizedTabs:{linkedin:1,browser:grant?1:0}}}
+      :path==='/api/workspace/tasks'?{json:{tasks:[]}}
       :{json:{task:{id,kind:'web_goal',status:'paused_browser'}}},
     extension:message=>message.type==='orbit-installed-ping'
       ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1},
@@ -257,14 +258,15 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   });
   await page.evaluate(async({releaseId,id})=>{
     const {browserConnection}=await import('/app/browser-connection.js');
-    const {actionEditor}=await import('/app/action-mode.js');
+    const {outreachPage}=await import('/app/tasks.js');
     const ctx=window.testContext;
     Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,storeExtensionId:null,releaseId,goalEmailEnabled:true,outreachDraftsEnabled:true});
-    document.getElementById('root').append(actionEditor(ctx),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
+    document.getElementById('root').append(await outreachPage(ctx,{initialAction:true}),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
   },{releaseId,id});
   const resume=page.getByRole('button',{name:'Continue this task'});
   const start=page.getByRole('button',{name:'Start draft task'});
-  await page.locator('#action-goal').fill('Save three drafts');
+  assert.ok(await page.getByRole('radio',{name:'Gmail drafts',exact:true}).isChecked());
+  await page.locator('#outreach-goal').fill('Save three drafts');
   await page.getByLabel('Maximum recipients').fill('3');
   await page.getByText('Outreach extension update required',{exact:true}).waitFor();
   await page.locator('form.action-editor').getByText(/chrome:\/\/extensions/).waitFor();
@@ -276,7 +278,7 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   await page.getByText('Action Mode needs a browser tab',{exact:true}).waitFor();
   assert.equal(await start.isDisabled(),false);
   assert.equal(await resume.isVisible(),false);
-  assert.equal(await page.locator('#action-goal').inputValue(),'Save three drafts');
+  assert.equal(await page.locator('#outreach-goal').inputValue(),'Save three drafts');
   grant=true;
   await page.getByRole('button',{name:'Refresh connection'}).click();
   await resume.waitFor();

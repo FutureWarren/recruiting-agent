@@ -1,6 +1,6 @@
 import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
-import { actionEnabled, migrateActionEditor, actionReview, actionResults, hasReview } from './action-mode.js';
+import { goalControls, actionReview, actionResults, hasReview } from './action-mode.js';
 import { releaseAccepted } from './release-compat.js';
 import { outreachConnection } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
@@ -96,7 +96,7 @@ function signedFields(plan) {
   return {...fields,requestedAction:plan.requestedAction,targetCount:plan.targetCount};
 }
 
-export async function outreachPage(ctx) {
+export async function outreachPage(ctx,{initialAction=false}={}) {
   const {owner,config,profile,signal}=ctx;
   const activity=recentActivity(ctx,{label:'Recent outreach',title:'Pick up where you left off',compact:true,
     matches:task=>!task.kind || ['web_people_search','web_goal'].includes(task.kind),empty:'Your first people search will appear here.'});
@@ -109,7 +109,11 @@ export async function outreachPage(ctx) {
   const savedApplication=readApplicationHandoff(owner);
   // Old #home and #cold-email submissions can each have a retry receipt.
   const legacy=readEditor(oldKey), pending=readEditor(key);
-  const actionDraft=migrateActionEditor(owner);
+  const delivery=goalControls(ctx,persist=>{
+    if(!isDelivery() || signal.aborted)return;
+    renderForm();
+    if(persist)rememberEditor();
+  });
   const savedEditor=readComposer(editorKey);
   const editor=savedEditor?.unified?null:savedEditor;
   const restored=editor || pending || legacy;
@@ -119,23 +123,39 @@ export async function outreachPage(ctx) {
     ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature,requestedAction:sameGoal.requestedAction,targetCount:sameGoal.targetCount}
     : null;
   let needsPlan=Boolean(sameGoal?.needsPlan);
-  const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:500,rows:3,
+  const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:delivery?8000:500,rows:3,
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
   const keywords=input(sameGoal?.query || (!restored?savedApplication?.query:'') || '',{maxlength:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
   const planPreview=el('p',{class:'muted',role:'status'});
-  const prepare=el('select',{'aria-label':'Task outcome','aria-describedby':'outreach-cost'},
-    el('option',{value:'people'},'Find people only'),el('option',{value:'draft'},'Prepare a draft'));
-  const willPrepare=()=>prepare.value==='draft';
   const cost=el('p',{id:'outreach-cost','aria-live':'polite'});
-  // The outcome control changes only the original preparation choice.
+  const assurance=el('p',{class:'native-task-assurance'});
   const canPrepare=Boolean(config.outreachPreparationEnabled && (config.plannerEnabled || plan));
-  prepare.value=canPrepare && (restored ? Boolean(restored.prepareOutreach) : !savedApplication)?'draft':'people';
+  let searchText=initialGoal;
+  const resumeDraft=delivery && initialAction && !handoff && !reusedGoal;
+  let outcome=resumeDraft?'gmail':canPrepare && (restored ? Boolean(restored.prepareOutreach) : !savedApplication)?'draft':'people';
+  const willPrepare=()=>outcome==='draft';
+  const isDelivery=()=>Boolean(delivery && outcome!=='people' && !willPrepare());
+  const modes=[['people','Find people']];
+  if(canPrepare)modes.push(['draft','Review first']);
+  if(delivery){
+    modes.push(['gmail','Gmail drafts']);
+    if(config.goalEmailSendEnabled===true)modes.push(['send','Send emails']);
+    if(config.goalAgentEnabled===true)modes.push(['research','Browser task']);
+  }
+  const outcomes=el('div',{class:'outreach-outcomes',role:'group','aria-label':'Task outcome',hidden:modes.length<2});
+  const radios=modes.map(([value,label])=>{
+    const radio=input(value,{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>choose(value)});
+    outcomes.append(el('label',{},radio,el('span',{},label)));
+    return radio;
+  });
+  const tooLong=()=>goal.value.trim().length>500;
+  const lengthNote=el('p',{class:'task-inline-error',role:'status'});
   const savedHint=el('small',{role:'status'});
   const background=!profile?.name || !profile?.goal?link('Add your background →','#profile'):null;
   const queryHint=el('small',{'aria-hidden':'true'});
   const form=el('form',{class:'native-task-editor'},
-    el('div',{class:'native-task-part'},el('div',{class:'composer-heading'},el('label',{for:goal.id},'Your task'),background,savedHint),goal));
+    el('div',{class:'native-task-part'},el('div',{class:'composer-heading'},el('label',{for:goal.id},'Your task'),outcomes),goal,lengthNote));
   const settings=el('div',{class:'native-task-settings'});
   const queryDetails=config.plannerEnabled
     ? el('details',{class:'search-terms'},el('summary',{},'Review details',queryHint),field('Search terms',keywords),
@@ -146,27 +166,28 @@ export async function outreachPage(ctx) {
   const submit=el('button',{class:'primary',type:'submit'},submitLabel,el('span',{'aria-hidden':'true'},'→'));
   const saveGoal=action('Save as quick pick',async()=>{
     const value=goal.value.trim();
-    if(!value || !goal.reportValidity())return;
+    if(!value || tooLong() || !goal.reportValidity())return;
     await saveWorkspaceGoal(ctx,value);
     if(!signal.aborted)refreshPicks();
   },true);
   let submitting=false, suggesting=false, revision=0, reminderOpen=false;
   // A handoff or reused goal must never silently inherit another task’s files.
   let selected=(!reusedGoal && !handoff && sameGoal?.documentIds) || [];
-  const files=taskDocuments({signal,initialIds:selected,onChange(){
-    if(signal.aborted)return;
+  const searchFiles=taskDocuments({signal,initialIds:selected,onChange(){
+    if(signal.aborted || isDelivery())return;
     renderForm();
     if(JSON.stringify(selected)===JSON.stringify(files.ids))return;
     selected=files.ids;
     preflight.replaceChildren();
     rememberEditor();
   }});
+  let files=searchFiles;
   const reminderKey='outreach-profile-reminder';
   async function offerProfileReminder(){
     const state=readFirstRun(ctx,reminderKey);
     if(state.dismissed || !(state.firstDraft || activity.tasks.some(task=>task.confirmedDraftCount>0)))return true;
     if(reminderOpen)return false;
-    reminderOpen=true;
+    reminderOpen=true;renderForm();
     try{
       const [account,resume]=await Promise.all([api('/api/workspace/application-profile',{signal}),api('/api/profile/resume',{signal})]);
       if(signal.aborted)return false;
@@ -185,29 +206,41 @@ export async function outreachPage(ctx) {
         document.body.append(dialog);dialog.showModal();
       });
     }catch{return !signal.aborted;}
-    finally{reminderOpen=false;}
+    finally{reminderOpen=false;renderForm();}
   }
   function renderForm() {
-    prepare.disabled=submitting || !config.outreachPreparationEnabled || (!config.plannerEnabled && !plan);
-    if(!submitting && prepare.disabled)prepare.value='people';
+    if(!config.plannerEnabled && !plan && willPrepare())outcome='people';
+    const usingGoal=isDelivery();
+    const locked=submitting || suggesting || reminderOpen || files.busy;
+    const current=usingGoal?delivery.render(submitting):null;
+    for(const radio of radios){
+      radio.checked=radio.value===outcome;
+      radio.disabled=locked || (radio.value==='draft' && !config.plannerEnabled && !plan);
+    }
+    form.classList.toggle('action-editor',usingGoal);
     const description=willPrepare()
       ? '3 credits per new email address · 5 per confirmed Gmail draft'
-      : 'Search for people without looking up emails or preparing drafts.';
+      : 'Search without looking up emails or preparing drafts.';
     if(cost.textContent!==description)cost.textContent=description;
+    assurance.textContent=current?.assurance || (willPrepare()?'Review one match before saving a draft. Nothing is sent.':'You can pause or stop your search at any time.');
     if(background)background.hidden=Boolean(goal.value.trim());
-    settings.hidden=config.plannerEnabled && !goal.value.trim() && !keywords.value.trim() && !needsPlan;
+    settings.hidden=usingGoal || (config.plannerEnabled && !goal.value.trim() && !keywords.value.trim() && !needsPlan);
+    keywords.disabled=usingGoal;
+    pendingNotice.hidden=usingGoal;
     form.setAttribute('aria-busy',String(submitting));
-    submitLabel.textContent=submitting?'Starting task…':willPrepare()?'Start task':'Find people';
+    submitLabel.textContent=submitting?'Starting task…':current?.label || (willPrepare()?'Start task':'Find people');
     if(willPrepare() && !submitting)submit.setAttribute('aria-label','Start task · Find a match and draft an email');
     else submit.removeAttribute('aria-label');
     queryHint.textContent=suggesting?'Checking…':needsPlan?'Review needed':plan?'Suggested':keywords.value.trim()?'Custom':'Automatic';
-    files.setDisabled(submitting);
+    files.setDisabled(submitting || reminderOpen);
     for(const control of [useJob,...choices.querySelectorAll('button:not(.write-own-task)'),...picks.querySelectorAll('button')]){
-      if(control)control.disabled=submitting || suggesting || files.busy;
+      if(control)control.disabled=locked;
     }
-    saveGoal.disabled=submitting || suggesting || !goal.value.trim();
-    submit.disabled=saveGoal.disabled || !files.ready;
-    goal.readOnly=keywords.readOnly=submitting;
+    lengthNote.textContent=!usingGoal && tooLong()?'Shorten your search to 500 characters or choose Gmail drafts for longer instructions.':'';
+    saveGoal.disabled=locked || !goal.value.trim() || tooLong();
+    saveGoal.title=tooLong()?'Quick picks can have up to 500 characters.':'';
+    submit.disabled=locked || !goal.value.trim() || !files.ready || (usingGoal?current.disabled:tooLong());
+    goal.readOnly=keywords.readOnly=submitting || reminderOpen;
     keywordNotice.hidden=!keywords.value.trim() || Boolean(plan);
     keywordNotice.textContent=keywordNotice.hidden?'':needsPlan?'Suggest terms again or edit the keywords for a manual search.':
       'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Suggest terms from goal” to check for matches.':'Review each profile on LinkedIn.');
@@ -217,7 +250,8 @@ export async function outreachPage(ctx) {
   }
   function rememberEditor() {
     try{
-      writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
+      if(isDelivery())delivery.persist();
+      else writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
         ...(plan?signedFields(plan):needsPlan?{needsPlan:true}:{})});
       savedHint.textContent=goal.value.trim()?'Saved on this device':'';
       return true;
@@ -239,12 +273,16 @@ export async function outreachPage(ctx) {
     renderForm();rememberEditor();
   }
   for(const control of [goal,keywords])control.addEventListener('input',()=>{
+    if(isDelivery()){
+      delivery.setText(goal.value);renderForm();rememberEditor();return;
+    }
+    searchText=goal.value;
     if(control===goal && (plan || needsPlan))keywords.value='';
     revision++;plan=null;needsPlan=false;renderForm();rememberEditor();
   });
-  prepare.addEventListener('change',()=>{renderForm();rememberEditor();});
+
   if(config.plannerEnabled)queryDetails.append(action('Suggest terms from goal',async()=>{
-    if(submitting || suggesting || !goal.reportValidity())return;
+    if(isDelivery() || submitting || suggesting || tooLong() || !goal.reportValidity())return;
     suggesting=true;renderForm();
     try{await preparePlan(goal.value.trim());}
     catch(error){if(!signal.aborted)problem.textContent=error.message;}
@@ -253,10 +291,14 @@ export async function outreachPage(ctx) {
   // Replacing a task is different from editing its wording. Never carry
   // private documents or a previous signed search into the replacement.
   function replaceGoal(value,query='',fromJob=false){
-    if(submitting || suggesting || files.busy || signal.aborted)return;
-    revision++;plan=null;needsPlan=false;
-    goal.value=value;keywords.value=query;
-    if(fromJob)prepare.value='people';
+    if(submitting || suggesting || reminderOpen || files.busy || signal.aborted)return;
+    if(fromJob)choose('people');
+    if(isDelivery())delivery.setText(value);
+    else {
+      revision++;plan=null;needsPlan=false;
+      searchText=value;keywords.value=query;
+    }
+    goal.value=value;
     picks.open=false;
     problem.replaceChildren();preflight.replaceChildren();
     files.clearSelection();
@@ -270,8 +312,8 @@ export async function outreachPage(ctx) {
       el('button',{type:'button',disabled:submitting || suggesting || files.busy,onclick:()=>replaceGoal(value)},value)));
   }
   refreshPicks();
-  files.options.append(picks);
-  if(canPrepare)files.options.append(el('span',{class:'outcome-choice'},prepare));
+  files.options.append(picks,savedHint);
+  if(background)files.options.append(background);
   if(canPrepare)files.element.append(cost);
   queryDetails.append(link('Email preferences →','#profile'),link('Profile résumé →','#profile/resume'));
   settings.append(queryDetails,keywordNotice);
@@ -282,10 +324,57 @@ export async function outreachPage(ctx) {
   const preflight=el('div',{class:'task-pending-note',role:'status'});
   const createAnyway=el('button',{type:'submit',class:'secondary'},'Create task anyway');
   form.addEventListener('input',()=>preflight.replaceChildren());
+  if(initialAction && !delivery)problem.textContent='Gmail drafts are unavailable. You can still search for people.';
   if(pending?.requestId || legacy?.requestId || editor?.requestId)pendingNotice.append(
     'A previous request may already have started. ',link('Check task history','#history'),' before trying again.');
   // Keep the primary action first so Return never opts into queuing without Chrome.
   form.append(files.element,settings,pendingNotice,problem,el('div',{class:'native-task-actions'},saveGoal,submit),preflight);
+  // Swap only the controls for the chosen result. The prompt and form stay
+  // mounted. Carry text to an empty editor, never a file, signature or consent.
+  // A pre-existing draft in the other workflow may be unrelated. Restore it
+  // on the first switch, even if this editor originally opened blank.
+  let sharedPrompt=searchText===delivery?.text || !(resumeDraft?searchText:delivery?.text);
+  function choose(next,initial=false){
+    if(!initial && (submitting || suggesting || reminderOpen || files.busy || signal.aborted)){
+      renderForm();return;
+    }
+    const wasDelivery=isDelivery();
+    outcome=next;
+    const active=isDelivery();
+    if(delivery)delivery.activate(active?next:null);
+    if(wasDelivery!==active || initial){
+      const previousText=goal.value;
+      if(active){
+        if(!initial && sharedPrompt && !delivery.files.ids.length && !delivery.hasRequest)delivery.setText(previousText);
+        goal.value=delivery.text;
+      }else{
+        if(!initial && sharedPrompt && !searchFiles.ids.length && !keywords.value && !pending && !legacy && !editor?.requestId)searchText=previousText;
+        goal.value=searchText;
+      }
+      if(!initial)sharedPrompt=goal.value===previousText;
+      const nextFiles=active?delivery.files:searchFiles;
+      if(files!==nextFiles){
+        files.element.replaceWith(nextFiles.element);
+        files=nextFiles;
+        files.options.prepend(picks,savedHint);
+        if(background)files.options.append(background);
+      }
+      if(delivery){
+        if(active)problem.before(delivery.warning);
+        else delivery.warning.remove();
+      }
+      picks.open=false;
+      savedHint.textContent='';
+      files.recheck();
+      if(!initial && !sharedPrompt)announce('Restored your saved task. Switch back to continue editing the previous one.');
+    }
+    if(!initial){
+      problem.replaceChildren();preflight.replaceChildren();
+      history.replaceState({...history.state,outreachDraftFor:active?owner:null},'');
+      rememberEditor();
+    }
+    renderForm();
+  }
   goal.addEventListener('keydown',event=>{
     if(event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing){
       event.preventDefault();form.requestSubmit();
@@ -293,8 +382,19 @@ export async function outreachPage(ctx) {
   });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(submit.disabled || reminderOpen)return;
-    if(!await offerProfileReminder() || signal.aborted || submit.disabled)return;
+    if(signal.aborted || submit.disabled || reminderOpen || submitting || !form.reportValidity())return;
+    if(isDelivery()){
+      problem.replaceChildren();
+      submitting=true;renderForm();
+      try{await delivery.start();}
+      catch(error){
+        if(signal.aborted)return;
+        problem.append(error.message+' ',/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
+          error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
+      }finally{delivery.resetConsent();submitting=false;renderForm();}
+      return;
+    }
+    if(tooLong() || !await offerProfileReminder() || signal.aborted || isDelivery() || submit.disabled)return;
     const value=goal.value.trim();
     problem.replaceChildren();pendingNotice.replaceChildren();preflight.replaceChildren();
     submitting=true;renderForm();
@@ -374,7 +474,7 @@ export async function outreachPage(ctx) {
     el('button',{type:'button',class:'write-own-task',onclick:()=>{if(!submitting)goal.focus();}},'Write my own'));
   const useJob=savedApplication && restored?.goal && restored.goal!==savedApplication.goal
     ?action('Use this job in my search',()=>replaceGoal(savedApplication.goal,savedApplication.query,true),true):null;
-  renderForm();
+  choose(outcome,true);
   if(reusedGoal || handoff) {
     if(rememberEditor()){
       sessionStorage.removeItem(reuseKey);
@@ -388,10 +488,8 @@ export async function outreachPage(ctx) {
       el('p',{id:'outreach-audience-help'},'Start with an example, or describe your goal in your own words.')),
     savedApplication?el('aside',{class:'application-context'},muted('Saved in Orbit for Chrome · '+savedApplication.query),
       useJob):null,
-    (actionDraft?.goal || savedEditor?.unified) && actionEnabled(config)?link('Return to your Action Mode draft','#outreach/action'):null,
-    choices,form,el('div',{class:'composer-foot'},el('p',{class:'native-task-assurance'},canPrepare?'You review drafts before saving. Nothing is sent automatically.':'You can pause or stop your search at any time.'),
+    choices,form,el('div',{class:'composer-foot'},assurance,
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
-      actionEnabled(config)?link('Action Mode ↗','#outreach/action','action-entry'):null,
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach'))),activity.section);
 }
 
