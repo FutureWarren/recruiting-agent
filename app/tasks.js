@@ -1086,6 +1086,9 @@ export async function taskView(ctx, id, verifiedTask=null) {
         if(hasReview(task))info.append(actionReview(task,(body,row)=>change('decide',row,body)));
       }
       const controls=el('div',{class:'actions'});
+      if(task.kind==='web_people_search' && task.status==='paused_attention' && task.errorCode?.startsWith('RESEARCH_')){
+        controls.append(link('Edit search criteria',task.firstResearch?'#setup/outreach':'#outreach','secondary'));
+      }
       if(firstResult) {
         if(matches)info.append(muted('LinkedIn education lists '+task.firstResearch.school+' for the verified match. Review the profile before drafting an email.'));
         else {

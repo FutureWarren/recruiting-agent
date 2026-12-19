@@ -490,3 +490,16 @@ test('Outreach can start 25 drafts without enabling other browser tasks or sendi
   await page.getByText(/Receipt unavailable/).waitFor();
   assert.deepEqual(writes.map(w=>[w.path,w.body.emailDelivery]),[[goals,{mode:'draft',targetCount:25}]]);
 });
+
+test('missing education evidence gives research a distinct resumable status',async t=>{
+  const task={id,kind:'web_people_search',stage:'research_incomplete',status:'paused_attention',
+    errorCode:'RESEARCH_EDUCATION_UNAVAILABLE',firstResearch:{school:'NYU',industry:'Banking'},
+    goal:'Find one alum',people:[],targetCount:1}
+  const {open,writes}=await workspace(t,flags,({path,reply})=>path===tasks+'/'+id?reply({task}):undefined)
+  const page=await open('task/'+id)
+  await page.getByRole('heading',{name:'Research incomplete',exact:true}).waitFor()
+  await page.getByText(/could not read their education/).waitFor()
+  assert.equal(await button(page,'Resume').isVisible(),true)
+  assert.equal(await page.getByRole('link',{name:'Edit search criteria'}).getAttribute('href'),'#setup/outreach')
+  assert.equal(writes.length,0)
+})
