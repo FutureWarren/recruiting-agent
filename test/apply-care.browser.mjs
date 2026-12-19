@@ -116,3 +116,39 @@ test('a text PDF can be reviewed from an existing profile without losing an unsa
   assert.equal(await page.locator('[name=email]').inputValue(),'lee@example.test');
   assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume']);
 });
+
+test('Apply shows one next step, preserves setup progress and never treats it as a live Chrome grant',async t=>{
+  const {page,writes,base}=await fixture(t);
+  await page.goto(base+'/app/#auto-apply');
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  const surface=page.getByRole('region',{name:'Apply with Orbit'});
+  const primary=surface.locator('.primary');
+  await primary.waitFor();
+  assert.equal(await primary.innerText(),'Set up Auto Apply');
+  const progress=state=>page.evaluate(value=>{
+    localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify(value));
+    window.dispatchEvent(new Event('orbit:apply-guide'));
+  },state);
+  await progress({step:1,completed:false});
+  assert.equal(await primary.innerText(),'Continue setup');
+  await progress({completed:true});
+  assert.equal(await primary.innerText(),'Try practice application');
+  assert.equal(await primary.getAttribute('href'),'#demo-application');
+  await progress({completed:true});
+  const review=surface.getByRole('button',{name:'Review setup',exact:true});
+  assert.equal(await review.count(),1);
+  assert.equal(await review.getAttribute('aria-describedby'),'apply-alternative');
+  assert.equal(await review.locator('#apply-alternative').count(),1);
+  assert.equal(await surface.getByRole('link',{name:'Your profile',exact:true}).getAttribute('href'),'#profile/application');
+  assert.equal(await surface.getByText(/Chrome is connected/i).count(),0);
+  await page.reload();
+  await primary.waitFor();
+  assert.equal(await primary.innerText(),'Try practice application');
+  await page.setViewportSize({width:320,height:700});
+  for(const control of await surface.locator('a,button').all()){
+    const box=await control.boundingBox();
+    assert.ok(box.height>=44 && box.x>=0 && box.x+box.width<=320);
+  }
+  assert.equal(await page.getByRole('link',{name:'Search employer job boards'}).count(),0);
+  assert.deepEqual(writes,[]);
+});
