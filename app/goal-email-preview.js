@@ -5,7 +5,8 @@ export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,prior,n
   if(!value||value.length>8000)throw Error('Enter a goal of up to 8,000 characters.')
   if(!['draft','send','research'].includes(mode))throw Error('Choose an email delivery mode.')
   if(mode==='send'&&!sendEnabled)throw Error('Automatic sending is not enabled.')
-  if(mode!=='research'&&(!Number.isInteger(count)||count<1||count>20))throw Error('Choose between 1 and 20 recipients.')
+  const limit=mode==='draft'?25:20
+  if(mode!=='research'&&(!Number.isInteger(count)||count<1||count>limit))throw Error('Choose between 1 and '+limit+' recipients.')
   const selection=mode==='research'?undefined:{mode,targetCount:count}
   const same=prior?.goal===value&&prior.requestId&&JSON.stringify(prior.emailDelivery)===JSON.stringify(selection)
   return {goal:value,requestId:same?prior.requestId:newId(),...(selection?{emailDelivery:selection}:{})}
@@ -13,10 +14,12 @@ export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,prior,n
 
 export function confirmedGoalEmailCount(receipts,mode) {
   const id=value=>typeof value==='string'&&value.trim().length>0&&value.length<=200;
-  const unique=new Set();
+  const unique=new Set(), messages=new Set();
   for(const row of Array.isArray(receipts)?receipts:[]) {
     if(!id(row?.messageId)||!id(row?.threadId))continue;
-    if(mode==='draft'&&row.status==='draft_saved'&&id(row.draftId))unique.add(row.draftId);
+    if(mode==='draft'&&row.status==='draft_saved'&&id(row.draftId)&&!messages.has(row.messageId)&&!unique.has(row.draftId)){
+      unique.add(row.draftId);messages.add(row.messageId);
+    }
     else if(mode==='send'&&row.status==='sent')unique.add(row.messageId);
   }
   return unique.size;

@@ -14,12 +14,14 @@ test('retry reuses a request ID only for unchanged goal and authority',()=>{
 test('send is gated independently of Gmail permissions; research does not acquire email authority',()=>{
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send'}),/not enabled/)
   assert.deepEqual(buildGoalEmailRequest({...opts,mode:'send',sendEnabled:true}).emailDelivery,{mode:'send',targetCount:3})
-  assert.throws(()=>buildGoalEmailRequest({...opts,count:21}),/1 and 20/)
+  assert.equal(buildGoalEmailRequest({...opts,count:25}).emailDelivery.targetCount,25)
+  assert.throws(()=>buildGoalEmailRequest({...opts,count:26}),/1 and 25/)
+  assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send',sendEnabled:true,count:21}),/1 and 20/)
   assert.equal(buildGoalEmailRequest({...opts,mode:'research'}).emailDelivery,undefined)
 })
 
 test('public progress counts verified unique receipts of the requested type only',()=>{
   const valid={status:'draft_saved',draftId:'d',messageId:'m',threadId:'t'}
-  assert.equal(confirmedGoalEmailCount([valid,valid,{...valid,draftId:''},{status:'draft_saved'}],'draft'),1)
+  assert.equal(confirmedGoalEmailCount([valid,valid,{...valid,draftId:"another"},{...valid,draftId:''},{status:'draft_saved'}],'draft'),1)
   assert.equal(confirmedGoalEmailCount([valid,{status:'sent',messageId:'s',threadId:'t'}],'send'),1)
 })

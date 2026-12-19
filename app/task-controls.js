@@ -1,3 +1,4 @@
+import { confirmedGoalEmailCount } from './goal-email-preview.js';
 import { api } from './api.js';
 import { el, link, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
@@ -15,6 +16,11 @@ const personCount=task=>{
   return Number.isSafeInteger(count) && count>=0 ? count : null;
 };
 const progressText=task=>{
+  const email=task.goalContract?.emailDelivery;
+  if(email){
+    const confirmed=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
+    return confirmed+' / '+email.targetCount+(email.mode==='draft'?' Gmail drafts confirmed':' emails sent');
+  }
   const count=personCount(task);
   return count===null ? 'Progress unavailable' : count+' '+(count===1?'person':'people')+' found';
 };
@@ -32,7 +38,7 @@ export function watchActiveTasks(signal,nav,host) {
   function show(tasks){
     if(signal.aborted || document.hidden)return;
     activeCount=tasks.length;
-    const signature=JSON.stringify(tasks.map(task=>[task.id,task.goal,task.status,task.kind,personCount(task)]));
+    const signature=JSON.stringify(tasks.map(task=>[task.id,task.goal,task.status,task.kind,progressText(task)]));
     if(signature===lastSignature)return;
     lastSignature=signature;
     nav.hidden=!tasks.length;

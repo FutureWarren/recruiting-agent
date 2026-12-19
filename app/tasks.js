@@ -87,7 +87,7 @@ export async function outreachPage(ctx) {
     el('option',{value:'send',disabled:!config.goalEmailSendEnabled},'Send emails'),
     el('option',{value:'research'},'Research / other browser action'));
   if(['draft','send','research'].includes(sameGoal?.delivery))delivery.value=sameGoal.delivery;
-  const target=input(String(sameGoal?.targetCount || 1),{type:'number',min:1,max:20,step:1,'aria-label':'Maximum recipients'});
+  const target=input(String(sameGoal?.targetCount || ''),{type:'number',required:true,min:1,max:25,step:1,'aria-label':'Number of recipients'});
   const targetField=field('Number of recipients',target);
   const previewFields=el('div',{class:'outreach-option'},field('Email delivery',delivery),targetField,
     muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. ' + (config.goalEmailSendEnabled ? 'For send tasks, the intermediate draft is free; 5 outreach credits are charged only after a confirmed send.' : 'Automatic sending is not enabled in this preview.') + ' A newly obtained email costs 3 credits; a confirmed draft-only delivery costs 5 credits.'));
@@ -136,6 +136,8 @@ export async function outreachPage(ctx) {
     const preview=config.goalEmailEnabled&&unified.checked;
     previewFields.hidden=!preview;
     delivery.disabled=target.disabled=submitting||!preview;
+    target.max=delivery.value==='draft'?'25':'20';
+    target.disabled=target.disabled||delivery.value==='research';
     targetField.hidden=delivery.value==='research';
     goal.maxLength=preview?8000:500;
     queryDetails.hidden=preview;legacyOption.hidden=preview;
@@ -537,7 +539,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const path = taskBase + '/' + id;
   const container = el('div',{class:'outreach-task'});
   const chrome=taskControls(ctx,id,(...args)=>render(...args));
-  let timer,refreshing=false,currentVersion,currentStatus,preparing;
+  let timer,refreshing=false,currentVersion,currentStatus,preparing,goalTask=false,renderGeneration=0;
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
   let checkingBrowser=false, lastBrowserCheck=0;
   async function checkBrowser(){
@@ -550,6 +552,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const connected=data.status==='Connected';
       if(ctx.config.releaseId && connected && !releaseAccepted(ctx.config,data.releaseId)){
         browserStatus.textContent='Update Orbit and reconnect Chrome to continue this saved task.';
+        return;
+      }
+      if(goalTask){
+        browserStatus.textContent=!connected?'Connect Chrome to continue this task.':
+          data.goalBrowserReady&&data.agentReady!==false?'Chrome has an authorized goal tab. Choose Resume to continue.':
+          'In the Orbit extension, authorize the page for goal tasks.';
         return;
       }
       const ready=connected && data.browserReady===true && data.authorizedTabs?.linkedin>0 && data.agentReady!==false;
@@ -567,7 +575,15 @@ export async function taskView(ctx, id, verifiedTask=null) {
     if(!ctx.signal.aborted && !timer && !refreshing && (preparing || !['completed','stopped','failed'].includes(currentStatus)))
       timer=setTimeout(poll,2500);
   }
+  function appendControls(task,controls){
+    for (const [verb,label,states] of [
+      ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
+    ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{},signal:ctx.signal}); await render(updated);},true));
+    controls.append(chrome.stopButton);
+  }
   const render = async (task,payload=null) => {
+    const generation=++renderGeneration;
+    goalTask=task.kind==='web_goal';
     if(ctx.signal.aborted)return;
     ctx.rememberTask?.(task);
     if(task.kind==='web_job_search'){
@@ -610,7 +626,13 @@ export async function taskView(ctx, id, verifiedTask=null) {
           el('p',{},proposal?.url||''),proposal?.action?.value?el('p',{},proposal.action.value):null,
           el('div',{class:'actions'},action('Reject',()=>decide('reject'),true),task.goalContract?.permission==='send_authorized'?action('Approve',()=>decide('approve')):null)));
       }
-      if(task.status==='paused_browser')progress.append(el('p',{},'Connect Chrome and authorize the tab you want Orbit to use.'),browserStatus);
+      const controls=el('div',{class:'actions'});
+      progress.append(controls);
+      if(task.status==='paused_browser'){
+        progress.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
+        const site=state.needsAuthorization?.requiredOrigin;
+        progress.append(el('p',{},'Open '+(site||'the page you want Orbit to use')+' in Chrome. In the Orbit extension, choose “Authorize this page for goal tasks”, then resume here.'),browserStatus);
+      }
       const list=el('section',{class:'native-people','aria-label':email?'Email receipts':'Agent progress'},el('h2',{},email?'Email results':'Agent progress'));
       if(email){
         const {drafts=[]}=await api(path+'/outreach',{signal:ctx.signal}).catch(()=>({drafts:[]}));
@@ -629,7 +651,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
         el('ol',{},...state.plan.map(step=>el('li',{},step.title+' · '+step.status)))));
       if(state.history?.length)list.append(el('section',{class:'card'},el('h3',{},'Recent activity'),
         ...state.history.slice(-10).map(item=>muted(item.summary))));
-      if(ctx.signal.aborted)return;
+      if(ctx.signal.aborted||generation!==renderGeneration)return;
+      appendControls(task,controls);
       chrome.update(task,payload,list);
       container.replaceChildren(chrome.toolbar,progress,list,chrome.consolePanel,chrome.footer,platformGuide(task.id,'outreach',2));
       schedulePoll();return;
@@ -669,10 +692,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
         if(!ctx.signal.aborted)await render((await api(path,{signal:ctx.signal})).task);
       },true));
     }
-    for (const [verb,label,states] of [
-      ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
-    ]) if(states.includes(task.status)) controls.append(action(label,async()=>{const { task:updated }=await api(path+'/'+verb,{method:'POST',body:{}}); await render(updated);},true));
-    controls.append(chrome.stopButton);
+    appendControls(task,controls);
     if(['paused_browser','paused_attention'].includes(task.status)) info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome'));
     if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
     if(controls.childElementCount)info.append(controls);
