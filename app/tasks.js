@@ -85,14 +85,15 @@ export async function outreachPage(ctx) {
   const delivery=el('select',{'aria-label':'Email delivery'},
     el('option',{value:'draft'},'Save Gmail drafts'),
     el('option',{value:'send',disabled:!config.goalEmailSendEnabled},'Send emails'),
-    el('option',{value:'research'},'Research / other browser action'));
-  if(['draft','send','research'].includes(sameGoal?.delivery))delivery.value=sameGoal.delivery;
+    config.goalAgentEnabled?el('option',{value:'research'},'Research / other browser action'):null);
+  if(sameGoal?.delivery==='research'&&config.goalAgentEnabled)delivery.value='research';
   const target=input(String(sameGoal?.targetCount || ''),{type:'number',required:true,min:1,max:25,step:1,'aria-label':'Number of recipients'});
   const targetField=field('Number of recipients',target);
   const previewFields=el('div',{class:'outreach-option'},field('Email delivery',delivery),targetField,
-    muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. ' + (config.goalEmailSendEnabled ? 'For send tasks, the intermediate draft is free; 5 outreach credits are charged only after a confirmed send.' : 'Automatic sending is not enabled in this preview.') + ' A newly obtained email costs 3 credits; a confirmed draft-only delivery costs 5 credits.'));
+    el('p',{},'Open LinkedIn or a company page in Chrome and select “Authorize this page for goal tasks” in Orbit. If the button is missing, ',el('a',{href:'/app/assets/orbit-apply-preview.zip',download:'Orbit.zip'},'download the updated extension'),', reload it and reconnect.'),
+    muted('Orbit independently searches and selects people. Only verified Gmail receipts count as completed; draft mode never sends. ' + (config.goalEmailSendEnabled ? 'For send tasks, the intermediate draft is free; 5 outreach credits are charged only after a confirmed send.' : 'Automatic sending is off for Action Mode.') + ' A newly obtained email costs 3 credits; a confirmed draft-only delivery costs 5 credits.'));
   if(config.goalEmailEnabled)settings.append(el('div',{class:'outreach-option'},
-    el('label',{class:'check'},unified,'Use Action Mode + Cold Email (preview)'),previewFields));
+    el('label',{class:'check'},unified,'Use Action Mode for personalized outreach'),previewFields));
 
   const queryDetails=el('details',{class:'search-terms'},el('summary',{},'LinkedIn search terms'),field('Search terms',keywords),
     muted(config.plannerEnabled?'Use suggested terms to verify profiles against your goal, or enter keywords to review people yourself. Searches run in your authorized LinkedIn tab.'
@@ -260,7 +261,7 @@ export async function outreachPage(ctx) {
       restored?.goal && restored.goal!==savedApplication.goal?action('Use this job in my search',()=>{
         goal.value=savedApplication.goal;keywords.value=savedApplication.query;plan=null;prepare.checked=false;rememberEditor();renderForm();goal.focus();
       },true):null):null,
-    choices,form,el('p',{class:'native-task-assurance'},config.goalEmailEnabled?'Standard Outreach requests review. The preview uses the delivery and count you select.':'You’ll review outreach before Orbit creates a Gmail draft.'),
+    choices,form,el('p',{class:'native-task-assurance'},config.goalEmailEnabled?'Standard Outreach requests review. Action Mode uses the delivery and count you select.':'You’ll review outreach before Orbit creates a Gmail draft.'),
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')),activity);
 }

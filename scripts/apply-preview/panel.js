@@ -29,7 +29,7 @@ async function refresh(){
     let linkedIn=false;
     try{linkedIn=new URL(tab?.url||tab?.pendingUrl).origin==='https://www.linkedin.com';}catch{}
     selectedTab=tab;
-    const eligible=s.goalEligible===true&&tab?.url?.startsWith('https://')&&!tab.pendingUrl;
+    const eligible=!s.applicationHere&&s.goalEligible===true&&tab?.url?.startsWith('https://')&&!tab.pendingUrl;
     panel.hidden=!linkedIn && s.paired && !eligible && !s.goalSelected;
     goal.hidden=consent.hidden=!eligible||!s.connected||s.goalSelectedHere;
     if(!goal.hidden)consent.textContent='Allow Orbit to read and act within your task permissions on '+new URL(tab.url).origin+' in this tab. Other sites require separate authorization.';
