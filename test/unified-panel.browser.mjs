@@ -10,7 +10,6 @@ import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
-const origin='https://web-first-preview-staging.up.railway.app';
 const extension='iklepcigjgjccemdfajanmnkpogbnmma';
 const root=process.env.ORBIT_APPLY_STORE_ROOT;
 if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined staging extension.');
@@ -18,6 +17,16 @@ if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined stagin
 test('isolated providers: the real unified extension executes research, returns evidence and restores the completed task',async t=>{
   const server=await serve();t.after(server.close);
   const dir=resolve(root);
+  const release=JSON.parse(await readFile(resolve(dir,'orbit-release.json'),'utf8'));
+  const {workspaceOrigin:origin,releaseId}=release;
+  const relayHost={
+    'https://web-first-preview-staging.up.railway.app':'web-first-relay-staging.up.railway.app',
+    'https://web-acceptance-api-staging.up.railway.app':'web-acceptance-relay-staging.up.railway.app',
+  }[origin];
+  assert.ok(relayHost && ['0.10.0-rc.1','0.10.1'].includes(releaseId),'Unknown staging package');
+  assert.equal(release.apiOrigin,origin);
+  assert.equal(release.relayOrigin,'wss://'+relayHost);
+  const accountCheck=releaseId==='0.10.1';
   const accountToken='fixture.'+Buffer.from(JSON.stringify({sub:'panel-member'})).toString('base64url')+'.fixture';
   const id='c498deab-361a-4c7b-aba2-35003cc3de52';
   const task={id,kind:'web_people_search',goal:'Research Example University alumni',status:'paused_browser',people:[],updatedAt:'2026-12-03T12:00:00.000Z'};
@@ -31,7 +40,6 @@ test('isolated providers: the real unified extension executes research, returns 
   const pin=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
   let authenticatedWorkspace=false,hadPanelSession=false,claimed=false,relayConnected=false,linkedinReady=false,searchResult,resumeCount=0;
   let connection;
-  const releaseId='0.10.0-rc.1';
   const capabilities={nativeProfileSync:1,unifiedWorkspace:1};
   const profileUrl='https://www.linkedin.com/in/jordan-fixture/';
   const sendMessage=value=>{
@@ -57,7 +65,7 @@ test('isolated providers: the real unified extension executes research, returns 
       task.updatedAt='2026-12-03T12:00:02.000Z';
     }
   };
-  const hosts=[hostname,'web-first-relay-staging.up.railway.app','www.linkedin.com','jobs.lever.co'];
+  const hosts=[hostname,relayHost,'www.linkedin.com','jobs.lever.co'];
   const offer='a'.repeat(43),deviceToken='b'.repeat(43),extensionToken='c'.repeat(43);
   const posting='https://jobs.lever.co/example/'+id;
   const fixture=createServer({key,cert},async(req,res)=>{
@@ -81,6 +89,10 @@ test('isolated providers: the real unified extension executes research, returns 
       return reply({deviceToken,extensionToken,expiresAt:Date.now()+300000,relayUrl:'wss://'+hosts[1]+'/extension'});
     }
     if(path==='/api/extension-beta/pulse' && req.headers.authorization==='Bearer '+deviceToken)return reply({});
+    if(path==='/api/workspace/application-profile' && accountCheck &&
+        req.method==='GET' && req.headers.authorization==='Bearer '+deviceToken){
+      return reply({accountId:'panel-member',version:1,profile:{}});
+    }
     if(path==='/fixture-sign-in'){
       res.setHeader('set-cookie','member_session=isolated-qa; Path=/; HttpOnly; Secure; SameSite=Strict');
       return reply({ok:true});
@@ -160,7 +172,7 @@ test('isolated providers: the real unified extension executes research, returns 
   await site.getByRole('link',{name:'Review your browser connection'}).click();
   await site.getByRole('button',{name:'Connect extension',exact:true}).click();
   await site.getByRole('button',{name:'Refresh connection'}).click();
-  await site.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
+  await site.getByText(accountCheck?'Chrome connected':'A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
   assert.equal(claimed,true);
   await site.getByRole('link',{name:'Return to this task'}).click();
   const panel=await context.newPage();
