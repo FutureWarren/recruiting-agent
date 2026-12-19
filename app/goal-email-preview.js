@@ -1,15 +1,16 @@
 // The explicit product selection is the authority. A saved request token is
 // reusable only for the identical original goal, mode and recipient count.
-export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,prior,newId}) {
+export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,sendConsent=false,prior,newId}) {
   const value=goal.trim()
   if(!value||value.length>8000)throw Error('Enter a goal of up to 8,000 characters.')
   if(!['draft','send','research'].includes(mode))throw Error('Choose an email delivery mode.')
   if(mode==='send'&&!sendEnabled)throw Error('Automatic sending is not enabled.')
   const limit=mode==='draft'?25:20
   if(mode!=='research'&&(!Number.isInteger(count)||count<1||count>limit))throw Error('Choose between 1 and '+limit+' recipients.')
+  if(mode==='send'&&sendConsent!==true)throw Error('Authorize automatic sending for this task first.')
   const selection=mode==='research'?undefined:{mode,targetCount:count}
   const same=prior?.goal===value&&prior.requestId&&JSON.stringify(prior.emailDelivery)===JSON.stringify(selection)
-  return {goal:value,requestId:same?prior.requestId:newId(),...(selection?{emailDelivery:selection}:{})}
+  return {goal:value,requestId:same?prior.requestId:newId(),...(selection?{emailDelivery:selection}:{}),...(mode==='send'?{sendConsent:true}:{})}
 }
 
 export function confirmedGoalEmailCount(receipts,mode) {

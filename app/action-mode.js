@@ -111,9 +111,10 @@ export function actionEditor(ctx){
     problem.replaceChildren();
     try{
       const body=buildGoalEmailRequest({goal:goal.value,mode:delivery.value,count:target.valueAsNumber,
-        sendEnabled:config.goalEmailSendEnabled===true && consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
+        sendEnabled:config.goalEmailSendEnabled===true,sendConsent:consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
       busy=true;update();
-      pending=body;
+      // Retain retry identity, never authorization. Even a lost reply needs a fresh opt-in.
+      pending={goal:body.goal,requestId:body.requestId,emailDelivery:body.emailDelivery};
       persist();
       const {task}=await api(endpoint,{method:'POST',body});
       if(signal.aborted)return;

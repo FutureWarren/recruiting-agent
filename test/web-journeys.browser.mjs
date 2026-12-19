@@ -117,6 +117,9 @@ test('Send requires an explicit choice and fresh consent for the current goal, l
   assert.equal(await consent.isChecked(),false);
   assert.deepEqual(writes.map(w=>w.path),[goals]);
   assert.deepEqual(writes[0].body.emailDelivery,{mode:'send',targetCount:2});
+  assert.equal(writes[0].body.sendConsent,true);
+  assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(store=>
+    store.getItem('orbit.web.action-editor.journey')?.includes('sendConsent'))),false);
   await page.reload();
   assert.equal(await mode.inputValue(),'draft','A pending send cannot silently re-authorize another send.');
   await mode.selectOption('send');
