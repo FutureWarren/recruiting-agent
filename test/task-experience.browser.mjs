@@ -82,7 +82,7 @@ test('a failed list does not block composition and a missing task ID survives ta
   assert.equal(requests.length,1);
   await page.close();
   page=await open('outreach');
-  await page.locator('.task-pending-note').waitFor();
+  await page.getByText(/A previous request may already have started/).waitFor();
   assert.equal(await page.locator('#outreach-goal').inputValue(),goal);
   await page.getByRole('button',{name:'Find people'}).click();
   assert.equal(await page.getByRole('link',{name:'Review credits'}).getAttribute('href'),'#billing');
@@ -124,6 +124,159 @@ test('draft outage leaves task controls intact and a progress change keeps an op
   assert.equal(draftReads,2);
   assert.deepEqual(writes,[]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});
+
+test('Resume keeps reconciling the open task behind LinkedIn and stops after the confirmed result',async t=>{
+  const task={id,kind:'web_people_search',goal:'Find NYC alumni',status:'paused_browser',people:[]};
+  let resume,releaseOldRead,reads=0;
+  const pending=new Promise(resolve=>{resume=resolve;});
+  const oldRead=new Promise(resolve=>{releaseOldRead=resolve;});
+  const writes=[];
+  const open=await workspace(t,async({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id){
+      const snapshot={...task};
+      if(++reads===2)await oldRead;
+      return reply({task:snapshot});
+    }
+    if(path===base+'/'+id+'/outreach')return reply({drafts:[]});
+    if(path===base+'/'+id+'/resume'){
+      await pending;
+      task.status='queued';
+      return reply({task});
+    }
+    return reply({},404);
+  });
+  const page=await open('task/'+id);
+  const heading=name=>page.getByRole('heading',{name,exact:true}).waitFor();
+  await heading('Waiting for Chrome');
+  await page.clock.install();
+  // An already pending GET must not delay the first check after Resume.
+  const previous=page.waitForRequest('**/tasks/'+id);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await previous;
+  const post=page.waitForRequest('**/tasks/'+id+'/resume');
+  await page.getByRole('button',{name:'Resume',exact:true}).click();
+  await post;
+  // Chrome hides the workspace as the authorized LinkedIn tab takes focus.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  resume();
+  await heading('Queued');
+  task.status='running';
+  await page.clock.runFor(1100);
+  await heading('Searching');
+  releaseOldRead();
+  assert.equal(await page.locator('.run-live').isVisible(),false);
+  task.status='completed';
+  task.people=Array.from({length:10},(_,i)=>({name:'Person '+i,profileUrl:'https://www.linkedin.com/in/qa-'+i}));
+  await page.clock.runFor(11000);
+  await heading('Search finished');
+  await page.getByRole('button',{name:'See all'}).waitFor();
+  assert.equal(await page.locator('.run-figure').textContent(),'10');
+  assert.equal(await page.locator('.person-disclosure').count(),10);
+  const completedReads=reads;
+  await page.evaluate(()=>{
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.clock.runFor(31000);
+  assert.equal(reads,completedReads);
+  assert.deepEqual(writes,[base+'/'+id+'/resume']);
+});
+
+test('a delayed read cannot keep the live indicator on indefinitely',async t=>{
+  const task={id,kind:'web_people_search',goal:'Check delayed status',status:'running',people:[]};
+  let release,delay=false;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  const open=await workspace(t,async({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id){
+      if(delay)await blocked;
+      return reply({task});
+    }
+    return reply({},404);
+  });
+  const page=await open('task/'+id);
+  const live=page.locator('.run-live');
+  await live.waitFor();
+  await page.clock.install();
+  const stamp=page.locator('.task-context time');
+  const before=await stamp.getAttribute('datetime');
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.waitForFunction(old=>document.querySelector('.task-context time').dateTime!==old,before);
+  delay=true;
+  const reading=page.waitForRequest('**/tasks/'+id);
+  await page.clock.runFor(3000);
+  await reading;
+  await page.clock.runFor(12500);
+  assert.equal(await live.isVisible(),false);
+  release();
+  await live.waitFor();
+});
+
+test('the status check time follows successful reads, survives clock skew and never advances on an outage',async t=>{
+  const task={id,kind:'web_people_search',goal:'Check freshness',status:'running',people:[],
+    updatedAt:new Date(Date.now()-6*60*1000).toISOString()};
+  let offline=false;
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return offline?reply({},503):reply({task});
+  });
+  const page=await open('task/'+id);
+  const stamp=page.locator('.task-context time');
+  await page.getByRole('heading',{name:'Searching'}).waitFor();
+  await page.setViewportSize({width:320,height:740});
+  assert.match(await page.locator('.task-context').textContent(),/Checked/);
+  const before=await stamp.getAttribute('datetime');
+  assert.ok(Date.parse(before)-Date.parse(task.updatedAt)>300000);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  offline=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByText(/Showing the last known status/).waitFor({timeout:2000});
+  assert.equal(await stamp.getAttribute('datetime'),before);
+  assert.equal(await page.locator('.run-live').isVisible(),false);
+  offline=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.locator('.run-live').waitFor();
+  assert.ok(Date.parse(await stamp.getAttribute('datetime'))>Date.parse(before));
+});
+
+test('a failed terminal render is retried and unavailable local storage cannot block completion',async t=>{
+  const task={id,kind:'web_people_search',goal:'Recover this search',status:'running',people:[]};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  await page.getByRole('heading',{name:'Searching'}).waitFor();
+  await page.clock.install();
+  await page.evaluate(()=>{
+    const main=document.querySelector('.native-run-main');
+    main.replaceChildren=function(){
+      delete this.replaceChildren;
+      throw new Error('Temporary render failure');
+    };
+  });
+  task.status='completed';
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByText(/Orbit will retry automatically/).waitFor();
+  await page.getByRole('heading',{name:'Searching'}).waitFor();
+  await page.evaluate(()=>{
+    const get=Storage.prototype.getItem;
+    Storage.prototype.getItem=function(key){
+      if(key.startsWith('orbit.web.last-task.'))throw new DOMException('Storage unavailable','SecurityError');
+      return get.call(this,key);
+    };
+  });
+  await page.clock.runFor(5500);
+  await page.getByRole('heading',{name:'No profiles found'}).waitFor();
+  assert.equal(await page.locator('.task-sync').textContent(),'');
+  assert.equal(await page.locator('.run-live').isVisible(),false);
 });
 
 test('history filters loaded pages and retains a single row on overlapping cursors',async t=>{

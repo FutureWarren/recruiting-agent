@@ -1,4 +1,5 @@
 import { releaseAccepted } from './release-compat.js';
+import { outreachConnection } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { platformGuide } from './platform-guide.js';
 import { jobTask } from './jobs.js';
@@ -69,6 +70,16 @@ function readEditor(key) {
   } catch {return null;}
 }
 
+// Preserve the exact signed scope across drafts and receipt retries. Older
+// planners returned neither field. This composer cannot authorize invitations.
+function signedFields(plan) {
+  const fields={qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature};
+  if(plan.requestedAction===undefined && plan.targetCount===undefined)return fields;
+  if(!['people_research','email_outreach'].includes(plan.requestedAction) || plan.targetCount!==1)
+    throw Error('This search supports people research and email outreach. Change your goal and suggest terms again.');
+  return {...fields,requestedAction:plan.requestedAction,targetCount:plan.targetCount};
+}
+
 export async function outreachPage(ctx) {
   const {owner,config,profile,signal}=ctx;
   const activity=recentActivity(ctx,{label:'Recent outreach',title:'Recent outreach',
@@ -87,8 +98,9 @@ export async function outreachPage(ctx) {
   const initialGoal=reusedGoal || handoff || restored?.goal || savedApplication?.goal || '';
   const sameGoal=restored?.goal===initialGoal ? restored : null;
   let plan=sameGoal?.planSignature && Array.isArray(sameGoal.qualificationCriteria) && sameGoal.query
-    ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature}
+    ? {goal:initialGoal.trim(),query:sameGoal.query,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature,requestedAction:sameGoal.requestedAction,targetCount:sameGoal.targetCount}
     : null;
+  let needsPlan=Boolean(sameGoal?.needsPlan);
   const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:500,rows:3,
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
@@ -102,8 +114,9 @@ export async function outreachPage(ctx) {
   const settings=el('div',{class:'native-task-settings'});
   const queryDetails=config.plannerEnabled
     ? el('details',{class:'search-terms'},el('summary',{},'LinkedIn search terms'),field('Search terms',keywords),
-        muted('Use suggested terms to verify profiles against your goal. With custom terms, you review the matches yourself.'),planPreview)
+        muted('Suggest terms to check profiles against your goal.'),planPreview)
     : el('div',{class:'search-terms'},field('Search terms',keywords),planPreview);
+  const keywordNotice=el('p',{class:'muted',role:'status'});
   const submitLabel=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'submit'},submitLabel,el('span',{'aria-hidden':'true'},'→'));
   const saveGoal=action('Save goal',async()=>{
@@ -148,26 +161,32 @@ export async function outreachPage(ctx) {
     else submit.removeAttribute('aria-label');
     submit.disabled=saveGoal.disabled=submitting || !goal.value.trim();
     goal.readOnly=keywords.readOnly=submitting;
+    keywordNotice.hidden=!keywords.value.trim() || Boolean(plan);
+    keywordNotice.textContent=keywordNotice.hidden?'':needsPlan?'Suggest terms again or edit the keywords for a manual search.':
+      'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Suggest terms from goal” to check for matches.':'Review each profile on LinkedIn.');
     planPreview.textContent=plan?.qualificationCriteria.length
       ? 'Requested profile criteria · '+plan.qualificationCriteria.map(item=>item.value).join(' · ')
       : plan ? 'Add a role, employer, school or location to your goal to verify a match.' : '';
   }
   function rememberEditor() {
     writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:prepare.checked,
-      ...(plan?{qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature}:{})});
+      ...(plan?signedFields(plan):needsPlan?{needsPlan:true}:{})});
   }
   async function preparePlan(value) {
     const version=++revision;
     const data=await api('/api/workspace/plan',{method:'POST',body:{goal:value},signal});
+    if(data.requestedAction==='unsupported')throw Error(data.unsupportedReason || 'Choose a supported search goal.');
     if(!Array.isArray(data.qualificationCriteria) || !data.planSignature || !data.query)throw Error('This workspace needs the updated search planner.');
     if(version!==revision || goal.value.trim()!==value)throw Error('Your search changed. Suggest terms again.');
-    plan={goal:value,query:data.query,qualificationCriteria:data.qualificationCriteria,planSignature:data.planSignature};
+    plan={goal:value,query:data.query,...signedFields(data)};
+    needsPlan=false;
+    problem.replaceChildren();preflight.replaceChildren();
     keywords.value=plan.query;
     renderForm();rememberEditor();
   }
   for(const control of [goal,keywords])control.addEventListener('input',()=>{
-    if(control===goal && plan)keywords.value='';
-    revision++;plan=null;renderForm();rememberEditor();
+    if(control===goal && (plan || needsPlan))keywords.value='';
+    revision++;plan=null;needsPlan=false;renderForm();rememberEditor();
   });
   prepare.addEventListener('change',()=>{renderForm();rememberEditor();});
   if(config.plannerEnabled)queryDetails.append(action('Suggest terms from goal',async()=>{
@@ -189,16 +208,21 @@ export async function outreachPage(ctx) {
   const contextTools=el('div',{class:'composer-context'},
     link('+ Add résumé','#profile/resume'),picks,
     !profile?.name || !profile?.goal?link('Add your background →','#profile'):link('Review profile →','#profile'));
-  settings.append(queryDetails);
+  settings.append(queryDetails,keywordNotice);
+  if(needsPlan)queryDetails.open=true;
   if(canPrepare)settings.append(el('div',{class:'outreach-option'},
     el('label',{class:'check'},prepare,'Find an email and prepare outreach for one verified match'),
     el('p',{id:'outreach-cost'},'A newly obtained email costs 3 credits. A new draft costs 5 credits once Gmail confirms it.')));
 
   const problem=el('div',{class:'task-inline-error',role:'alert'});
   const pendingNotice=el('div',{class:'task-pending-note',role:'status'});
+  const preflight=el('div',{class:'task-pending-note',role:'status'});
+  const createAnyway=el('button',{type:'submit',class:'secondary'},'Create task anyway');
+  form.addEventListener('input',()=>preflight.replaceChildren());
   if(pending?.requestId || legacy?.requestId || editor?.requestId)pendingNotice.append(
     'A previous request may already have started. ',link('Check task history','#history'),' before trying again.');
-  form.append(contextTools,settings,pendingNotice,problem,el('div',{class:'native-task-actions'},saveGoal,submit));
+  // Keep the primary action first so Return never opts into queuing without Chrome.
+  form.append(contextTools,settings,pendingNotice,problem,el('div',{class:'native-task-actions'},saveGoal,submit),preflight);
   goal.addEventListener('keydown',event=>{
     if(event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing){
       event.preventDefault();form.requestSubmit();
@@ -209,9 +233,10 @@ export async function outreachPage(ctx) {
     if(submit.disabled || reminderOpen)return;
     if(!await offerProfileReminder() || signal.aborted || submit.disabled)return;
     const value=goal.value.trim();
-    problem.replaceChildren();pendingNotice.replaceChildren();
+    problem.replaceChildren();pendingNotice.replaceChildren();preflight.replaceChildren();
     submitting=true;renderForm();
     try {
+      if(needsPlan){queryDetails.open=true;throw Error('Review your search terms before starting.');}
       if(!keywords.value.trim() && config.plannerEnabled) {
         try {await preparePlan(value);}
         catch(error){queryDetails.open=true;keywords.focus();throw Error('Enter LinkedIn search terms to continue. '+error.message);}
@@ -228,13 +253,37 @@ export async function outreachPage(ctx) {
       // Reuse the same request ID if the server accepted a request but the browser missed the response.
       const previous=[readEditor(key),readEditor(oldKey),readComposer(editorKey)].find(item=>item?.requestId && item.goal===value &&
         item.query===query && item.planSignature===planned?.planSignature && Boolean(item.prepareOutreach)===prepare.checked);
+      // Retrieving a previously submitted receipt must still work offline from
+      // Chrome. New searches need a fresh account and LinkedIn readiness check.
+      if(!previous && config.extensionId && (config.releaseId || config.minimumReleaseId || config.storeExtensionId)){
+        submitLabel.textContent='Checking Chrome…';
+        const connection=await outreachConnection(ctx);
+        if(signal.aborted)return;
+        const canQueue=connection.compatible && !connection.active &&
+          !['unknown','expired','mismatch'].includes(connection.local);
+        if(!connection.ready && !(canQueue && event.submitter===createAnyway)){
+          preflight.append(connection.message+' ',link('Review Chrome setup','#settings/outreach/chrome'));
+          if(canQueue)preflight.append(el('div',{class:'actions'},
+            el('span',{},'You can still create a task. It may wait for Chrome.'),createAnyway));
+          return;
+        }
+        submitLabel.textContent='Starting task…';
+      }
       const body={goal:value,query,requestId:previous?.requestId || crypto.randomUUID(),
-        ...(prepare.checked?{prepareOutreach:true}:{}),...(planned?{qualificationCriteria:planned.qualificationCriteria,planSignature:planned.planSignature}:{})};
+        ...(prepare.checked?{prepareOutreach:true}:{}),...(planned?signedFields(planned):{})};
       sessionStorage.setItem(key,JSON.stringify(body));
       // The account-scoped composer already stores this text and plan. Keep
       // the same receipt with it across a browser restart until acknowledged.
       writeComposer(editorKey,body);
-      const {task}=await api(taskBase,{method:'POST',body});
+      const {task}=await api(taskBase,{method:'POST',body}).catch(error=>{
+        // A rejected plan has no receipt. Keep ambiguous network failures and
+        // other 409s retryable with their original idempotency key.
+        if(!signal.aborted && planned && error.status===409 && /^The plan changed\b/i.test(error.message)){
+          for(const k of [key,oldKey])if(readEditor(k)?.requestId===body.requestId)sessionStorage.removeItem(k);
+          plan=null;needsPlan=true;queryDetails.open=true;rememberEditor();
+        }
+        throw error;
+      });
       if(signal.aborted)return;
       if(!validTaskId(task?.id))throw Error('Orbit didn’t confirm the task. Check history before retrying.');
       balanceChanged();
@@ -758,12 +807,37 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const refresh=action('Refresh status',()=>poll(true),true);
   chrome.toolbar.prepend(title,refresh);
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
-  let current,version,timer,refreshing=false,changing=false,failures=0;
-  let checkingBrowser=false,lastBrowserCheck=0;
+  let current,version,timer,readController,changing=false,failures=0;
+  let checkingBrowser=false,checkAgain=false,lastBrowserCheck=0;
+  const needsLinkedInGrant=()=>current.kind==='web_people_search' && current.status==='paused_browser' &&
+    ctx.config.extensionId && (ctx.config.releaseId || ctx.config.minimumReleaseId || ctx.config.storeExtensionId);
   async function checkBrowser(){
-    if(checkingBrowser || document.hidden || !browserStatus.isConnected || !ctx.config.extensionId)return;
+    if(ctx.signal.aborted || document.hidden || !browserStatus.isConnected || !ctx.config.extensionId)return;
+    if(checkingBrowser){checkAgain=true;return;}
+    const outreach=needsLinkedInGrant();
+    function showConnection(message,ready=false){
+      if(ctx.signal.aborted || !browserStatus.isConnected || checkAgain)return;
+      browserStatus.textContent=message;
+      if(!outreach || current.status!=='paused_browser')return;
+      // Paused is still the server state. This cue never submits a resume.
+      const heading=main.querySelector('.task-progress > h1');
+      const label=ready?'Ready to resume':statusText(current);
+      const resume=main.querySelector('[data-resume]');
+      const settings=main.querySelector('.task-reconnect');
+      if(resume)resume.className=ready?'primary':'secondary';
+      settings?.classList.toggle('primary',!ready);
+      if(heading && heading.textContent!==label){
+        heading.textContent=label;
+        document.title=label+' · Orbit';
+      }
+    }
     checkingBrowser=true;lastBrowserCheck=Date.now();
     try{
+      if(outreach){
+        const connection=await outreachConnection(ctx);
+        showConnection(connection.message+(connection.ready?' Choose Resume to continue.':''),connection.ready);
+        return;
+      }
       const data=await api('/api/extension-beta/state',{signal:ctx.signal});
       if(ctx.signal.aborted || !browserStatus.isConnected)return;
       const apply=container.dataset.product==='auto-apply';
@@ -781,16 +855,36 @@ export async function taskView(ctx, id, verifiedTask=null) {
         data.agentReady===false?'Chrome is connected to your account. The browser agent isn’t ready yet. Check the connection before resuming.':
         data.browserReady===true && data.authorizedTabs?.linkedin>0?'LinkedIn authorized for this account. Choose Resume to continue.':
         'Chrome is connected to your account. Open Orbit on your signed-in LinkedIn tab and choose “Use this LinkedIn tab”.';
-    }catch{if(!ctx.signal.aborted)browserStatus.textContent='Chrome status is unavailable. Review your connection to check again.';}
-    finally{checkingBrowser=false;}
+    }catch{showConnection('Chrome status is unavailable. Review your connection to check again.');}
+    finally{
+      checkingBrowser=false;
+      if(checkAgain){checkAgain=false;void checkBrowser();}
+    }
   }
 
   // Receipt counts can change without updating the task's own timestamp.
   const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
     task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
     task.confirmedDraftCount,task.people,task.withheldProfiles]);
+  const checked=el('time',{});
+  const freshnessMs=15000;
+  let lastCheck=0,freshnessTimer,revision=0,manualRefreshPending=false;
+  function markChecked(){
+    // The service clock can differ from this device. Show when this tab read
+    // the status and keep the service's own event timestamp in the console.
+    const now=new Date();
+    lastCheck=now.getTime();
+    // Expire the live indicator even if the next network read hangs.
+    clearTimeout(freshnessTimer);
+    freshnessTimer=setTimeout(indicateActivity,freshnessMs);
+    checked.dateTime=now.toISOString();
+    checked.textContent=now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    failures=0;
+    sync.replaceChildren();
+  }
   function indicateActivity(){
-    const fresh=!ctx.signal.aborted && !document.hidden && navigator.onLine && !failures;
+    const age=Date.now()-lastCheck;
+    const fresh=!ctx.signal.aborted && !document.hidden && navigator.onLine && !failures && age>=0 && age<freshnessMs;
     const running=fresh && current.status==='running';
     results.live.hidden=!running;
     const state=running?'working':current.status==='failed'?'error':
@@ -798,45 +892,81 @@ export async function taskView(ctx, id, verifiedTask=null) {
       current.confirmedDraftCount>0?'success':'waiting';
     if(orb.getAttribute('state')!==state)orb.setAttribute('state',state);
   }
-  function schedule(){
+  function schedule(soon=false){
     clearTimeout(timer);
     indicateActivity();
-    if(ctx.signal.aborted || document.hidden || !navigator.onLine || refreshing || !needsRefresh(current))return;
-    const interval=current.referralPreparationStatus==='awaiting_approval' && !current.approvedDraftCount?5000:2500;
-    timer=setTimeout(()=>poll(),Math.min(30000,interval*2**Math.min(failures,4)));
+    if(ctx.signal.aborted || !navigator.onLine || readController || changing)return;
+    if(manualRefreshPending){
+      manualRefreshPending=false;
+      void poll(true);
+      return;
+    }
+    if(!needsRefresh(current))return;
+    // Chrome can put the workspace behind the LinkedIn tab during Resume.
+    // Keep a slower read of the open task while the worker can make progress.
+    if(document.hidden && current.status?.startsWith('paused_'))return;
+    const interval=document.hidden?10000:
+      current.referralPreparationStatus==='awaiting_approval' && !current.approvedDraftCount?5000:2500;
+    timer=setTimeout(()=>poll(),soon?500:Math.min(30000,interval*2**Math.min(failures,4)));
   }
   async function poll(force=false){
-    if(ctx.signal.aborted || document.hidden || !container.isConnected || refreshing || changing || (!force && !needsRefresh(current)))return;
-    refreshing=true;
-    const start=version;
+    if(ctx.signal.aborted || (!force && !needsRefresh(current)))return;
+    if(!navigator.onLine){
+      sync.textContent='Offline · Showing the last known status.';
+      indicateActivity();
+      return;
+    }
+    if(readController || changing){
+      if(force)manualRefreshPending=true;
+      return;
+    }
+    if(!container.isConnected){schedule();return;}
+    clearTimeout(timer);
+    readController=new AbortController();
+    indicateActivity();
+    const start=revision;
     if(Date.now()-lastBrowserCheck>9000 || force)void checkBrowser();
     try{
-      const payload=await api(path,{signal:ctx.signal});
-      if(ctx.signal.aborted || chrome.isInteracting() || changing || start!==version)return;
+      const payload=await api(path,{signal:AbortSignal.any([ctx.signal,readController.signal])});
+      if(ctx.signal.aborted || chrome.isInteracting() || changing || start!==revision)return;
       if(payload.task?.id!==id)throw Error();
-      failures=0;sync.replaceChildren();
       const changed=payload.task.status!==current.status || preparingOutreach(payload.task)!==preparingOutreach(current);
       if(versionOf(payload.task)!==version || force)render(payload.task,payload);
+      else markChecked();
       if(changed)window.dispatchEvent(new Event('orbit:task-progress'));
     }catch{
-      if(ctx.signal.aborted || start!==version)return;
+      if(ctx.signal.aborted || start!==revision)return;
       failures++;
-      sync.textContent=needsRefresh(current)?'Showing the last known status. Orbit will check again when connected.':'Couldn’t refresh this task. Check your connection and retry.';
-    }finally{refreshing=false;schedule();}
+      sync.textContent=needsRefresh(current)?'Showing the last known status. Orbit will retry automatically.':'Couldn’t refresh this task. Check your connection and retry.';
+    }finally{readController=null;schedule();}
   }
-  function onVisibility(){
-    clearTimeout(timer);
-    if(document.hidden || !navigator.onLine){
-      indicateActivity();
-      if(!navigator.onLine && needsRefresh(current))sync.textContent='Offline · Showing the last known status.';
-    }else if(needsRefresh(current))void poll();
+  function reconcile(){
+    if(!navigator.onLine && needsRefresh(current))sync.textContent='Offline · Showing the last known status.';
+    if(document.hidden || !navigator.onLine)schedule();
+    else if(needsRefresh(current))void poll();
   }
 
   async function change(verb,controls){
     if(changing || chrome.isInteracting())return;
+    revision++;
+    // A prior status read cannot confirm this action. Don't let it hold
+    // the next check behind its entire timeout.
+    readController?.abort();
+    clearTimeout(timer);
     changing=true;controls.inert=true;chrome.toolbar.inert=true;
     controls.setAttribute('aria-busy','true');
     try{
+      // The server accepts a paired device even when no LinkedIn tab has
+      // been selected. Avoid queueing a run the relay would immediately refuse.
+      if(verb==='resume' && needsLinkedInGrant()){
+        const connection=await outreachConnection(ctx);
+        if(ctx.signal.aborted)return;
+        if(!connection.ready){
+          browserStatus.textContent=connection.message;
+          void checkBrowser();
+          return;
+        }
+      }
       const payload=await api(path+'/'+verb,{method:'POST',body:{}});
       if(ctx.signal.aborted)return;
       if(payload.task?.id!==id)throw Error('Orbit couldn’t confirm the change. Refresh the task status before trying again.');
@@ -849,28 +979,18 @@ export async function taskView(ctx, id, verifiedTask=null) {
           problem.append(link('Review your browser connection','#settings/'+id+'/chrome'));
       }
     }finally{
-      changing=false;controls.inert=false;chrome.toolbar.inert=false;controls.removeAttribute('aria-busy');schedule();
+      changing=false;controls.inert=false;chrome.toolbar.inert=false;controls.removeAttribute('aria-busy');
+      schedule(verb==='resume');
     }
   }
 
   function render(task,payload=null){
     if(ctx.signal.aborted)return;
     if(task?.id!==id)throw Error('Orbit couldn’t verify this task. Reopen it from Task history.');
-    if(current && (current.status!==task.status || current.outreachPreparation?.status!==task.outreachPreparation?.status ||
-      current.approvedDraftCount!==task.approvedDraftCount || current.confirmedDraftCount!==task.confirmedDraftCount))balanceChanged();
-    current=task;version=versionOf(task);failures=0;
-    sync.replaceChildren();problem.replaceChildren();
-    ctx.rememberTask?.(task);
+    const nextVersion=versionOf(task);
+    const refreshBalance=current && (current.status!==task.status || current.outreachPreparation?.status!==task.outreachPreparation?.status ||
+      current.approvedDraftCount!==task.approvedDraftCount || current.confirmedDraftCount!==task.confirmedDraftCount);
     const application=task.kind==='web_application' || task.kind==='web_job_search';
-    container.dataset.product=application?'auto-apply':'outreach';
-    container.dataset.orbitState=statusText(task);
-    const date=taskDate(task.updatedAt);
-    title.replaceChildren(productName(task));
-    if(date){
-      const updated=new Date(task.updatedAt);
-      if(updated.toDateString()===new Date().toDateString())date.textContent=updated.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-      title.append(' · Updated ',date);
-    }
     if(application){
       const view=jobTask(ctx,task,async()=>{
         const response=await api(path,{signal:ctx.signal});render(response.task,response);
@@ -925,9 +1045,22 @@ export async function taskView(ctx, id, verifiedTask=null) {
         if(criteria.length)summary.append(el('dt',{},'Criteria'),el('dd',{},criteria.join(' · ')));
         goal.append(summary);
       }
+      if(task.kind==='web_people_search' && task.status==='completed' && task.people?.length &&
+          Array.isArray(task.qualificationCriteria) && !task.qualificationCriteria.length && !task.firstResearch){
+        info.append(muted('No criteria were set. Review these profiles on LinkedIn before using them.'));
+        if(ctx.config.plannerEnabled && task.goal)info.append(action('Review search goal',()=>{
+          sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,task.goal);
+          deferFirstRun(ctx,'outreach');
+          location.hash='outreach';
+        },true));
+      }
       for(const [verb,label,states] of [
         ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
-      ])if(states.includes(task.status))controls.append(action(label,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser'));
+      ])if(states.includes(task.status)){
+        const button=action(label,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser');
+        if(verb==='resume')button.dataset.resume='';
+        controls.append(button);
+      }
       controls.append(chrome.stopButton);
       if(task.status==='paused_browser' && ctx.config.extensionId)info.append(browserStatus);
       if(['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED')
@@ -943,6 +1076,18 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));
     }
     if(container.isConnected)document.title=container.querySelector('h1').textContent+' · Orbit';
+    container.dataset.product=application?'auto-apply':'outreach';
+    container.dataset.orbitState=statusText(task);
+    title.replaceChildren(productName(task),' · Checked ',checked);
+    markChecked();
+    problem.replaceChildren();
+    // Only commit a terminal snapshot once the UI accepted it. Otherwise a
+    // render error would stop polling while the old status is still visible.
+    current=task;version=nextVersion;revision++;
+    try{ctx.rememberTask?.(task);}catch{
+      // Local storage is optional. The task is still available in history.
+    }
+    if(refreshBalance)balanceChanged();
     schedule();
     requestAnimationFrame(checkBrowser);
   }
@@ -950,9 +1095,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
   render(payload.task,payload);
   results.panel.addEventListener('orbit:draft-confirmed',()=>poll(true),{signal:ctx.signal});
   window.addEventListener('focus',checkBrowser,{signal:ctx.signal});
-  window.addEventListener('online',onVisibility,{signal:ctx.signal});
-  window.addEventListener('offline',onVisibility,{signal:ctx.signal});
-  document.addEventListener('visibilitychange',onVisibility,{signal:ctx.signal});
-  ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+  window.addEventListener('focus',reconcile,{signal:ctx.signal});
+  window.addEventListener('pageshow',reconcile,{signal:ctx.signal});
+  window.addEventListener('online',reconcile,{signal:ctx.signal});
+  window.addEventListener('offline',reconcile,{signal:ctx.signal});
+  document.addEventListener('visibilitychange',reconcile,{signal:ctx.signal});
+  ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(freshnessTimer);},{once:true});
   return container;
 }

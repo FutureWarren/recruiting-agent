@@ -116,3 +116,97 @@ test('footer and privacy links point at the account profile',async()=>{
     assert.ok(html.includes('href="/app/#profile"'),file);
   }
 });
+
+test('Outreach checks this Chrome profile and LinkedIn before creation, without a grant or resume side effect',async t=>{
+  const releaseId='0.10.1', id='7e07a305-4233-43f2-89a4-6041a04c25a1';
+  let installed=false, account=false, grant=false, agentReady=true, online=false, malformed=true;
+  const f=await fixture(t,{
+    dispatch:call=>{
+      if(call.path==='/api/extension-beta/state' && malformed)return {json:{}};
+      if(call.path==='/api/extension-beta/state')return {json:{status:online?'Connected':'Stopped',releaseId,agentReady,
+        browserReady:grant,authorizedTabs:{linkedin:grant?1:0}}};
+      if(call.method==='POST')return {json:{task:{id}}};
+      return {json:{tasks:[]}};
+    },
+    extension:message=>{
+      if(message.type==='orbit-installed-ping')return installed?{extensionId:storeExtensionId,installed,releaseId,
+        orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}:null;
+      assert.equal(message.type,'orbit-apply-readiness');
+      assert.equal(message.expectedAccountId,'owner');
+      return account?{checked:true,ready:false}:{error:'These are different Orbit accounts.'};
+    }
+  });
+  const {page,requests}=f;
+  await page.evaluate(async releaseId=>{
+    const {outreachPage}=await import('/app/tasks.js');
+    const {config}=window.testContext;
+    Object.assign(config,{releaseId,extensionId:config.storeExtensionId});
+    document.getElementById('root').append(await outreachPage(window.testContext));
+  },releaseId);
+  const goal=page.locator('#outreach-goal');
+  await goal.fill('Find scientists');
+  await page.getByLabel('Search terms',{exact:true}).fill('scientists');
+  const submit=page.getByRole('button',{name:'Find people'});
+  await submit.click();
+  await page.getByText(/Chrome status is unavailable/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
+  malformed=false;
+  await submit.click();
+  await page.getByRole('link',{name:'Review Chrome setup'}).waitFor();
+  await page.getByRole('button',{name:'Create task anyway'}).waitFor();
+  installed=online=grant=true;
+  await submit.click();
+  await page.getByText(/different Orbit account/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
+  account=true;grant=false;
+  await submit.click();
+  await page.getByText(/Use this LinkedIn tab/).waitFor();
+  grant=true;agentReady=false;
+  await submit.click();
+  await page.getByText(/browser agent is unavailable/).waitFor();
+  assert.equal(requests.filter(call=>call.method==='POST').length,0);
+  assert.equal(await goal.inputValue(),'Find scientists');
+  agentReady=true;
+  await submit.click();
+  await page.waitForURL(url=>url.hash==='#task/'+id);
+  assert.deepEqual(requests.filter(call=>call.method==='POST').map(call=>call.path),['/api/workspace/tasks']);
+});
+
+test('LinkedIn side panel distinguishes this tab from an existing grant and never switches automatically',async t=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../scripts/apply-preview/panel.js',import.meta.url),'utf8');
+  const {page}=await fixture(t,{dispatch:()=>({}),extension:()=>null});
+  await page.route('**/panel.js',route=>route.fulfill({contentType:'text/javascript',body:source}));
+  await page.route('**/staging-config.js',route=>route.fulfill({contentType:'text/javascript',body:'export const ORBIT_WORKSPACE_ORIGIN=location.origin;'}));
+  await page.evaluate(()=>{
+    document.getElementById('root').classList.add('popup-content');
+    const listener={addListener(){},removeListener(){}};
+    window.panelStatus={paired:false,connected:false,selected:false,selectedHere:false,state:'missing'};
+    window.commands=[];
+    Object.defineProperty(chrome,'tabs',{value:{query:async()=>[{url:'https://www.linkedin.com/feed/'}],onActivated:listener,onUpdated:listener}});
+    Object.defineProperty(chrome,'storage',{value:{onChanged:{...listener,addListener(fn){window.panelRefresh=fn;}}}});
+    chrome.runtime.getManifest=()=>({version:'0.10.1'});
+    chrome.runtime.sendMessage=async({type})=>{
+      if(type==='orbit-panel-status')return window.panelStatus;
+      window.commands.push(type);
+      return {};
+    };
+  });
+  await page.addScriptTag({type:'module',url:'/panel.js'});
+  await page.getByRole('heading',{name:'Outreach · LinkedIn'}).waitFor();
+  assert.ok((await page.getByRole('link',{name:'Connect Chrome'}).getAttribute('href')).endsWith('#settings/outreach/chrome'));
+  const update=patch=>page.evaluate(value=>{
+    Object.assign(window.panelStatus,value);
+    window.panelRefresh({selection:{}},'session');
+  },patch);
+  await update({paired:true,connected:true});
+  await page.getByRole('button',{name:'Use this LinkedIn tab'}).waitFor();
+  await update({state:'ready',selected:true,selectedHere:false});
+  await page.getByText('Another LinkedIn tab is authorized').waitFor();
+  await page.getByRole('button',{name:'Switch to this LinkedIn tab'}).waitFor();
+  await update({selectedHere:true});
+  await page.getByText('LinkedIn tab authorized',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:/this LinkedIn tab/}).count(),0);
+  await page.getByText(/choose Resume/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.commands),[]);
+});

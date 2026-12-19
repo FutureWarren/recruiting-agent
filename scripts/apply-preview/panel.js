@@ -18,6 +18,7 @@ function link(label,hash) {
 }
 const panel=node('section',null,'workspace-tab-controls workspace-browser-status');
 panel.setAttribute('aria-label','Browser connection');
+const heading=node('h2','Outreach · LinkedIn','workspace-context');
 const line=node('div',null,'workspace-line');
 const note=node('span','Checking connection…','workspace-state');
 note.setAttribute('role','status');
@@ -38,8 +39,8 @@ const actions=node('div',null,'workspace-line');
 actions.append(version,retry,disconnect);
 details.append(summary,actions);
 line.append(note,setup,open);
-panel.append(line,hint,authorize,application,release,error,details);
-for(const item of [setup,open,authorize,application,release,disconnect,hint,error])item.hidden=true;
+panel.append(heading,line,hint,authorize,application,release,error,details);
+for(const item of [heading,setup,open,authorize,application,release,disconnect,hint,error])item.hidden=true;
 document.querySelector('.popup-content').prepend(panel);
 const intro=document.querySelector('#apply-start p');
 if(intro)intro.textContent='Save your details. Review every form before you submit.';
@@ -81,6 +82,11 @@ async function refresh(){
       verification=linkedIn && /^\/(login|checkpoint|authwall|signup|uas|challenge)(\/|$)/i.test(url.pathname);
     }catch{}
     const online=s.paired && s.connected;
+    const otherTab=s.state==='ready' && !s.selectedHere;
+    heading.hidden=!linkedIn;
+    setup.hash=linkedIn?'settings/outreach/chrome':'settings/auto-apply/chrome';
+    authorize.textContent=otherTab?'Switch to this LinkedIn tab':'Use this LinkedIn tab';
+    authorize.classList.toggle('button-primary',!otherTab);
     setup.hidden=s.paired;
     open.hidden=!s.paired;
     disconnect.hidden=!s.paired;
@@ -88,18 +94,24 @@ async function refresh(){
     application.hidden=!online || !s.applicationHere || s.applicationSelectedHere;
     release.hidden=!s.paired || !s.selected;
     if(!s.paired){
-      present('idle','Account not linked');
+      present('idle','Account not linked',linkedIn?'Connect Chrome first. Then use this panel to authorize your LinkedIn tab.':'');
     }else if(!online){
       present('waiting','Reconnecting','Keep Chrome open. If this continues, check your network and reopen Orbit.');
       interval=2800;
     }else if(verification){
       present('waiting','LinkedIn needs attention','Finish signing in to LinkedIn before authorizing this tab.');
     }else if(!authorize.hidden){
-      present('online','Orbit connected','Allow Orbit to use this LinkedIn tab for research.');
+      if(otherTab)present('online','Another LinkedIn tab is authorized','Keep that tab open. Switching interrupts an active search. If your task is paused, return to Orbit and choose Resume.');
+      else present('online','Authorize LinkedIn','Allow Orbit to use this tab for Outreach. Keep it open during the search.');
     }else if(!application.hidden){
       present('online','Orbit connected','Choose this Lever posting for your Orbit task. You review and submit the form.');
-    }else if(s.applicationSelectedHere || (s.selectedHere && s.state==='ready')){
-      present('online',s.applicationSelectedHere?'Application tab authorized':'LinkedIn tab authorized');
+    }else if(s.applicationSelectedHere){
+      present('online','Application tab authorized');
+    }else if(s.state==='ready'){
+      present('online',s.selectedHere?'LinkedIn tab authorized':'Another LinkedIn tab is authorized',
+        'Keep the authorized tab open. If your task is paused, return to Orbit and choose Resume.');
+    }else if(s.state==='verification'){
+      present('waiting','Check LinkedIn','Finish verification on the selected tab and authorize it again.');
     }else{
       present('online','Orbit connected');
     }
@@ -142,7 +154,9 @@ disconnect.onclick=()=>act('stop');
 open.onclick=()=>act('return-to-workspace');
 retry.onclick=()=>{error.hidden=true;void refresh();};
 const update=(id,change,tab)=>{if(tab.active && (change.url || change.status==='complete'))void refresh();};
-const storage=(changes,area)=>{if(area==='local' && changes.grant)void refresh();};
+const storage=(changes,area)=>{
+  if((area==='local' && changes.grant) || (area==='session' && (changes.selection || changes.applicationTab)))void refresh();
+};
 chrome.tabs.onActivated.addListener(refresh);
 chrome.tabs.onUpdated.addListener(update);
 chrome.storage.onChanged.addListener(storage);

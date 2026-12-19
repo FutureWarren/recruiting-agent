@@ -144,7 +144,7 @@ test('isolated providers: the real unified extension executes research, returns 
   t.after(()=>{for(const socket of sockets)socket.destroy();fixture.closeAllConnections();fixture.close();});
   const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
     args:['--disable-extensions-except='+dir,'--load-extension='+dir,'--no-proxy-server',
-      '--host-resolver-rules='+hosts.map(host=>'MAP '+host+' 127.0.0.1:'+fixture.address().port).join(','),
+      '--host-resolver-rules='+hosts.map(host=>'MAP '+host+' 127.0.0.1:'+fixture.address().port).concat('MAP * ~NOTFOUND').join(','),
       '--ignore-certificate-errors-spki-list='+pin]});
   t.after(()=>context.close());
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker',{timeout:15000});
@@ -177,13 +177,29 @@ test('isolated providers: the real unified extension executes research, returns 
   const panelStatus=await panel.evaluate(()=>chrome.runtime.sendMessage({type:'orbit-panel-status'}));
   assert.equal(panelStatus?.paired,true,'The side-panel document must be allowed to ask about its own account connection.');
   assert.equal(panelStatus.connected,true);
+  await site.getByRole('button',{name:'Resume',exact:true}).click();
+  await site.locator('.task-browser-status').filter({hasText:'Use this LinkedIn tab'}).waitFor();
+  await site.waitForFunction(()=>!document.querySelector('[data-resume]').closest('.actions').inert);
+  assert.equal(resumeCount,0,'No new run while only the device is paired.');
   const target=await context.newPage();
   await target.goto('https://www.linkedin.com/feed/');
   await target.bringToFront();
   const select=cmd=>panel.evaluate(type=>chrome.runtime.sendMessage({type:'orbit-panel-'+type}),cmd);
   assert.equal((await select('authorize'))?.authorized,true);
   assert.equal((await select('status')).state,'ready');
+  await target.goto(profileUrl);
+  await target.goto('https://www.linkedin.com/feed/');
+  assert.equal((await select('status')).selectedHere,true,'Same-origin navigation must preserve the selected LinkedIn tab.');
+  const other=await context.newPage();
+  await other.goto('https://www.linkedin.com/feed/');
+  await other.bringToFront();
+  const existing=await select('status');
+  assert.equal(existing.state,'ready');
+  assert.equal(existing.selectedHere,false,'Another LinkedIn tab must not inherit this grant.');
+  await other.close();
   await site.bringToFront();
+  await site.getByRole('heading',{name:'Ready to resume'}).waitFor();
+  assert.equal(resumeCount,0,'Grant verification must never auto-resume.');
   await site.getByRole('button',{name:'Resume',exact:true}).click();
   await site.getByRole('heading',{name:'Search finished',exact:true}).waitFor({timeout:30000});
   await site.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();

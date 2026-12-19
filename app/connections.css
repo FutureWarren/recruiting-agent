@@ -202,3 +202,9 @@
 .orbit-chrome .chrome-revoke-warning p { margin:6px 0 10px; color:var(--ink-2); }
 .orbit-chrome .chrome-revoke-warning .actions button { margin-top:0; }
 .orbit-chrome .chrome-revoke-warning .actions button:last-child { color:var(--danger, #ac3342); }
+
+.orbit-chrome .chrome-toolbar-guide {
+  color:var(--ink); font-weight:600; font-size:14px;
+  margin:14px 0 4px; line-height:1.5;
+}
+.chrome-toolbar-guide span { color:var(--accent-ink); margin-right:6px; }

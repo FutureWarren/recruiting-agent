@@ -139,3 +139,48 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   assert.deepEqual(calls,writesAfterResearch);
   assert.deepEqual(unexpected,[]);
 });
+
+test('post-install onboarding respects a deferred setup across tabs and keeps explicit Getting started available',async t=>{
+  const server=await serve();
+  t.after(()=>server.close());
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const context=await browser.newContext();
+  context.setDefaultTimeout(6000);
+  const token='header.'+Buffer.from(JSON.stringify({sub:'install-user'})).toString('base64url')+'.fixture';
+  await context.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+  const writes=[];
+  await context.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    if(req.method()!=='GET')writes.push(path);
+    const reply=json=>route.fulfill({json});
+    if(path==='/api/workspace/config')return reply({enabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32)});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true});
+    if(path==='/api/me')return reply({account:{onboardingCompleted:false}});
+    if(path==='/api/workspace/profile')return reply({profile:{name:'',goal:'',preferences:'',savedGoals:[]},firstRunEligible:true});
+    if(path==='/api/workspace/application-profile')return reply({accountId:'install-user',profile:{}});
+    if(path==='/api/workspace/tasks')return reply({tasks:[]});
+    return reply({});
+  });
+  const installed=server.base+'/app/?orbitInstall=1#onboarding';
+  const page=await context.newPage();
+  await page.goto(installed);
+  await page.getByRole('button',{name:/Find people to email/}).click();
+  await page.getByLabel('Your name',{exact:true}).fill('Taylor');
+  await page.getByRole('button',{name:'Finish setup later'}).click();
+  await page.waitForURL(server.base+'/app/#outreach');
+  const tab=await context.newPage();
+  await tab.goto(installed);
+  await tab.waitForURL(server.base+'/app/#outreach');
+  await tab.reload();
+  await tab.locator('#outreach-goal').waitFor();
+  assert.equal(await tab.getByRole('dialog').count(),0);
+  await tab.goto(server.base+'/app/#onboarding');
+  await tab.getByRole('button',{name:/Find people to email/}).click();
+  assert.equal(await tab.getByLabel('Your name',{exact:true}).inputValue(),'Taylor','Previously saved answer was reused.');
+  await tab.getByRole('button',{name:'Continue',exact:true}).click();
+  await tab.getByLabel('Your university').waitFor();
+  assert.deepEqual(writes,[],'Deferring and reopening never pairs the browser or creates a task.');
+});

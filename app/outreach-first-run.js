@@ -175,9 +175,10 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
         if (!question) return start();
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }
         move(guided?firstUnknown(step+1):step+1);
-      },onBack:step>0 ? () => move(step-1) : undefined,onSkip:defer});
+      },onBack:step>0 ? () => move(step-1) : undefined,onSkip:defer,
+      skipLabel:guided?'Finish setup later':'Skip for now'});
     section.append(el('footer',{class:'alumni-custom'},
-      el('p',{},'No résumé needed. You can complete your profile later.'),
+      el('p',{},guided?'Your answers are saved here. Searches need Orbit for Chrome.':'No résumé needed. You can complete your profile later.'),
       el('button',{type:'button',class:'setup-skip',onclick:defer},'I have something specific in mind')));
     if(guided){
       host.classList.add('orbit-onboard-v2');

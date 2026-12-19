@@ -28,6 +28,7 @@
   padding: 12px 0; margin: 0 0 16px; border-bottom: 1px solid var(--line);
   font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
 }
+.workspace-browser-status .workspace-context { margin:0 0 8px; color:var(--ink); font-size:16px; font-weight:620; }
 .workspace-line { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
 .workspace-state { display:flex; align-items:center; gap:7px; margin-right:auto; font-weight: 560; }
 .workspace-state::before { content:''; width:7px; height:7px; background:var(--ink-3); border-radius:50%; }

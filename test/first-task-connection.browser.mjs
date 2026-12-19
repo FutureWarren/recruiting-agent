@@ -133,6 +133,11 @@ for(const product of ['auto-apply','outreach']){
       linkedin=true;await button('Refresh connection').click();
       await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
       await capture('connected');
+      linkedin=false; // Grant was lost after the last successful check.
+      await button('Continue this search').click();
+      await page.getByText(/Use this LinkedIn tab/).waitFor();
+      assert.equal(resumes,0);
+      linkedin=true;await button('Refresh connection').click();
       await button('Continue this search').click();
       await page.getByRole('heading',{name:'Searching',exact:true}).waitFor();
     }else{

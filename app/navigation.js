@@ -86,7 +86,7 @@ export function navigation(state,toggleInterviewDrawer) {
     item('Activity','#history','history'),item('Contacts','#network','network'),
     el('span',{class:'rail-label'},'Interview & more'),script,item('Recruiting tools','#tools','tools'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
-  credits.append(el('span',{'data-credits':''},String(state.account.credits?.remaining ?? '—')+' credits'));
+  credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':String(state.account.credits?.remaining ?? '—')+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':accountLabel(identity),title:identity},
     el('span',{class:'rail-avatar','aria-hidden':'true'},initialsFor(identity)),' ',el('span',{class:'rail-name','aria-hidden':'true'},identity));

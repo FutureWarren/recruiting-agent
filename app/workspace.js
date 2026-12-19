@@ -162,7 +162,16 @@ window.addEventListener('keydown',event=>{
   event.preventDefault();search.openSearch();
 });
 
-let balanceRequest;
+let balanceRequest,balanceRetry;
+const retryDelays=[1500,5000,15000];
+function retryBalance(current){
+  const attempt=current.balanceRetries || 0;
+  if(attempt>=retryDelays.length || document.hidden || !navigator.onLine)return;
+  current.balanceRetries=attempt+1;
+  balanceRetry=setTimeout(()=>{
+    if(state===current && current.balanceStale && !document.hidden)void refreshAccount();
+  },retryDelays[attempt]);
+}
 async function refreshAccount(event){
   const current=state;
   if(!current || !session() || !navigator.onLine)return;
@@ -171,19 +180,21 @@ async function refreshAccount(event){
     if(event)balanceRequest.refreshAgain=true;
     return balanceRequest.promise;
   }
+  clearTimeout(balanceRetry);
   const entry={owner:current};
   balanceRequest=entry;
   entry.promise=api('/api/me').then(({account})=>{
     if(state!==current)return;
     if(!Number.isFinite(account?.credits?.remaining))throw Error('Balance unavailable');
     Object.assign(current.account,account);
-    current.balanceStale=false;
+    current.balanceStale=false;current.balanceRetries=0;
     const count=root.querySelector('[data-credits]');
     if(count)count.textContent=String(account.credits.remaining ?? '—')+' credits';
     window.dispatchEvent(new Event('orbit:balance-updated'));
-  }).catch(()=>{
-    if(state!==current)return;
+  }).catch(error=>{
+    if(state!==current || !session())return;
     current.balanceStale=true;
+    if(!error.status || error.status>=500)retryBalance(current);
     const count=root.querySelector('[data-credits]');
     if(count)count.textContent='Check credits';
     window.dispatchEvent(new Event('orbit:balance-updated'));
@@ -196,9 +207,12 @@ async function refreshAccount(event){
 }
 window.addEventListener('orbit:balance-changed',refreshAccount);
 window.addEventListener('orbit:verify-session',refreshAccount);
-document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && state && ['#billing','#history'].includes(location.hash))void refreshAccount();
-});
+function restoreBalance(){
+  if(!document.hidden && state && (state.balanceStale || ['#billing','#history'].includes(location.hash)
+      || /^#settings(?:\/[^/]+)?\/chrome$/.test(location.hash)))void refreshAccount();
+}
+document.addEventListener('visibilitychange',restoreBalance);
+window.addEventListener('focus',restoreBalance);
 function renderSample() {
   root.replaceChildren(sampleTask(Boolean(state)));
   document.title='Sample task · Orbit';
@@ -423,6 +437,22 @@ async function route() {
     main.replaceChildren(content);
     watchActiveTasks(signal,routeState,content.matches('.outreach-home')?content:null);
     watchingTasks=true;
+    // A post-install URL can reopen in a second tab after setup was deferred
+    // elsewhere. Keep explicit Getting started navigation available.
+    if(self===top && url.searchParams.get('orbitInstall')==='1'){
+      const preference=readFirstRun(ctx,'unified-onboarding');
+      const deferred=preference.dismissed || isFirstRunDeferred(ctx,'outreach');
+      if(name==='onboarding' && (deferred || preference.choice)){
+        url.hash=['auto-apply','tools'].includes(preference.choice)?preference.choice:'outreach';
+        if(deferred && preference.choice!=='auto-apply')url.searchParams.delete('orbitInstall');
+        history.replaceState(history.state,'',url);
+        return route();
+      }
+      if(name==='outreach' && deferred){
+        url.searchParams.delete('orbitInstall');
+        history.replaceState(history.state,'',url);
+      }
+    }
     if(!modal && self===top && (name==='onboarding' || (['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferUnified(ctx)))) {
       modal=unifiedOnboarding(ctx);
     }

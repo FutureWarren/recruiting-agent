@@ -1,12 +1,12 @@
 import { el } from './ui.js';
 import { dialogShell } from './setup-modal.js';
-import { readFirstRun, writeFirstRun, deferFirstRun, resumeFirstRun } from './first-run.js';
+import { readFirstRun, writeFirstRun, deferFirstRun, resumeFirstRun, isFirstRunDeferred } from './first-run.js';
 import { productDemo } from './product-demo.js';
 
 const key='unified-onboarding';
 export function shouldOfferUnified(ctx){
   const saved=readFirstRun(ctx,key);
-  return Boolean((ctx.config.releaseId || ctx.config.storeExtensionId) && !saved.choice && !saved.dismissed &&
+  return Boolean((ctx.config.releaseId || ctx.config.storeExtensionId) && !saved.choice && !saved.dismissed && !isFirstRunDeferred(ctx,'outreach') &&
     (ctx.firstRunEligible || Object.values(ctx.firstRunEligibleByProduct || {}).some(Boolean)) &&
     !Number.isInteger(readFirstRun(ctx,'outreach').step));
 }

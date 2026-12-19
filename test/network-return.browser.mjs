@@ -167,7 +167,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       }}});
     });
     await click('button','Refresh connection');
-    await click('button','Connect extension');await page.getByText('Reconnecting to Orbit Apply…',{exact:true}).waitFor();
+    await click('button','Connect extension');await page.getByText('Reconnecting to Orbit for Chrome…',{exact:true}).waitFor();
     browserStatus='Connected';
     await page.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
     await page.clock.install();
@@ -404,7 +404,7 @@ test('Auto Apply checks local installation separately from the account and prese
     assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/stop'],'An unverified local extension must never receive an offer');
     await page.evaluate(()=>{window.fixtureExtensionMatches=true});
     await page.getByRole('button',{name:'Refresh connection'}).click();
-    await page.getByText('The earlier Orbit Browser Connection is installed. Upgrade to Orbit Apply for the side panel.').waitFor();
+    await page.getByText('The earlier Orbit Browser Connection is installed. Upgrade to Orbit for Chrome for the side panel.').waitFor();
     await page.getByRole('button',{name:'Connect extension'}).click();
     await page.getByText(/To switch accounts/).first().waitFor();
     assert.deepEqual(posts,['/api/extension-beta/stop','/api/extension-beta/stop','/api/extension-beta/offers']);

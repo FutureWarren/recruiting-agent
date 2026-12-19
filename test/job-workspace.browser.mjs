@@ -23,7 +23,8 @@ test('neutral and product links show the same sign-in and open the two sample jo
     const page=await browser.newPage({viewport:{width:360,height:760}});
     page.setDefaultTimeout(6000);
     await page.addInitScript(()=>{
-      window.google={accounts:{id:{initialize(){},renderButton(container,{width}){
+      window.google={accounts:{id:{initialize(){},renderButton(container,{width,locale}){
+        container.dataset.locale=locale;
         const button=document.createElement('button');
         button.textContent='Continue with Google';
         button.style.width=width+'px';
@@ -44,6 +45,7 @@ test('neutral and product links show the same sign-in and open the two sample jo
       const samples=page.getByRole('link',{name:'Explore sample tasks'});
       await signIn.waitFor();
       await googleSignIn.waitFor();
+      assert.equal(await googleSignIn.evaluate(btn=>btn.parentElement.dataset.locale),'en');
       await samples.waitFor();
       assert.equal(await page.locator('orbit-native-demo').count(),0);
       assert.equal(await page.getByRole('link',{name:'Auto Apply',exact:true}).count(),0);
@@ -479,4 +481,112 @@ test('structured search preserves draft filters and clean posting URLs without o
     const updateProfile='/api/workspace/profile',findJobs='/api/workspace/operations/jobs.search';
     assert.deepEqual(writes.map(write=>write.path),[updateProfile,findJobs,findJobs,findJobs]);
   } finally {await browser.close();await server.close();}
+});
+
+// Browser contract tests. These inject API responses to check retry and
+// failure behavior independently of the real signed-plan integration test.
+async function outreachEditor(t,handle,hash='outreach'){
+  const server=await serve(),browser=await chromium.launch();
+  t.after(async()=>{await browser.close();await server.close();});
+  const page=await browser.newPage();
+  page.setDefaultTimeout(6500);
+  await page.addInitScript(()=>sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'scope'}))+'.test'));
+  await page.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    const reply=(json,status=200)=>route.fulfill({json,status});
+    const result=handle(path,req,reply);
+    if(result)return result;
+    if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true});
+    if(path==='/api/workspace/profile')return reply({profile:{name:'QA',goal:'',savedGoals:[]}});
+    if(path==='/api/me')return reply({account:{email:'qa@example.test',credits:{remaining:100}}});
+    if(path.endsWith('/tasks'))return reply({tasks:[]});
+    if(path.endsWith('/pending'))return reply({id:null});
+    return reply({},404);
+  });
+  await page.goto(server.base+'/app/#'+hash);
+  return page;
+}
+
+test('signed scope survives a reload, a plan conflict and a lost create response without downgrading to keywords',async t=>{
+  const posts=[],goal='Find alumni in software engineering';
+  const signed={requestedAction:'people_research',targetCount:1,query:'NYU engineer',
+    qualificationCriteria:[{field:'education',value:'NYU'}]};
+  let plans=0;
+  const page=await outreachEditor(t,(path,req,reply)=>{
+    if(path.endsWith('/plan'))return reply({...signed,planSignature:(++plans===1?'a':'b').repeat(64)});
+    if(path.endsWith('/tasks') && req.method()==='POST'){
+      posts.push(req.postDataJSON());
+      if(posts.length===1)return reply({error:'The plan changed. Prepare a new search plan for this goal.'},409);
+      return reply({},503);
+    }
+  });
+  await page.getByLabel('Who do you want to reach?').fill(goal);
+  await page.getByLabel('Find an email and prepare outreach for one verified match').uncheck();
+  await page.locator('.search-terms summary').click();
+  const suggest=page.getByRole('button',{name:'Suggest terms from goal'});
+  const submit=page.getByRole('button',{name:'Find people',exact:true});
+  await suggest.click();
+  await page.getByText(/Requested profile criteria/).waitFor();
+  await page.reload();
+  await submit.click();
+  await page.getByText(/The plan changed/).waitFor();
+  await page.reload();
+  await submit.click();
+  await page.getByText(/Review your search terms/).waitFor();
+  assert.equal(posts.length,1);
+  await suggest.click();
+  await page.getByText(/Requested profile criteria/).waitFor();
+  await submit.click();
+  await page.getByText(/temporarily unavailable/).waitFor();
+  await page.reload();
+  await submit.click();
+  await page.getByText(/temporarily unavailable/).waitFor();
+  assert.equal(posts.length,3);
+  assert.equal(plans,2);
+  for(const [i,body] of posts.entries()){
+    assert.deepEqual(body,{goal,...signed,requestId:body.requestId,planSignature:(i?'b':'a').repeat(64)});
+  }
+  assert.notEqual(posts[0].requestId,posts[1].requestId);
+  assert.deepEqual(posts[1],posts[2]);
+});
+
+test('manual searches explain missing criteria and this composer never authorizes an invitation',async t=>{
+  const writes=[];
+  const page=await outreachEditor(t,(path,req,reply)=>{
+    if(path.endsWith('/plan'))return reply({query:'example',qualificationCriteria:[],planSignature:'c'.repeat(64),
+      requestedAction:'linkedin_connection_invite',targetCount:1});
+    if(path.endsWith('/tasks') && req.method()==='POST'){writes.push(req.postDataJSON());return reply({},503);}
+  });
+  await page.getByLabel('Who do you want to reach?').fill('Find alumni');
+  await page.getByLabel('Find an email and prepare outreach for one verified match').uncheck();
+  const submit=page.getByRole('button',{name:'Find people',exact:true});
+  await submit.click();
+  await page.getByText(/This search supports people research/).waitFor();
+  assert.deepEqual(writes,[]);
+  await page.getByLabel('Search terms',{exact:true}).fill('NYU engineers');
+  await page.locator('.search-terms summary').click();
+  await page.getByText(/Custom keywords return unverified profiles/).waitFor();
+  await submit.click();
+  await page.getByText(/temporarily unavailable/).waitFor();
+  assert.deepEqual(writes,[{goal:'Find alumni',query:'NYU engineers',requestId:writes[0].requestId}]);
+});
+
+test('Chrome settings retries an unavailable balance and reconciles again on focus',async t=>{
+  let reads=0;
+  const page=await outreachEditor(t,(path,req,reply)=>{
+    if(path!=='/api/me')return;
+    if(++reads===2)return reply({},503);
+    return reply({account:{email:'qa@example.test',credits:{remaining:reads===1?100:reads===3?95:92}}});
+  },'settings/outreach/chrome');
+  const balance=label=>page.locator('[data-credits]').filter({hasText:label}).waitFor({state:'attached'});
+  await balance('100 credits');
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await balance('Check credits');
+  await balance('95 credits');
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await balance('92 credits');
+  assert.equal(reads,4);
 });
