@@ -11,7 +11,7 @@ export const storeUrl=id=>'https://chromewebstore.google.com/detail/'+id;
 
 export function storeMessage(extensionId,type,extra={},timeout=4000) {
   const runtime=window.chrome?.runtime;
-  if(!validId(extensionId) || !runtime?.sendMessage)return Promise.reject(Error('Open this page in Chrome on a computer.'));
+  if(!validId(extensionId) || !runtime?.sendMessage)return Promise.reject(Object.assign(Error('Open this page in Chrome on a computer.'),{missing:true}));
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('Orbit for Chrome didn’t respond. Reload this page and try again.')),timeout);
     try {
@@ -36,7 +36,6 @@ export async function chooseBrowserExtension(config) {
   const installed=id=>storeMessage(id,'orbit-installed-ping',{},1500).then(reply=>reply?.installed===true && reply.extensionId===id,()=>false);
   if(validId(config.extensionId) && await installed(config.extensionId))return config;
   // New users get the configured store edition even before installing it.
-  await installed(store);
   config.extensionId=store;
   return config;
 }
@@ -52,6 +51,7 @@ export async function connectStoreExtension(ctx) {
   // Sharing must be on before Chrome first syncs, or it would see an empty
   // account and upload its own details over the saved ones.
   const current=await api('/api/workspace/application-profile',{signal:ctx.signal});
+  if(current.accountId!==ctx.owner)throw Error('Your Orbit account changed. Reload and try again.');
   if(current.profileSyncEnabled===false && current.version>0) {
     await api('/api/workspace/application-profile',{method:'PUT',signal:ctx.signal,
       body:{profile:current.profile,expectedVersion:current.version,consent:true}});
@@ -68,43 +68,66 @@ export async function chromeView(ctx) {
     page.append(h('Orbit for Chrome','Signing in from Chrome isn’t available here yet.'),link('Back to workspace','#home','secondary'));
     return page;
   }
-  const status=el('p',{class:'muted',role:'status'});
+  const status=el('p',{class:'muted',role:'status'},'Looking for Orbit in this Chrome profile…');
   const button=el('button',{type:'button',class:'primary'},'Connect Chrome');
+  button.disabled=true;
   const install=el('a',{class:'primary',href:storeUrl(extensionId),target:'_blank',rel:'noopener noreferrer',hidden:true},'Add to Chrome');
   const done=el('div',{class:'chrome-done',hidden:true},
-    el('p',{class:'chrome-done-title'},'Chrome is connected.'),
-    muted('Your profile now syncs, and Outreach can work in the LinkedIn and Gmail tabs you authorize. Edit your profile below or any time on Orbit.'),
+    el('p',{class:'chrome-done-title'},'Orbit is signed in on this Chrome profile.'),
+    muted('Open the Orbit side panel to check your account and browser access. Review your shared details below.'),
     link('Start Outreach','#outreach','secondary'));
   // Created once Chrome is connected, so it reads the version sharing left.
   const editorSlot=el('div',{class:'chrome-editor'});
-  const actions=el('div',{class:'actions'},button,install);
+  const retry=el('button',{class:'secondary',type:'button',hidden:true},'Check again');
+  const actions=el('div',{class:'actions'},button,install,retry);
   const showConnected=()=>{
     actions.hidden=true;status.hidden=true;done.hidden=false;
     if(!editorSlot.firstChild)editorSlot.append(applicationProfileEditor(ctx));
   };
   button.addEventListener('click',async()=>{
-    if(button.disabled)return;
-    button.disabled=true;status.textContent='Connecting…';
+    if(button.disabled || ctx.signal.aborted)return;
+    button.disabled=retry.disabled=true;button.setAttribute('aria-busy','true');status.textContent='Connecting…';
     try { await connectStoreExtension(ctx); if(!ctx.signal.aborted)showConnected(); }
-    catch(error){ if(!ctx.signal.aborted){status.textContent=error.message;if(error.missing){button.hidden=true;install.hidden=false;}} }
-    finally{button.disabled=false;}
+    catch(error){ if(!ctx.signal.aborted){status.textContent=error.message;retry.hidden=false;if(error.missing){button.hidden=true;install.hidden=false;}} }
+    finally{button.disabled=retry.disabled=false;button.removeAttribute('aria-busy');}
   });
-  page.append(h('Connect Chrome','Sign in once. Your profile syncs, and Orbit’s agent can work in Chrome when you start a task.'),
+  page.append(h('Connect Chrome','Connect this Chrome profile to share your application details with Orbit.'),
     el('section',{class:'card chrome-card'},
       el('ul',{class:'chrome-points'},
-        el('li',{},'Name, contact, education and links sync.'),
+        el('li',{},'Connecting turns on sharing for name, contact details, education and links.'),
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
         el('li',{},'Outreach works only in tabs you authorize, with Chrome’s banner showing. Stop any time.'),
         el('li',{},'Orbit never sends an email or submits an application without your approval.')),
       actions,status,done),
     editorSlot);
-  // Already signed in: say so instead of asking again.
-  storeMessage(extensionId,'orbit-installed-ping').then(reply=>{
-    if(ctx.signal.aborted)return;
-    if(reply.signedIn)showConnected();
-  },error=>{
-    if(ctx.signal.aborted || !error.missing)return;
-    button.hidden=true;install.hidden=false;status.textContent='Add Orbit for Chrome, then reload this page.';
-  });
+  // A signed-in receipt confirms local sign-in only. The store bridge does
+  // not identify the account or verify that a research tab is authorized.
+  let probing=false;
+  async function detect(){
+    if(probing || ctx.signal.aborted || document.hidden || button.getAttribute('aria-busy')==='true')return;
+    probing=true;button.disabled=retry.disabled=true;
+    try{
+      const reply=await storeMessage(extensionId,'orbit-installed-ping');
+      if(ctx.signal.aborted)return;
+      if(reply.installed!==true || (reply.extensionId && reply.extensionId!==extensionId))throw Error('Orbit could not verify this extension.');
+      if(reply.signedIn===true){showConnected();return;}
+      actions.hidden=false;status.hidden=false;done.hidden=true;
+      install.hidden=retry.hidden=true;
+      button.hidden=false;
+      status.textContent='Orbit is installed. Connect your account to continue.';
+    }catch(error){
+      if(ctx.signal.aborted)return;
+      actions.hidden=false;status.hidden=false;done.hidden=true;
+      button.hidden=true;install.hidden=!error.missing;retry.hidden=false;
+      status.textContent=error.missing?'Install or enable Orbit in desktop Chrome, then return here.':error.message;
+    }finally{
+      probing=false;button.disabled=retry.disabled=false;
+    }
+  }
+  retry.onclick=()=>void detect();
+  const refresh=()=>void detect();
+  window.addEventListener('focus',refresh,{signal:ctx.signal});
+  document.addEventListener('visibilitychange',refresh,{signal:ctx.signal});
+  void detect();
   return page;
 }

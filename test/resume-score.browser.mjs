@@ -4,6 +4,8 @@ import { chromium } from 'playwright'
 process.env.SITE_TEST_ROOT = 'dist'
 const { serve } = await import('./static-server.mjs')
 const server = await serve()
+// Exercise the marketing origin policy using only local files.
+const site = 'https://orbit-reaches.com'
 const report = {
   score: 82,
   rubricVersion: 'resume-rubric-v3',
@@ -38,8 +40,9 @@ try {
     const ctx = await browser.newContext({viewport:{width,height},reducedMotion:label==='mobile'?'reduce':'no-preference'})
     const requests = [], errors = [], handoffs = [], conversionEvents = []
     let scenario = 'success'
-    await ctx.route('**/*', route => {
+    await ctx.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url())
+      if (url.origin === site) return route.fulfill({response:await ctx.request.get(server.base+url.pathname+url.search)})
       if (url.origin === server.base) return route.continue()
       if (url.hostname === 'www.google.com' && url.pathname === '/s2/favicons') {
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOoSLnzHwAFyAK47GcG/QAAAABJRU5ErkJggg==', 'base64')
@@ -66,7 +69,7 @@ try {
     })
     const page = await ctx.newPage()
     page.on('pageerror', err => errors.push(err.message))
-    await page.goto(server.base + '/resume-score/')
+    await page.goto(site + '/resume-score/')
     await page.locator('#analyze-button').waitFor({state:'visible'})
     await page.locator('#resume-file').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n' + 'fake test only\n'.repeat(50))})
     await page.locator('#analyze-button').click()
@@ -120,7 +123,7 @@ try {
 
     // AI outage fallback: score remains unlocked without invented employer matches.
     scenario = 'limited'
-    await page.goto(server.base + '/resume-score/')
+    await page.goto(site + '/resume-score/')
     await page.locator('#resume-file').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n' + 'fake test only\n'.repeat(50))})
     await page.locator('#analyze-button').click()
     await page.locator('#gate-stage:not([hidden])').waitFor()
@@ -133,7 +136,7 @@ try {
     assert.match(await page.locator('#result-status').innerText(), /score is ready/i)
     // Regression for the production incident: raw schema diagnostics must never reach the UI.
     scenario = 'invalid_schema'
-    await page.goto(server.base + '/resume-score/')
+    await page.goto(site + '/resume-score/')
     await page.locator('#resume-file').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n' + 'fake test only\n'.repeat(50))})
     await page.locator('#analyze-button').click()
     await page.locator('#upload-error:not([hidden])').waitFor()

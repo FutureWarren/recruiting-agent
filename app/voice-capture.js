@@ -20,7 +20,7 @@ export async function captureVoiceQuestion(signal,onListening,onPartial,onLevel=
     check();
     context=new AudioContext({sampleRate:16000});
     if(context.sampleRate!==16000)throw Error('This browser cannot provide 16 kHz audio.');
-    await context.audioWorklet.addModule(new URL('./voice-worklet.js',import.meta.url).href);
+    await context.audioWorklet.addModule('/app/voice-worklet.js');
     check();
     const started=await api(API+'/start',{method:'POST',body:{mode:'practice',permission:true},signal});
     id=started.sessionId;check();

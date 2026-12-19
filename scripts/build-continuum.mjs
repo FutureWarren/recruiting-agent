@@ -5,7 +5,7 @@ import { closingMark, personalDemo } from './continuum-visuals.mjs';
 
 // Build a concise local preview from the retained Orbit page. Installer,
 // attribution, handoff and legal content remain the original implementation.
-let html = await readFile('preview/signature/index.html', 'utf8');
+let html = (await readFile('preview/signature/index.html', 'utf8')).replace(/\r\n/g, '\n');
 html = html.replace('<body>', '<body class="continuum continuum-dark"><div class="ambient-orbit" data-ambient-scene aria-hidden="true"><canvas></canvas><div class="ambient-fallback"><i></i></div></div>')
   .replace('href="/preview/signature/signature.css"', 'href="/preview/signature/signature.css"\n><link rel="stylesheet" href="/preview/continuum/continuum.css"')
   .replace('data-signature-scene', 'data-continuum-scene')
@@ -49,7 +49,7 @@ html = html.replace('<div class="footer-links">', '<div class="footer-links"><a 
 await mkdir('preview/continuum/assets', { recursive: true });
 await buildCompanionPages();
 await writeFile('preview/continuum/index.html', previewLinks(html));
-const home = await readFile('home.js', 'utf8');
+const home = (await readFile('home.js', 'utf8')).replace(/\r\n/g, '\n');
 const cut = home.indexOf('\n(()=>{\n const $=');
 if (cut < 0) throw Error('Original home services boundary changed; inspect before rebuilding.');
 await writeFile('preview/continuum/home-services.js', home.slice(0, cut) + '\n');

@@ -18,19 +18,42 @@ export async function api(path, { method = 'GET', body, signal, authenticated = 
     headers['X-Orbit-Workspace-Task'] = taskResult.taskId;
     headers['X-Orbit-Workspace-Profile'] = encodeURIComponent(taskResult.profileUrl);
   }
-  const response = await fetch(path, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal
-  });
+  const read=method==='GET';
+  const deadline=AbortSignal.timeout(read?20000:120000);
+  const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
+  const unknown='Check the latest status before trying again. Orbit did not receive confirmation.';
+  let response,json;
+  try {
+    response=await fetch(path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal:requestSignal
+    });
+    if(response.status===204)json={};
+    else json=await response.json();
+  } catch (cause) {
+    if(signal?.aborted)throw cause;
+    if(response && !response.ok)json={};
+    else {
+      const reason=deadline.aborted?'The request timed out.':!navigator.onLine?'You’re offline.':
+        response?'Orbit returned an unreadable response.':'Could not reach Orbit.';
+      throw Error(reason+' '+(read?'Check your connection and try again.':unknown),{cause});
+    }
+  }
   if (authenticated && session() !== before) throw Error('Your account has changed.');
-  const json = await response.json().catch(() => ({}));
+  if(response.ok && (!json || typeof json!=='object'))throw Error(read?'Orbit returned an incomplete response. Try again.':unknown);
   if (!response.ok) {
-    const detail = typeof json.message === 'string' ? json.message : json.error;
+    const detail = typeof json?.message === 'string' ? json.message : typeof json?.error==='string'?json.error:'';
+    if(response.status===401 && authenticated && before && path.startsWith('/api/workspace/')){
+      window.dispatchEvent(new Event('orbit:verify-session'));
+    }
     if (response.status === 401 && authenticated && before && path === '/api/me') {
       setSession('');
       window.dispatchEvent(new Event('orbit:signed-out'));
     }
-    const error = Error(detail || 'The request could not be completed (' + response.status + ').');
+    const fallback={401:'Your session needs attention. Sign in again.',402:'Check your available credits.',
+      429:'Too many requests. Wait a moment before trying again.'}[response.status] ||
+      (response.status>=500?'Orbit is temporarily unavailable. '+(read?'Try again in a moment.':unknown):'The request could not be completed ('+response.status+').');
+    const error=Error(detail || fallback);
     error.status = response.status;
     throw error;
   }

@@ -6,7 +6,10 @@ import { applicationProfileEditor, group, row } from './application-profile.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx,applicationId=null,section=null) {
-  let expectedProfile=structuredClone(ctx.profile);
+  // The server snapshot used for conditional writes and the values this tab
+  // started editing are distinct. Saving application details can change the
+  // account name, but never gives consent to overwrite another tab's edits.
+  const baseline=structuredClone(ctx.profile);
   const shared=Boolean(ctx.config.releaseId || ctx.config.storeExtensionId);
   const textarea=(value,placeholder)=>area(value,{maxlength:2000,rows:1,placeholder});
   const intake=readFirstRun(ctx,'opportunity');
@@ -19,24 +22,94 @@ export async function profileView(ctx,applicationId=null,section=null) {
   const resumeState=resume.fields[0];
   resumeState.classList.add('list-value');
   const picker=el('label',{class:'text-button file-pick'},'Upload',resume.file);
+  const reading=el('p',{class:'resume-feedback',role:'status'});
+  const review=el('div',{class:'resume-review'},reading);
+  let uploading=false;
   resume.file.addEventListener('change',async()=>{
-    try{if(await resume.uploadSelected())announce('Resume uploaded.');}
-    catch(error){announce(error.message,true);}
+    const file=resume.file.files?.[0];
+    if(!file || uploading)return;
+    uploading=true;save.disabled=true;resume.file.disabled=true;
+    review.replaceChildren(reading);reading.textContent='Uploading résumé…';
+    try{
+      const receipt=await resume.uploadSelected();
+      if(!receipt || ctx.signal.aborted)return;
+      if(!editor){reading.textContent='Résumé uploaded.';return;}
+      resume.file.disabled=true;
+      reading.textContent='Checking for profile details on this device…';
+      let fields={};
+      try{
+        const reader=await import('./resume-read.js');
+        fields=await reader.suggestFromFile(file,ctx.signal);
+      }catch{ctx.signal.throwIfAborted();}
+      const added=await editor.suggest(fields);
+      if(ctx.signal.aborted)return;
+      if(!added?.length){
+        reading.textContent=added===null?'Résumé uploaded. Reload your application details before editing them.':
+          'Résumé uploaded. No new details could be filled confidently. Check your fields below.';
+        return;
+      }
+      reading.textContent='Review '+added.length+' suggested fields before saving. '+added.join(', ')+'.';
+      const discard=action('Discard suggestions',async()=>{
+        await editor.discardSuggestions();
+        review.replaceChildren(reading);
+        reading.textContent='Suggestions removed. The uploaded résumé is still on file.';
+      },true);
+      review.append(el('div',{class:'actions'},action('Next empty field',()=>editor.focusMissing(),true),discard));
+    }catch(error){
+      if(!ctx.signal.aborted){reading.textContent=error.message;resume.file.value='';}
+    }finally{
+      uploading=false;resume.file.disabled=false;save.disabled=false;
+    }
   });
-  const editor=shared?applicationProfileEditor(ctx,{embedded:true,onCleared:async()=>{
+  const fields={goal,preferences};
+  const labels={goal:'Goal',preferences:'Preferences'};
+  const initial=new Map(Object.values(fields).map(control=>[control,control.value]));
+  const dirty=control=>initial.get(control)!==control.value;
+  const conflicts=el('div',{class:'profile-conflicts',role:'alert'});
+  async function refreshPersonal(){
     const current=await api('/api/workspace/profile',{signal:ctx.signal});
     if(ctx.signal.aborted)return;
-    Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
+    if(!current.profile || !Object.keys(fields).every(key=>typeof current.profile[key]==='string'))
+      throw Error('Orbit could not verify the current profile. Your edits are still here.');
+    Object.assign(ctx.profile,current.profile);
     ctx.applicationEmail=current.applicationEmail || '';ctx.profileSaved?.(current);
-    name.value=current.profile.name || '';
+    conflicts.replaceChildren();
+    for(const [key,control] of Object.entries(fields)){
+      const latest=current.profile[key];
+      if(latest===(baseline[key] ?? ''))continue;
+      if(!dirty(control) || control.value.trim()===latest){
+        baseline[key]=latest;control.value=latest;initial.set(control,latest);
+        continue;
+      }
+      // Don't advance a conflicting field's baseline on Save or Retry.
+      const label=labels[key];
+      const block=el('div',{},el('strong',{},label+' changed in another session.'),
+        muted('Saved value · '+(latest || '(empty)')));
+      const resolve=useLatest=>{
+        baseline[key]=latest;initial.set(control,latest);
+        if(useLatest)control.value=latest;
+        block.remove();control.focus();
+        if(!conflicts.childElementCount)status.textContent='Review your edits, then save again.';
+      };
+      block.append(el('div',{class:'actions'},action('Use saved '+label,()=>resolve(true),true),
+        action('Keep my '+label,()=>resolve(false),true)));
+      conflicts.append(block);
+    }
+    return current.profile;
+  }
+  const editor=shared?applicationProfileEditor(ctx,{embedded:true,onCleared:async()=>{
+    const current=await refreshPersonal();
+    if(!current || ctx.signal.aborted)return;
+    name.value=current.name || '';
     const contact=applicationContact(ctx,Boolean(applicationId));
     email.replaceWith(contact.email);email=contact.email;emailValues=contact.emailValues;
     hero.querySelector('h1').textContent=displayName();
+    hero.querySelector('.profile-avatar').textContent=initials(displayName());
+    review.replaceChildren(reading);reading.textContent='';
   }}):null;
-  let personalDirty=false;
   // With the shared details, name and email come from them and aren't shown here.
   const personal=editor?[goal,preferences]:[goal,preferences,name,email];
-  for(const control of personal)control.addEventListener('input',()=>{personalDirty=true;});
+  for(const control of personal)initial.set(control,control.value);
   const displayName=()=>ctx.profile.name || ctx.account.name || ctx.account.displayName || 'Profile';
   const initials=value=>value.split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('').toUpperCase() || 'O';
   const hero=el('header',{class:'profile-hero'},
@@ -46,26 +119,32 @@ export async function profileView(ctx,applicationId=null,section=null) {
   const status=el('p',{role:'status',class:'list-status'});
   const save=el('button',{type:'button',class:'primary pill'},'Save');
   save.addEventListener('click',async()=>{
-    if(save.disabled)return;
+    if(save.disabled || uploading)return;
     if(personal.some(control=>!control.reportValidity()))return;
+    if(conflicts.childElementCount){conflicts.querySelector('button')?.focus();return;}
     save.disabled=true;status.textContent='Saving…';status.dataset.error='false';
+    goals.inert=true;
     try{
       const detailsChanged=Boolean(editor?.isDirty());
-      if(editor && !await editor.save()){status.textContent='';return;}
-      // Saving application details also renames the account; start from that.
-      if(detailsChanged){
-        const current=await api('/api/workspace/profile',{signal:ctx.signal});
-        if(ctx.signal.aborted)return;
-        Object.assign(ctx.profile,current.profile);expectedProfile=structuredClone(current.profile);
-        ctx.profileSaved?.(current);
+      if(editor && !editor.isReady()){status.textContent='Wait for your saved details, or use Reload to try again.';return;}
+      if(editor && !await editor.save()){status.textContent='Check the highlighted application details before saving.';return;}
+      const expectedProfile=editor && (detailsChanged || personal.some(dirty))?await refreshPersonal():baseline;
+      if(ctx.signal.aborted)return;
+      if(conflicts.childElementCount){
+        status.textContent=(detailsChanged?'Application details saved. ':'')+'Review the conflicting changes before saving your job search.';
+        status.dataset.error='true';conflicts.querySelector('button')?.focus();return;
       }
-      if(personalDirty){
+      if(personal.some(dirty) && editor && !ctx.profile.name?.trim()){
+        status.textContent='Add your name to save your goals.';status.dataset.error='true';
+        editor.querySelector('[name=firstName]')?.focus();return;
+      }
+      if(personal.some(dirty)){
         const values=editor
-          ?{name:ctx.profile.name || displayName(),goal:goal.value.trim(),preferences:preferences.value.trim()}
+          ?{name:expectedProfile.name,goal:dirty(goal)?goal.value.trim():expectedProfile.goal,
+            preferences:dirty(preferences)?preferences.value.trim():expectedProfile.preferences}
           :{name:name.value.trim(),goal:goal.value.trim(),preferences:preferences.value.trim(),...emailValues()};
         await saveFirstRunProfile(ctx,values,expectedProfile);
         if(ctx.signal.aborted)return;
-        expectedProfile=structuredClone(ctx.profile);personalDirty=false;
       }
       hero.querySelector('h1').textContent=displayName();
       hero.querySelector('.profile-avatar').textContent=initials(displayName());
@@ -73,20 +152,21 @@ export async function profileView(ctx,applicationId=null,section=null) {
       // Back to where the person came from, as before.
       location.hash=applicationId?'task/'+applicationId:'home';
     }catch(error){if(!ctx.signal.aborted){status.textContent=error.message;status.dataset.error='true';}}
-    finally{save.disabled=false;}
+    finally{save.disabled=false;goals.inert=false;}
   });
-  if(section==='resume')requestAnimationFrame(()=>{if(!ctx.signal.aborted)resume.file.focus();});
-  if(section==='application' && editor)requestAnimationFrame(()=>{if(!ctx.signal.aborted){editor.scrollIntoView({block:'start'});}});
+  resume.file.removeAttribute('aria-describedby');
+  const goals=group('Job search',[row('Goal',goal),row('Preferences',preferences)],'Orbit uses these to find roles and write outreach.');
+  goals.id='profile-goals';
+  const saving=el('div',{class:'profile-save'},status,
+    editor?el('span',{},'Save to share reviewed details with Orbit for Chrome.'):null,save);
   const resumeGroup=el('section',{class:'list-group',id:'profile-resume'},el('h2',{class:'list-title'},'Resume'),
     el('div',{class:'list-rows'},el('div',{class:'list-row'},resumeState,picker)),
-    el('p',{class:'list-note'},'PDF or Word, up to 5 MB. Orbit writes from it and attaches it where you allow.'));
+    el('p',{class:'list-note'},'PDF or Word, up to 5 MB. Uploading saves this file to your account. '+(editor?'Orbit suggests missing details from text-based PDFs and DOCX files for your review.':'Orbit uses it for writing.')),review);
   return el('div',{class:'connection-page profile-page'},
     applicationId ? link('‹ Back to task','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
-    hero,
+    hero,resumeGroup,
     editor || group('About you',[row('Name',name),row('Email',email)]),
-    group('Job search',[row('Goal',goal),row('Preferences',preferences)],'Orbit uses these to find roles and write outreach.'),
-    resumeGroup,
-    el('div',{class:'list-actions'},save),status,
+    goals,conflicts,saving,
     editor?el('div',{class:'list-danger'},editor.removeButton):null);
 }
 
@@ -119,7 +199,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   }
   const application=task?.kind==='web_application';
   const browser=browserConnection(ctx,{
-    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,
+    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal',
     applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup
   });
   if(chromeSetup){
@@ -136,21 +216,33 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const canAuthorizeSend=Boolean(ctx.config.gmailSendEnabled || ctx.config.followupSchedulingEnabled);
   const gmailActions=el('div',{class:'actions'});
   let edited=false;
+  mailbox.addEventListener('input',()=>{sendPermission.checked=false;});
   for(const control of [mailbox,readPermission,composePermission,sendPermission])control.addEventListener('input',()=>{edited=true});
   sendPermission.addEventListener('change',()=>{if(sendPermission.checked){readPermission.checked=true;composePermission.checked=true;}});
   const gmailIcon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'M');
   const permissionsSummary=el('summary',{hidden:true},'Mailbox and permissions');
   const permissions=el('details',{class:'gmail-permissions',open:true},permissionsSummary,field('Mailbox to connect',mailbox),
     el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'),
-    canAuthorizeSend?el('label',{class:'check'},sendPermission,'Send only emails and follow-ups I separately approve'):null);
-  const gmail=el('section',{class:'service-section'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
+    canAuthorizeSend?el('label',{class:'check'},sendPermission,ctx.config.goalEmailSendEnabled
+      ?'Allow sending for approved emails, follow-ups and explicitly authorized Action Mode tasks'
+      :'Send only emails and follow-ups I separately approve'):null);
+  const gmail=el('section',{class:'service-section',id:'mailbox'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
+  const connectionFeedback=el('p',{role:'status',class:'connection-feedback'});
+  gmail.append(connectionFeedback);
   const connectGmail=action('Connect Gmail',async()=>{
     if(!mailbox.reportValidity())return;
     if(!readPermission.checked && !composePermission.checked)throw Error('Choose a Gmail permission first.');
-    await api('/api/tracker/workspace-session',{method:'POST',body:{}});
     const allowSending=canAuthorizeSend && sendPermission.checked;
-    const data=await api('/api/tracker/gmail/start',{method:'POST',body:{expectedEmail:mailbox.value.trim(),consent:true,allowRead:readPermission.checked || allowSending,allowCompose:composePermission.checked,allowScheduledSend:allowSending,returnIntent:taskId?{view:'task',taskId}:{view:'settings'}}});
-    navigateProvider(data.url,['accounts.google.com']);
+    const body={expectedEmail:mailbox.value.trim(),consent:true,allowRead:readPermission.checked || allowSending,allowCompose:composePermission.checked,allowScheduledSend:allowSending,returnIntent:taskId?{view:'task',taskId}:{view:'settings'}};
+    connectionFeedback.textContent='Opening Google for '+body.expectedEmail+'…';
+    permissions.inert=gmailActions.inert=true;
+    try{
+      await api('/api/tracker/workspace-session',{method:'POST',body:{},signal:ctx.signal});
+      const data=await api('/api/tracker/gmail/start',{method:'POST',body,signal:ctx.signal});
+      if(!ctx.signal.aborted)navigateProvider(data.url,['accounts.google.com']);
+    }catch(error){
+      if(!ctx.signal.aborted)connectionFeedback.textContent=error.message+' Check your mailbox and try again.';
+    }finally{permissions.inert=gmailActions.inert=false;}
   },true);
   permissions.append(connectGmail);
   function showGmail(data) {
@@ -171,31 +263,56 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     gmailIcon.classList.toggle('connected',connected);
     gmailHint.textContent=connected
       ?(data.compose_authorized?'Your approved drafts will appear in Gmail.':'To create drafts in this mailbox, select “Create drafts I approve” and connect Gmail again.')
-      :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
+      :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':ctx.config.goalEmailEnabled
+        ?'Choose the mailbox and permissions below. Action Mode tasks can save drafts for the recipients Orbit selects.'
+        :'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
     if(connected && data.read_authorized)gmailActions.append(action('Check for replies',async()=>{
       await api('/api/tracker/gmail/sync',{method:'POST',body:{}});
-      announce('Reply check queued. Open My Network to review conversations.');
+      connectionFeedback.replaceChildren('Reply check queued. ',link('Review contacts','#network'));
     },true));
     if(connected || needsAttention)gmailActions.append(action('Disconnect Gmail',async()=>{
       await api('/api/tracker/gmail',{method:'DELETE',body:{purgeEvents:false}});
+      readPermission.checked=sendPermission.checked=false;
+      composePermission.checked=true;edited=false;
+      connectionFeedback.replaceChildren();
       showGmail({status:'not_connected'});announce('Mailbox disconnected.');
     },true));
   }
-  api('/api/tracker/gmail/status',{signal:ctx.signal}).then(showGmail).catch(e=>{if(!ctx.signal.aborted)gmailState.textContent=e.message;});
+  async function checkMailbox(){
+    gmailState.textContent='Checking mailbox…';
+    permissions.hidden=true;gmailHint.hidden=true;
+    try{showGmail(await api('/api/tracker/gmail/status',{signal:ctx.signal}));}
+    catch(e){
+      if(ctx.signal.aborted)return;
+      gmailState.textContent='Mailbox status unavailable. '+e.message;
+      gmailActions.replaceChildren(action('Retry connection check',checkMailbox,true));
+    }finally{permissions.hidden=false;gmailHint.hidden=false;}
+  }
+  void checkMailbox();
+  function reconcile(){
+    if(!readPermission.checked || !composePermission.checked)sendPermission.checked=false;
+  }
+  readPermission.addEventListener('change',reconcile);
+  composePermission.addEventListener('change',reconcile);
   const migration=el('section',{class:'card settings-card'});
   const { mountMigration }=await import('./desktop-migration.js');
   mountMigration(migration,api);
-  return el('div',{class:'connection-page'},link('‹ Workspace','#home','settings-back'),h('Settings','Manage your profile, preferences and account.'),
+  return el('div',{class:'connection-page settings-page'},h('Settings',ctx.account.email),
+    el('nav',{class:'settings-index','aria-label':'Settings sections'},
+      ...[['Profile','.list-group'],['Chrome','.service-sheet'],['Gmail','#mailbox'],['Account','#account-options']].map(([title,selector])=>el('button',{type:'button',onclick:event=>{
+        const target=event.target.closest('.settings-page').querySelector(selector);
+        target.setAttribute('tabindex','-1');target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
+      }},title))),
     group('About you',[
       settingsLink('Personal details','Name, contact details, education and links','#profile'),
-      settingsLink('Interests & goals','Roles and preferences for your recruiting','#profile'),
+      settingsLink('Interests & goals','Roles, locations and industries','#profile/goals'),
+      settingsLink('Writing preferences','Tone and context for outreach','#profile/goals'),
       settingsLink('Résumé & sharing','Manage your résumé and sharing preferences','#profile/resume'),
       settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile/application')
     ]),
-    group('Your emails',[settingsLink('Writing preferences','Manage preferences used for outreach','#profile')]),
     el('h2',{class:'list-title'},'Connections & privacy'),
     el('div',{class:'card settings-card service-sheet'},browser,gmail),
-    group('Account',[settingsLink('Plan & credits','Balance, plan and billing','#billing')]),
+    el('div',{id:'account-options'},group('Account',[settingsLink('Plan & credits','Balance, plan and billing','#billing')])),
     window.orbitAppearance?appearanceSettings(window.orbitAppearance):null,
     el('section',{class:'card settings-card'},el('h2',{},'Account & app'),muted(ctx.account.email || 'Orbit account'),action('Sign out',ctx.signOut,true)),
     migration,
@@ -204,22 +321,75 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
 
 export async function billing(ctx) {
   const acct=ctx.account;
-  const box=card(el('h2',{},acct.plan==='basic'?'Starter':String(acct.plan).replace(/^./,s=>s.toUpperCase())),
-    el('p',{class:'balance'},String(acct.credits?.remaining ?? '—'),el('small',{},' remaining credits')),
-    muted('Included '+(acct.credits?.included??'—')+' · Used '+(acct.credits?.used??'—')+' · Reserved '+(acct.credits?.reserved??'—')));
-  const checkout=async(path,body)=>{
-    const receipt=await api('/api/billing/'+path,{method:'POST',body});
-    navigateProvider(receipt.url,['checkout.stripe.com','billing.stripe.com']);
-  };
-  if(ctx.auth.billingEnabled) {
-    if(acct.hasBilling) box.append(action('Manage subscription',()=>checkout('portal',{}),true));
-    else if(ctx.auth.stripeCheckoutEnabled) {
+  const amount=value=>Number.isFinite(value)?value.toLocaleString():'—';
+  const planName=id=>({basic:'Starter',jobpass:'Recruiting Season Pass'})[id] ||
+    (id || 'Plan unavailable').replace(/^./,s=>s.toUpperCase());
+  const balances=el('section',{class:'plan-balance','aria-label':'Credit balance'});
+  const details=el('div',{class:'billing-snapshot'});
+  const status=el('p',{class:'balance-check',role:'status'});
+  const refresh=action('Refresh balance',async()=>{
+    status.textContent='Checking your balance…';
+    await ctx.refreshAccount();
+    if(!ctx.signal.aborted)render();
+  },true);
+  balances.append(details,el('div',{class:'balance-actions'},status,ctx.refreshAccount?refresh:null));
+  const box=el('section',{class:'plan-details'},el('h2',{},'Subscription'));
+  const options=el('div',{class:'plan-options'});
+  const handoff=el('p',{class:'billing-handoff',role:'status'});
+  box.append(options,handoff);
+  let managing,opening=false;
+  async function checkout(path,body){
+    if(opening || ctx.signal.aborted)return;
+    opening=true;options.inert=true;
+    handoff.textContent='Opening billing…';
+    try{
+      const receipt=await api('/api/billing/'+path,{method:'POST',body,signal:ctx.signal});
+      if(!ctx.signal.aborted)navigateProvider(receipt.url,['checkout.stripe.com','billing.stripe.com']);
+    }catch(error){
+      if(!ctx.signal.aborted)handoff.textContent=error.message+' Check your subscription before retrying.';
+    }finally{options.inert=false;opening=false;}
+  }
+  function subscription(){
+    // A balance refresh may also change subscription eligibility. Keep an
+    // existing plan selection intact when only the balance has changed.
+    if(managing===Boolean(acct.hasBilling))return;
+    managing=Boolean(acct.hasBilling);
+    options.replaceChildren();
+    if(!ctx.auth.billingEnabled)options.append(muted('Online checkout is currently unavailable. Your existing plan stays in place.'));
+    else if(managing){
+      if(acct.billingProvider==='stripe')options.append(muted('Open Stripe to review invoices and manage your subscription.'));
+      options.append(action('Manage subscription',()=>checkout('portal',{}),true));
+    }else if(ctx.auth.stripeCheckoutEnabled){
       const select=el('select',{});
       for(const p of (ctx.auth.plans || []).filter(p=>p.id!=='free'))
-        select.append(el('option',{value:p.id},({basic:'Starter',pro:'Pro',power:'Power',jobpass:'Recruiting Season Pass'}[p.id] || p.id)+' · $'+p.priceUsd+' / '+(p.id==='jobpass'?'3 months':'month')+' · '+p.credits+' credits'));
-      if(select.options.length) box.append(field('Choose a plan',select),action('Continue to Stripe',()=>checkout('checkout',{plan:select.value})));
+        select.append(el('option',{value:p.id},planName(p.id)+' · $'+p.priceUsd+' / '+(p.id==='jobpass'?'3 months':'month')+' · '+amount(p.credits)+' credits'));
+      if(select.options.length)options.append(field('Choose a plan',select),action('Continue to Stripe',()=>checkout('checkout',{plan:select.value})));
     }
-  } else box.append(muted('Checkout is unavailable in this environment.'));
-  box.append(link('Compare plans','/pricing/'));
-  return el('div',{},h('Billing and credits'),box);
+    if(!options.childElementCount)options.append(muted('Plan changes are currently unavailable.'));
+    options.append(link('Compare plans','/pricing/'));
+  }
+  function render(){
+    const credits=acct.credits || {};
+    const stale=!navigator.onLine || ctx.balanceUnavailable?.() || !Number.isFinite(credits.remaining);
+    const row=(label,value)=>el('div',{},el('dt',{},label),el('dd',{},amount(value)));
+    const through=Date.parse(acct.paidThrough || '');
+    const state=(acct.subscriptionStatus || '').replaceAll('_',' ');
+    details.replaceChildren(
+      el('div',{class:'plan-heading'},el('h2',{},planName(acct.plan)),state?el('span',{},state):null,
+        Number.isFinite(through)?el('small',{},'Paid through '+new Date(through).toLocaleDateString(undefined,{dateStyle:'medium'})):null),
+      el('div',{class:'balance-ledger'},
+        el('p',{class:'balance'},amount(credits.remaining),el('small',{},stale?' last known credits':' available credits')),
+        el('dl',{},row('Included',credits.included),row('Used',credits.used),row('Reserved',credits.reserved))),
+      muted(stale?'Refresh to verify the latest credit and subscription details.':
+        credits.remaining===0?'No credits available. Check your subscription before starting another paid task.':
+        'Reserved credits are held for work in progress and already excluded from your available balance.'));
+    status.dataset.stale=String(stale);
+    status.textContent=stale?(navigator.onLine?'Balance unavailable':'Offline · Balance unavailable'):
+      'Checked at '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    subscription();
+  }
+  window.addEventListener('orbit:balance-updated',render,{signal:ctx.signal});
+  window.addEventListener('offline',render,{signal:ctx.signal});
+  render();
+  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,box,link('Questions about a charge? Contact support','/support/'));
 }

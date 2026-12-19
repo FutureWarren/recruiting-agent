@@ -71,7 +71,8 @@ test('Auto Apply exports reviewed contact details without changing the account o
   await file.saveAs(path);
   const expected = { firstName: 'Alex Lane', lastName: 'Qin', email: 'reviewed@example.test' };
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { format: 'orbit-application-profile', version: 1, profile: expected });
-  await page.getByText('No Chrome connection for this Orbit account.').waitFor();
+  await page.getByText('Orbit not detected',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Disconnect Chrome',exact:false}).isVisible(),false);
   await page.goto(server.base + '/app/#settings/outreach/chrome');
   // Outreach now opens the canonical Chrome connection modal, not a separate page.
   const dialog = page.getByRole('dialog', { name: 'Connect Chrome' });

@@ -1,26 +1,37 @@
 import { api } from './api.js';
 import { el, link, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
+import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText, submitted } from './task-status.js';
 
+export { isActiveTask };
 const taskBase='/api/workspace/tasks';
-const activeLabels={
-  queued:'Queued',running:'Working',paused_user:'Paused',
-  paused_browser:'Waiting for Chrome',paused_attention:'Action needed'
-};
-export const isActiveTask=task=>Boolean(task && task.kind!=='web_job_search' && Object.hasOwn(activeLabels,task.status));
 export const canStopTask=task=>isActiveTask(task) && ['web_people_search','web_goal'].includes(task.kind);
 const taskLink=task=>'#task/'+encodeURIComponent(task.id);
-const personCount=task=>{
-  const count=task.peopleCount ?? task.foundCount ?? task.peopleFound ?? task.people?.length;
-  return Number.isSafeInteger(count) && count>=0 ? count : null;
-};
-const progressText=task=>{
-  const count=personCount(task);
-  return count===null ? 'Progress unavailable' : count+' '+(count===1?'person':'people')+' found';
-};
 
-// This is a read-only view of durable task status. A route change must not stop
-// or resume tasks, nor replace the user's composer or their unsaved input.
+// A route has one page-one request stream. Its consumers share its lifetime,
+// including pending loading, errors, retries and visibility changes.
+const subscribers=new WeakMap();
+export function observeTasks(signal,receive){
+  subscribers.set(signal,receive);
+  signal.addEventListener('abort',()=>subscribers.delete(signal),{once:true});
+}
+
+// The navigation element survives route changes but belongs to a single signed-in
+// shell. Compare successful snapshots only. Row order, text and timestamps can
+// change without a new outcome. The account API remains the source of credits.
+const balanceSnapshots=new WeakMap();
+function checkBackgroundTasks(nav,tasks){
+  const previous=balanceSnapshots.get(nav);
+  const current=new Map(tasks.map(task=>[task.id,JSON.stringify([
+    task.status,task.agentState?.emailOutcomes,task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
+  ])]));
+  balanceSnapshots.set(nav,current);
+  if(!previous)return;
+  // The open task's detail poll already reports its own changes.
+  const changed=tasks.some(task=>location.hash!==taskLink(task) && current.get(task.id)!==previous.get(task.id));
+  if(changed || current.size<previous.size)window.dispatchEvent(new Event('orbit:balance-changed'));
+}
+
 export function watchActiveTasks(signal,nav,host) {
   const section=el('section',{class:'active-task-strip','aria-label':'Running tasks',hidden:true});
   if(host){
@@ -28,28 +39,27 @@ export function watchActiveTasks(signal,nav,host) {
     if(editor)editor.before(section);
     else host.prepend(section);
   }
-  let timer,inFlight=false,again=false,lastSignature,activeCount=0;
-  function show(tasks){
-    if(signal.aborted || document.hidden)return;
+  let timer,inFlight=false,again=false,lastSignature,activeCount=0,lastTasks=[],lastPage;
+  function show(tasks,stale){
     activeCount=tasks.length;
-    const signature=JSON.stringify(tasks.map(task=>[task.id,task.goal,task.status,task.kind,personCount(task)]));
+    const signature=JSON.stringify([stale,tasks.map(t=>[t.id,t.goal,t.status,t.kind,statusText(t),progressText(t)])]);
     if(signature===lastSignature)return;
     lastSignature=signature;
     nav.hidden=!tasks.length;
     if(tasks.length){
-      nav.textContent=tasks.length+' running';
+      nav.textContent=stale?'Check task status':activeSummary(tasks);
       nav.href=taskLink(tasks[0]);
-      nav.title=tasks.length===1?'Open running task':'Open most recent running task';
+      nav.title=stale?'Status unavailable. Open your most recent active task.':'Open the most recent active task on the first page of history';
     }else{
       nav.removeAttribute('href');nav.removeAttribute('title');nav.textContent='';
     }
     section.hidden=!tasks.length;
     if(!host)return;
     const focused=document.activeElement?.closest('.active-task-strip a')?.getAttribute('href');
-    section.replaceChildren(el('h2',{},'Running tasks'),
+    section.replaceChildren(el('h2',{},stale?'Last known activity':'In progress'),
       ...tasks.slice(0,3).map(task=>el('a',{class:'active-task-row',href:taskLink(task)},
         el('strong',{class:'active-task-goal',title:task.goal || 'Untitled task'},task.goal || 'Untitled task'),
-        el('span',{class:'task-status','data-state':task.status},activeLabels[task.status]),
+        el('span',{class:'task-status','data-state':task.status},task.status==='running'?'Working':statusText(task)),
         el('span',{class:'active-task-progress'},progressText(task)))),
       ...(tasks.length?[link('View all in Task history','#history','active-task-history')]:[]));
     if(focused)[...section.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
@@ -60,17 +70,23 @@ export function watchActiveTasks(signal,nav,host) {
     if(inFlight){again=true;return;}
     inFlight=true;
     try{
-      const page=await api(taskBase,{signal});
-      if(!Array.isArray(page.tasks))throw Error('Task list unavailable');
-      const seen=new Set(),active=[];
-      for(const task of page.tasks){
-        if(!validTaskId(task.id) || seen.has(task.id))continue;
-        seen.add(task.id);
-        if(isActiveTask(task))active.push(task);
-      }
-      show(active);
-    }catch{
-      // A transient list failure must not erase the last verified running tasks.
+      let stale=false;
+      try{
+        const page=await api(taskBase,{signal});
+        if(!Array.isArray(page.tasks))throw Error('Task list unavailable');
+        const seen=new Set();
+        const tasks=page.tasks.filter(task=>{
+          if(!validTaskId(task?.id) || seen.has(task.id))return false;
+          seen.add(task.id);return true;
+        });
+        lastTasks=tasks.filter(task=>isActiveTask(task)||preparingOutreach(task));
+        lastPage={...page,tasks};
+      }catch{stale=true;}
+      if(signal.aborted || document.hidden)return;
+      nav.closest?.('.orbit-shell')?.querySelector('.quick-switch')?.setTasks?.(stale?[]:lastPage.tasks);
+      if(!stale)checkBackgroundTasks(nav,lastPage.tasks);
+      show(lastTasks,stale);
+      subscribers.get(signal)?.(lastPage,stale,refresh);
     }finally{
       inFlight=false;
       if(!signal.aborted && !document.hidden){
@@ -80,6 +96,7 @@ export function watchActiveTasks(signal,nav,host) {
     }
   }
   window.addEventListener('orbit:task-progress',refresh,{signal});
+  window.addEventListener('online',refresh,{signal});
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){clearTimeout(timer);again=false;}
     else void refresh();
@@ -91,9 +108,9 @@ export function watchActiveTasks(signal,nav,host) {
 // Export an explicit operational projection, not a raw API dump. Free text,
 // names, email addresses, phone numbers, URLs, credentials, provider receipts,
 // profile metadata and draft bodies are intentionally excluded at every depth.
-const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome']);
+const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome','phase','mode']);
 const safeDates=new Set(['createdAt','updatedAt','startedAt','completedAt','stoppedAt','timestamp','at','observedAt','confirmedAt','finishedAt']);
-const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results']);
+const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
 function reportProjection(value){
   if(Array.isArray(value))return value.map(reportProjection).filter(item=>item!==undefined);
   if(!value || typeof value!=='object')return undefined;
@@ -143,15 +160,20 @@ function textValue(value){
 function consoleContent(task,payload){
   const apply=task.kind==='web_application';
   const permissions=textValue(task.permissions ?? payload?.permissions) ||
-    (apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit);
-  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult;
+    (task.kind==='web_job_search'?'Orbit reads available employer job postings.':
+      task.kind==='web_goal'?(task.goalContract?.emailDelivery?
+        'Orbit selects recipients. Delivery requires a verified Gmail receipt for the selected mode.':
+        'Check the selected tab and your permissions in Chrome.'):
+      apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
+      'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
+  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
+  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
   const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
-  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline;
+  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
   const timeline=Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
-    return [event.timestamp ?? event.createdAt ?? event.at,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
+    return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
   if(!timeline.length){
     if(task.createdAt)timeline.push('Created · '+task.createdAt);
@@ -159,6 +181,7 @@ function consoleContent(task,payload){
   }
   return [
     el('h2',{},'Agent console'),
+    ...([task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
     el('h3',{},'Permissions'),el('p',{},permissions),
     el('h3',{},'Limits'),el('p',{},limits ?? 'No limit reported by this task.'),
     el('h3',{},'Latest result'),el('p',{},result || (apply?'No result reported yet.':progressText(task))),
@@ -214,7 +237,11 @@ export function taskControls(ctx,id,render){
   }
   const endItem=item('End task',()=>confirmStop(trigger));
   const stopButton=el('button',{type:'button',class:'secondary task-stop-button',hidden:true,onclick:()=>confirmStop(stopButton)},'Stop');
-  const newTask=()=>{location.hash=task?.kind==='web_application'?'#auto-apply':'#outreach';};
+  const newTask=()=>{
+    if(task?.kind==='web_job_search' && ctx.config.capabilities?.job_search?.status==='Integrated')location.hash='#job-search';
+    else if(task?.kind==='web_goal' && ctx.config.goalAgentEnabled && ctx.config.goalEmailEnabled)location.hash='outreach/action';
+    else location.hash=['web_application','web_job_search'].includes(task?.kind)?'#auto-apply':'#outreach';
+  };
   menu.append(details,consoleItem,exportItem,endItem,item('New task',newTask),item('Settings',()=>{location.hash='#settings/'+encodeURIComponent(id);}));
   toolbar.append(trigger,menu,dialog);
   trigger.addEventListener('click',()=>menuOpen?closeMenu(true):openMenu());
@@ -276,7 +303,7 @@ export function taskControls(ctx,id,render){
       endItem.hidden=stopButton.hidden=!canStopTask(task);
       consolePanel.replaceChildren(...consoleContent(task,payload));
       const terminal=['completed','stopped','failed'].includes(task.status);
-      footer.hidden=!terminal;
+      footer.hidden=!terminal || preparingOutreach(task);
       footer.replaceChildren(action('New task',newTask),...(task.people?.length?[action('See people',()=>focusSection(resultSection),true)]:[]));
     }
   };

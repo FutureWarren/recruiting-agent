@@ -268,7 +268,7 @@ test('running task survives product navigation; More options is keyboard accessi
     }));
     await nav.getByRole('link',{name:'Auto Apply',exact:true}).click();
     await strip.getByRole('link',{name:/Find a synthetic recruiter/}).waitFor();
-    const multiple=page.getByRole('link',{name:'5 running',exact:true});
+    const multiple=page.getByRole('link',{name:'1 running · 1 queued · 3 paused',exact:true});
     await multiple.waitFor();
     assert.equal(await strip.locator('.active-task-row').count(),3);
     assert.match(await strip.innerText(),/Queued/);

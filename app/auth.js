@@ -19,7 +19,9 @@ export async function startLinkedIn(config) {
 export async function finishLinkedIn() {
   const params = new URLSearchParams(location.search);
   if (!params.has('flowId')) return;
-  const pending = JSON.parse(sessionStorage.getItem(FLOW) || 'null');
+  let pending;
+  try { pending=JSON.parse(sessionStorage.getItem(FLOW)); }
+  catch { /* Clear the incomplete callback below and allow another sign-in. */ }
   sessionStorage.removeItem(FLOW);
   history.replaceState(null,'','/app/' + (pending?.route || ''));
   if (!pending || pending.flowId !== params.get('flowId') || pending.state !== params.get('state') ||
@@ -36,8 +38,14 @@ export async function googleButton(element, clientId, onLogin, onError) {
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
-      script.onload = resolve;
-      script.onerror = () => reject(Error('Google sign-in could not load. Refresh to try again.'));
+      const fail=()=>{
+        clearTimeout(timeout);
+        script.remove();
+        reject(Error('Google sign-in could not load. Check your connection or allow accounts.google.com, then retry.'));
+      };
+      const timeout=setTimeout(fail,12000);
+      script.onload = () => {clearTimeout(timeout);if(window.google?.accounts?.id)resolve();else fail();};
+      script.onerror = fail;
       document.head.append(script);
     });
   }
@@ -50,5 +58,5 @@ export async function googleButton(element, clientId, onLogin, onError) {
       await onLogin();
     } catch (error) { onError(error); }
   }});
-  google.accounts.id.renderButton(element, { theme:'filled_black', size:'large', shape:'rectangular', text:'continue_with', width:Math.max(200,Math.min(400,Math.floor(element.getBoundingClientRect().width))) });
+  google.accounts.id.renderButton(element, { locale:document.documentElement.lang || 'en', theme:'filled_black', size:'large', shape:'rectangular', text:'continue_with', width:Math.max(200,Math.min(400,Math.floor(element.getBoundingClientRect().width))) });
 }

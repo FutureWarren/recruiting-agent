@@ -1,0 +1,81 @@
+/* Match Orbit's desktop search surface. Keep the web rail, document flow,
+   account résumé, optional search terms and explicit draft controls. */
+.orbit-shell .body:has(#content > .outreach-page) {
+  min-height:100dvh;
+  background:linear-gradient(170deg,color-mix(in srgb,var(--surface) 88%,var(--rail-bg)),var(--surface-2) 75%);
+}
+:root[data-theme="light"] .orbit-shell .body:has(#content > .outreach-page){
+  background:linear-gradient(170deg,#fafafc 4%,#ededf2 83%);
+}
+.orbit-shell .body #content:has(> .outreach-page){
+  padding-block:clamp(12px,calc(9vh - 55px),60px) 56px;
+}
+.outreach-home.outreach-page {max-width:704px;margin-inline:auto}
+.outreach-page .native-task-intro {text-align:center;margin-bottom:0}
+.outreach-page .native-task-intro orbit-native-orb {margin:0 auto 2px;line-height:0}
+.outreach-page .native-task-intro h1 {font-weight:650;letter-spacing:-.055em}
+.outreach-page .native-task-intro p {margin:9px auto 0;color:var(--ink-2);font-size:14px}
+.outreach-page .native-examples {justify-content:center;gap:8px;margin:18px 0 16px;text-align:center}
+.outreach-page .native-examples button,.outreach-page .native-examples button.write-own-task {
+  border:1px solid var(--border-strong);background:transparent;color:var(--ink-2);font-size:12.5px;
+  font-weight:500;padding:8px 13px;border-radius:99px;
+}
+.outreach-page .native-examples button:hover,.outreach-page .native-examples button.write-own-task:hover {
+  background:var(--surface);border-color:var(--ink-3);color:var(--ink)
+}
+.outreach-page .write-own-task::after {content:' ↗';color:var(--ink-3)}
+.outreach-page .native-task-editor {
+  --composer-gutter:25px;border-radius:16px;
+  box-shadow:0 13px 36px -6px rgba(22,22,34,.13),0 1px 3px #16162205;
+}
+.outreach-page .native-task-editor:focus-within {
+  border-color:color-mix(in srgb,var(--border-strong),var(--accent-ink) 55%);
+  box-shadow:0 0 0 3px var(--wash),0 14px 36px -8px rgba(22,22,34,.15)
+}
+.outreach-page .native-task-part {padding:24px var(--composer-gutter) 18px}
+.outreach-page .native-task-part label {color:var(--ink);font-weight:630}
+.outreach-page .native-task-part textarea {min-height:clamp(88px,13vh,116px);font-size:16px;line-height:1.6}
+.outreach-page .native-task-part textarea::placeholder {opacity:1}
+.outreach-page .composer-context {
+  border-block-start:1px solid var(--border);display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;
+  padding:15px var(--composer-gutter);font-size:12.5px;
+}
+.outreach-page .composer-context :is(a,summary) {color:var(--ink-2);text-decoration:none;line-height:1.6}
+.composer-context a:first-child {font-weight:600}
+.composer-context a:last-child {margin-inline-start:auto}
+.outreach-page .composer-context :is(a,summary):hover {color:var(--accent-ink);text-decoration:underline}
+.saved-picks[open] {order:3;flex-basis:100%}
+.saved-picks button {display:block;text-align:start;padding:9px 0;border:0;border-bottom:1px solid var(--border);background:none;color:var(--ink);font:inherit}
+.saved-picks button:hover {color:var(--accent-ink)}
+.outreach-page .native-task-settings {padding:13px var(--composer-gutter) 15px}
+.outreach-page .native-task-settings summary {font-size:14px;font-weight:480;color:var(--ink)}
+.outreach-page .outreach-option {margin:10px 0 0}
+.outreach-page .outreach-option p {font-size:12px;color:var(--ink-3);margin-top:3px}
+.outreach-page .native-task-actions {background:var(--surface);padding:14px var(--composer-gutter)}
+#workspace .outreach-page .native-task-actions .primary {
+  min-height:44px;min-width:142px;border-radius:8px;
+  background:var(--ink);color:var(--surface);font-size:13px;font-weight:625;
+}
+#workspace .outreach-page .native-task-actions .primary:disabled {opacity:.55}
+#workspace .outreach-page .native-task-actions .primary:enabled:hover {box-shadow:0 3px 8px #0002;filter:brightness(1.25)}
+#workspace .outreach-page .native-task-actions .secondary {font-size:12.5px;font-weight:450;padding-inline:0}
+.outreach-page .composer-foot {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px;text-align:center;margin:16px auto 0}
+.composer-foot .native-task-assurance,.composer-foot .apply-setup-links {font-size:12px;color:var(--ink-2);margin:0 6px 4px}
+.composer-foot .apply-setup-links a {font-size:12px}
+.outreach-page .native-recent {margin-top:42px}
+.outreach-page .active-task-strip:not([hidden]) {margin:0 auto 20px}
+@media(max-height:760px),(max-width:680px){
+  .outreach-page .native-task-intro orbit-native-orb {zoom:.75}
+  .outreach-page .native-examples {margin-block:12px}
+  .outreach-page .native-task-part {padding-block:16px 10px}
+  .outreach-page .native-task-part textarea {min-height:84px}
+  .outreach-page .composer-context {padding-block:11px}
+}
+@media(max-width:560px){
+  .outreach-page .native-task-editor {--composer-gutter:16px}
+  .outreach-page .native-examples {gap:6px}
+  .outreach-page .native-examples button,.outreach-page .native-examples button.write-own-task {font-size:12px;padding:8px 11px}
+  .outreach-page .native-task-actions {gap:5px;padding-block:12px 6px}
+  .outreach-page .native-task-intro p {max-width:36ch}
+  .outreach-page .native-examples span {margin:0}
+}

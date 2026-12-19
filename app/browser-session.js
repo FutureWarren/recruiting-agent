@@ -11,13 +11,15 @@ async function request(method, token, mode) {
   if (token) headers.Authorization = 'Bearer ' + token;
   if (mode) headers['Content-Type'] = 'application/json';
   const response = await fetch(endpoint, { method, headers, credentials: 'same-origin', redirect: 'error',
-    cache: 'no-store', body: mode ? JSON.stringify({ mode }) : undefined });
+    cache: 'no-store', signal:AbortSignal.timeout(20000), body: mode ? JSON.stringify({ mode }) : undefined });
   if (!response.ok) {
     const error = Error('Orbit could not confirm your browser session. Please try again.');
     error.status = response.status;
     throw error;
   }
-  return response.json();
+  const data=await response.json();
+  if(method!=='DELETE' && (!data || !Object.hasOwn(data,'token')))throw Error('Orbit could not verify this session. Try again.');
+  return data;
 }
 const notify = () => localStorage.setItem(changeKey, crypto.randomUUID());
 export const browserSessionVersion = () => localStorage.getItem(changeKey);

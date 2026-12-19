@@ -94,7 +94,7 @@ for(const product of ['auto-apply','outreach']){
       await page.screenshot({path:join(process.env.ORBIT_FIRST_TASK_SHOTS,product+'-'+suffix+'.png'),animations:'disabled'});
     };
     const button=name=>page.getByRole('button',{name,exact:true});
-    await page.goto(origin+'/app/'+('#start/'+product));
+    await page.goto(origin+'/app/'+(product==='auto-apply'?'#choose':'#start/outreach'));
     await button('Use test account').click();
     if(product==='auto-apply'){
       await page.getByLabel('Field or job title').fill('Product analyst');
@@ -133,6 +133,11 @@ for(const product of ['auto-apply','outreach']){
       linkedin=true;await button('Refresh connection').click();
       await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
       await capture('connected');
+      linkedin=false; // Grant was lost after the last successful check.
+      await button('Continue this search').click();
+      await page.getByText(/Use this LinkedIn tab/).waitFor();
+      assert.equal(resumes,0);
+      linkedin=true;await button('Refresh connection').click();
       await button('Continue this search').click();
       await page.getByRole('heading',{name:'Searching',exact:true}).waitFor();
     }else{

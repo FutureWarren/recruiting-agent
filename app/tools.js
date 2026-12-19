@@ -2,14 +2,15 @@ import { api } from './api.js';
 import { h, el, card, field, area, input, link, action, muted } from './ui.js';
 
 export function toolsView() {
-  return el('div',{},h('Recruiting tools'),
-    el('div',{class:'tool-grid'},...[
+  return el('div',{class:'tools-page'},h('Recruiting tools'),
+    el('div',{class:'tool-list'},...[
       ['Resume Evaluation','Get feedback on your resume and find companies to research.','/resume-score/'],
       ['Face Match','Explore the public photo tool and choose a field for networking.','/face-match/'],
       ['Script Copilot','Practice one-way video interviews with personalized AI coaching.','#prompter'],
-      ['Script Prompter','Rehearse an interview with your own notes.','#script']
-    ].map(([title,detail,href])=>el('a',{class:'tool',href},el('h2',{},title),muted(detail)))),
-    card(el('h2',{},'Auto Apply'),muted('Open an employer application in Chrome and let Orbit fill supported fields.'),link('Open Auto Apply','#auto-apply','secondary')));
+      ['Script Prompter','Rehearse an interview with your own notes.','#script'],
+      ['Auto Apply','Fill supported fields in Chrome and review your application.','#auto-apply']
+    ].map(([title,detail,href])=>el('a',{class:'tool',href},
+      el('div',{},el('h2',{},title),muted(detail)),el('span',{'aria-hidden':'true'},href.startsWith('/')?'↗':'→')))));
 }
 
 export async function prompter(ctx) {

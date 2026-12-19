@@ -1,0 +1,118 @@
+// Isolated browser routes with real DOCX files and the production reader.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {zipSync,strToU8} from 'fflate';
+import {chromium} from 'playwright';
+
+process.env.SITE_TEST_ROOT='dist-web';
+const {serve}=await import('./static-server.mjs');
+
+function resumeFile(email){
+  const text='<w:t>Lee Park</w:t><w:br/><w:t>'+email+'</w:t><w:tab/><w:t>github.com/leepark</w:t>';
+  const xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+
+    [text,'<w:t>Education</w:t>','<w:t>Example University</w:t>','<w:t>B.S. in Economics</w:t>',
+      '<w:t>Expected graduation May 2028</w:t>','<w:t>Experience</w:t>','<w:t>US Citizen</w:t>']
+      .map(row=>'<w:p><w:r>'+row+'</w:r></w:p>').join('')+'</w:body></w:document>';
+  return {name:'profile.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer:Buffer.from(zipSync({'word/document.xml':strToU8(xml)}))};
+}
+
+async function fixture(t){
+  const server=await serve();t.after(server.close);
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:800}});
+  page.setDefaultTimeout(5000);
+  const token='fixture.'+Buffer.from(JSON.stringify({sub:'care'})).toString('base64url')+'.test';
+  await page.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+  let profile={accountId:'care',version:1,profileSyncEnabled:false,profile:{firstName:'Saved',lastName:'Name'}};
+  const writes=[];
+  await page.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    const read=req.method()==='GET',body=read?null:req.postDataJSON();
+    if(!read)writes.push({path,method:req.method(),body});
+    const reply=json=>route.fulfill({json});
+    if(path==='/api/workspace/config')return reply({enabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32)});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true});
+    if(path==='/api/me')return reply({account:{onboardingCompleted:true,email:'signed-in@example.test'}});
+    if(path==='/api/workspace/profile')return reply({profile:{name:'Saved Name',goal:'',preferences:'',savedGoals:[]},firstRunEligible:false});
+    if(path==='/api/workspace/tasks')return reply({tasks:[]});
+    if(path==='/api/profile/resume')return reply({resume:read?null:{filename:body.filename}});
+    if(path==='/api/extension-beta/state')return reply({status:'Stopped'});
+    if(path==='/api/workspace/application-profile'){
+      if(!read)profile={...profile,version:profile.version+1,profile:body.profile||{},profileSyncEnabled:req.method()==='PUT'};
+      return reply(profile);
+    }
+    return reply({});
+  });
+  return {page,writes,base:server.base};
+}
+
+test('Apply opens résumé review without a connection, keeps confirmed fields and shares only on Save',async t=>{
+  const {page,writes,base}=await fixture(t);
+  await page.goto(base+'/app/#auto-apply');
+  await page.getByRole('dialog').getByRole('link',{name:'Start with your résumé instead'}).click();
+  const input=name=>page.locator('#application-profile [name='+name+']');
+  const file=page.locator('#profile-resume input[type=file]');
+  assert.equal(await page.locator('details.profile-optional[open]').count(),0);
+  await input('school').fill('My school');
+  await file.setInputFiles(resumeFile('lee@example.test'));
+  await page.getByRole('button',{name:'Review résumé suggestions'}).click();
+  assert.equal(await input('firstName').inputValue(),'Saved');
+  assert.equal(await input('email').inputValue(),'lee@example.test');
+  assert.equal(await input('school').inputValue(),'My school');
+  assert.equal(await input('github').isVisible(),true);
+  assert.equal(await input('github').inputValue(),'https://github.com/leepark');
+  await input('major').fill('My correction');
+  await file.setInputFiles(resumeFile('replacement@example.test'));
+  await page.waitForFunction(()=>document.querySelector('input[name=email]').value==='replacement@example.test');
+  await page.getByRole('button',{name:'Discard suggestions'}).click();
+  assert.equal(await input('email').inputValue(),'');
+  assert.equal(await input('major').inputValue(),'My correction');
+  assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume','/api/profile/resume']);
+  assert.equal(writes[0].body.attachToOutreach,'preserve');
+  await input('github').fill('http://github.com/invalid');
+  await page.locator('.profile-optional[open] summary').click();
+  const save=page.getByRole('button',{name:'Save',exact:true});
+  await save.click();
+  assert.equal(await input('github').isVisible(),true);
+  assert.equal(writes.length,2);
+  await input('github').fill('https://github.com/leepark');
+  await save.click();
+  await page.waitForURL(url=>url.hash==='#home');
+  const changes=writes.filter(call=>call.path==='/api/workspace/application-profile');
+  assert.equal(changes.length,1);
+  assert.equal(changes[0].body.consent,true);
+  assert.equal(changes[0].body.profile.major,'My correction');
+  assert.equal(changes[0].body.profile.school,'My school');
+  assert.equal(changes[0].body.profile.citizenship,undefined);
+});
+
+test('deletion cannot silently restore application identity from the previous account snapshot',async t=>{
+  const {page,writes,base}=await fixture(t);
+  await page.goto(base+'/app/#profile/application');
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Delete from account'}).click();
+  await page.getByText(/Deleted from your account/).waitFor();
+  assert.equal(await page.locator('[name=firstName]').inputValue(),'');
+  assert.equal(await page.locator('[name=lastName]').inputValue(),'');
+  assert.deepEqual(writes.map(call=>call.method),['DELETE']);
+});
+
+test('a text PDF can be reviewed from an existing profile without losing an unsaved edit',async t=>{
+  const {page,writes,base}=await fixture(t);
+  await page.setContent('<p>Lee Park</p><p>lee@example.test</p><p>Education</p><p>Example University</p><p>B.S. in Economics</p>');
+  const buffer=await page.pdf();
+  await page.goto(base+'/app/#profile/application');
+  await page.locator('[name=phone]').fill('212-555-0123');
+  await page.getByRole('button',{name:'Review résumé',exact:true}).click();
+  const file=page.locator('#profile-resume input[type=file]');
+  assert.ok(await file.evaluate(input=>input===document.activeElement));
+  await file.setInputFiles({name:'review.pdf',mimeType:'application/pdf',buffer});
+  await page.getByRole('button',{name:'Review résumé suggestions',exact:true}).waitFor();
+  assert.equal(await page.locator('[name=phone]').inputValue(),'212-555-0123');
+  assert.equal(await page.locator('[name=school]').inputValue(),'Example University');
+  assert.equal(await page.locator('[name=email]').inputValue(),'lee@example.test');
+  assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume']);
+});

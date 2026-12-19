@@ -10,7 +10,6 @@ import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
-const origin='https://web-first-preview-staging.up.railway.app';
 const extension='iklepcigjgjccemdfajanmnkpogbnmma';
 const root=process.env.ORBIT_APPLY_STORE_ROOT;
 if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined staging extension.');
@@ -18,6 +17,16 @@ if(!root)throw Error('Set ORBIT_APPLY_STORE_ROOT to the unpacked combined stagin
 test('isolated providers: the real unified extension executes research, returns evidence and restores the completed task',async t=>{
   const server=await serve();t.after(server.close);
   const dir=resolve(root);
+  const release=JSON.parse(await readFile(resolve(dir,'orbit-release.json'),'utf8'));
+  const {workspaceOrigin:origin,releaseId}=release;
+  const relayHost={
+    'https://web-first-preview-staging.up.railway.app':'web-first-relay-staging.up.railway.app',
+    'https://web-acceptance-api-staging.up.railway.app':'web-acceptance-relay-staging.up.railway.app',
+  }[origin];
+  assert.ok(relayHost && ['0.10.0-rc.1','0.10.1'].includes(releaseId),'Unknown staging package');
+  assert.equal(release.apiOrigin,origin);
+  assert.equal(release.relayOrigin,'wss://'+relayHost);
+  const accountCheck=releaseId==='0.10.1';
   const accountToken='fixture.'+Buffer.from(JSON.stringify({sub:'panel-member'})).toString('base64url')+'.fixture';
   const id='c498deab-361a-4c7b-aba2-35003cc3de52';
   const task={id,kind:'web_people_search',goal:'Research Example University alumni',status:'paused_browser',people:[],updatedAt:'2026-12-03T12:00:00.000Z'};
@@ -29,9 +38,8 @@ test('isolated providers: the real unified extension executes research, returns 
     '-addext','subjectAltName=DNS:'+hostname,'-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
   const cert=await readFile(certFile),key=await readFile(keyFile);
   const pin=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
-  let hadPanelSession=false,claimed=false,relayConnected=false,linkedinReady=false,searchResult,resumeCount=0;
+  let authenticatedWorkspace=false,hadPanelSession=false,claimed=false,relayConnected=false,linkedinReady=false,searchResult,resumeCount=0;
   let connection;
-  const releaseId='0.10.0-rc.1';
   const capabilities={nativeProfileSync:1,unifiedWorkspace:1};
   const profileUrl='https://www.linkedin.com/in/jordan-fixture/';
   const sendMessage=value=>{
@@ -57,7 +65,7 @@ test('isolated providers: the real unified extension executes research, returns 
       task.updatedAt='2026-12-03T12:00:02.000Z';
     }
   };
-  const hosts=[hostname,'web-first-relay-staging.up.railway.app','www.linkedin.com','jobs.lever.co'];
+  const hosts=[hostname,relayHost,'www.linkedin.com','jobs.lever.co'];
   const offer='a'.repeat(43),deviceToken='b'.repeat(43),extensionToken='c'.repeat(43);
   const posting='https://jobs.lever.co/example/'+id;
   const fixture=createServer({key,cert},async(req,res)=>{
@@ -81,6 +89,10 @@ test('isolated providers: the real unified extension executes research, returns 
       return reply({deviceToken,extensionToken,expiresAt:Date.now()+300000,relayUrl:'wss://'+hosts[1]+'/extension'});
     }
     if(path==='/api/extension-beta/pulse' && req.headers.authorization==='Bearer '+deviceToken)return reply({});
+    if(path==='/api/workspace/application-profile' && accountCheck &&
+        req.method==='GET' && req.headers.authorization==='Bearer '+deviceToken){
+      return reply({accountId:'panel-member',version:1,profile:{}});
+    }
     if(path==='/fixture-sign-in'){
       res.setHeader('set-cookie','member_session=isolated-qa; Path=/; HttpOnly; Secure; SameSite=Strict');
       return reply({ok:true});
@@ -95,6 +107,7 @@ test('isolated providers: the real unified extension executes research, returns 
     if(path==='/api/workspace/browser-session'){
       const signedIn=req.headers.cookie?.split('; ').includes('member_session=isolated-qa');
       if(signedIn && req.headers.referer?.includes('panel=1'))hadPanelSession=true;
+      else if(signedIn)authenticatedWorkspace=true;
       return reply({token:signedIn?accountToken:null});
     }
     if(req.headers.authorization!=='Bearer '+accountToken)return reply({},401);
@@ -143,11 +156,12 @@ test('isolated providers: the real unified extension executes research, returns 
   t.after(()=>{for(const socket of sockets)socket.destroy();fixture.closeAllConnections();fixture.close();});
   const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
     args:['--disable-extensions-except='+dir,'--load-extension='+dir,'--no-proxy-server',
-      '--host-resolver-rules='+hosts.map(host=>'MAP '+host+' 127.0.0.1:'+fixture.address().port).join(','),
+      '--host-resolver-rules='+hosts.map(host=>'MAP '+host+' 127.0.0.1:'+fixture.address().port).concat('MAP * ~NOTFOUND').join(','),
       '--ignore-certificate-errors-spki-list='+pin]});
   t.after(()=>context.close());
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker',{timeout:15000});
   assert.equal(new URL(worker.url()).host,extension);
+  for(const page of context.pages())if(page.url().includes('orbitInstall'))await page.close();
   const site=await context.newPage();
   await site.goto(origin+'/fixture-sign-in');
   await site.goto(origin+'/app/#task/'+id);
@@ -157,36 +171,57 @@ test('isolated providers: the real unified extension executes research, returns 
   assert.equal(detected.releaseId,releaseId);assert.deepEqual(detected.capabilities,capabilities);
   await site.getByRole('link',{name:'Review your browser connection'}).click();
   await site.getByRole('button',{name:'Connect extension',exact:true}).click();
-  await site.getByText('A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
+  await site.getByRole('button',{name:'Refresh connection'}).click();
+  await site.getByText(accountCheck?'Chrome connected':'A Chrome extension is connected to this Orbit account.',{exact:true}).waitFor();
   assert.equal(claimed,true);
-  await site.close();
+  await site.getByRole('link',{name:'Return to this task'}).click();
   const panel=await context.newPage();
   await panel.setViewportSize({width:430,height:880});
   await panel.goto('chrome-extension://'+extension+'/popup.html#apply');
-  await panel.getByRole('button',{name:'Outreach',exact:true}).click();
-  const workspace=panel.frameLocator('iframe[title="Orbit research workspace"]');
-  await workspace.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
-  assert.equal(hadPanelSession,true);
+  await panel.getByRole('button',{name:'Return to Orbit',exact:true}).click();
+  // Outreach now stays in the authenticated Web tab. The native panel
+  // returns to the original task without copying its session into an iframe.
+  await site.waitForFunction(()=>!document.hidden);
+  await site.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+  assert.equal(authenticatedWorkspace,true);
+  assert.equal(hadPanelSession,false);
+  assert.equal(site.url(),origin+'/app/#task/'+id);
   const panelStatus=await panel.evaluate(()=>chrome.runtime.sendMessage({type:'orbit-panel-status'}));
   assert.equal(panelStatus?.paired,true,'The side-panel document must be allowed to ask about its own account connection.');
   assert.equal(panelStatus.connected,true);
+  await site.getByRole('button',{name:'Resume',exact:true}).click();
+  await site.locator('.task-browser-status').filter({hasText:'Use this LinkedIn tab'}).waitFor();
+  await site.waitForFunction(()=>!document.querySelector('[data-resume]').closest('.actions').inert);
+  assert.equal(resumeCount,0,'No new run while only the device is paired.');
   const target=await context.newPage();
   await target.goto('https://www.linkedin.com/feed/');
   await target.bringToFront();
   const select=cmd=>panel.evaluate(type=>chrome.runtime.sendMessage({type:'orbit-panel-'+type}),cmd);
   assert.equal((await select('authorize'))?.authorized,true);
   assert.equal((await select('status')).state,'ready');
-  await panel.bringToFront();
-  await workspace.getByRole('button',{name:'Resume',exact:true}).click();
-  await workspace.getByRole('heading',{name:'Completed',exact:true}).waitFor({timeout:30000});
-  await workspace.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();
-  await workspace.getByText('Matches requested criteria',{exact:true}).waitFor();
+  await target.goto(profileUrl);
+  await target.goto('https://www.linkedin.com/feed/');
+  assert.equal((await select('status')).selectedHere,true,'Same-origin navigation must preserve the selected LinkedIn tab.');
+  const other=await context.newPage();
+  await other.goto('https://www.linkedin.com/feed/');
+  await other.bringToFront();
+  const existing=await select('status');
+  assert.equal(existing.state,'ready');
+  assert.equal(existing.selectedHere,false,'Another LinkedIn tab must not inherit this grant.');
+  await other.close();
+  await site.bringToFront();
+  await site.getByRole('heading',{name:'Ready to resume'}).waitFor();
+  assert.equal(resumeCount,0,'Grant verification must never auto-resume.');
+  await site.getByRole('button',{name:'Resume',exact:true}).click();
+  await site.getByRole('heading',{name:'Search finished',exact:true}).waitFor({timeout:30000});
+  await site.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();
+  await site.getByText('Matches requested criteria',{exact:true}).waitFor();
   assert.equal(resumeCount,1);assert.equal(searchResult.id,'fixture-research-command');
   assert.equal(searchResult.people[0].profileUrl,profileUrl);
   assert.deepEqual(searchResult.people[0].observation.schools,['Example University']);
   const restored=await context.newPage();
   await restored.goto(origin+'/app/#task/'+id);
-  await restored.getByRole('heading',{name:'Completed',exact:true}).waitFor();
+  await restored.getByRole('heading',{name:'Search finished',exact:true}).waitFor();
   await restored.getByRole('heading',{name:'Jordan Fixture',exact:true}).waitFor();
   assert.equal(resumeCount,1,'Reopening a completed task must not start a second search.');
   await restored.close();
@@ -199,12 +234,21 @@ test('isolated providers: the real unified extension executes research, returns 
     await mkdir(process.env.ORBIT_PANEL_SHOTS,{recursive:true});
     await panel.screenshot({path:resolve(process.env.ORBIT_PANEL_SHOTS,'Outreach-panel.png'),animations:'disabled'});
   }
-  assert.equal(context.pages().filter(page=>page.url().startsWith(origin)).length,0);
+  assert.equal(context.pages().filter(page=>page.url()===origin+'/app/#task/'+id).length,1);
+  await panel.bringToFront();
   await panel.getByRole('button',{name:'Apply',exact:true}).click();
-  await panel.locator('#profile-firstName').fill('Alex');
-  await panel.getByRole('button',{name:'Save profile',exact:true}).click();
-  await panel.getByText('Saved locally on this Chrome profile.').waitFor({state:'attached'});
+  const newPage=context.waitForEvent('page');
+  await panel.locator('#open-profile').click();
+  const editor=await newPage;
+  await editor.waitForURL('chrome-extension://'+extension+'/autofill-profile.html?setup=1');
+  await editor.getByRole('button',{name:'Edit all details'}).click();
+  await editor.locator('#profile-firstName').fill('Alex');
+  await editor.locator('#save-profile').click();
+  await editor.getByText('Saved in this Chrome profile.').waitFor({state:'attached'});
+  await editor.close();
   assert.equal(await worker.evaluate(async()=>(await chrome.storage.local.get('orbitAutofillProfileV1')).orbitAutofillProfileV1.firstName),'Alex');
-  await panel.getByRole('button',{name:'Outreach',exact:true}).click();
-  await workspace.getByRole('heading',{name:'Completed',exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Return to Orbit',exact:true}).click();
+  await site.waitForFunction(()=>!document.hidden);
+  await site.getByRole('heading',{name:'Search finished',exact:true}).waitFor();
+  assert.equal(resumeCount,1);
 });

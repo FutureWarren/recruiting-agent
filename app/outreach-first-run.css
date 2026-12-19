@@ -20,8 +20,8 @@
   border-color: var(--accent, #7058b6);
 }
 .alumni-summary { margin: 0; }
-.alumni-summary > div { display: grid; grid-template-columns: minmax(68px, .6fr) minmax(0, 1.4fr) auto; gap: 10px; padding: 10px 0; align-items: center; border-bottom: 1px solid var(--line, #dad7e3); }
-.alumni-summary dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.alumni-summary > div { display: grid; grid-template-columns: minmax(68px, .6fr) minmax(0, 1.4fr); gap: 10px; padding: 10px 0; align-items: center; border-bottom: 1px solid var(--line, #dad7e3); }
+.alumni-summary dd { display:flex; gap:10px; align-items:center; justify-content:space-between; margin: 0; overflow-wrap: anywhere; font-weight: 600; }
 .alumni-summary button, .alumni-custom button { font: inherit; color: var(--accent, #7058b6); border: 0; background: transparent; cursor: pointer; }
 .alumni-custom { margin-top: 18px; text-align: center; font-size: .86rem; }
 .alumni-custom p { margin: 0 0 5px; }

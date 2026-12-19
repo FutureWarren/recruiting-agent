@@ -94,7 +94,7 @@ export function featureGuide(ctx,page,{autoOpen=true}={}){
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);
-    if(value){index=0;render();timer=setInterval(schedule,160);}
+    if(value){index=0;render();next.focus({preventScroll:true});timer=setInterval(schedule,160);}
     else{rememberFeatureGuide(storage,ctx.owner,page);if(focus)trigger.focus();}
   }
   trigger.addEventListener('click',()=>setOpen(!open),{signal});
@@ -102,7 +102,7 @@ export function featureGuide(ctx,page,{autoOpen=true}={}){
   back.addEventListener('click',()=>{if(index>0){index--;render();}},{signal});
   next.addEventListener('click',()=>{if(index===info.steps.length-1)setOpen(false,true);else{index++;render();}},{signal});
   document.addEventListener('pointerdown',event=>{if(open&&!root.contains(event.target)&&!panel.contains(event.target))setOpen(false);},{signal});
-  document.addEventListener('keydown',event=>{if(open&&event.key==='Escape'&&(panel.contains(document.activeElement)||root.contains(document.activeElement))){event.stopPropagation();setOpen(false,true);}},{signal});
+  document.addEventListener('keydown',event=>{if(open&&event.key==='Escape'){event.stopPropagation();setOpen(false,true);}},{signal});
   window.addEventListener('resize',schedule,{signal});document.addEventListener('scroll',schedule,{signal,capture:true});
   signal.addEventListener('abort',()=>{clearInterval(timer);cancelAnimationFrame(frame);root.remove();layer.remove();},{once:true});
   if(open){render();timer=setInterval(schedule,160);}

@@ -230,6 +230,9 @@ test('My Network prepares a draft, saves an edit, schedules only with separate c
   assert.equal(f.requests.filter(call=>call.path.endsWith('/approve')).length,0);
   await f.page.getByLabel(/Send at ·/).fill('2035-01-15T10:00');
   await f.page.getByLabel('Send this reviewed follow-up at the selected time if no reply has arrived.').check();
+  await f.page.getByLabel(/Send at ·/).fill('2035-01-15T10:15');
+  assert.equal(await approve.isDisabled(),true);
+  await f.page.getByLabel('Send this reviewed follow-up at the selected time if no reply has arrived.').check();
   await approve.click();
   await f.page.getByText(/Follow-up scheduled for/).waitFor();
   const approval=f.requests.find(call=>call.path.endsWith('/approve'));
@@ -340,20 +343,18 @@ test('guided Outreach cannot create first research before the compatible extensi
     const {outreachFirstRun}=await import('/app/outreach-first-run.js');
     document.getElementById('root').append(await outreachFirstRun(window.testContext,{guided:true}));
   });
-  await f.page.getByRole('heading',{name:'Connect Orbit for Chrome'}).waitFor();
-  const connectNext=f.page.getByRole('button',{name:'Continue',exact:true});
-  assert.equal(await connectNext.isDisabled(),true);
-  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
-  installed=true;online=true;
-  await f.page.getByRole('button',{name:'Check again'}).click();
-  await connectNext.click();
-  await f.page.getByLabel('Your name',{exact:true}).fill('Alex');
-  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await f.page.getByLabel('Your name',{exact:true}).count(),0,'known name is included in review');
   await f.page.getByLabel('Your university').fill('Example University');
   await f.page.getByRole('button',{name:'Continue',exact:true}).click();
   await f.page.getByRole('button',{name:'Technology',exact:true}).click();
   const start=f.page.getByRole('button',{name:'Start research',exact:true});
   await start.waitFor();
+  assert.equal(await start.isDisabled(),true);
+  await f.page.getByRole('button',{name:'Edit Your name'}).click();
+  assert.equal(await f.page.getByLabel('Your name',{exact:true}).inputValue(),'Alex');
+  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  installed=true;online=true;
+  await f.page.getByRole('button',{name:'Check again'}).click();
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
   // A real connection is necessary, but never creates a task without the final click.
   await start.click();
@@ -367,7 +368,7 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
   const f=await fixture(t,call=>({json:call.path==='/api/workspace/application-profile'?{accountId:'owner',version:1,profile:{}}:call.path==='/api/extension-beta/state'?{status:'Connected',releaseId}: {}}));
   let ready=false;
   const messages=[];
-  await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);return message.type==='orbit-installed-ping'?{installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1}}:message.type==='orbit-apply-readiness'?{checked:true,ready}:message.type==='orbit-application-profile-sync'?{prepared:true,version:1}:{};});
+  await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);return message.type==='orbit-installed-ping'?{installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1}}:message.type==='orbit-apply-readiness'?{checked:true,ready}:message.type==='orbit-application-profile-sync'?{prepared:true,version:1,releaseId}:{};});
   await f.page.evaluate(async()=>{
     window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.applySetupBridge(message).then(done);}}});
     const {applyTutorialModal}=await import('/app/setup-modal.js');
@@ -375,54 +376,136 @@ test('Apply tutorial requires account-verified readiness, offers a safe demo, an
     document.getElementById('root').append(modal.dialog);modal.show();
   });
   const d=f.page.getByRole('dialog');
-  await d.getByRole('heading',{name:'Connect Orbit for Chrome'}).waitFor();
-  await d.getByRole('button',{name:'Continue',exact:true}).click();
-  await d.getByRole('heading',{name:'Set up your application profile'}).waitFor();
+  await d.getByRole('heading',{name:'Prepare your application profile'}).waitFor();
   assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
   await d.getByRole('button',{name:'Set up Auto Apply',exact:true}).click();
-  await d.getByText(/Complete and save the application profile/).waitFor();
-  await d.getByRole('button',{name:'Continue'}).click();
-  await d.getByText(/Finish and save the required application details/).waitFor();
+  await d.getByText(/Save your answers in the new Chrome tab/).waitFor();
+  await d.getByRole('button',{name:'Check my profile'}).click();
+  await d.getByText(/Finish the required answers in Chrome/).waitFor();
   ready=true;
-  await d.getByRole('button',{name:'Continue'}).click();
-  await d.getByRole('heading',{name:'Open a job application'}).waitFor();
-  assert.equal(await d.getByRole('link',{name:'Open practice application'}).getAttribute('href'),'#demo-application');
+  await d.getByRole('button',{name:'Check my profile'}).click();
+  await d.getByRole('heading',{name:'Fill a form in Chrome'}).waitFor();
+  assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
   assert.deepEqual(messages.filter(x=>x.type!=='orbit-installed-ping'),[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:1,setup:true},{type:'orbit-apply-readiness',expectedAccountId:'owner'},{type:'orbit-apply-readiness',expectedAccountId:'owner'}]);
-  await d.getByRole('button',{name:'Continue'}).click();
-  await d.getByRole('heading',{name:'Open Orbit',exact:true}).waitFor();
-  await d.getByRole('button',{name:'Continue'}).click();
-  await d.getByRole('heading',{name:'Start Autopilot'}).waitFor();
+  await d.getByText(/Open Orbit from the Chrome extensions menu/).waitFor();
+  await d.getByText(/start Autopilot/).waitFor();
   await d.getByRole('button',{name:'Got it'}).click();
   assert.equal(await f.page.locator('dialog[open]').count(),0);
   assert.equal(f.requests.filter(r=>r.method==='POST').length,0);
 });
 
-for(const choice of ['Auto Apply','Cold Emailing']){
-  test('unified onboarding permits reconnecting and routes to '+choice,async t=>{
-    let status='Stopped';
-    const f=await fixture(t,call=>({json:call.path==='/api/extension-beta/state'?{status,releaseId}: {}}));
-    const messages=[];
-    await f.page.exposeFunction('unifiedBridge',message=>{
-      messages.push(message);
-      return message.type==='orbit-installed-ping'?{installed:true,extensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1}}:{};
-    });
+for(const [label,hash] of [['Fill a job application','#auto-apply'],['Find people to email','#details/outreach']]){
+  test('goal selection before installation routes to '+label+' without granting access',async t=>{
+    const f=await fixture(t);
     await f.page.evaluate(async()=>{
-      window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.unifiedBridge(message).then(done);}}});
       const {unifiedOnboarding}=await import('/app/unified-onboarding.js');
       const modal=unifiedOnboarding(window.testContext);
       document.getElementById('root').append(modal.dialog);modal.show();
     });
-    const next=f.page.getByRole('button',{name:'Continue',exact:true});
-    await next.waitFor();assert.equal(await next.isDisabled(),true);
-    status='Reconnecting';
-    await f.page.getByRole('button',{name:'Check again'}).click();
-    await next.click();
     await f.page.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
-    await f.page.getByRole('button',{name:/Auto Apply/}).waitFor();
-    await f.page.getByRole('button',{name:/Cold Emailing/}).waitFor();
-    await f.page.getByRole('button',{name:new RegExp(choice)}).click();
-    await f.page.waitForURL(url=>url.hash===(choice==='Auto Apply'?'#auto-apply':'#setup/outreach'));
-    assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,0);
-    assert.equal(messages.some(m=>m.type==='orbit-application-profile-sync'),false);
+    await f.page.getByRole('button',{name:/Fill a job application/}).waitFor();
+    await f.page.getByRole('button',{name:/Find people to email/}).waitFor();
+    await f.page.getByRole('button',{name:new RegExp(label)}).click();
+    await f.page.waitForURL(url=>url.hash===hash);
+    assert.deepEqual(f.requests,[]);
+    assert.equal(await f.page.locator('dialog[open]').count(),0);
   });
 }
+
+test('sharing a new profile preserves visible identity and omitted ambiguous names',async t=>{
+  for(const name of ['Alex Rivera','Alex J Rivera']){
+    let snapshot={accountId:'owner',version:0,profile:{},profileSyncEnabled:false};
+    const f=await fixture(t,call=>{
+      if(call.method==='PUT'){
+        assert.equal(call.body.consent,true);
+        assert.equal(call.body.expectedVersion,snapshot.version);
+        snapshot={...snapshot,version:snapshot.version+1,profile:call.body.profile,profileSyncEnabled:true};
+      }
+      return {json:snapshot};
+    });
+    await f.page.evaluate(async name=>{
+      const {applicationProfileEditor}=await import('/app/application-profile.js');
+      const ctx=window.testContext;
+      ctx.profile.name=name;
+      ctx.applicationEmail='alex@example.test';
+      document.querySelector('main').append(applicationProfileEditor(ctx));
+    },name);
+    await f.page.getByRole('button',{name:'Enable sharing with Chrome'}).click();
+    await f.page.getByText(/Sharing enabled/).waitFor();
+    await f.page.locator('[name=school]').fill('Example University');
+    await f.page.getByRole('button',{name:'Save',exact:true}).click();
+    await f.page.getByText('Saved.',{exact:true}).waitFor();
+    assert.equal(snapshot.version,2);
+    for(const {body:{profile}} of f.requests.filter(r=>r.method==='PUT')){
+      assert.equal(profile.email,'alex@example.test');
+      assert.equal(profile.firstName,name==='Alex Rivera'?'Alex':undefined);
+      assert.equal(profile.lastName,name==='Alex Rivera'?'Rivera':undefined);
+      for(const field of Object.keys(profile))assert.ok(profileFields.includes(field));
+    }
+  }
+});
+
+test('built Script Copilot can register the actual audio processor without a microphone',async t=>{
+  const f=await fixture(t);
+  const path=await f.page.evaluate(async()=>{
+    const bundle=await (await fetch('/app/bundle/workspace.js')).text();
+    const url=bundle.match(/addModule\(["'](\/app\/voice-worklet\.js)["']\)/)?.[1];
+    if(!url)return null;
+    const audio=new AudioContext({sampleRate:16000});
+    try{
+      await audio.audioWorklet.addModule(url);
+      const node=new AudioWorkletNode(audio,'orbit-voice-capture');
+      node.disconnect();
+      return url;
+    }finally{await audio.close();}
+  });
+  assert.equal(path,'/app/voice-worklet.js');
+});
+
+test('contact pagination keeps its original search and offers a recoverable read failure',async t=>{
+  let page=0;
+  const f=await fixture(t,()=>{
+    page++;
+    if(page===3)return {status:503,json:{message:'Try later.'}};
+    return {json:{contacts:[{id:'c'+page,name:'Contact '+page}],nextCursor:page===2?'more':null}};
+  });
+  const queries=[];
+  f.page.on('request',req=>{const url=new URL(req.url());if(url.pathname==='/api/tracker/contacts')queries.push(Object.fromEntries(url.searchParams));});
+  await f.page.evaluate(async()=>{
+    const {network}=await import('/app/network.js');
+    document.querySelector('main').append(await network(window.testContext));
+  });
+  const search=f.page.getByRole('searchbox');
+  await search.fill('Original');
+  await search.press('Enter');
+  const next=f.page.getByRole('button',{name:'Load more'});
+  await next.waitFor();
+  await search.fill('Not submitted');
+  await next.click();
+  await f.page.getByRole('button',{name:'Retry search'}).click();
+  await f.page.getByText('Contact 4').waitFor();
+  assert.equal(await f.page.getByText('Contact 2').count(),1);
+  assert.deepEqual(queries.slice(2),Array(2).fill({limit:'30',q:'Original',cursor:'more'}));
+});
+
+test('a saved note survives a read failure without another write',async t=>{
+  let reads=0,writes=0;
+  const f=await fixture(t,call=>{
+    if(call.method==='POST'){writes++;return {json:{saved:true}};}
+    if(++reads===2)return {status:503};
+    return {json:{contact:{id:contactId,name:'QA'},events:[],notes:writes?[{body:'My note'}]:[],tasks:[]}};
+  });
+  await f.page.evaluate(async id=>{
+    const {contactView}=await import('/app/network.js');
+    document.querySelector('main').append(await contactView(window.testContext,id));
+  },contactId);
+  const note=f.page.getByLabel('Private note',{exact:true});
+  await note.fill('My note');
+  await f.page.getByRole('button',{name:'Save note'}).click();
+  const refresh=f.page.getByRole('button',{name:'Refresh contact'});
+  await refresh.waitFor();
+  assert.equal(await note.inputValue(),'');
+  await refresh.click();
+  await f.page.getByText('My note',{exact:true}).waitFor();
+  assert.equal(writes,1);
+});

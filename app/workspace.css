@@ -183,17 +183,10 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .list-danger{margin:40px 0 8px;text-align:center}
 
 /* Primary Web shell: retain the Desktop material, original Orbit mark and native task components. */
-#workspace:not(.extension-workspace) .product-topbar{padding-inline:clamp(16px,2.6vw,40px);gap:18px}
-#workspace:not(.extension-workspace) .product-nav{display:flex;align-items:center;gap:4px;margin-left:14px}
-#workspace:not(.extension-workspace) .product-nav a{padding:8px 14px;border-radius:8px;color:var(--ink-2);font-size:13px;font-weight:550;text-decoration:none;white-space:nowrap}
-#workspace:not(.extension-workspace) .product-nav a[aria-current]{background:var(--surface-2);color:var(--ink);font-weight:640}
-#workspace:not(.extension-workspace) .product-nav a:hover{background:var(--surface-2)}
 .chrome-start-card{margin:28px auto 20px;text-align:left}
 .chrome-start-card ol{padding-left:20px;color:var(--ink-2);font-size:14px;line-height:1.8}
 .chrome-applications-primary .native-recent{max-width:none;margin:24px 0;text-align:left}
 .chrome-applications-primary .native-task-assurance{margin:8px 0 0}
-@media(max-width:760px){#workspace:not(.extension-workspace) .product-topbar{height:auto;min-height:58px;flex-wrap:wrap;gap:6px;padding-block:8px}#workspace:not(.extension-workspace) .product-nav{margin-left:0}#workspace:not(.extension-workspace) .product-nav a{padding:7px 9px}#workspace:not(.extension-workspace) .workspace-nav{margin-left:auto}}
-@media(max-width:520px){#workspace:not(.extension-workspace) .workspace-nav a[href="#prompter"]{display:none}#workspace:not(.extension-workspace) .workspace-nav a{font-size:11px;padding:5px}}
 
 /* Guided setup is an overlay, not a second workspace. */
 .orbit-setup-modal{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:26px;border:1px solid var(--border);border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:0 24px 90px #0003;overflow:auto}
@@ -277,25 +270,8 @@ pre,.contact-note,.event-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .orbit-onboard-v2 .chrome-install-flow{padding:12px;background:#faf9fe;border-color:#e7e2f1}
 .orbit-onboard-v2 .chrome-install-heading .chrome-install-orb{display:none}
 .orbit-onboard-v2 .onboard-privacy{font-size:12px;color:#777181;line-height:1.45}
-.onboard-scene{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;min-height:100%;padding:24px;background:radial-gradient(ellipse at 48% 37%,#fdfbff 0,#eee9ff 45%,#e4ddf7 100%);border-right:1px solid #e7e2f2}
-.onboard-stage{width:100%;max-width:355px;aspect-ratio:1.05;position:relative;display:grid;place-items:center;perspective:800px}
-.onboard-halo{position:absolute;width:76%;aspect-ratio:1;border:1px solid #fff9;border-radius:50%;box-shadow:0 0 75px #fff9,inset 0 0 35px #b8a8fc22;transform:rotateX(59deg) rotateZ(-24deg)}
-.onboard-core{position:relative;z-index:2;filter:drop-shadow(0 18px 24px #51477930);animation:onboard-float 5s ease-in-out infinite}
-.onboard-object{position:absolute;z-index:3;display:grid;gap:5px;padding:15px 18px;min-width:122px;background:linear-gradient(145deg,#fff,#f9f7ff);border:1px solid #fff;border-radius:16px;box-shadow:0 16px 32px #6755aa24,inset 0 1px 0 white;transform-style:preserve-3d}
-.onboard-object span{font-size:15px;font-weight:700;letter-spacing:-.025em;color:#29223a}
-.onboard-object small{font-size:10px;color:#716780}
-.onboard-object-a{top:15%;left:4%;transform:rotate(-9deg);animation:onboard-card-a 5.5s ease-in-out infinite}
-.onboard-object-b{bottom:14%;right:3%;transform:rotate(8deg);animation:onboard-card-b 5.5s ease-in-out infinite}
-.onboard-particle{position:absolute;border-radius:50%;width:12px;height:12px;background:radial-gradient(circle at 30% 25%,#fff,#a698fa 65%,#6755c0);box-shadow:0 5px 15px #8b79ed55}
-.onboard-particle.p1{top:20%;right:19%}.onboard-particle.p2{bottom:24%;left:17%;width:8px;height:8px}
-.onboard-scene-copy{text-align:center;max-width:270px;margin:6px 0 14px}
-.onboard-scene-copy strong{font-size:23px;letter-spacing:-.04em;color:#21192e}
-.onboard-scene-copy p{font-size:13px;color:#6b607c;margin:6px 0}
 .onboard-summary{display:grid;gap:4px;padding:14px;border:1px solid #e7e2f1;border-radius:12px;background:#faf9fe}
 .onboard-summary span,.onboard-reconnect summary{font-size:12px;color:#6b607c}
-@keyframes onboard-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
-@keyframes onboard-card-a{0%,100%{transform:translateY(0) rotate(-9deg)}50%{transform:translateY(8px) rotate(-5deg)}}
-@keyframes onboard-card-b{0%,100%{transform:translateY(0) rotate(8deg)}50%{transform:translateY(-8px) rotate(5deg)}}
 @media(max-width:680px){.outreach-onboarding-modal:has(.orbit-onboard-v2){width:calc(100vw - 20px)}.outreach-onboarding-modal .orbit-onboard-v2{grid-template-columns:1fr;min-height:0}.onboard-scene{min-height:160px;padding:10px;border-right:0;border-bottom:1px solid #e7e2f2}.onboard-stage{max-width:210px;aspect-ratio:2}.onboard-core{transform:scale(.6);animation:none}.onboard-object{min-width:80px;padding:8px 10px}.onboard-object span{font-size:11px}.onboard-object small{font-size:8px}.onboard-scene-copy{margin:0}.onboard-scene-copy strong{font-size:16px}.onboard-scene-copy p{display:none}.orbit-onboard-v2 .first-run{padding:24px 20px}}
 @media(prefers-reduced-motion:reduce){.onboard-core,.onboard-object{animation:none!important}}
 

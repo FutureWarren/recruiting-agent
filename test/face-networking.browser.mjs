@@ -7,6 +7,8 @@ import { chromium } from 'playwright'
 process.env.SITE_TEST_ROOT = 'dist'
 const { serve } = await import('./static-server.mjs')
 const server = await serve()
+// Exercise the marketing origin policy using only local files.
+const site = 'https://www.orbit-reaches.com'
 const browser = await chromium.launch({headless:true})
 const result = {
   title:'Wall Street Classic',tagline:'A tailored, understated style impression.',
@@ -20,8 +22,9 @@ const result = {
 try {
   const context = await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'})
   const sent=[],events=[],errors=[]
-  await context.route('**/*',route=>{
+  await context.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url())
+    if(u.origin===site)return route.fulfill({response:await context.request.get(server.base+u.pathname+u.search)})
     if(u.origin===server.base)return route.continue()
     if(u.pathname==='/api/face-match/config')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ready:true})})
     if(u.pathname==='/api/public-tools/view'||u.pathname==='/api/handoff/event')return route.fulfill({status:204,body:''})
@@ -37,7 +40,7 @@ try {
   })
   const page=await context.newPage()
   page.on('pageerror',e=>errors.push(e.message))
-  await page.goto(server.base+'/face-match/')
+  await page.goto(site+'/face-match/')
   await page.evaluate(data=>{
     window.render(data)
     window.show('results')

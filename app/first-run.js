@@ -4,15 +4,28 @@ import { announce, el, input } from './ui.js';
 const keyFor = (ctx, product) => 'orbit.web.first-run.' + ctx.owner + '.' + product;
 
 // Short intake answers follow the account on this browser. The application email stays tab-scoped.
+function readValue(key) {
+  for (const storage of [sessionStorage, localStorage]) {
+    try { const value=storage.getItem(key); if(value!==null)return value; }
+    catch { /* Try the other storage area. */ }
+  }
+  return null;
+}
+function storeValue(key, value) {
+  try { localStorage.setItem(key,value); sessionStorage.removeItem(key); return; }
+  catch {
+    // A full disk must not leave an old local draft ahead of this tab's newer one.
+    try { sessionStorage.setItem(key,value); }
+    catch { throw Error('Orbit couldn’t save your answers. Free some browser storage and try again.'); }
+    announce('Browser storage is full. Your latest answers are saved in this tab only.',true);
+  }
+}
 export function readFirstRun(ctx, product) {
-  const key = keyFor(ctx, product);
-  try { return JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key)) || {}; }
+  try { return JSON.parse(readValue(keyFor(ctx,product))) || {}; }
   catch { return {}; }
 }
 export function writeFirstRun(ctx, product, draft) {
-  const key = keyFor(ctx, product);
-  localStorage.setItem(key, JSON.stringify(draft));
-  sessionStorage.removeItem(key);
+  storeValue(keyFor(ctx,product),JSON.stringify(draft));
 }
 export function readApplicationContact(ctx) {
   return sessionStorage.getItem(keyFor(ctx, 'auto-apply') + '.contact');
@@ -29,13 +42,13 @@ export function clearFirstRun(ctx, product) {
   sessionStorage.removeItem(key + '.deferred');
 }
 export function resumeFirstRun(ctx, product) {
-  localStorage.removeItem(keyFor(ctx, product) + '.deferred');
+  for(const storage of [sessionStorage,localStorage])storage.removeItem(keyFor(ctx,product)+'.deferred');
 }
 export function isFirstRunDeferred(ctx, product) {
-  return localStorage.getItem(keyFor(ctx, product) + '.deferred') === '1';
+  return readValue(keyFor(ctx, product) + '.deferred') === '1';
 }
 export function deferFirstRun(ctx, product) {
-  localStorage.setItem(keyFor(ctx, product) + '.deferred', '1');
+  storeValue(keyFor(ctx, product) + '.deferred', '1');
 }
 export function leaveFirstRun(ctx, product, { keepDraft = false, destination = '#' + product } = {}) {
   if (ctx.signal.aborted) return;
@@ -75,12 +88,13 @@ export function applicationContact(ctx, required) {
 }
 
 export function firstRunStep({ product, step, total, title, description, content = [],
-  nextLabel = 'Continue', onNext, onBack, onSkip, skipLabel = 'Skip for now' }) {
+  nextLabel = 'Continue', canSubmit, onNext, onBack, onSkip, skipLabel = 'Skip for now' }) {
   const submit = el('button', { type: 'submit', class: 'primary' }, nextLabel);
   const back = onBack ? el('button', { type: 'button', class: 'secondary', onclick: onBack }, 'Back') : null;
   const skip = onSkip ? el('button', { type: 'button', class: 'setup-skip', onclick: onSkip }, skipLabel) : null;
+  const errorNotice=el('p',{role:'alert',hidden:true});
   const form = el('form', { class: 'first-run-form' },
-    el('div', { class: 'first-run-fields' }, ...content),
+    el('div', { class: 'first-run-fields' }, ...content),errorNotice,
     el('div', { class: 'first-run-actions' }, back, skip, submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -88,11 +102,17 @@ export function firstRunStep({ product, step, total, title, description, content
     const buttons = [submit, back, skip].filter(Boolean);
     buttons.forEach(button => { button.disabled = true; });
     submit.setAttribute('aria-busy', 'true');
+    errorNotice.hidden=true;
     announce('');
     try { await onNext(); }
-    catch (error) { if (form.isConnected) announce(error.message, true); }
+    catch (error) {
+      if(form.isConnected && form.closest('dialog')){
+        errorNotice.textContent=error.message;errorNotice.hidden=false;
+      }else if(form.isConnected)announce(error.message,true);
+    }
     finally {
       buttons.forEach(button => { button.disabled = false; });
+      if(canSubmit)submit.disabled=!canSubmit();
       submit.removeAttribute('aria-busy');
     }
   });
