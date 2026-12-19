@@ -761,3 +761,16 @@ test('Reviewing and editing a long Gmail prompt never truncates it or sends it t
   assert.equal(await prompt(page).inputValue(),edited);
   assert.deepEqual(writes,[]);
 });
+
+test('missing education evidence gives research a distinct resumable status',async t=>{
+  const task={id,kind:'web_people_search',stage:'research_incomplete',status:'paused_attention',
+    errorCode:'RESEARCH_EDUCATION_UNAVAILABLE',firstResearch:{school:'NYU',industry:'Banking'},
+    goal:'Find one alum',people:[],targetCount:1}
+  const {open,writes}=await workspace(t,flags,({path,reply})=>path===tasks+'/'+id?reply({task}):undefined)
+  const page=await open('task/'+id)
+  await page.getByRole('heading',{name:'Research incomplete',exact:true}).waitFor()
+  await page.getByText(/could not read their education/).waitFor()
+  assert.equal(await button(page,'Resume').isVisible(),true)
+  assert.equal(await page.getByRole('link',{name:'Edit search criteria'}).getAttribute('href'),'#setup/outreach')
+  assert.equal(writes.length,0)
+})

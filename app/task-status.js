@@ -33,6 +33,7 @@ export function statusText(task) {
   if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
   if(state==='paused_user')return 'Paused';
   if(state==='paused_browser')return 'Waiting for Chrome';
+  if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
   if(task.kind==='web_application') {
@@ -84,6 +85,9 @@ export function activeSummary(tasks){
 }
 
 const recovery={
+  RESEARCH_NO_PROFILES:'No LinkedIn profiles were returned. Check the search in your authorized tab before resuming.',
+  RESEARCH_EDUCATION_UNAVAILABLE:'Orbit found profiles but could not read their education. Check that LinkedIn shows Education and that you have the latest Orbit extension, then resume.',
+  RESEARCH_NO_VERIFIED_MATCH:'Orbit could not verify the requested match. Resume to check again or start a new search with different criteria.',
   AGENT_DISABLED:'Browser tasks are unavailable in this workspace. Try again when access is restored.',
   AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
