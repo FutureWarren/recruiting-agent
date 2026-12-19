@@ -509,3 +509,50 @@ test('a saved note survives a read failure without another write',async t=>{
   await f.page.getByText('My note',{exact:true}).waitFor();
   assert.equal(writes,1);
 });
+
+test('desktop first research requires the tab grant and starts once without creating another window',async t=>{
+  let online=false,installed=false,ready=false;
+  const f=await fixture(t,call=>{
+    if(call.path==='/api/extension-beta/state')return {json:{status:online?'Connected':'Stopped',releaseId,browserReady:true,goalBrowserReady:ready,authorizedTabs:{browser:ready?1:0,linkedin:1}}};
+    if(call.path==='/api/workspace/profile')return {json:{profile:{name:'Alex',goal:'Research',preferences:''}}};
+    if(call.path==='/api/workspace/application-profile')return {json:{accountId:'owner',version:1,profile:{}}};
+    if(call.path==='/api/workspace/plan')return {json:{goal:'Find alumni',query:'NYU Investment Banking',qualificationCriteria:[],planSignature:'fixture'}};
+    if(call.path==='/api/workspace/tasks')return {json:{task:{id:taskId}}};
+    return {json:{}};
+  });
+  const messages=[];
+  await f.page.exposeFunction('onboardingBridge',message=>{
+    messages.push(message);
+    if(message.type==='orbit-installed-ping')return installed?{installed:true,extensionId,releaseId,outreachTabVersion:1,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1}}:{};
+    if(message.type==='orbit-research-window')return {opened:true};
+    return {};
+  });
+  await f.page.evaluate(async()=>{
+    window.testContext.config.desktopFirstResearch=true;window.chrome??={};
+    Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.onboardingBridge(message).then(done);}}});
+    const {outreachFirstRun}=await import('/app/outreach-first-run.js');
+    document.getElementById('root').append(await outreachFirstRun(window.testContext,{guided:true}));
+  });
+  assert.equal(await f.page.getByLabel('Your name',{exact:true}).count(),0,'known name is included in review');
+  await f.page.getByLabel('Your university').fill('NYU');
+  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  await f.page.getByRole('button',{name:'Investment Banking',exact:true}).click();
+  const start=f.page.getByRole('button',{name:'Start research',exact:true});
+  await start.waitFor();
+  assert.equal(await start.isDisabled(),true);
+  await f.page.getByRole('button',{name:'Edit Your name'}).click();
+  assert.equal(await f.page.getByLabel('Your name',{exact:true}).inputValue(),'Alex');
+  await f.page.getByRole('button',{name:'Continue',exact:true}).click();
+  installed=true;online=true;
+  await f.page.getByRole('button',{name:'Check again'}).click();
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
+  await f.page.getByText('Authorize your LinkedIn tab',{exact:true}).waitFor();
+  assert.equal(await start.isDisabled(),true);
+  ready=true;
+  await f.page.getByRole('button',{name:'Check again'}).click();
+  await start.click();
+  await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
+  assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[]);
+  assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
+  assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);
+});

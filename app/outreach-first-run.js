@@ -51,10 +51,11 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   let working = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
   let launchButton;
-  const connected=()=>chromeSetupReady(chromeState) && chromeState.online;
+  const desktopSearch=ctx.config.desktopFirstResearch===true;
+  const connected=()=>chromeSetupReady(chromeState) && chromeState.online && (!desktopSearch || chromeState.ready);
   function updateLaunch(){ if(launchButton)launchButton.disabled=working || !connected(); }
   function getConnection(){
-    connectionPanel??=browserConnection(ctx,{product:'outreach',compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
+    connectionPanel??=browserConnection(ctx,{product:'outreach',goalTask:desktopSearch,compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
     return connectionPanel;
   }
   const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId});
@@ -101,7 +102,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
         needsCompletion = false;
       }
       if (ctx.signal.aborted) return;
-      if(guided && !pending) {
+      if(guided && !pending && !desktopSearch) {
         // The paired extension independently verifies that it belongs to this account.
         // No arbitrary URL or page command is accepted.
         const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
@@ -171,8 +172,12 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
           el('dd',{},el('span',{},answers[questions[index].key].trim()),
             el('button',{type:'button','aria-label':'Edit '+label,onclick:()=>move(index)},'Edit')))));
       if(guided){
-        content.push(summary,getConnection(),el('p',{class:'guided-research-error connection-error',role:'alert'}),
-          el('p',{class:'muted'},'This task looks for one person on LinkedIn. You decide whether to draft an email.'));
+        content.push(summary);
+        if(desktopSearch)content.push(el('p',{},
+          el('a',{href:'https://www.linkedin.com/feed/',target:'_blank',rel:'noopener noreferrer'},'Open LinkedIn'),
+          ' and sign in. On that tab, open Orbit for Chrome and choose “Authorize this page for goal tasks”. Return here to start.'));
+        content.push(getConnection(),el('p',{class:'guided-research-error connection-error',role:'alert'}),
+          el('p',{class:'muted'},desktopSearch?'Orbit will search LinkedIn for one alum working as an Analyst, Associate or VP in your field. It will check more pages until it verifies a match or reaches its limit. No emails or invitations.':'This task looks for one person on LinkedIn. You decide whether to draft an email.'));
       }else content.push(summary,
         el('p',{class:'muted'},'Orbit needs a signed-in LinkedIn tab to check education and current work. If Chrome needs connecting, you’ll do that next. This first task only researches profiles.'));
     }

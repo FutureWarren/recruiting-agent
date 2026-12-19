@@ -5,6 +5,7 @@ import { productDemo } from './product-demo.js';
 
 const key='unified-onboarding';
 export function shouldOfferUnified(ctx){
+  if(ctx.firstRunEligibleByProduct?.outreach===false)return false;
   const saved=readFirstRun(ctx,key);
   return Boolean((ctx.config.releaseId || ctx.config.storeExtensionId) && !saved.choice && !saved.dismissed && !isFirstRunDeferred(ctx,'outreach') &&
     (ctx.firstRunEligible || Object.values(ctx.firstRunEligibleByProduct || {}).some(Boolean)) &&

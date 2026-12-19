@@ -184,3 +184,41 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   await tab.getByLabel('Your university').waitFor();
   assert.deepEqual(writes,[],'Deferring and reopening never pairs the browser or creates a task.');
 });
+
+test('reinstall with empty browser storage honors completed Outreach even if another product is new',async t=>{
+  const server=await serve();
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  t.after(async()=>{await browser.close();await server.close();});
+  const ctx=await browser.newContext();
+  ctx.setDefaultTimeout(6000);
+  const token='header.'+Buffer.from(JSON.stringify({sub:'returning-user'})).toString('base64url')+'.fixture';
+  await ctx.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+  const writes=[];
+  await ctx.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    if(req.method()!=='GET')writes.push(path);
+    const reply=json=>route.fulfill({json});
+    if(path==='/api/workspace/config')return reply({enabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32)});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true});
+    if(path==='/api/me')return reply({account:{onboardingCompleted:false}});
+    if(path==='/api/workspace/profile')return reply({profile:{name:'Taylor',goal:'NYU',preferences:'',savedGoals:[]},
+      firstRunEligible:false,firstRunEligibleByProduct:{outreach:false,'auto-apply':true}});
+    if(path==='/api/workspace/tasks')return reply({tasks:[]});
+    if(path==='/api/extension-beta/state')return reply({status:'Stopped'});
+    return reply({});
+  });
+  const page=await ctx.newPage();
+  await page.goto(server.base+'/app/?orbitInstall=1#onboarding');
+  await page.waitForURL(server.base+'/app/#settings/outreach/chrome');
+  await page.getByRole('heading',{name:'Connect Chrome',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForURL(server.base+'/app/#outreach');
+  await page.reload();
+  await page.locator('#outreach-goal').waitFor();
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await page.goto(server.base+'/app/#onboarding');
+  await page.getByRole('button',{name:/Find people to email/}).waitFor();
+  assert.deepEqual(writes,[]);
+});
