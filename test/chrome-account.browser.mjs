@@ -284,3 +284,34 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   await page.waitForFunction(id=>location.hash==='#task/'+id,id);
   assert.deepEqual(requests.filter(r=>r.method!=='GET').map(r=>r.path),['/api/workspace/tasks/'+id+'/resume']);
 });
+
+test('A claimed profile waits for the relay and connects without a second click or grant',async t=>{
+  const releaseId='0.10.1';
+  let claimed=false, relayOnline=false;
+  const {page,messages,requests}=await fixture(t,{
+    dispatch:({path})=>path==='/api/extension-beta/state'
+      ?{json:{status:relayOnline?'Connected':'Stopped',releaseId,agentReady:true,browserReady:false,authorizedTabs:{linkedin:0}}}
+      :{json:{code}},
+    extension:message=>{
+      if(message.type==='orbit-installed-ping')return {installed:true,extensionId:storeExtensionId,releaseId,
+        orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+      if(message.type==='orbit-connect'){claimed=true;return {connected:true};}
+      return claimed?{checked:true,ready:false}:{error:'Connect this Chrome profile to Orbit before continuing'};
+    }
+  });
+  await page.evaluate(async releaseId=>{
+    const {browserConnection}=await import('/app/browser-connection.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,releaseId});
+    document.getElementById('root').append(browserConnection(ctx,{}));
+  },releaseId);
+  await page.getByRole('button',{name:'Connect extension',exact:true}).click();
+  await page.getByText('Reconnecting to Orbit for Chrome…',{exact:true}).waitFor();
+  const connected=page.getByText('Chrome connected',{exact:true});
+  assert.equal(await connected.isVisible(),false);
+  relayOnline=true;
+  await connected.waitFor({timeout:4500});
+  assert.equal(messages.filter(m=>m.message.type==='orbit-connect').length,1);
+  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/extension-beta/offers']);
+  assert.equal(await page.getByText(/LinkedIn tab authorized/).isVisible(),false);
+});

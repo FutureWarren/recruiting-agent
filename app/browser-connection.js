@@ -177,7 +177,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const failure=el('p',{class:'connection-error',role:'alert',hidden:true});
 
   let state, timer, checking, changePending=false, autoPairAttempted=false, pairedHere=false;
-  let verification, lastStatus, failedAction, revocationDeadline=0;
+  let verification, lastStatus, failedAction, revocationDeadline=0, relayDeadline=0;
   const clearingGrant=()=>revocationDeadline>Date.now();
   const hasInstallIntent=()=>new URL(location.href).searchParams.get('orbitInstall')==='1';
   function clearInstallIntent(){
@@ -221,6 +221,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     if(ctx.signal.aborted)return;
     await extensionMessage(extensionId,'orbit-connect',{code});
     pairedHere=true;
+    // A local claim can finish before the relay publishes its first heartbeat.
+    // Retry reads briefly without issuing another offer or inferring a grant.
+    relayDeadline=Date.now()+12000;
     revocationDeadline=0;
     if(hasInstallIntent())clearInstallIntent();
   }
@@ -250,6 +253,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // touches the local extension's grant for a different account.
     closeWarning();
     pairedHere=false;
+    relayDeadline=0;
     verification=undefined;
     revocationDeadline=Date.now()+30000;
     clearInstallIntent();
@@ -301,6 +305,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     const {online,waiting,ready,authorized,active,accountOnline,installed,compatible,incompatible,staleDevice,local,accountVerified}=snapshot;
     if(active || local!=='expired')revocationDeadline=0;
     if(!active && !accountVerified)pairedHere=false;
+    if(online || !pairedHere || retryStop)relayDeadline=0;
     const busy=active && (pairedHere || accountVerified || !installed);
     connect.hidden=retryStop || !installed || incompatible || busy || accountVerified || Boolean(guidance[local]);
     connect.textContent=active?'Connect this Chrome profile':'Connect extension';
@@ -422,7 +427,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }).finally(()=>{
       checking=undefined;
       if(ctx.signal.aborted || document.hidden || changePending)return;
-      const interval=clearingGrant() || state?.waiting || (!state?.installed && hasInstallIntent()) ? 2800 :
+      const awaitingRelay=state?.accountVerified && !state.active && relayDeadline>Date.now();
+      const interval=awaitingRelay ? 1200 : clearingGrant() || state?.waiting || (!state?.installed && hasInstallIntent()) ? 2800 :
         state?.online && (taskId || compact) ? 4500 : state?.installed && state.online ? 15000 : 8000;
       timer=setTimeout(()=>refresh(),interval);
       maybeAutoPair();
