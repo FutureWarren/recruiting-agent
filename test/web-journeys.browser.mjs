@@ -17,10 +17,12 @@ const button=(page,name)=>page.getByRole('button',{name,exact:true});
 
 async function workspace(t,config,handle=()=>{},history=[]){
   const server=await serve();
-  t.after(server.close);
-  const browser=await chromium.launch();
+  let browser;
+  // Stop Chromium first. A speculative socket can otherwise keep server.close pending.
+  t.after(async()=>{try{await browser?.close();}finally{await server.close();}});
+  browser=await chromium.launch();
   const errors=[],writes=[];
-  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
+  t.after(()=>assert.deepEqual(errors,[]));
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
   context.setDefaultTimeout(6000);
   context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
@@ -406,9 +408,10 @@ test('Go to uses last loaded tasks, supports keyboard selection and retains hist
 
 test('Cancelled LinkedIn sign-in returns to working sign-in choices and a non-transactional tour',async t=>{
   const server=await serve();
-  t.after(server.close);
-  const browser=await chromium.launch();
-  t.after(()=>browser.close());
+  let browser;
+  // Stop Chromium first. A speculative socket can otherwise keep server.close pending.
+  t.after(async()=>{try{await browser?.close();}finally{await server.close();}});
+  browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:320,height:790},reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
   const unexpected=[];
