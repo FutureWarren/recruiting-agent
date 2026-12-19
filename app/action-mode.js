@@ -37,6 +37,7 @@ export function goalControls(ctx,onChange){
   const old=readComposer('orbit.web.cold-email-editor.'+owner);
   let pending=saved?.pending;
   try{pending??=JSON.parse(sessionStorage.getItem(legacyKey));}catch{}
+  if(pending && typeof pending==='object')delete pending.sendConsent;
   const draft=saved || (old?.unified?old:null);
   let text=draft?.goal ?? pending?.goal ?? '';
   let mode='draft',active=false;
@@ -115,8 +116,9 @@ export function goalControls(ctx,onChange){
     async start(){
       if(!active || checking || needsUpdate || !files.ready || (mode==='research' && !config.goalAgentEnabled))return;
       const body=buildGoalEmailRequest({goal:text,documentIds:files.ids,mode,count:target.valueAsNumber,
-        sendEnabled:config.goalEmailSendEnabled===true && consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
-      pending=body;
+        sendEnabled:config.goalEmailSendEnabled===true,sendConsent:consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
+      // Keep the exact retry identity, never the authorization.
+      pending={goal:body.goal,requestId:body.requestId,emailDelivery:body.emailDelivery,documentIds:body.documentIds};
       this.persist();
       const {task}=await api(endpoint,{method:'POST',body});
       if(signal.aborted)return;

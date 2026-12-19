@@ -13,7 +13,13 @@ test('retry reuses a request ID only for unchanged goal and authority',()=>{
 })
 test('send is gated independently of Gmail permissions; research does not acquire email authority',()=>{
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send'}),/not enabled/)
-  assert.deepEqual(buildGoalEmailRequest({...opts,mode:'send',sendEnabled:true}).emailDelivery,{mode:'send',targetCount:3})
+  const send={...opts,mode:'send',sendEnabled:true}
+  assert.throws(()=>buildGoalEmailRequest(send),/Authorize/)
+  const authorized=buildGoalEmailRequest({...send,sendConsent:true})
+  assert.deepEqual(authorized.emailDelivery,{mode:'send',targetCount:3})
+  assert.equal(authorized.sendConsent,true)
+  assert.throws(()=>buildGoalEmailRequest({...send,prior:authorized}),/Authorize/)
+  assert.equal(buildGoalEmailRequest({...opts,sendConsent:true}).sendConsent,undefined)
   assert.equal(buildGoalEmailRequest({...opts,count:25}).emailDelivery.targetCount,25)
   assert.throws(()=>buildGoalEmailRequest({...opts,count:26}),/1 and 25/)
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send',sendEnabled:true,count:21}),/1 and 20/)
