@@ -6,7 +6,7 @@ import { validTaskId } from './task-return.js';
 import { action, area, el, field, input, link, muted } from './ui.js';
 
 const endpoint='/api/workspace/goal-tasks';
-export const actionEnabled=config=>config.goalAgentEnabled===true && config.goalEmailEnabled===true;
+export const actionEnabled=config=>(config.goalAgentEnabled===true || config.outreachDraftsEnabled===true) && config.goalEmailEnabled===true;
 
 // A prior Web release used one editor for both workflows. Move each copy
 // independently so another tab's edits and an outstanding request survive.
@@ -42,10 +42,10 @@ export function actionEditor(ctx){
   const delivery=el('select',{'aria-label':'Email delivery'},
     el('option',{value:'draft'},'Save Gmail drafts'),
     el('option',{value:'send',disabled:!config.goalEmailSendEnabled},config.goalEmailSendEnabled?'Send emails':'Send emails · unavailable'),
-    el('option',{value:'research'},'Other browser task'));
-  delivery.value=draft?.delivery==='research'?'research':'draft';
-  const target=input(String(draft?.targetCount || pending?.emailDelivery?.targetCount || 1),
-    {type:'number',min:1,max:20,step:1,required:true,'aria-label':'Maximum recipients'});
+    config.goalAgentEnabled?el('option',{value:'research'},'Other browser task'):null);
+  delivery.value=config.goalAgentEnabled && draft?.delivery==='research'?'research':'draft';
+  const target=input(String(draft?.targetCount || pending?.emailDelivery?.targetCount || (config.outreachDraftsEnabled?'':1)),
+    {type:'number',min:1,max:25,step:1,required:true,'aria-label':'Maximum recipients'});
   const targetField=field('Up to',target);
   const notice=el('p',{class:'muted',role:'status'});
   const warning=el('div',{class:'task-pending-note',role:'status'});
@@ -58,21 +58,25 @@ export function actionEditor(ctx){
   const form=el('form',{class:'native-task-editor action-editor'},
     el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal),
     el('div',{class:'native-task-settings'},
-      el('div',{class:'action-fields'},field('Delivery',delivery),targetField),notice,permission),
+      el('div',{class:'action-fields'},field('Delivery',delivery),targetField),notice,permission,
+      config.outreachDraftsEnabled?el('p',{class:'muted'},
+        link('Download the updated Chrome extension','/app/assets/orbit-apply-preview.zip'),
+        ' and reconnect it. Open a signed-in LinkedIn tab or a company page and choose “Authorize this page for goal tasks” in Orbit.'):null),
     warning,problem,el('div',{class:'native-task-actions'},link('Back to Outreach','#outreach'),saveGoal,submit));
   const persist=()=>writeComposer(key,{goal:goal.value,delivery:delivery.value,targetCount:target.value,pending});
   function update(){
     const other=delivery.value==='research',send=delivery.value==='send';
+    target.max=send?'20':'25';
     permission.hidden=!send;consent.required=send;consent.disabled=!send || busy;
     targetField.hidden=other;target.disabled=other || busy;
     goal.readOnly=delivery.disabled=busy;
     saveGoal.disabled=busy || !goal.value.trim() || goal.value.trim().length>500;
     saveGoal.title=goal.value.trim().length>500?'Saved goals can have up to 500 characters.':'';
     const count=target.valueAsNumber;
-    const valid=Number.isInteger(count) && count>=1 && count<=20;
+    const valid=Number.isInteger(count) && count>=1 && count<=Number(target.max);
     notice.textContent=other?'Your instructions can authorize actions on the selected tab, including sending LinkedIn invitations. Check the action and limits before starting.':
       (send?'Orbit selects recipients and sends the emails. ':'Orbit selects recipients and saves drafts in Gmail. Nothing is sent. ')+
-      (valid?'':'Choose 1 to 20 recipients. ')+
+      (valid?'':'Choose 1 to '+target.max+' recipients. ')+
       'Each new email address costs 3 credits, even if Orbit skips that contact. A confirmed '+
       (send?'send costs 5. The intermediate draft is free.':'Gmail draft costs 5.');
     submit.disabled=busy || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);

@@ -20,7 +20,7 @@ async function workspace(t,config,handle=()=>{},history=[]){
   let browser;
   // Stop Chromium first. A speculative socket can otherwise keep server.close pending.
   t.after(async()=>{try{await browser?.close();}finally{await server.close();}});
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   const errors=[],writes=[];
   t.after(()=>assert.deepEqual(errors,[]));
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
@@ -159,7 +159,7 @@ test('Draft retry after a lost response reuses one request across tabs and never
   const page=await open();
   await page.locator('#action-goal').fill(testGoal);
   const count=page.getByLabel('Maximum recipients');
-  await count.fill('21');
+  await count.fill('26');
   assert.equal(await button(page,'Start draft task').isDisabled(),true);
   await count.fill('2');
   await page.getByText(/Each new email address costs 3 credits/).waitFor();
@@ -411,7 +411,7 @@ test('Cancelled LinkedIn sign-in returns to working sign-in choices and a non-tr
   let browser;
   // Stop Chromium first. A speculative socket can otherwise keep server.close pending.
   t.after(async()=>{try{await browser?.close();}finally{await server.close();}});
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   const page=await browser.newPage({viewport:{width:320,height:790},reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
   const unexpected=[];
@@ -471,4 +471,19 @@ test('A rejected alumni signature is re-planned on request without changing the 
   assert.equal(submissions[0].requestId,submissions[1].requestId);
   assert.notEqual(submissions[0].planSignature,submissions[1].planSignature);
   assert.deepEqual(writes.map(w=>w.path),['/api/workspace/plan',tasks,'/api/workspace/plan',tasks]);
+});
+
+test('Outreach can start 25 drafts without enabling other browser tasks or sending',async t=>{
+  const {open,writes}=await workspace(t,{...flags,goalAgentEnabled:false,goalEmailSendEnabled:false,outreachDraftsEnabled:true},
+    ({path,reply})=>path===goals?reply({message:'Receipt unavailable'},503):undefined);
+  const page=await open('outreach');
+  await page.locator('a[href="#outreach/action"]').first().click();
+  await page.locator('#action-goal').fill('Draft introductions for 25 alumni');
+  assert.equal(await page.locator('option[value="research"]').count(),0);
+  assert.ok(await page.locator('option[value="send"]').isDisabled());
+  assert.ok(await button(page,'Start draft task').isDisabled());
+  await page.getByLabel('Maximum recipients').fill('25');
+  await button(page,'Start draft task').click();
+  await page.getByText(/Receipt unavailable/).waitFor();
+  assert.deepEqual(writes.map(w=>[w.path,w.body.emailDelivery]),[[goals,{mode:'draft',targetCount:25}]]);
 });

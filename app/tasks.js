@@ -907,7 +907,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       browserStatus.textContent=apply?'Chrome connected. Select this employer form in the extension, then check the authorized form here.':
         current.kind==='web_goal'?(data.goalBrowserReady===true && data.authorizedTabs?.browser>0 && data.agentReady!==false
           ?'A browser tab is authorized for this account. Check the selected tab before resuming.'
-          :'This account has no confirmed Action Mode tab. Check browser access in Chrome. A LinkedIn search grant alone is insufficient.'):
+          :'This account has no confirmed Action Mode tab. In Chrome, open the Orbit extension and choose “Authorize this page for goal tasks”. A LinkedIn search grant alone is insufficient.'):
         data.agentReady===false?'Chrome is connected to your account. The browser agent isn’t ready yet. Check the connection before resuming.':
         data.browserReady===true && data.authorizedTabs?.linkedin>0?'LinkedIn authorized for this account. Choose Resume to continue.':
         'Chrome is connected to your account. Open Orbit on your signed-in LinkedIn tab and choose “Use this LinkedIn tab”.';
