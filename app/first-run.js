@@ -87,21 +87,41 @@ export function applicationContact(ctx, required) {
   return { email, emailValues };
 }
 
+export function firstRunProgress(product,step,total) {
+  const number=value=>String(value).padStart(2,'0');
+  return el('div',{class:'first-progress'},
+      el('div', { class:'first-meter' },el('span', {class:'first-eyebrow'},product),
+        el('span',{class:'first-count','aria-hidden':'true'},number(step),el('span',{},' / '+number(total)))),
+      el('div', { class:'alumni-progress', role:'progressbar', 'aria-label':'Onboarding question',
+        'aria-valuemin':1, 'aria-valuemax':total, 'aria-valuenow':step, 'aria-valuetext':step+' of '+total },
+        ...Array.from({length:total},(_,i)=>el('span',{'data-complete':String(i<step)}))));
+}
+
+// Match the Desktop FirstRunConversation hierarchy and keep a native form for Enter.
 export function firstRunStep({ product, step, total, title, description, content = [],
-  nextLabel = 'Continue', canSubmit, onNext, onBack, onSkip, skipLabel = 'Skip for now' }) {
-  const submit = el('button', { type: 'submit', class: 'primary' }, nextLabel);
-  const back = onBack ? el('button', { type: 'button', class: 'secondary', onclick: onBack }, 'Back') : null;
-  const skip = onSkip ? el('button', { type: 'button', class: 'setup-skip', onclick: onSkip }, skipLabel) : null;
+  nextLabel = 'Continue', canSubmit, onNext, onBack, onSkip, skipLabel = 'Skip for now',
+  kicker, busyLabel, singleAnswer = false }) {
+  const arrow = text => el('span', { 'aria-hidden':'true' }, text);
+  const submit = el('button', { type:'submit', class:'primary' }, nextLabel, arrow('→'));
+  const back = onBack ? el('button', { type:'button', class:'first-back', onclick:onBack }, arrow('←'), 'Back') : null;
+  const skip = onSkip ? el('button', { type:'button', class:'setup-skip', onclick:onSkip }, skipLabel) : null;
   const errorNotice=el('p',{role:'alert',hidden:true});
-  const form = el('form', { class: 'first-run-form' },
-    el('div', { class: 'first-run-fields' }, ...content),errorNotice,
-    el('div', { class: 'first-run-actions' }, back, skip, submit));
+  const form = el('form', { class:'first-run-form' },
+    el('div', { class:'first-run-fields' }, ...content),errorNotice,
+    el('div', { class:'first-run-actions' }, skip, back, submit),
+    singleAnswer ? el('div', {class:'first-enter','aria-hidden':'true'},'Press Enter to continue ↵') : null);
+  let busy=false;
+  function update() { submit.disabled=busy || Boolean(canSubmit && !canSubmit()); }
+  form.addEventListener('input',update);
+  update();
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (submit.disabled) return;
+    if (busy || submit.disabled) return;
+    busy=true;
     const buttons = [submit, back, skip].filter(Boolean);
     buttons.forEach(button => { button.disabled = true; });
     submit.setAttribute('aria-busy', 'true');
+    if(busyLabel)submit.replaceChildren(busyLabel);
     errorNotice.hidden=true;
     announce('');
     try { await onNext(); }
@@ -111,18 +131,19 @@ export function firstRunStep({ product, step, total, title, description, content
       }else if(form.isConnected)announce(error.message,true);
     }
     finally {
+      busy=false;
       buttons.forEach(button => { button.disabled = false; });
-      if(canSubmit)submit.disabled=!canSubmit();
+      update();
+      if(busyLabel)submit.replaceChildren(nextLabel,arrow('→'));
       submit.removeAttribute('aria-busy');
     }
   });
-  return el('section', { class: 'first-run', 'aria-labelledby': 'first-run-title' },
-    el('header', {}, el('orbit-native-orb', { size: 76, state: 'idle', 'aria-hidden': 'true' }),
-      el('p', { class: 'setup-position' }, product + ' · ' + step + ' of ' + total),
-      el('div', { class:'alumni-progress', role:'progressbar', 'aria-label':'Onboarding question',
-        'aria-valuemin':1, 'aria-valuemax':total, 'aria-valuenow':step },
-        ...Array.from({length:total},(_,i)=>el('span',{'data-complete':String(i<step)}))),
-      el('h1', { id: 'first-run-title', tabindex: '-1' }, title),
-      description ? el('p', { class: 'setup-description' }, description) : null),
+  return el('section', { class:'first-run desktop-question'+(step===total?' first-review':''), 'aria-labelledby':'first-run-title' },
+    el('header', {},
+      firstRunProgress(product,step,total),
+      step===total ? el('orbit-native-orb', {size:73,state:'idle','aria-hidden':'true'}) : null,
+      kicker ? el('p',{class:'first-kicker'},kicker) : null,
+      el('h1', { id:'first-run-title', tabindex:'-1' }, title),
+      description ? el('p', {id:'first-run-description', class:'setup-description'}, description) : null),
     form);
 }

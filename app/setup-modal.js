@@ -1,6 +1,6 @@
 import { releaseAccepted } from './release-compat.js';
 import { el, link } from './ui.js';
-import { deferFirstRun, readFirstRun, writeFirstRun } from './first-run.js';
+import { deferFirstRun, firstRunProgress, readFirstRun, writeFirstRun } from './first-run.js';
 import { applicationProfileEditor, shareReviewedProfile, sharingDisclosure } from './application-profile.js';
 import { resumeEditor } from './resume-editor.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
@@ -29,7 +29,11 @@ export function dialogShell(ctx,title,onDismiss) {
     el('orbit-native-orb',{size:64,state:'idle','aria-hidden':'true'}),heading,sub),content,footer);
   ctx.signal.addEventListener('abort',()=>{dismissed=true;local.abort();if(dialog.open)dialog.close();dialog.remove();},{once:true});
   return {dialog,heading,sub,content,footer,close,dismiss,ctx:{...ctx,signal:local.signal},finish(){dismissed=true;local.abort();dialog.close();dialog.remove();},show(){
-    if(!ctx.signal.aborted && dialog.isConnected && !dialog.open){dialog.showModal();(dialog.querySelector('h1')||heading).focus({preventScroll:true});}
+    if(ctx.signal.aborted || !dialog.isConnected || dialog.open)return;
+    dialog.showModal();
+    // Do not open a software keyboard over the question on a phone.
+    const answer=matchMedia('(pointer:fine)').matches && dialog.querySelector('.single-input input');
+    (answer || dialog.querySelector('h1') || heading).focus({preventScroll:true});
   }};
 }
 
@@ -67,7 +71,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
   const later=el('button',{type:'button',class:'text-button'},'Finish later');
   function render(){
     const titles=['Tell us about yourself','Education & location','Add your résumé','Connect Chrome'];
-    const descriptions=['Used for your applications and outreach.','Add what you know. You can edit this anytime.','Optional. Orbit uses it to personalize your applications and outreach.','One connection for both Outreach and Auto Apply.'];
+    const descriptions=['Used for your applications and outreach.','Add what you know. You can edit this anytime.','Optional. Keep the résumé on file or choose a new one.','One connection for both Outreach and Auto Apply.'];
     modal.heading.textContent=titles[step];modal.sub.textContent=descriptions[step];
     progress.setAttribute('aria-valuenow',String(step+1));
     progress.replaceChildren(el('span',{},'Step '+(step+1)+' of 4'),el('div',{class:'setup-modal-bars'},...Array.from({length:4},(_,i)=>el('i',{'data-complete':String(i<=step)}))));
@@ -130,16 +134,16 @@ export function applyTutorialModal(ctx) {
   const saved=readFirstRun(ctx,key);
   const panel=modal.ctx;
   const returning=saved.step>0 && !saved.completed;
-  const header=el('p',{class:'setup-position'});
+  const header=el('div',{class:'apply-progress'});
   modal.heading.before(header);
-  modal.dialog.classList.add('apply-guide');
+  modal.dialog.classList.add('apply-guide','desktop-apply-guide');
   const back=el('button',{type:'button',class:'secondary'},'Back');
   const next=el('button',{type:'button',class:'primary'},'Continue');
   const later=el('button',{type:'button',class:'text-button',onclick:()=>modal.dismiss()},'Set up later');
   const notice=el('p',{role:'status',class:'setup-modal-status'});
   const titles=['Connect Orbit for Chrome','Prepare your application profile','Fill a form in Chrome'];
   const notes=['Use the Chrome profile where you open job applications.',
-    'Review shared details, then finish private questions in Chrome.',
+    'Use your saved details, then finish private questions in Chrome.',
     'Open an employer’s application in Chrome. You control the final submission.'];
   let step=0, state={}, busy=false, initial=true;
   const persist=()=>writeFirstRun(ctx,key,{step,completed:false});
@@ -150,6 +154,10 @@ export function applyTutorialModal(ctx) {
     back.hidden=step===0;
     setup.disabled=busy || !canContinue();
     next.textContent=step===2?'Got it':step===1 && !state.setupComplete?'Check my profile':'Continue';
+    // Emphasize only the next usable action. Secondary checks remain available.
+    const needsSetup=step===1 && !state.setupComplete;
+    next.className=needsSetup?'secondary':'primary';
+    setup.className=state.setupComplete?'secondary':'primary';
   };
   function move(index){
     step=index;initial=false;persist();render();modal.heading.focus({preventScroll:true});modal.dialog.scrollTop=0;
@@ -180,7 +188,7 @@ export function applyTutorialModal(ctx) {
   }});
   const practice=()=>el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application');
   function render(){
-    header.textContent='Auto Apply · '+(step+1)+' of 3';
+    header.replaceChildren(firstRunProgress('Auto Apply',step+1,3));
     modal.heading.textContent=titles[step];modal.sub.textContent=notes[step];
     notice.textContent='';
     const body=[];

@@ -13,7 +13,7 @@ export function applyFirstRun(ctx) {
   const defaults = profileJobFilters(ctx.profile);
   const draft = {
     version: 2,
-    step: saved.version === 2 ? saved.step : ({1:2,2:1,3:3,4:4}[saved.step] || 1),
+    step: saved.version === 2 && Number.isInteger(saved.step) && saved.step>=1 && saved.step<=4 ? saved.step : ({1:2,2:1,3:3,4:4}[saved.step] || 1),
     customEmail: saved.customEmail === true,
     name: saved.name ?? (ctx.profile.name || readFirstRun(ctx, 'outreach').name || ''),
     role: saved.role ?? defaults?.role ?? '',
@@ -87,7 +87,7 @@ export function applyFirstRun(ctx) {
     } else if (draft.step === 3) {
       const resume = resumeEditor(ctx, { application: true });
       options.title = 'Would you like to add a resume?';
-      options.description = 'Add your résumé once. Orbit can reuse it when you prepare an application.';
+      options.description = 'Keep your résumé on file or choose a new one. You can update it later.';
       options.content = resume.fields;
       options.nextLabel = 'Continue';
       const chooseFile = () => {
