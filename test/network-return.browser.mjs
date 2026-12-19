@@ -412,3 +412,195 @@ test('Auto Apply checks local installation separately from the account and prese
     assert.equal(messages.includes('orbit-local-stop'),false);
   }finally{await browser.close();await server.close();}
 });
+
+// Browser fault tests. Every service, including billing and Gmail, is intercepted.
+async function organizePage(t,dispatch){
+  const server=await serve(),browser=await chromium.launch();
+  t.after(async()=>{await browser.close();await server.close();});
+  const page=await browser.newPage({viewport:{width:320,height:800}});
+  page.setDefaultTimeout(5500);
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin!==server.base)return route.abort();
+    if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:
+      '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/app/bundle/styles.css"><div id="workspace"><main></main></div>'});
+    if(url.pathname.startsWith('/api/'))return dispatch(route,url,request);
+    return route.continue();
+  });
+  await page.goto(server.base+'/fixture');
+  await page.evaluate(()=>{
+    window.ctx={owner:'qa',account:{email:'person@example.test'},config:{releaseId:'test',followupSchedulingEnabled:true},signal:new AbortController().signal};
+  });
+  return page;
+}
+
+test('contact filters persist, a dated reminder keeps the follow-up edit, and a lost scheduling response is read back once',async t=>{
+  const contact={id:contactId,name:'Jordan Example',progress:{reply:true}};
+  const tasks=[],views=[],writes=[];
+  let job={id:taskId,state:'draft',subject:'Checking in',body:'Draft',mailbox:'person@example.test',recipient:'test@example.test',sendingEnabled:true,canSchedule:true,version:1};
+  const page=await organizePage(t,async(route,url,request)=>{
+    const path=url.pathname,json=data=>route.fulfill({json:data});
+    if(request.method()!=='GET')writes.push(path);
+    if(path.endsWith('/contacts')){
+      views.push(url.searchParams.get('view'));
+      return json({contacts:[contact,contact]});
+    }
+    if(path.endsWith('/'+contactId))return json({contact,tasks,events:[],notes:[]});
+    if(path.endsWith('/followups'))return json({followups:[job]});
+    if(path.endsWith('/gmail/status'))return json({status:'connected',email:job.mailbox,send_authorized:true,read_authorized:true});
+    if(path.endsWith('/tasks')){
+      const {requestId,title,dueAt}=request.postDataJSON();
+      tasks.push({id:requestId,title,due_at:dueAt,status:'open',version:1});return json(tasks[0]);
+    }
+    if(path.endsWith('/approve')){
+      job={...job,...request.postDataJSON(),state:'scheduled'};
+      return route.abort();
+    }
+    return route.abort();
+  });
+  const mount=async detail=>page.evaluate(async({detail,contactId})=>{
+    const {network,contactView}=await import('/app/network.js');
+    document.querySelector('main').replaceChildren(await (detail?contactView(window.ctx,contactId):network(window.ctx)));
+  },{detail,contactId});
+  await mount(false);
+  await page.getByText('Jordan Example').waitFor();
+  await page.getByLabel('Filter contacts').selectOption('replied');
+  await page.getByRole('button',{name:'Clear search'}).waitFor();
+  assert.equal(await page.locator('.network-contact').count(),1);
+  await mount(true);
+  await page.getByRole('button',{name:'View follow-up history'}).click();
+  await page.getByRole('button',{name:'Review follow-up'}).click();
+  const message=page.getByLabel('Follow-up message');
+  await message.fill('Review this exact message');
+  await page.getByLabel('Due date (optional)').fill('2028-04-04');
+  const step=page.getByLabel('New next step');
+  await step.fill('Prepare a question');
+  await step.press('Enter');
+  await page.getByRole('button',{name:'Mark done'}).waitFor();
+  assert.equal(tasks.length,1);
+  assert.ok(Number.isFinite(Date.parse(tasks[0].due_at)));
+  assert.equal(await message.inputValue(),'Review this exact message');
+  const future=await page.evaluate(()=>{const d=new Date(Date.now()+86400000);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+  await page.getByLabel(/Send at ·/).fill(future);
+  await page.getByLabel(/Send this reviewed follow-up/).check();
+  await page.getByRole('button',{name:'Approve and schedule follow-up'}).click();
+  await page.getByText(/Follow-up scheduled for/).waitFor();
+  assert.equal(await message.count(),0);
+  assert.deepEqual(writes,['/api/tracker/contacts/'+contactId+'/tasks','/api/tracker/followups/'+taskId+'/approve']);
+  await mount(false);
+  await page.getByText('Jordan Example').waitFor();
+  assert.equal(await page.getByLabel('Filter contacts').inputValue(),'replied');
+  assert.deepEqual(views,[null,'replied','replied']);
+});
+
+test('billing shows stale reads, keeps plan selection across balance updates, and switches to portal only on account evidence',async t=>{
+  const writes=[];
+  const page=await organizePage(t,(route,url,request)=>{
+    writes.push(url.pathname);
+    return route.fulfill({json:{url:'https://unexpected.example.test/'}});
+  });
+  await page.evaluate(async()=>{
+    const {billing}=await import('/app/account.js');
+    const ctx=window.ctx;
+    ctx.auth={billingEnabled:true,stripeCheckoutEnabled:true,plans:[{id:'basic',priceUsd:10,credits:50},{id:'pro',priceUsd:20,credits:120}]};
+    ctx.account.credits={remaining:14,included:20,reserved:3,used:3};
+    ctx.stale=true;ctx.balanceUnavailable=()=>ctx.stale;
+    ctx.refreshAccount=async()=>{ctx.stale=false;ctx.account.credits.remaining=0;window.dispatchEvent(new Event('orbit:balance-updated'));};
+    document.querySelector('main').append(await billing(ctx));
+  });
+  await page.getByText('Balance unavailable',{exact:true}).waitFor();
+  await page.getByLabel('Choose a plan').selectOption('pro');
+  await page.getByRole('button',{name:'Refresh balance'}).click();
+  await page.getByText(/No credits available/).waitFor();
+  assert.equal(await page.getByLabel('Choose a plan').inputValue(),'pro');
+  await page.evaluate(()=>{
+    Object.assign(window.ctx.account,{hasBilling:true,billingProvider:'stripe'});
+    window.dispatchEvent(new Event('orbit:balance-updated'));
+  });
+  assert.equal(await page.getByRole('button',{name:'Continue to Stripe'}).count(),0);
+  await page.getByRole('button',{name:'Manage subscription'}).click();
+  await page.getByText(/unexpected provider address/).waitFor();
+  assert.deepEqual(writes,['/api/billing/portal']);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});
+
+test('two profile tabs merge untouched fields, preserve conflicts on retry and recheck them after clearing details',async t=>{
+  const server=await serve(),browser=await chromium.launch();
+  t.after(async()=>{await browser.close();await server.close();});
+  const context=await browser.newContext();
+  context.setDefaultTimeout(6000);
+  await context.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
+  let profile={name:'Jamie Example',goal:'Initial goal',preferences:'Initial preferences',savedGoals:[]};
+  let details={accountId:'network-fixture',version:1,profile:{firstName:'Jamie',lastName:'Example'}};
+  const writes=[];
+  await context.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname;
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    const reply=json=>route.fulfill({json});
+    const read=req.method()==='GET',body=read?null:req.postDataJSON();
+    if(path==='/api/workspace/config')return reply({enabled:true,releaseId:'0.10.1'});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true});
+    if(path==='/api/me')return reply({account:{email:'test@example.test',onboardingCompleted:true}});
+    if(path==='/api/workspace/profile'){
+      if(!read){
+        writes.push(body);
+        if(['goal','preferences','name'].some(key=>body.expectedProfile[key]!==profile[key]))
+          return route.fulfill({status:409,json:{error:'Profile changed'}});
+        profile={...profile,goal:body.goal,preferences:body.preferences,name:body.name};
+      }
+      return reply({profile,firstRunEligible:false});
+    }
+    if(path==='/api/workspace/application-profile'){
+      if(!read){
+        assert.equal(body.expectedVersion,details.version);
+        details={...details,version:details.version+1,profile:body.profile || {}};
+        profile.name=[details.profile.firstName,details.profile.lastName].filter(Boolean).join(' ');
+      }
+      return reply(details);
+    }
+    if(path==='/api/workspace/tasks')return reply({tasks:[]});
+    return reply({});
+  });
+  const open=async()=>{
+    const page=await context.newPage();
+    await page.goto(server.base+'/app/#profile/application');
+    await page.locator('#application-profile [name=school]').waitFor();
+    return page;
+  };
+  const save=page=>page.locator('.profile-save button').click();
+  const goal=page=>page.getByLabel('Goal',{exact:true});
+  const [a,b,c,d]=await Promise.all([open(),open(),open(),open()]);
+  await b.locator('#application-profile [name=school]').fill('A new school');
+  await b.getByLabel('Preferences',{exact:true}).fill('Prefer remote');
+  await goal(c).fill('Third tab goal');
+  await goal(a).fill('First tab goal');
+  await save(a);await a.waitForURL('**/#home');
+  await save(b);await b.waitForURL('**/#home');
+  assert.equal(details.profile.school,'A new school');
+  assert.equal(profile.goal,'First tab goal');
+  assert.equal(profile.preferences,'Prefer remote');
+  assert.equal(writes[1].expectedProfile.goal,'First tab goal');
+  await save(c);
+  await c.getByText('Goal changed in another session.').waitFor();
+  await save(c);
+  assert.equal(await goal(c).inputValue(),'Third tab goal');
+  assert.equal(writes.length,2,'retry alone never authorizes overwrite');
+  await c.getByRole('button',{name:'Keep my Goal'}).click();
+  await save(c);await c.waitForURL('**/#home');
+  assert.equal(profile.goal,'Third tab goal');
+  assert.equal(profile.preferences,'Prefer remote');
+  // Reload the application snapshot in a fourth tab, then create a fresh
+  // workspace-only conflict before deleting the application details.
+  await d.reload();
+  await d.getByLabel('Preferences',{exact:true}).fill('My local preference');
+  profile.preferences='A newer saved preference';
+  d.once('dialog',dialog=>dialog.accept());
+  await d.getByRole('button',{name:'Delete from account'}).click();
+  await d.getByText('Preferences changed in another session.').waitFor();
+  assert.equal(await d.getByLabel('Preferences',{exact:true}).inputValue(),'My local preference');
+  await d.getByRole('button',{name:'Use saved Preferences'}).click();
+  assert.equal(await d.getByLabel('Preferences',{exact:true}).inputValue(),'A newer saved preference');
+  assert.equal(profile.name,'');
+  assert.equal(writes.length,3);
+});
