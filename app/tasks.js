@@ -863,12 +863,13 @@ export async function taskView(ctx, id, verifiedTask=null) {
       link('Review your browser connection','#settings/'+id+'/chrome'));
   }
   let checkingBrowser=false,checkAgain=false,lastBrowserCheck=0;
-  const needsLinkedInGrant=()=>current.kind==='web_people_search' && current.status==='paused_browser' &&
+  const draftGoal=()=>current.kind==='web_goal' && current.goalContract?.emailDelivery && ctx.config.outreachDraftsEnabled===true;
+  const needsOutreachGrant=()=>(current.kind==='web_people_search' || draftGoal()) && current.status==='paused_browser' &&
     ctx.config.extensionId && (ctx.config.releaseId || ctx.config.minimumReleaseId || ctx.config.storeExtensionId);
   async function checkBrowser(){
     if(ctx.signal.aborted || document.hidden || !browserStatus.isConnected || !ctx.config.extensionId)return;
     if(checkingBrowser){checkAgain=true;return;}
-    const outreach=needsLinkedInGrant();
+    const outreach=needsOutreachGrant();
     function showConnection(message,ready=false){
       if(ctx.signal.aborted || !browserStatus.isConnected || checkAgain)return;
       browserStatus.textContent=message;
@@ -888,7 +889,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     checkingBrowser=true;lastBrowserCheck=Date.now();
     try{
       if(outreach){
-        const connection=await outreachConnection(ctx);
+        const connection=await outreachConnection(ctx,Boolean(draftGoal()));
         showConnection(connection.message+(connection.ready?' Choose Resume to continue.':''),connection.ready);
         return;
       }
@@ -1014,8 +1015,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
     try{
       // The server accepts a paired device even when no LinkedIn tab has
       // been selected. Avoid queueing a run the relay would immediately refuse.
-      if(verb==='resume' && needsLinkedInGrant()){
-        const connection=await outreachConnection(ctx);
+      if(verb==='resume' && needsOutreachGrant()){
+        const connection=await outreachConnection(ctx,Boolean(draftGoal()));
         if(ctx.signal.aborted)return;
         if(!connection.ready){
           browserStatus.textContent=connection.message;

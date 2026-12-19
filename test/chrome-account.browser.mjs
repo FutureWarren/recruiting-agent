@@ -12,7 +12,7 @@ const code='c'.repeat(43);
 async function fixture(t,{dispatch,extension}){
   const server=await serve();let browser;
   t.after(async()=>{await browser?.close();await server.close();});
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   const page=await (await browser.newContext()).newPage();
   page.setDefaultTimeout(6000);
   const requests=[],messages=[];
@@ -101,7 +101,7 @@ test('Without the extension, Connect Chrome offers Add to Chrome; already signed
 test('the old profile page sends people to the account profile',async t=>{
   const server=await serve();let browser;
   t.after(async()=>{await browser?.close();await server.close();});
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   const page=await (await browser.newContext()).newPage();
   await page.route('**/app/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>app</title>'}));
   await page.goto(server.base+'/apply/profile/');
@@ -242,4 +242,45 @@ test('An Action tab is distinct from a LinkedIn search grant, including at Resum
   await resume.click();
   await missing.waitFor();
   assert.deepEqual(requests.filter(r=>r.method!=='GET'),[]);
+});
+
+test('Same-version Outreach upgrade checks the active worker without inheriting a LinkedIn or remote tab grant',async t=>{
+  const id='2c5d7593-7fe7-43bc-a760-14fe4b0dc129',releaseId='0.10.1';
+  let upgraded=false,grant=true;
+  const {page,requests}=await fixture(t,{
+    dispatch:({path})=>path==='/api/extension-beta/state'
+      ?{json:{status:'Connected',releaseId,agentReady:true,browserReady:true,goalBrowserReady:grant,authorizedTabs:{linkedin:1,browser:grant?1:0}}}
+      :{json:{task:{id,kind:'web_goal',status:'paused_browser'}}},
+    extension:message=>message.type==='orbit-installed-ping'
+      ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1},
+        ...(upgraded?{outreachTabVersion:1}:{})}:{checked:true,ready:true}
+  });
+  await page.evaluate(async({releaseId,id})=>{
+    const {browserConnection}=await import('/app/browser-connection.js');
+    const {actionEditor}=await import('/app/action-mode.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,storeExtensionId:null,releaseId,goalEmailEnabled:true,outreachDraftsEnabled:true});
+    document.getElementById('root').append(actionEditor(ctx),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
+  },{releaseId,id});
+  const resume=page.getByRole('button',{name:'Continue this task'});
+  const start=page.getByRole('button',{name:'Start draft task'});
+  await page.locator('#action-goal').fill('Save three drafts');
+  await page.getByLabel('Maximum recipients').fill('3');
+  await page.getByText('Outreach extension update required',{exact:true}).waitFor();
+  await page.locator('form.action-editor').getByText(/chrome:\/\/extensions/).waitFor();
+  assert.equal(await start.isDisabled(),true);
+  assert.equal(await resume.isVisible(),false);
+  upgraded=true;grant=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByRole('button',{name:'Refresh connection'}).click();
+  await page.getByText('Action Mode needs a browser tab',{exact:true}).waitFor();
+  assert.equal(await start.isDisabled(),false);
+  assert.equal(await resume.isVisible(),false);
+  assert.equal(await page.locator('#action-goal').inputValue(),'Save three drafts');
+  grant=true;
+  await page.getByRole('button',{name:'Refresh connection'}).click();
+  await resume.waitFor();
+  await resume.click();
+  await page.waitForFunction(id=>location.hash==='#task/'+id,id);
+  assert.deepEqual(requests.filter(r=>r.method!=='GET').map(r=>r.path),['/api/workspace/tasks/'+id+'/resume']);
 });

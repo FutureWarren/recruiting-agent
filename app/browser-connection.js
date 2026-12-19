@@ -70,7 +70,16 @@ async function readBrowserState(signal){
 
 const grantSteps='On your signed-in LinkedIn tab, open Orbit for Chrome from the Extensions menu and choose “Use this LinkedIn tab”.';
 const grantCheck='If Orbit already shows an authorized tab, keep it open and check again here.';
-export async function outreachConnection(ctx) {
+// This signal comes from the running background worker. Two older packages
+// have the same release number, and a missing tab grant is not a version check.
+export const needsOutreachUpdate=ping=>ping?.installed===true && !(ping.outreachTabVersion>=1);
+export const outreachUpdateSteps='Update Orbit for Outreach. Replace the files in your unpacked extension folder, open chrome://extensions and click Reload on Orbit. Refresh this page, then choose “Authorize this page for goal tasks” on the tab you want to use.';
+export function outreachDownload(config){
+  const store=config.storeExtensionId && config.extensionId===config.storeExtensionId;
+  return store?link('Update Orbit in the Chrome Web Store','https://chromewebstore.google.com/detail/'+config.storeExtensionId):
+    link('Download the updated Chrome extension','/app/assets/orbit-apply-preview.zip');
+}
+export async function outreachConnection(ctx,goalTask=false) {
   // A read-only check. Never claim a pairing code or switch tabs on submit.
   const {config,signal}=ctx;
   const [device,ping]=await Promise.all([
@@ -83,14 +92,21 @@ export async function outreachConnection(ctx) {
   if(signal.aborted)throw signal.reason;
   const identity=await readIdentity(ctx,ping);
   const state=connectionSnapshot(config,device,ping,identity);
+  if(goalTask){
+    state.authorized=state.online && !needsOutreachUpdate(ping) && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
+    state.ready=state.authorized && device.agentReady!==false;
+  }
   const message=!state.installed?'Install or enable Orbit for Chrome in this profile.':
     !state.compatible?'Update Orbit for Chrome and reconnect.':
     state.local==='mismatch'?'This Chrome profile uses a different Orbit account. Switch profiles before continuing.':
     state.local==='expired'?'Your Chrome connection expired. Reconnect this profile.':
     state.local==='unknown'?'Orbit could not verify the account in this Chrome profile. Check your connection and try again.':
+    goalTask && needsOutreachUpdate(ping)?outreachUpdateSteps:
     state.waiting?'Chrome is reconnecting. Keep Chrome open and check again.':
     !state.online?'Connect this Chrome profile to your Orbit account.':
     device.agentReady===false?'Chrome is connected, but the browser agent is unavailable. Check again later.':
+    goalTask?(state.ready?'Action Mode tab authorized. Check the selected tab before resuming.':
+      'In Orbit for Chrome, choose “Authorize this page for goal tasks”. LinkedIn search access alone is insufficient.'):
     state.ready?'LinkedIn authorized for this account. Keep that tab open.':
     device.authorizedTabs?.linkedin>0?'Check the selected LinkedIn tab for a sign-in or verification prompt. Then check again here.':
     grantSteps+' '+grantCheck;
@@ -275,8 +291,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // A failed relay revoke can hide the device from /state before the
     // server confirms revocation. Keep retry available and disable handoffs.
     const retryStop=failedAction==='disconnect';
+    const updateOutreach=goalTask && ctx.config.outreachDraftsEnabled && needsOutreachUpdate(ping);
     if(goalTask){
-      const authorized=snapshot.online && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
+      const authorized=!updateOutreach && snapshot.online && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
       snapshot={...snapshot,authorized,ready:authorized && device.agentReady!==false};
     }
     if(retryStop)snapshot={...snapshot,online:false,waiting:false,ready:false,authorized:false,setupComplete:false};
@@ -303,9 +320,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       ? !snapshot.hasPanel && !storeUrl?'The earlier Orbit Browser Connection is installed. Upgrade to Orbit for Chrome for the side panel.':'Installed in this profile'+(ping.releaseId?' · Orbit '+ping.releaseId:'')+'.'
       : mobile?'Open Orbit in Chrome on a computer to use browser tasks.'
       : probeError || 'Extension not detected in this browser. Check the Extensions menu in this Chrome profile.';
-    versionNote.hidden=compatible;
+    versionNote.hidden=compatible && !updateOutreach;
     const required=ctx.config.minimumReleaseId?ctx.config.minimumReleaseId+' or newer':ctx.config.releaseId;
     versionNote.textContent=compatible?'':(required?'This workspace needs Orbit '+required+'. ':'')+'Your saved tasks will stay here.';
+    if(updateOutreach)versionNote.replaceChildren(outreachDownload(ctx.config),' ',outreachUpdateSteps);
     if(guide){
       guide.hidden=mobile || (installed && !incompatible);
       guide.update({installed,compatible:!incompatible,online,started:hasInstallIntent()});
@@ -331,6 +349,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     } else if(guidance[local]){
       message=local==='mismatch'?'Different Orbit accounts':local==='expired'?'Reconnect Chrome':'Unable to verify Chrome';
       help=guidance[local];
+    } else if(updateOutreach){
+      message='Outreach extension update required';
+      help='Your task is saved. Reload Orbit before resuming.';
     } else if(goalTask && online){
       message=ready?'Action Mode tab authorized':authorized?'Waiting for the browser agent':'Action Mode needs a browser tab';
       help=authorized?'Keep the selected tab open and check the task before resuming.':

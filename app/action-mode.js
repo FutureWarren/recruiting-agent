@@ -1,3 +1,4 @@
+import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { api } from './api.js';
 import { readComposer, writeComposer, clearComposer } from './composer-draft.js';
@@ -55,13 +56,27 @@ export function actionEditor(ctx){
   const problem=el('div',{class:'task-inline-error',role:'alert'});
   let busy=false;
   const saveGoal=action('Save goal',()=>saveWorkspaceGoal(ctx,goal.value),true);
+  const extensionNote=el('p',{class:'muted',role:'status'});
+  const checkExtension=config.outreachDraftsEnabled && config.extensionId && self===top;
+  let checking=Boolean(checkExtension),needsUpdate=false;
+  async function refreshExtension(){
+    if(!checkExtension || signal.aborted)return;
+    checking=true;update();
+    let ping;
+    try{ping=await extensionMessage(config.extensionId,'orbit-installed-ping');}catch{}
+    if(signal.aborted)return;
+    checking=false;
+    needsUpdate=needsOutreachUpdate(ping);
+    if(needsUpdate)extensionNote.replaceChildren(outreachDownload(config),' ',outreachUpdateSteps);
+    else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Without a connection, your task will wait for authorization.');
+    else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on your signed-in LinkedIn tab or a company page.';
+    update();
+  }
   const form=el('form',{class:'native-task-editor action-editor'},
     el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal),
     el('div',{class:'native-task-settings'},
       el('div',{class:'action-fields'},field('Delivery',delivery),targetField),notice,permission,
-      config.outreachDraftsEnabled?el('p',{class:'muted'},
-        link('Download the updated Chrome extension','/app/assets/orbit-apply-preview.zip'),
-        ' and reconnect it. Open a signed-in LinkedIn tab or a company page and choose “Authorize this page for goal tasks” in Orbit.'):null),
+      checkExtension?extensionNote:null),
     warning,problem,el('div',{class:'native-task-actions'},link('Back to Outreach','#outreach'),saveGoal,submit));
   const persist=()=>writeComposer(key,{goal:goal.value,delivery:delivery.value,targetCount:target.value,pending});
   function update(){
@@ -79,7 +94,7 @@ export function actionEditor(ctx){
       (valid?'':'Choose 1 to '+target.max+' recipients. ')+
       'Each new email address costs 3 credits, even if Orbit skips that contact. A confirmed '+
       (send?'send costs 5. The intermediate draft is free.':'Gmail draft costs 5.');
-    submit.disabled=busy || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);
+    submit.disabled=busy || checking || needsUpdate || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);
     submit.textContent=busy?'Starting…':other?'Run browser task':send?'Start and send emails':'Start draft task';
     form.setAttribute('aria-busy',String(busy));
   }
@@ -114,6 +129,10 @@ export function actionEditor(ctx){
     }finally{busy=false;consent.checked=false;update();}
   });
   update();
+  if(checkExtension){
+    void refreshExtension();
+    window.addEventListener('focus',()=>{if(!checking && !busy)void refreshExtension();},{signal});
+  }
   return el('div',{class:'outreach-home outreach-page action-home'},el('header',{class:'native-task-intro'},
     el('orbit-native-orb',{size:110,state:'idle','aria-hidden':'true'}),el('h1',{},'Action Mode'),
     el('p',{},'Give Orbit a goal and choose what it can do.')),form);
