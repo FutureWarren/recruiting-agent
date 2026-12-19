@@ -21,6 +21,7 @@ function needsAttention(task) {
   if (task.kind === 'web_application') {
     return applicationSteps.has(task.stage) && (task.status === 'completed' || activeStates.has(task.status));
   }
+  if (task.kind === 'web_goal') return activeStates.has(task.status);
   if (task.kind !== 'web_people_search') return false;
   if (activeStates.has(task.status)) return true;
   if (task.status !== 'completed') return false;

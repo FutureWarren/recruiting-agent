@@ -1,3 +1,4 @@
+import { actionEditor } from './action-mode.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
@@ -80,6 +81,8 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner);
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.apply');
     sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email');
+    sessionStorage.removeItem('orbit.web.pending-task.'+state.owner+'.cold-email.goal');
+    for(const store of [localStorage,sessionStorage])store.removeItem('orbit.web.action-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     localStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
@@ -93,6 +96,9 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     localStorage.removeItem('orbit.web.auto-apply-request.'+state.owner);
     sessionStorage.removeItem('orbit.web.gmail-review.'+state.owner);
+    for(const key of Object.keys(sessionStorage)){
+      if(key.startsWith('orbit.web.blocked-review.'+state.owner+'.'))sessionStorage.removeItem(key);
+    }
     for(const product of ['auto-apply','outreach','opportunity','unified-onboarding'])clearFirstRun(state,product);
     localStorage.removeItem('orbit.web.apply-target.'+state.owner);
     clearBrowserHandoff(state.owner);
@@ -304,7 +310,7 @@ async function route() {
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
-  const active=name==='task'?'history':name==='contact'?'network':name;
+  const active=name==='contact'?'network':name;
   const main=document.getElementById('content');
   root.querySelector('.workspace-feature-guide')?.remove();
   const menu=root.querySelector('.account-menu');
@@ -366,7 +372,7 @@ async function route() {
       const pending=await resumableTask(state.owner,true) || await resumableTask(state.owner);
       if(signal.aborted)return;
       const answers=readFirstRun(ctx,'opportunity');
-      let destination=pending?.kind==='web_people_search'?'task/'+pending.id:null;
+      let destination=['web_people_search','web_goal'].includes(pending?.kind)?'task/'+pending.id:null;
       if(!destination && validTaskId(answers.peopleTaskId)){
         try {const {task}=await api('/api/workspace/tasks/'+answers.peopleTaskId,{signal});
           if(task?.id===answers.peopleTaskId && task.kind==='web_people_search')destination='task/'+task.id;
@@ -391,6 +397,7 @@ async function route() {
       content=await jobSearchPage(ctx);
     }
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
+    else if(name==='outreach' && id==='action')content=actionEditor(ctx);
     else if(product==='outreach' || name==='onboarding')content=await outreachPage(ctx);
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
@@ -453,10 +460,10 @@ async function route() {
         history.replaceState(history.state,'',url);
       }
     }
-    if(!modal && self===top && (name==='onboarding' || (['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferUnified(ctx)))) {
+    if(!modal && self===top && !id && (name==='onboarding' || (['home','outreach'].includes(name) && !window.OrbitNetworkingBridge?.read()?.goal && shouldOfferUnified(ctx)))) {
       modal=unifiedOnboarding(ctx);
     }
-    if(!modal && self===top && ['home','outreach'].includes(name) && readFirstRun(ctx,'unified-onboarding').choice!=='auto-apply' && !window.OrbitNetworkingBridge?.read()?.goal &&
+    if(!modal && self===top && !id && ['home','outreach'].includes(name) && readFirstRun(ctx,'unified-onboarding').choice!=='auto-apply' && !window.OrbitNetworkingBridge?.read()?.goal &&
       ((ctx.firstRunEligibleByProduct?.outreach ?? ctx.firstRunEligible) || Number.isInteger(readFirstRun(ctx,'outreach').step)) && !isFirstRunDeferred(ctx,'outreach') &&
       (ctx.config.releaseId || ctx.config.storeExtensionId)) {
       modal=dialogShell(ctx,'Welcome to Orbit',()=>deferFirstRun(ctx,'outreach'));
@@ -499,7 +506,12 @@ async function boot(providerSignIn=false) {
   const revision=++bootVersion;
   if(!session() && location.hash.split('/')[0]==='#preview' && !location.search){renderSample();return;}
   try {
-    const linkedInSignIn=await finishLinkedIn();
+    let loginIssue;
+    const linkedInSignIn=await finishLinkedIn().catch(error=>{
+      loginIssue=/expired or was cancelled/.test(error.message)?error.message:
+        'LinkedIn sign-in couldn’t be completed. Try again or choose another sign-in method.';
+      return false;
+    });
     const [config,auth]=await Promise.all([api('/api/workspace/config',{authenticated:false}),api('/api/auth/config',{authenticated:false})]);
     if(revision!==bootVersion)return;
     if(!config.enabled || !auth.accountsEnabled)throw Error('This environment has not enabled the signed-in workspace.');
@@ -510,7 +522,9 @@ async function boot(providerSignIn=false) {
     if(revision!==bootVersion)return;
     if(!session()) {
       controller?.abort();prepController?.abort();state=null;
-      await route();return;
+      await route();
+      if(loginIssue)announce(loginIssue,true);
+      return;
     }
     const me=await api('/api/me');
     if(revision!==bootVersion)return;
@@ -551,6 +565,7 @@ async function boot(providerSignIn=false) {
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
+    if(loginIssue)announce(loginIssue,true);
     if(state?.applicationHandoffNotice)announce(state.applicationHandoffNotice);
   } catch(error) {
     if(revision!==bootVersion)return;

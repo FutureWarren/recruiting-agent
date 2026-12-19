@@ -1,3 +1,4 @@
+import { confirmedGoalEmailCount } from './goal-email-preview.js';
 // Status is a projection of server checkpoints. A completed search may still
 // have an outstanding email operation or an unconfirmed employer receipt.
 export function personCount(task) {
@@ -8,7 +9,7 @@ export function personCount(task) {
 export function productName(task) {
   if(task.kind==='web_application')return 'Auto Apply';
   if(task.kind==='web_job_search')return 'Job search';
-  if(task.kind==='web_goal')return 'Action';
+  if(task.kind==='web_goal')return 'Action Mode';
   return task.outreachPreparation?'Outreach':'People search';
 }
 
@@ -29,6 +30,7 @@ export function statusText(task) {
   const state=task.status;
   if(state==='stopped')return 'Stopped';
   if(state==='failed')return 'Failed';
+  if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
   if(state==='paused_user')return 'Paused';
   if(state==='paused_browser')return 'Waiting for Chrome';
   if(state==='paused_attention')return 'Action needed';
@@ -41,7 +43,12 @@ export function statusText(task) {
   if(state==='running')return task.kind==='web_goal'?'Working':'Searching';
   if(state!=='completed')return 'Status unavailable';
   if(task.kind==='web_job_search')return task.jobs?.length?'Postings found':'No postings';
-  if(task.kind==='web_goal')return 'Task ended';
+  if(task.kind==='web_goal'){
+    const email=task.goalContract?.emailDelivery;
+    if(!email)return 'Task ended';
+    const n=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
+    return n>=email.targetCount && n>0 ? (email.mode==='send'?'Sending confirmed':'Drafts confirmed') : n?'Partially confirmed':'No confirmed delivery';
+  }
   if(task.approvedDraftCount>task.confirmedDraftCount)return 'Gmail confirmation pending';
   if(task.confirmedDraftCount>0)return 'Gmail draft saved';
   const prep=task.outreachPreparation?.status;
@@ -52,6 +59,10 @@ export function statusText(task) {
 }
 
 export function progressText(task) {
+  if(task.kind==='web_goal' && task.goalContract?.emailDelivery){
+    const {mode,targetCount}=task.goalContract.emailDelivery;
+    return confirmedGoalEmailCount(task.agentState?.emailOutcomes,mode)+' / '+targetCount+(mode==='send'?' sent':' drafts confirmed');
+  }
   if(task.kind==='web_application'){
     if(task.stage==='submitted')return submitted(task)?'Receipt received':'Receipt missing';
     if(task.stage==='attempted')return 'Receipt pending';
@@ -59,7 +70,7 @@ export function progressText(task) {
     return 'Auto Apply';
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
-  if(task.kind==='web_goal')return 'Action';
+  if(task.kind==='web_goal')return 'Action Mode';
   const count=personCount(task);
   return count===null?'':count+' '+(count===1?'person':'people')+' found';
 }
@@ -87,6 +98,8 @@ const recovery={
 export function statusDetail(task){
   if(task.status==='completed')return '';
   if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
+  if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
+    return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';

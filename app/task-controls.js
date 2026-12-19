@@ -23,7 +23,7 @@ const balanceSnapshots=new WeakMap();
 function checkBackgroundTasks(nav,tasks){
   const previous=balanceSnapshots.get(nav);
   const current=new Map(tasks.map(task=>[task.id,JSON.stringify([
-    task.status,task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
+    task.status,task.agentState?.emailOutcomes,task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
   ])]));
   balanceSnapshots.set(nav,current);
   if(!previous)return;
@@ -83,6 +83,7 @@ export function watchActiveTasks(signal,nav,host) {
         lastPage={...page,tasks};
       }catch{stale=true;}
       if(signal.aborted || document.hidden)return;
+      nav.closest?.('.orbit-shell')?.querySelector('.quick-switch')?.setTasks?.(stale?[]:lastPage.tasks);
       if(!stale)checkBackgroundTasks(nav,lastPage.tasks);
       show(lastTasks,stale);
       subscribers.get(signal)?.(lastPage,stale,refresh);
@@ -107,9 +108,9 @@ export function watchActiveTasks(signal,nav,host) {
 // Export an explicit operational projection, not a raw API dump. Free text,
 // names, email addresses, phone numbers, URLs, credentials, provider receipts,
 // profile metadata and draft bodies are intentionally excluded at every depth.
-const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome']);
+const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome','phase','mode']);
 const safeDates=new Set(['createdAt','updatedAt','startedAt','completedAt','stoppedAt','timestamp','at','observedAt','confirmedAt','finishedAt']);
-const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results']);
+const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
 function reportProjection(value){
   if(Array.isArray(value))return value.map(reportProjection).filter(item=>item!==undefined);
   if(!value || typeof value!=='object')return undefined;
@@ -160,17 +161,19 @@ function consoleContent(task,payload){
   const apply=task.kind==='web_application';
   const permissions=textValue(task.permissions ?? payload?.permissions) ||
     (task.kind==='web_job_search'?'Orbit reads available employer job postings.':
-      task.kind==='web_goal'?'Check the selected tab and your permissions in Chrome.':
+      task.kind==='web_goal'?(task.goalContract?.emailDelivery?
+        'Orbit selects recipients. Delivery requires a verified Gmail receipt for the selected mode.':
+        'Check the selected tab and your permissions in Chrome.'):
       apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
       'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit);
-  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult;
+  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
+  const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
   const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
-  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline;
+  const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
   const timeline=Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
-    return [event.timestamp ?? event.createdAt ?? event.at,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
+    return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
   if(!timeline.length){
     if(task.createdAt)timeline.push('Created · '+task.createdAt);
@@ -236,6 +239,7 @@ export function taskControls(ctx,id,render){
   const stopButton=el('button',{type:'button',class:'secondary task-stop-button',hidden:true,onclick:()=>confirmStop(stopButton)},'Stop');
   const newTask=()=>{
     if(task?.kind==='web_job_search' && ctx.config.capabilities?.job_search?.status==='Integrated')location.hash='#job-search';
+    else if(task?.kind==='web_goal' && ctx.config.goalAgentEnabled && ctx.config.goalEmailEnabled)location.hash='outreach/action';
     else location.hash=['web_application','web_job_search'].includes(task?.kind)?'#auto-apply':'#outreach';
   };
   menu.append(details,consoleItem,exportItem,endItem,item('New task',newTask),item('Settings',()=>{location.hash='#settings/'+encodeURIComponent(id);}));
