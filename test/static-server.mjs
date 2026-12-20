@@ -13,5 +13,10 @@ export async function serve(){
   res.setHeader('content-length',bytes.length);res.end(bytes);
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- return {base:'http://127.0.0.1:'+server.address().port,close:()=>new Promise(r=>server.close(r))};
+ return {base:'http://127.0.0.1:'+server.address().port,close:()=>new Promise(resolve=>{
+  // This server is unique to one test. Stop accepting connections first,
+  // then release outstanding asset loads and partial requests on teardown.
+  server.close(resolve);
+  server.closeAllConnections();
+ })};
 }

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT = 'dist-web';
@@ -7,11 +9,30 @@ const { serve } = await import('./static-server.mjs');
 const id='c498deab-361a-4c7b-aba2-35003cc3de52';
 const profileUrl='https://www.linkedin.com/in/example-alum';
 
-test('A returning unfinished alumni intake resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+async function setupBrowser(t){
   const server=await serve();
-  t.after(()=>server.close());
-  const browser=await chromium.launch();
-  t.after(()=>browser.close());
+  let browser;
+  t.after(async()=>{
+    try{await browser?.close();}
+    finally{await server.close();}
+  });
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  return {server,browser};
+}
+
+test('The test server releases a pending page request on teardown',{timeout:5000},async t=>{
+  const {base,close}=await serve();
+  const url=new URL(base);
+  const socket=connect(Number(url.port),url.hostname);
+  t.after(()=>socket.destroy());
+  await once(socket,'connect');
+  // An in-flight page can close while a second browser tab is still loading.
+  socket.write('GET /app/ HTTP/1.1\r\nHost: localhost\r\n');
+  await close();
+});
+
+test('A returning unfinished alumni intake resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+  const {server,browser}=await setupBrowser(t);
   const context=await browser.newContext({viewport:{width:390,height:844}});
   context.setDefaultTimeout(6500);
   const token='header.'+Buffer.from(JSON.stringify({sub:'first-user'})).toString('base64url')+'.fixture';
@@ -141,10 +162,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
 });
 
 test('post-install onboarding respects a deferred setup across tabs and keeps explicit Getting started available',async t=>{
-  const server=await serve();
-  t.after(()=>server.close());
-  const browser=await chromium.launch();
-  t.after(()=>browser.close());
+  const {server,browser}=await setupBrowser(t);
   const context=await browser.newContext();
   context.setDefaultTimeout(6000);
   const token='header.'+Buffer.from(JSON.stringify({sub:'install-user'})).toString('base64url')+'.fixture';
@@ -202,9 +220,7 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
 });
 
 test('reinstall with empty browser storage honors completed Outreach even if another product is new',async t=>{
-  const server=await serve();
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
-  t.after(async()=>{await browser.close();await server.close();});
+  const {server,browser}=await setupBrowser(t);
   const ctx=await browser.newContext();
   ctx.setDefaultTimeout(6000);
   const token='header.'+Buffer.from(JSON.stringify({sub:'returning-user'})).toString('base64url')+'.fixture';
