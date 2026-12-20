@@ -249,7 +249,13 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     finally{mutating=false;update();}
   }
   sync.addEventListener('click',()=>openInChrome(false));
-  guided.addEventListener('click',()=>openInChrome(true));
+  // The same short question flow as the Auto Apply page, not a separate Chrome form.
+  guided.addEventListener('click',async()=>{
+    if(guided.disabled)return;
+    const {applyTutorialModal}=await import('./setup-modal.js');
+    const modal=applyTutorialModal(ctx);
+    (document.getElementById('workspace') || document.body).append(modal.dialog);modal.show();
+  });
   remove.addEventListener('click',async()=>{
     if(!snapshot || mutating)return;
     if(!confirm('Delete your application details from your Orbit account? Chrome stops syncing and keeps its own copy until you clear it there.'))return;

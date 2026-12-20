@@ -163,3 +163,22 @@
   #workspace .apply-guide .setup-modal-header orbit-native-orb {display:none}
   #workspace .apply-guide .setup-modal-footer .text-button {font-size:13px}
 }
+/* Auto Apply setup: one question per screen, same rhythm as Getting to know you. */
+#workspace .apply-conversation .setup-modal-header{display:none}
+#workspace .apply-conversation .setup-modal-content{padding-top:4px}
+.apply-setup-loading{padding:48px 0;text-align:center;color:var(--ink-2)}
+.apply-file{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)}
+.apply-file-icon{font-size:20px}
+.apply-file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:560}
+.apply-file-change{cursor:pointer;white-space:nowrap;color:var(--accent-ink)}
+.apply-file-change input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.apply-file-change:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.apply-yesno{border:0;margin:0 0 18px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.apply-yesno legend{grid-column:1/-1;margin-bottom:10px;font-weight:560;line-height:1.45}
+.apply-yesno button{min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface);font-weight:560}
+.apply-yesno button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.apply-summary small.from-resume{color:var(--ink-3);font-weight:400}
+.apply-open-chrome{justify-self:start}
+#workspace .apply-conversation .setup-modal-footer:empty{display:none}
+#workspace .apply-conversation .first-answer{display:grid;gap:6px;margin-top:18px!important;font-size:13px;color:var(--ink-2)}
+#workspace .apply-conversation .first-answer:first-of-type{margin-top:28px!important}

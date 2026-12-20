@@ -52,7 +52,8 @@ async function fixture(t){
 test('Apply opens résumé review without a connection, keeps confirmed fields and shares only on Save',async t=>{
   const {page,writes,base}=await fixture(t);
   await page.goto(base+'/app/#auto-apply');
-  await page.getByRole('dialog').getByRole('link',{name:'Start with your résumé instead'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  await page.evaluate(()=>{location.hash='profile/resume';});
   const input=name=>page.locator('#application-profile [name='+name+']');
   const file=page.locator('#profile-resume input[type=file]');
   assert.equal(await page.locator('details.profile-optional[open]').count(),0);

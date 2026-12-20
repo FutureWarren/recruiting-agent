@@ -85,6 +85,8 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
     }
     if(path==='/api/workspace/tasks/'+id)return send({task});
     if(path==='/api/workspace/tasks/'+id+'/outreach')return send({drafts:[]});
+    // Opening Auto Apply setup reads (never writes) the saved application details.
+    if(path==='/api/workspace/application-profile' && method==='GET')return send({},404);
     unexpected.push([path,method]);return send({},404);
   });
   await page.goto(server.base+'/app/#details/outreach');
