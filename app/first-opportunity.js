@@ -71,7 +71,15 @@ export function firstOpportunity(ctx, product) {
       save({completed:true,pending:null,taskId:id,...(people?{peopleTaskId:id}:{})});
       deferFirstRun(ctx,'auto-apply');deferFirstRun(ctx,'outreach');
       window.location.hash='task/'+id;
-    } catch(error){if(!ctx.signal.aborted)announce(error.message,true);}
+    } catch(error){
+      if(ctx.signal.aborted)return;
+      // Keep the same request on an ambiguous result. Only a confirmed plan
+      // rejection permits a new plan on the next explicit submission.
+      if(people && error.status===409 && /^The plan changed\b/i.test(error.message)){
+        save({pending:null});
+        announce('The search plan expired. Review your answers and start again for a fresh plan.',true);
+      }else announce(error.message,true);
+    }
     finally {busy=false;progress.textContent='';form.removeAttribute('aria-busy');for(const control of form.querySelectorAll('input,button'))control.disabled=false;}
   });
   update();

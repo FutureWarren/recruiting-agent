@@ -31,25 +31,28 @@ export function unifiedOnboarding(ctx){
     modal.finish();
     location.hash=choice==='outreach'?'details/outreach':choice;
   }
-  const demo=el('div',{class:'demo-host'},productDemo('outreach',false));
-  let selected='outreach';
+
+  // Keep the example available on demand without competing with the first choice.
+  const tour=el('details',{class:'first-tour'},el('summary',{},'See how Orbit works'));
+  let preview='outreach';
+  tour.addEventListener('toggle',()=>{
+    if(tour.open && !tour.querySelector('.demo-stage'))tour.append(productDemo(preview));
+  });
   const option=(choice,title,description)=>{
-    const preview=()=>{
-      if(selected===choice)return;
-      selected=choice;
-      demo.replaceChildren(productDemo(choice,false));
-    };
-    return el('button',{type:'button',class:'onboard-choice',onclick:()=>choose(choice),onfocus:preview,onpointerenter:preview},
+    const selectPreview=()=>{preview=choice;};
+    return el('button',{type:'button',class:'onboard-choice',onclick:()=>choose(choice),onfocus:selectPreview,onpointerenter:selectPreview},
       el('span',{class:'onboard-choice-copy'},el('strong',{},title),el('small',{},description)),el('span',{'aria-hidden':'true'},'→'));
   };
-  const section=el('section',{class:'first-run'},
+  const section=el('section',{class:'first-run first-welcome'},
+    el('orbit-native-orb',{size:76,state:'idle','aria-hidden':'true'}),
     el('p',{class:'setup-position'},'Welcome to Orbit'),
     el('h1',{id:'unified-title',tabindex:'-1'},'What would you like to do first?'),
     el('div',{class:'onboard-choices'},
-      option('outreach','Find people to email','Search LinkedIn for alumni and review a personal introduction.'),
-      option('auto-apply','Fill a job application','Use your résumé to prepare a form in Chrome. You submit it.')),
+      option('outreach','Find people to email','Meet an alum in your field. You decide whether to reach out.'),
+      option('auto-apply','Fill a job application','Prepare a form in Chrome using your résumé. You review and submit.')),
+    tour,
     el('div',{class:'first-run-actions'},el('button',{type:'button',class:'setup-skip',onclick:()=>modal.dismiss()},'Set up later'),
-      el('button',{type:'button',class:'secondary',onclick:()=>choose('tools')},'Explore tools')));
-  modal.content.append(el('div',{class:'orbit-onboard-v2 unified-onboard'},demo,section));
+      el('button',{type:'button',class:'setup-skip',onclick:()=>choose('tools')},'Explore tools',el('span',{'aria-hidden':'true'},' ↗'))));
+  modal.content.append(el('div',{class:'unified-onboard desktop-intake'},section));
   return modal;
 }

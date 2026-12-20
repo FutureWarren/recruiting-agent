@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { chromium } from 'playwright';
 
 process.env.SITE_TEST_ROOT = 'dist-web';
@@ -7,11 +9,30 @@ const { serve } = await import('./static-server.mjs');
 const id='c498deab-361a-4c7b-aba2-35003cc3de52';
 const profileUrl='https://www.linkedin.com/in/example-alum';
 
-test('A returning unfinished alumni intake resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+async function setupBrowser(t){
   const server=await serve();
-  t.after(()=>server.close());
-  const browser=await chromium.launch();
-  t.after(()=>browser.close());
+  let browser;
+  t.after(async()=>{
+    try{await browser?.close();}
+    finally{await server.close();}
+  });
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  return {server,browser};
+}
+
+test('The test server releases a pending page request on teardown',{timeout:5000},async t=>{
+  const {base,close}=await serve();
+  const url=new URL(base);
+  const socket=connect(Number(url.port),url.hostname);
+  t.after(()=>socket.destroy());
+  await once(socket,'connect');
+  // An in-flight page can close while a second browser tab is still loading.
+  socket.write('GET /app/ HTTP/1.1\r\nHost: localhost\r\n');
+  await close();
+});
+
+test('A returning unfinished alumni intake resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+  const {server,browser}=await setupBrowser(t);
   const context=await browser.newContext({viewport:{width:390,height:844}});
   context.setDefaultTimeout(6500);
   const token='header.'+Buffer.from(JSON.stringify({sub:'first-user'})).toString('base64url')+'.fixture';
@@ -141,10 +162,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
 });
 
 test('post-install onboarding respects a deferred setup across tabs and keeps explicit Getting started available',async t=>{
-  const server=await serve();
-  t.after(()=>server.close());
-  const browser=await chromium.launch();
-  t.after(()=>browser.close());
+  const {server,browser}=await setupBrowser(t);
   const context=await browser.newContext();
   context.setDefaultTimeout(6000);
   const token='header.'+Buffer.from(JSON.stringify({sub:'install-user'})).toString('base64url')+'.fixture';
@@ -166,8 +184,23 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   });
   const installed=server.base+'/app/?orbitInstall=1#onboarding';
   const page=await context.newPage();
+  await page.setViewportSize({width:360,height:800});
   await page.goto(installed);
+  const dialog=page.getByRole('dialog');
+  const tour=dialog.getByText('See how Orbit works',{exact:true});
+  await tour.click();
+  await dialog.getByRole('button',{name:'Auto Apply',exact:true}).click();
+  await dialog.getByRole('button',{name:/Autofill/}).click();
+  assert.equal(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+  await tour.click();
+  assert.deepEqual(writes,[],'The tour never starts a task.');
   await page.getByRole('button',{name:/Find people to email/}).click();
+  const step=dialog.getByRole('progressbar',{name:'Onboarding question'});
+  await step.waitFor();
+  assert.equal(await step.getAttribute('aria-valuenow'),'1');
+  assert.equal(await dialog.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);
+  await page.getByLabel('Your name',{exact:true}).fill('  ');
+  assert.equal(await dialog.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);
   await page.getByLabel('Your name',{exact:true}).fill('Taylor');
   await page.getByRole('button',{name:'Finish setup later'}).click();
   await page.waitForURL(server.base+'/app/#outreach');
@@ -180,15 +213,14 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   await tab.goto(server.base+'/app/#onboarding');
   await tab.getByRole('button',{name:/Find people to email/}).click();
   assert.equal(await tab.getByLabel('Your name',{exact:true}).inputValue(),'Taylor','Previously saved answer was reused.');
-  await tab.getByRole('button',{name:'Continue',exact:true}).click();
+  await tab.getByLabel('Your name',{exact:true}).press('Enter');
   await tab.getByLabel('Your university').waitFor();
+  assert.equal(await tab.getByRole('progressbar',{name:'Onboarding question'}).getAttribute('aria-valuenow'),'2');
   assert.deepEqual(writes,[],'Deferring and reopening never pairs the browser or creates a task.');
 });
 
 test('reinstall with empty browser storage honors completed Outreach even if another product is new',async t=>{
-  const server=await serve();
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
-  t.after(async()=>{await browser.close();await server.close();});
+  const {server,browser}=await setupBrowser(t);
   const ctx=await browser.newContext();
   ctx.setDefaultTimeout(6000);
   const token='header.'+Buffer.from(JSON.stringify({sub:'returning-user'})).toString('base64url')+'.fixture';

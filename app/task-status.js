@@ -9,7 +9,7 @@ export function personCount(task) {
 export function productName(task) {
   if(task.kind==='web_application')return 'Auto Apply';
   if(task.kind==='web_job_search')return 'Job search';
-  if(task.kind==='web_goal')return 'Action Mode';
+  if(task.kind==='web_goal')return 'Outreach';
   return task.outreachPreparation?'Outreach':'People search';
 }
 
@@ -26,13 +26,35 @@ export function needsRefresh(task) {
   return !['stopped','failed'].includes(task.referralStatus) && !['failed','no_match','uncertain'].includes(task.referralPreparationStatus);
 }
 
+// Only a fresh, paused draft task can ask for mailbox confirmation.
+export function draftConnection(task) {
+  if(task.kind!=='web_goal' || task.goalContract?.emailDelivery?.mode!=='draft' ||
+      !task.status?.startsWith('paused_') || !task.draftConnection)return null;
+  const {status,email,revision}=task.draftConnection;
+  if(typeof email==='string' && email.trim()){
+    if(status==='reconnect')return {status,email};
+    if(status==='confirm' && typeof revision==='string' && revision.trim())return {status,email,revision};
+  }
+  return {status:'locked'};
+}
+
+const emailIssues={
+  DRAFT_WRITING_UNCONFIRMED:'Orbit couldn’t confirm the email text.',
+  EMAIL_LOOKUP_UNCONFIRMED:'Orbit couldn’t confirm the recipient’s email address.',
+  DRAFT_RECORD_UNCONFIRMED:'Orbit couldn’t confirm that the draft was saved in Orbit.'
+};
+export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
+
 export function statusText(task) {
   const state=task.status;
   if(state==='stopped')return 'Stopped';
   if(state==='failed')return 'Failed';
   if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
+  const connection=draftConnection(task);
+  if(connection)return ({reconnect:'Reconnect Gmail',confirm:'Confirm Gmail account',locked:'Check Gmail'})[connection.status];
   if(state==='paused_user')return 'Paused';
   if(state==='paused_browser')return 'Waiting for Chrome';
+  if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode==='RESEARCH_PARTIAL')return 'Partial results';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
@@ -48,7 +70,9 @@ export function statusText(task) {
     const email=task.goalContract?.emailDelivery;
     if(!email)return 'Task ended';
     const n=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
-    return n>=email.targetCount && n>0 ? (email.mode==='send'?'Sending confirmed':'Drafts confirmed') : n?'Partially confirmed':'No confirmed delivery';
+    const send=email.mode==='send';
+    return n>=email.targetCount && n>0 ? (send?'All emails sent':'All drafts saved') :
+      n?(send?'Some emails sent':'Some drafts saved'):(send?'No emails sent':'No drafts saved');
   }
   if(task.approvedDraftCount>task.confirmedDraftCount)return 'Gmail confirmation pending';
   if(task.confirmedDraftCount>0)return 'Gmail draft saved';
@@ -71,7 +95,11 @@ export function progressText(task) {
     return 'Auto Apply';
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
-  if(task.kind==='web_goal')return 'Action Mode';
+  if(task.kind==='web_goal')return 'Outreach';
+  if(task.desktopResearch && task.researchProgress){
+    const {matched,targetCount}=task.researchProgress;
+    return matched+' / '+targetCount+' matches';
+  }
   const count=personCount(task);
   return count===null?'':count+' '+(count===1?'person':'people')+' found';
 }
@@ -84,14 +112,23 @@ export function activeSummary(tasks){
   return [running && running+' running',queued && queued+' queued',paused && paused+' paused',preparing && preparing+' preparing'].filter(Boolean).join(' · ');
 }
 
+const linkedInRecovery={
+  LINKEDIN_ATTENTION:'Orbit couldn’t read the selected LinkedIn page. Check that the right tab is open in Chrome, then resume.',
+  LINKEDIN_PAGE_CHANGED:'The selected LinkedIn page changed. Return to the page you want Orbit to use in Chrome, then resume.',
+  LINKEDIN_PAGE_NOT_READY:'The LinkedIn page wasn’t ready. Wait for it to finish loading in Chrome, then resume.',
+  LINKEDIN_VERIFICATION_REQUIRED:'LinkedIn needs you to sign in or complete verification. Finish that step in Chrome, then resume.',
+  LINKEDIN_PAGE_UNCONFIRMED:'Orbit couldn’t confirm the LinkedIn page. Check the selected tab in Chrome and reload it before resuming.'
+};
+
 const recovery={
+  RESEARCH_PARTIAL:'Orbit saved the matches it could verify. Check the results or adjust your search criteria.',
+  RESEARCH_LIMIT_REACHED:'Orbit reached the research limit. Your results are saved. Adjust the search criteria to start another search.',
   RESEARCH_NO_PROFILES:'No LinkedIn profiles were returned. Check the search in your authorized tab before resuming.',
   RESEARCH_EDUCATION_UNAVAILABLE:'Orbit found profiles but could not read their education. Check that LinkedIn shows Education and that you have the latest Orbit extension, then resume.',
   RESEARCH_NO_VERIFIED_MATCH:'Orbit could not verify the requested match. Resume to check again or start a new search with different criteria.',
   AGENT_DISABLED:'Browser tasks are unavailable in this workspace. Try again when access is restored.',
   AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
-  LINKEDIN_ATTENTION:'Check LinkedIn for a sign-in or verification prompt, then resume.',
   OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t verify these results. Check your LinkedIn tab before resuming.',
   GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
   GOAL_BUDGET_REACHED:'This task reached its limit. Review the results before starting another task.',
@@ -102,8 +139,24 @@ const recovery={
 export function statusDetail(task){
   if(task.status==='completed')return '';
   if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
+  const connection=draftConnection(task);
+  if(connection?.status==='reconnect')
+    return 'Reconnect '+connection.email+' with permission to create drafts. Return here to confirm before Orbit continues.';
+  if(connection?.status==='confirm')
+    return 'Confirm that Orbit may save drafts in '+connection.email+' for this task. Orbit won’t send them.';
+  if(connection)return 'Check Gmail for an existing draft. Orbit can’t safely resume or switch accounts until the previous request is resolved.';
+  // The current browser blocker takes precedence over a previous recipient's issue.
+  if(Object.hasOwn(linkedInRecovery,task.errorCode))return linkedInRecovery[task.errorCode];
+  if(task.goalContract?.emailDelivery){
+    const outcomes=task.agentState?.emailOutcomes;
+    const issue=emailIssue(task.errorCode) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason));
+    if(issue && (task.status?.startsWith('paused_') || task.status==='failed'))return issue;
+  }
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
     return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
+  if(task.desktopResearch && task.errorCode==='GOAL_BROWSER_AUTHORIZATION_REQUIRED')
+    return 'On https://www.linkedin.com, open Orbit for Chrome and choose “Authorize this page for goal tasks”.';
+  if(task.researchProgress?.reason==='unsupported_criteria')return 'Orbit cannot verify one or more criteria. Review the search before trying again.';
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';
@@ -112,5 +165,5 @@ export function statusDetail(task){
   if(task.status!=='running')return '';
   return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
     openclaw:'Preparing the search.',linkedin_search:'Searching LinkedIn for people matching your goal.',
-    results:'Checking the results.'})[task.stage] || '';
+    profile_read:'Checking the current profile against your criteria.',results:'Checking the results.'})[task.stage] || '';
 }

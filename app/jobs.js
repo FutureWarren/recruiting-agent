@@ -1,6 +1,5 @@
 import { validTaskId } from './task-return.js';
 import { submitted as hasReceipt, statusText } from './task-status.js';
-import { platformGuide } from './platform-guide.js';
 import { readFirstRun, writeFirstRun } from './first-run.js';
 import { api, resultKey } from './api.js';
 import { el, action, muted, link } from './ui.js';
@@ -150,7 +149,7 @@ export function jobTask(ctx,task,refresh){
       }
       section.append(row);
     }
-    return el('div',{class:'job-work'},header('Job search results'),section,platformGuide(task.id,'auto-apply'));
+    return el('div',{class:'job-work'},header('Job search results'),section);
   }
   const job=task.job,busy=['queued','running'].includes(task.status),stage=task.stage;
   const panel=el('section',{class:'card job-card'},el('h2',{},job.title),muted([job.company,job.location].filter(Boolean).join(' · ')));
@@ -180,5 +179,5 @@ export function jobTask(ctx,task,refresh){
   if(stage==='needs_input' && (!ctx.profile?.name || !(ctx.applicationEmail || ctx.account.email)))panel.append(link('Add your profile','#profile/'+task.id));
   if(task.searchId)panel.append(link('Back to matching postings','#task/'+task.searchId));
   const title=task.status==='stopped'?'Stopped':task.status==='failed'?'Application task failed':submitted?'Application submitted':stage==='manual_submit'?'Finish your application on the employer’s site':['submitted','attempted'].includes(stage)?'Awaiting employer confirmation':stage==='ready'?'Review your application':'Prepare your application';
-  return el('div',{class:'job-work'},header(title),panel,platformGuide(task.id,'auto-apply',1));
+  return el('div',{class:'job-work'},header(title),panel);
 }

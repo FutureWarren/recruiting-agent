@@ -11,51 +11,76 @@ const canSearch=ctx=>ctx.config.capabilities?.job_search?.status==='Integrated';
 
 export function chromeApplicationsPage(ctx) {
   const {section}=recentActivity(ctx,{label:'Application task history',title:'Recent applications',
-    matches:task=>task.kind==='web_application',empty:'No application tasks yet. Jobs saved from Chrome appear separately in the Tracker.'});
+    matches:task=>task.kind==='web_application',empty:'No applications yet. Find saved jobs in the Chrome Tracker.'});
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
-  const resume=el('p',{class:'muted',role:'status'},'Use your résumé to fill missing details, then review them.');
+  const resume=el('span',{class:'muted',role:'status'},saved?'Checking your résumé…':'Review your application details');
   if(saved){
     // A file on the account says nothing about Chrome readiness or submission.
     api('/api/profile/resume',{signal:ctx.signal}).then(result=>{
       if(ctx.signal.aborted)return;
       if(result.resume?.filename)resume.textContent='On file · '+result.resume.filename;
-      else if(result.resume===null)resume.textContent='Upload a résumé or enter your details by hand.';
+      else resume.textContent='Add a résumé or enter your details';
     }).catch(()=>{
       if(!ctx.signal.aborted)resume.textContent='Couldn’t check your résumé. Open your profile to try again.';
     });
   }
-  const step=(title,detail,control)=>el('li',{},el('div',{},el('h2',{},title),detail),control);
   const setup=el('button',{type:'button','data-apply-tutorial':''});
   const practice=el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer'},'Try practice application');
+  const profile=link('Your profile','#profile/application');
+  const options=el('ul',{class:'apply-options',role:'list'});
+  const intro=el('h2',{});
+  const detail=el('p',{class:'muted'});
+  const main=el('li',{class:'apply-next'},el('div',{},intro,detail));
+  const alternative=el('span',{class:'muted'});
+  function option(control,description,id){
+    description.id=id;
+    control.setAttribute('aria-label',control.textContent);
+    control.setAttribute('aria-describedby',id);
+    control.append(description);
+    return el('li',{class:'apply-option'},control);
+  }
+  const profileOption=option(profile,resume,'apply-resume');
+  let lastCompleted;
   function updateGuide(){
     const tutorial=readFirstRun(ctx,'apply-tutorial');
-    setup.textContent=tutorial.completed?'Review setup':tutorial.step>0?'Continue setup':'Set up Auto Apply';
-    setup.className=tutorial.completed?'secondary':'primary';
-    practice.className=tutorial.completed?'primary':'secondary';
+    const completed=tutorial.completed===true;
+    if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Auto Apply';
+    // Saved progress selects a next step. Only the guide checks the live Chrome grant.
+    intro.textContent=completed?'Apply on an employer’s site':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
+    detail.textContent=completed?'Open the form in Chrome, then choose Apply in the Orbit extension.':
+      'Connect the extension to reuse your answers across forms.';
+    if(completed===lastCompleted)return;
+    lastCompleted=completed;
+    if(completed)setup.textContent='Review setup';
+    const primary=completed?practice:setup,secondary=completed?setup:practice;
+    primary.className='primary';
+    primary.removeAttribute('aria-describedby');
+    primary.removeAttribute('aria-label');
+    secondary.className='';
+    alternative.textContent=completed?'Chrome and private answers':'No application is submitted';
+    // Keep the original nodes and listeners as the primary action changes.
+    main.append(primary);
+    options.replaceChildren(main,profileOption,option(secondary,alternative,'apply-alternative'));
   }
   updateGuide();
   window.addEventListener('orbit:apply-guide',updateGuide,{signal:ctx.signal});
   return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
     el('header',{class:'native-task-intro'},
-      el('orbit-native-orb',{size:88,state:'idle','aria-hidden':'true'}),
+      el('orbit-native-orb',{size:116,state:'idle','aria-hidden':'true'}),
       el('h1',{},'Auto Apply'),
-      el('p',{},'Orbit fills the form in Chrome. You review and submit it.')),
-    el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},
-      el('ol',{class:'apply-checklist'},
-        step('Set up Chrome',muted('Connect Orbit and save private answers in this browser.'),setup),
-        step('Review your details',resume,link('Your profile','#profile/application','secondary')),
-        step('Practice first',muted('Try filling a sample form. Nothing goes to an employer.'),practice))),
-    el('p',{class:'apply-discovery'},'Have a job in mind? Open the form in Chrome and choose Apply in Orbit.',
-      canSearch(ctx)?link('Search employer job boards','#job-search'):null),
+      el('p',{},'Orbit fills in job applications. You review and submit them.')),
+    el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),
+    canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved);
 }
 
 // Secondary entry only for workspaces advertising their existing jobs.search
 // operation. Search never opts into preparing an application.
 export function jobSearchPage(ctx){
-  const title=el('header',{class:'native-task-intro'},link('← Auto Apply','#auto-apply'),
-    el('h1',{},'Search employer job boards'),el('p',{},'Browse roles from Lever. Searching won’t fill or submit an application.'));
-  const page=el('div',{class:'outreach-home job-search-page'},title);
+  const title=el('header',{class:'native-task-intro'},
+    el('orbit-native-orb',{size:104,state:'idle','aria-hidden':'true'}),
+    el('h1',{},'Search employer job boards'),el('p',{},'Find a role on Lever or open a specific posting.'));
+  const page=el('div',{class:'outreach-home job-search-page'},link('← Auto Apply','#auto-apply','apply-back'),title);
   if(!canSearch(ctx)){
     page.append(muted('Job search isn’t available in this workspace. You can still open an employer form in Chrome.'));
     return page;
@@ -75,7 +100,7 @@ export function jobSearchPage(ctx){
   const form=el('form',{class:'native-task-editor'},
     el('div',{class:'native-task-part'},
       el('div',{class:'job-method',role:'group','aria-label':'Search method'},chooseFilters,choosePosting),
-      fields,urlField,status),el('div',{class:'native-task-actions'},submit));
+      fields,urlField,status),el('div',{class:'native-task-actions'},muted('Searching won’t fill or submit an application.'),submit));
   let byLink=draft.byLink===true,busy=false;
   const remember=()=>writeComposer(key,{role:role.value,location:place.value,limit:limit.value,url:posting.value,byLink});
   function update(){

@@ -44,7 +44,7 @@ export async function verifyArchivedContactInNetwork(page,{
       operation=body;
       await page.getByText('1 record synced with My Network.',{exact:true}).waitFor();
       // The canonical workspace labels the same network route Contacts.
-      const contactsLink=page.getByRole('link',{name:'Contacts',exact:true});
+      const contactsLink=page.getByRole('link',{name:'Contact',exact:true});
       if(await contactsLink.count()) await contactsLink.click();
       else await page.getByRole('link',{name:'My Network',exact:true}).click();
       await page.getByRole('searchbox').fill(name);

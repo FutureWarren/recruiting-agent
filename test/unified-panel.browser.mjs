@@ -20,7 +20,7 @@ test('isolated providers: the real unified extension executes research, returns 
   const release=JSON.parse(await readFile(resolve(dir,'orbit-release.json'),'utf8'));
   const {workspaceOrigin:origin,releaseId}=release;
   const relayHost={
-    'https://web-first-preview-staging.up.railway.app':'web-first-relay-staging.up.railway.app',
+    'https://app.orbit-reaches.com':'web-first-relay-staging.up.railway.app',
     'https://web-acceptance-api-staging.up.railway.app':'web-acceptance-relay-staging.up.railway.app',
   }[origin];
   assert.ok(relayHost && ['0.10.0-rc.1','0.10.1'].includes(releaseId),'Unknown staging package');
@@ -49,6 +49,21 @@ test('isolated providers: the real unified extension executes research, returns 
   };
   const received=value=>{
     if(value.type==='readiness')linkedinReady=value.state==='ready';
+    // Current connectors wait for the relay to request one result and restore the search tab.
+    if(value.type==='search-result' && value.profileReads===1 && value.people?.length){
+      searchResult=value;
+      return sendMessage({type:'linkedin-profile',id:value.id,seq:1,index:0,waitMs:3000});
+    }
+    if(value.type==='linkedin-step-result'){
+      assert.equal(value.id,searchResult.id);
+      if(value.seq===1){
+        searchResult.people[0].observation=value.fields;
+        return sendMessage({type:'linkedin-return',id:value.id,seq:2});
+      }
+      assert.equal(value.seq,2);
+      assert.equal(value.restored,true);
+      value=searchResult;
+    }
     if(value.type==='search-result'){
       searchResult=value;
       // The fixture backend accepts only evidence that the actual extension read
@@ -58,7 +73,7 @@ test('isolated providers: the real unified extension executes research, returns 
         task.status='failed';task.errorCode='fixture_missing_observation';
       }else{
         task.status='completed';
-        task.people=value.people.map(p=>({...p,company:p.observation.experiences[0]?.employer,
+        task.people=value.people.map(p=>({...p,company:(p.observation.rowsLegacy ?? p.observation.experiences)[0]?.employer,
           evidence:[{field:'education',quote:p.observation.schools[0],sourceUrl:p.profileUrl}],
           qualification:{status:'matched',criteria:[{field:'education',value:'Example University',status:'met',evidenceIndex:0}]}}));
       }
@@ -118,7 +133,7 @@ test('isolated providers: the real unified extension executes research, returns 
     if(path==='/api/workspace/tasks/'+id+'/resume'){
       assert.equal(req.method,'POST');assert.equal(linkedinReady,true);resumeCount++;
       task.status='running';task.updatedAt='2026-12-03T12:00:01.000Z';
-      sendMessage({type:'linkedin-search',id:'fixture-research-command',query:'Example University Finance',limit:1,researchProfiles:true});
+      sendMessage({type:'linkedin-search',id:'fixture-research-command',query:'Example University Finance',limit:1,researchProfiles:true,profileReads:1});
       return reply({task});
     }
     if(path==='/api/workspace/tasks')return reply({tasks:[task]});
@@ -178,7 +193,12 @@ test('isolated providers: the real unified extension executes research, returns 
   const panel=await context.newPage();
   await panel.setViewportSize({width:430,height:880});
   await panel.goto('chrome-extension://'+extension+'/popup.html#apply');
-  await panel.getByRole('button',{name:'Return to Orbit',exact:true}).click();
+  const returnToTask=async()=>{
+    // The current panel retains the return-to-workspace command but removed the button.
+    if(origin==='https://app.orbit-reaches.com')assert.equal((await panel.evaluate(()=>chrome.runtime.sendMessage({type:'orbit-panel-return-to-workspace'})))?.opened,true);
+    else await panel.getByRole('button',{name:'Return to Orbit',exact:true}).click();
+  };
+  await returnToTask();
   // Outreach now stays in the authenticated Web tab. The native panel
   // returns to the original task without copying its session into an iframe.
   await site.waitForFunction(()=>!document.hidden);
@@ -247,7 +267,7 @@ test('isolated providers: the real unified extension executes research, returns 
   await editor.getByText('Saved in this Chrome profile.').waitFor({state:'attached'});
   await editor.close();
   assert.equal(await worker.evaluate(async()=>(await chrome.storage.local.get('orbitAutofillProfileV1')).orbitAutofillProfileV1.firstName),'Alex');
-  await panel.getByRole('button',{name:'Return to Orbit',exact:true}).click();
+  await returnToTask();
   await site.waitForFunction(()=>!document.hidden);
   await site.getByRole('heading',{name:'Search finished',exact:true}).waitFor();
   assert.equal(resumeCount,1);

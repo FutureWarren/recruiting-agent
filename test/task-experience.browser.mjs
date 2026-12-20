@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium } from 'playwright';
-import { statusText, needsRefresh, progressText } from '../app/task-status.js';
+import { statusDetail, statusText, needsRefresh, progressText } from '../app/task-status.js';
 
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
@@ -62,6 +62,41 @@ async function workspace(t,handle,credits=()=>({remaining:8})){
   };
 }
 
+for(const empty of [true,false])test('first-search recovery with '+(empty?'no profiles':'unverified profiles')+' stays clear of the console and final actions',async t=>{
+  const task={id,kind:'web_people_search',goal:'Meet alumni',status:'completed',
+    firstResearch:{school:'New York University',industry:'Technology'},
+    people:empty?[]:[{name:'Alex Example',profileUrl:'https://www.linkedin.com/in/alex-example'}]};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach')return reply({drafts:[]});
+  });
+  const page=await open('task/'+id);
+  await page.getByRole('heading',{name:'No matching alumni verified yet.'}).waitFor();
+  const next=page.getByRole('link',{name:'Try another research task'});
+  await next.waitFor();
+  assert.equal(await next.getAttribute('href'),'#setup/outreach');
+  assert.equal(await page.getByRole('link',{name:'Finish for now'}).getAttribute('href'),'#outreach');
+  assert.equal(await page.getByRole('region',{name:'Search results'}).isVisible(),!empty);
+  if(!empty)await page.getByRole('heading',{name:'Alex Example'}).waitFor();
+  await page.getByRole('button',{name:'More options'}).click();
+  await page.getByRole('menuitem',{name:'New task'}).waitFor();
+  await page.getByRole('menuitem',{name:'Agent console'}).click();
+  const consolePanel=page.getByRole('region',{name:'Agent console'});
+  await consolePanel.waitFor();
+  const footer=page.locator('.task-end-footer');
+  assert.equal(await footer.isVisible(),!empty);
+  for(const [width,height] of [[1280,840],[800,820],[390,844]]){
+    await page.setViewportSize({width,height});
+    await (empty?consolePanel:footer).evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+    const bottom=await next.evaluate(el=>el.getBoundingClientRect().bottom);
+    assert.ok(bottom<=(await consolePanel.boundingBox()).y,`Recovery controls overlap the console at ${width}px`);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  }
+  assert.equal(await page.locator('.platform-guide').count(),0);
+  assert.equal(await page.getByRole('button',{name:/How to use/}).getAttribute('aria-expanded'),'false');
+});
+
 test('a failed list does not block composition and a missing task ID survives tab restart with the same receipt',async t=>{
   let reads=0;
   const requests=[];
@@ -76,15 +111,20 @@ test('a failed list does not block composition and a missing task ID survives ta
   assert.equal(reads,1);
   const goal='Review people in climate analytics';
   await page.locator('#outreach-goal').fill(goal);
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
   await page.getByLabel('Search terms',{exact:true}).fill('climate analyst');
-  await page.getByRole('button',{name:'Find people'}).click();
+  assert.equal(requests.length,0);
+  await page.getByRole('button',{name:'Start research',exact:true}).click();
   await page.locator('.task-inline-error').getByRole('link',{name:'Check task history'}).waitFor();
   assert.equal(requests.length,1);
   await page.close();
   page=await open('outreach');
-  await page.getByText(/A previous request may already have started/).waitFor();
   assert.equal(await page.locator('#outreach-goal').inputValue(),goal);
-  await page.getByRole('button',{name:'Find people'}).click();
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
+  await page.getByText(/A previous request may already have started/).waitFor();
+  assert.equal(await page.getByLabel('Search terms',{exact:true}).inputValue(),'climate analyst');
+  assert.equal(requests.length,1);
+  await page.getByRole('button',{name:'Start research',exact:true}).click();
   assert.equal(await page.getByRole('link',{name:'Review credits'}).getAttribute('href'),'#billing');
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0],requests[1]);
@@ -403,5 +443,250 @@ test('a multi-person search can expand and collapse without claiming alumni veri
     await panel.locator('.person-disclosure summary').first().click();
     assert.equal(await links.count(),1);
     await panel.locator('.person-disclosure summary').first().click();
+  }
+});
+
+test('People search filters only loaded evidence and keeps the current query while results arrive',async t=>{
+  const person=(name,slug,company)=>({name,profileUrl:'https://www.linkedin.com/in/'+slug,company,title:'Analyst'});
+  const first=person('Zoë Sun','first','Delta Energy');
+  first.qualification={status:'matched',criteria:[{field:'title',value:'Analyst',status:'met',evidenceIndex:0}]};
+  first.evidence=[{field:'title',quote:'Analyst',sourceUrl:first.profileUrl}];
+  const task={id,kind:'web_people_search',goal:'Find analysts',status:'running',people:[first]};
+  let loads=0;const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach'){loads++;return reply({drafts:[]});}
+  });
+  const page=await open('task/'+id);
+  const panel=page.getByRole('region',{name:'Search results'});
+  const input=panel.getByRole('searchbox',{name:'Search people'});
+  const rows=panel.getByRole('article');
+  await panel.getByRole('heading',{name:first.name}).waitFor();
+  assert.equal(await input.count(),0);
+  task.people.push(person('Lynn Ray','second','Delta Energy'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await input.waitFor();
+  await panel.getByRole('button',{name:'Matched',exact:true}).click();
+  assert.equal(await rows.count(),1);
+  await input.fill('Ray');
+  await panel.getByText('No people match these filters.').waitFor();
+  await panel.getByRole('button',{name:'Clear filters'}).click();
+  await input.fill('zoe ENERGY');
+  assert.equal(await rows.count(),1);
+  await panel.getByRole('heading',{name:first.name}).waitFor();
+  assert.equal(loads,2,'Searching and changing filters do not query saved outreach');
+  task.people.push(person('Zoë Kim','third','Energy Partners'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await panel.getByText('2 of 3 people',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),'zoe ENERGY');
+  assert.ok(await input.evaluate(node=>node===document.activeElement));
+  await panel.getByRole('button',{name:'See all'}).click();
+  assert.equal(await panel.getByRole('link',{name:'View LinkedIn profile'}).count(),2);
+  await panel.getByRole('button',{name:'Clear filters'}).click();
+  assert.equal(await rows.count(),3);
+  assert.equal(await panel.locator('details.person-disclosure[open]').count(),2);
+  assert.equal(await panel.locator('.native-people-title>span').first().textContent(),'3');
+  assert.deepEqual(writes,[]);
+});
+
+test('LinkedIn recovery uses the current code, not a guess or an old email issue',()=>{
+  const task={kind:'web_goal',status:'paused_attention',goalContract:{emailDelivery:{mode:'draft',targetCount:25}},
+    agentState:{emailOutcomes:[{reason:'EMAIL_LOOKUP_UNCONFIRMED'}]}};
+  for(const [errorCode,match] of Object.entries({
+    LINKEDIN_ATTENTION:/couldn’t read the selected LinkedIn page/,
+    LINKEDIN_PAGE_CHANGED:/Return to the page/,
+    LINKEDIN_PAGE_NOT_READY:/Wait for it to finish loading/,
+    LINKEDIN_VERIFICATION_REQUIRED:/sign in or complete verification/,
+    LINKEDIN_PAGE_UNCONFIRMED:/reload it/
+  })){
+    const detail=statusDetail({...task,errorCode});
+    assert.match(detail,match);
+    if(errorCode!=='LINKEDIN_VERIFICATION_REQUIRED')assert.doesNotMatch(detail,/sign in|verification/i);
+  }
+});
+
+test('Paused outreach shows Gmail progress and remaining costs without exposing agent instructions',async t=>{
+  const raw='orbit_cold_email';
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'paused_attention',
+    stage:'relay',errorCode:'LINKEDIN_ATTENTION',people:[],goalContract:{emailDelivery:{mode:'draft',targetCount:25}},
+    agentState:{summary:raw,plan:[{title:raw,status:'planned'}],history:['observed','planned','observed','planned']
+      .map(status=>({status,summary:raw})),emailOutcomes:[]}};
+  const writes=[];
+  let remaining=81;
+  const open=await workspace(t,({path,reply,request})=>{
+    if(request.method()!=='GET')writes.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task,latestResult:raw,events:[{message:raw}]});
+  },()=>({remaining}));
+  const page=await open('task/'+id);
+  const progress=page.getByRole('region',{name:'Task progress'});
+  const bar=progress.getByRole('progressbar',{name:'Gmail drafts confirmed'});
+  await progress.getByText(/couldn’t read the selected LinkedIn page/).waitFor();
+  assert.equal(await bar.getAttribute('max'),'25');
+  assert.equal(await bar.getAttribute('value'),'0');
+  await progress.getByText('0 people found').waitFor();
+  const budget=progress.locator('.goal-budget');
+  assert.match(await budget.textContent(),/125 credits, or 200.*81 credits available.*16 with saved addresses or 10 with new addresses/);
+  assert.ok(await progress.getByRole('button',{name:'Resume'}).isEnabled());
+  const mobile=page.viewportSize();
+  for(const [width,height] of [[1287,806],[1280,768]]){
+    await page.setViewportSize({width,height});
+    const rect=await progress.getByRole('button',{name:'Resume'}).boundingBox();
+    assert.ok(rect.y>0 && rect.y+rect.height<=height-8,'Resume is visible without scrolling at '+height+'px, bottom '+(rect.y+rect.height));
+  }
+  await page.setViewportSize(mobile);
+  assert.equal(await progress.getByRole('link',{name:'Review your browser connection'}).getAttribute('href'),'#settings/'+id+'/chrome');
+  await page.getByRole('button',{name:'More options'}).click();
+  await page.getByRole('menuitem',{name:'Agent console'}).click();
+  const consolePanel=page.getByRole('region',{name:'Agent console'});
+  await consolePanel.getByText('0 / 25 drafts confirmed').waitFor();
+  assert.doesNotMatch(await page.locator('.outreach-task').textContent(),/Current plan|Recent activity|orbit_cold_email|observed|planned|LINKEDIN_ATTENTION/);
+  const saved={status:'draft_saved',messageId:'1',threadId:'2',draftId:'3'};
+  task.agentState.emailOutcomes.push(saved,{...saved},{...saved,draftId:'4',threadId:''},{status:'sent',messageId:'5',threadId:'6'});
+  task.agentState.history.push({status:'blocked',summary:raw},{status:'blocked',summary:raw});
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await consolePanel.getByText('Step blocked (×2)').waitFor();
+  assert.equal(await bar.getAttribute('value'),'1');
+  assert.match(await budget.textContent(),/24 confirmed drafts cost at least 120 credits, or 192/);
+  remaining=200;
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await progress.locator('.goal-cost-warning').waitFor({state:'hidden'});
+  assert.doesNotMatch(await budget.textContent(),/81 credits/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert.deepEqual(writes,[]);
+});
+
+test('Action results keep the search caret and selected receipt filter when the task refreshes',async t=>{
+  const people=['Alex','Lee','Taylor'].map(name=>({name,company:'Delta',profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase()}));
+  const receipts=[{profileUrl:people[0].profileUrl,status:'draft_saved',messageId:'msg',threadId:'thread',draftId:'draft'},
+    {profileUrl:people[1].profileUrl,status:'draft_saved',messageId:'incomplete',draftId:'draft2'},
+    {profileUrl:people[2].profileUrl,status:'uncertain'}];
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'running',people,
+    goalContract:{emailDelivery:{mode:'draft',targetCount:3}},agentState:{emailOutcomes:receipts}};
+  const activity=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(path===base+'/'+id+'/outreach' || request.method()!=='GET')activity.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  const panel=page.getByRole('region',{name:'Email receipts'});
+  const input=panel.getByRole('searchbox',{name:'Search people'});
+  const drafts=panel.getByRole('button',{name:'Gmail drafts',exact:true});
+  await drafts.click();
+  assert.equal(await panel.getByRole('article').count(),1,'Incomplete receipts stay out of confirmed drafts');
+  await panel.getByText('1 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
+  await input.fill('Delta');
+  await input.evaluate(node=>node.setSelectionRange(1,3));
+  receipts[1].threadId='thread2';
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await panel.getByText('2 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),'Delta');
+  assert.deepEqual(await input.evaluate(node=>[node===document.activeElement,node.selectionStart,node.selectionEnd]),[true,1,3]);
+  assert.equal(await drafts.getAttribute('aria-pressed'),'true');
+  assert.equal(await panel.getByRole('article').count(),2);
+  await panel.getByRole('button',{name:'Needs attention'}).click();
+  assert.equal(await panel.getByRole('article').count(),1);
+  await panel.getByRole('heading',{name:'Taylor'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(activity,[]);
+});
+
+test('Gmail reconnection needs an explicit fresh confirmation for the same paused draft task',async t=>{
+  const email='sender@example.test',profileUrl='https://www.linkedin.com/in/example';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',
+    people:[{name:'Casey Example',profileUrl}],goalContract:{emailDelivery:{mode:'draft',targetCount:1}},
+    agentState:{emailOutcomes:[{profileUrl,status:'uncertain',reason:'EMAIL_OPERATION_UNCONFIRMED'}]},
+    draftConnection:{status:'reconnect',email}};
+  const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push({path,body:request.postDataJSON()});
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/resume'){
+      if(writes.length===1){
+        task.draftConnection={status:'locked',email};
+        return reply({error:'Gmail authorization changed.'},409);
+      }
+      delete task.draftConnection;
+      task.status='queued';task.errorCode=null;
+      return reply({task});
+    }
+  });
+  const page=await open('task/'+id);
+  const resume=page.getByRole('button',{name:/^Resume/});
+  const confirm=page.getByRole('button',{name:'Resume drafts with '+email,exact:true});
+  const stop=page.getByRole('button',{name:'Stop',exact:true});
+  const refresh=()=>page.getByRole('button',{name:'Refresh status'}).click();
+  const link=page.getByRole('link',{name:'Reconnect Gmail',exact:true});
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'),'#settings/'+id+'/gmail');
+  assert.match(await page.locator('.task-stage').innerText(),/sender@example\.test/);
+  assert.doesNotMatch(await page.locator('main').innerText(),/Check Gmail/);
+  assert.equal(await resume.count(),0);
+  await stop.waitFor();
+  task.draftConnection={status:'confirm',email,revision:'first'};
+  await refresh();
+  await confirm.waitFor();
+  assert.deepEqual(writes,[]);
+  await confirm.click();
+  await page.getByRole('heading',{name:'Check Gmail',exact:true}).waitFor();
+  assert.equal(await resume.count(),0);
+  assert.equal(await link.count(),0);
+  await stop.waitFor();
+  task.draftConnection={status:'confirm',email,revision:'second'};
+  await refresh();
+  await confirm.click();
+  await page.getByRole('heading',{name:'Queued',exact:true}).waitFor();
+  assert.deepEqual(writes,['first','second'].map(confirmDraftConnection=>({path:base+'/'+id+'/resume',body:{confirmDraftConnection}})));
+});
+
+test('a Chrome grant conflict during Gmail confirmation keeps the task-specific recovery link',async t=>{
+  const email='sender@example.test';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',people:[],
+    goalContract:{emailDelivery:{mode:'draft',targetCount:1}},draftConnection:{status:'confirm',email,revision:'first'}};
+  const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push({path,body:request.postDataJSON()});
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/resume')return reply({error:'Reconnect your authorized browser.'},409);
+  });
+  const page=await open('task/'+id);
+  const recovery=page.getByRole('link',{name:'Review your browser connection'});
+  await page.getByRole('button',{name:'Resume drafts with '+email}).click();
+  await recovery.waitFor();
+  assert.equal(await recovery.getAttribute('href'),'#settings/'+id+'/chrome');
+  task.name='Refreshed draft task';
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByText(task.name,{exact:true}).waitFor();
+  assert.match(await page.locator('.task-control-error').innerText(),/Reconnect your authorized browser/);
+  assert.equal(await recovery.count(),1);
+  task.draftConnection={status:'reconnect',email};
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByRole('link',{name:'Reconnect Gmail'}).waitFor();
+  assert.equal(await recovery.count(),0);
+  assert.deepEqual(writes,[{path:base+'/'+id+'/resume',body:{confirmDraftConnection:'first'}}]);
+});
+
+test('pre-dispatch errors identify the failed step without asking users to check Gmail',async t=>{
+  const profileUrl='https://www.linkedin.com/in/example';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',
+    people:[{name:'Casey Example',profileUrl}],goalContract:{emailDelivery:{mode:'draft',targetCount:1}},
+    agentState:{emailOutcomes:[]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  for(const [reason,pattern] of [['EMAIL_LOOKUP_UNCONFIRMED',/email address/],
+    ['DRAFT_WRITING_UNCONFIRMED',/email text/],['DRAFT_RECORD_UNCONFIRMED',/saved in Orbit/]]){
+    task.agentState.emailOutcomes=[{profileUrl,status:'uncertain',reason}];
+    await page.getByRole('button',{name:'Refresh status'}).click();
+    await page.locator('.task-stage').filter({hasText:pattern}).waitFor();
+    await page.getByRole('article').filter({hasText:pattern}).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(),/Check Gmail/);
   }
 });

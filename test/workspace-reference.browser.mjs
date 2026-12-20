@@ -6,7 +6,7 @@ process.env.SITE_TEST_ROOT ??= 'dist-web';
 const { serve } = await import('./static-server.mjs');
 
 // The desktop workspace has a persistent rail. The small-screen layout
-// places navigation above the product and keeps both destinations in view.
+// places navigation above the product and keeps all four destinations in view.
 const reference = { rail: 222, mobileInset: 16, minimumActionHeight: 36 };
 const application = { id: '12000000-0000-4000-8000-000000000001', kind: 'web_application',
   goal: 'Apply for a software engineer role', stage: 'ready', status: 'completed' };
@@ -16,11 +16,13 @@ const outreach = { id: '12000000-0000-4000-8000-000000000002',
   goal: 'Meet a climate researcher', status: 'completed' };
 const fixture = {
   '/api/workspace/config': { enabled: true, plannerEnabled: true, outreachPreparationEnabled: true,
+    goalEmailEnabled: true, outreachDraftsEnabled: true,
     capabilities: { job_search: { status: 'Integrated' }, auto_fill: { status: 'Integrated' } } },
   '/api/auth/config': { accountsEnabled: true },
   '/api/me': { account: { email: 'member@example.test' } },
   '/api/workspace/profile': { profile: { name: 'Sample Member', goal: '', preferences: '', savedGoals: [] } },
   '/api/workspace/tasks': { tasks: [application, postingSearch, outreach] },
+  '/api/workspace/plan': { query: 'NYU alumni', qualificationCriteria: [{ field: 'education', value: 'NYU' }], planSignature: 'a'.repeat(64) },
   '/api/workspace/outreach-preparation/pending': { id: null }
 };
 
@@ -99,18 +101,36 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     near(bar.height, height, 'Navigation height');
     assert.ok(heading.x - right(bar) >= 24, 'Editor clears the navigation rail');
   }
-  for (const [name, box] of Object.entries({ heading, card, history })) {
+  if (!apply && !search) {
+    near(history.width, Math.min(540, card.width), 'Desktop recent work width');
+    near(history.x + history.width / 2, card.x + card.width / 2, 'Recent work is centered');
+    assert.equal(await editor.getByRole('checkbox').count(), 0);
+    assert.ok(await editor.getByRole('button', { name: 'Review task', exact: true }).isDisabled());
+    assert.equal(await main.getByRole('group', { name: 'Task outcome' }).count(), 0);
+    for (const name of ['Start research', 'Start with drafts', 'Start Orbit', 'Start task']) {
+      assert.equal(await main.getByRole('button', { name, exact: true }).count(), 0);
+    }
+    assert.equal(await main.getByRole('spinbutton', { name: 'Maximum recipients' }).count(), 0);
+    assert.equal(await main.getByRole('textbox', { name: 'Search terms' }).count(), 0);
+    assert.equal(await editor.locator('textarea').count(), 1);
+    assert.equal(await main.locator('a[href="#outreach/action"]').count(), 0);
+    assert.equal(await main.locator('.active-task-strip').count(), 0);
+    if (!mobile) assert.ok(bottom(card) <= height, 'The entire composer fits above the fold');
+  }
+  for (const [name, box] of Object.entries(apply || search ? { heading, card, history } : { heading, card })) {
     near(box.x, heading.x, name + ' aligns with the heading');
     near(right(box), width - (heading.x - (mobile ? 0 : reference.rail)), name + ' right gutter');
   }
   assert.ok(card.y >= bottom(heading), 'Editor follows the question');
   assert.ok(history.y > bottom(card), 'Product history follows all controls');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
-  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : '35px');
+  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : '29px');
   assert.equal(await nav.getByRole('link', { name: search ? 'Auto Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
+  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Outreach','Auto Apply','Script Copilot','Contact']);
+  assert.equal(await page.getByRole('banner').getByText(/^(Go to|Recruiting tools|Activity|Interview & more)$/).count(), 0);
   for (const tab of await nav.getByRole('link').all()) {
     const box = await rect(tab);
-    assert.ok(box.x >= 0 && right(box) <= width && box.y >= 0 && bottom(box) <= height, 'Both navigation links fit');
+    assert.ok(box.x >= 0 && right(box) <= width && box.y >= 0 && bottom(box) <= height, 'All four navigation links fit');
   }
   if (apply) {
     const rows = editor.getByRole('listitem');
@@ -149,11 +169,11 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     const examples = await rect(main.getByRole('group', { name: 'Outreach examples' }));
     near(examples.x, heading.x, 'Examples align with heading');
     assert.ok(examples.y >= bottom(heading) && card.y >= bottom(examples));
-    const save = await rect(editor.getByRole('button', { name: 'Save goal' }));
+    const save = await rect(editor.getByRole('button', { name: 'Save as quick pick' }));
     near(input.x, save.x, 'Editor and secondary action share the left edge', 2);
     near(right(input), right(submit), 'Editor and primary action share the right edge', 2);
     if (mobile) {
-      assert.ok(bottom(submit) <= save.y, 'The primary action precedes Save goal');
+      assert.ok(bottom(submit) <= save.y, 'The primary action precedes Save as quick pick');
       near(submit.width, save.width, 'Stacked actions span the same width', 2);
     } else {
       near(save.y + save.height / 2, submit.y + submit.height / 2, 'Action alignment');
@@ -244,8 +264,34 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await page.waitForURL('**/#outreach');
       await checkComposition(page, view, 'Outreach');
       await page.getByRole('button', { name: 'Build my network' }).click();
-      assert.match(await page.getByRole('main').locator('textarea').first().inputValue(), /alumni/i);
-      assert.ok(await page.locator('main button[type="submit"]').isEnabled());
+      const goal = page.locator('#outreach-goal');
+      const copy = await goal.inputValue();
+      assert.match(copy, /alumni/i);
+      const reviewTask = page.getByRole('button', { name: 'Review task', exact: true });
+      assert.ok(await reviewTask.isEnabled());
+      await reviewTask.press('Enter');
+      await page.getByRole('heading', { name: 'Review task', exact: true }).waitFor();
+      assert.ok(await goal.isHidden());
+      await page.getByText(copy, { exact: true }).waitFor();
+      const outcomes = page.getByRole('group', { name: 'Task outcome', exact: true });
+      const draft = outcomes.getByRole('radio', { name: 'Draft', exact: true });
+      await draft.check();
+      assert.equal(await draft.inputValue(), 'gmail');
+      assert.equal(await outcomes.getByRole('radio', { name: 'Research', exact: true }).inputValue(), 'people');
+      assert.equal(await outcomes.getByRole('radio').count(), 2);
+      await page.getByText('Email preferences for this task', { exact: true }).click();
+      const destination = page.getByLabel('Draft destination', { exact: true });
+      assert.equal(await destination.inputValue(), 'gmail');
+      await destination.selectOption('draft');
+      assert.equal(await destination.inputValue(), 'draft');
+      assert.ok(await draft.isChecked());
+      const start = page.getByRole('button', { name: 'Start with drafts', exact: true });
+      assert.equal(await start.getAttribute('type'), 'button');
+      assert.ok(await start.isEnabled());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Review fits the viewport');
+      await page.getByRole('button', { name: 'Adjust task', exact: true }).click();
+      await goal.waitFor();
+      assert.equal(await goal.inputValue(), copy);
       await nav.getByRole('link', { name: 'Auto Apply', exact: true }).click();
       await checkApplyLanding(page, view);
       await page.getByRole('button', { name: /Set up Auto Apply|Review setup/ }).click();

@@ -1,6 +1,5 @@
 import { el, link } from './ui.js';
 import { statusText, productName } from './task-status.js';
-import { actionEnabled } from './action-mode.js';
 import { brand } from './welcome.js';
 
 const paths = {
@@ -29,7 +28,7 @@ function glyph(name) {
 
 const item=(label,href,icon,extra={})=>el('a',{href,...extra},glyph(icon),label);
 const destinations=[
-  ['Outreach','#outreach','outreach','cold email people search'],
+  ['Outreach','#outreach','outreach','cold email people search action mode gmail drafts send'],
   ['Auto Apply','#auto-apply','apply','application job'],
   ['Task history','#history','history','activity running paused results'],
   ['Contacts','#network','network','my network tracker follow-ups'],
@@ -46,7 +45,6 @@ const destinations=[
 function commandMenu(config) {
   let recent=[];
   const pages=destinations.slice();
-  if(actionEnabled(config))pages.splice(2,0,['Action Mode','#outreach/action','outreach','agent gmail draft goal']);
   const input=el('input',{type:'search',placeholder:'Find a page, action or recent task…','aria-label':'Find a page or action',autocomplete:'off'});
   const list=el('nav',{'aria-label':'Matching destinations'});
   const dialog=el('dialog',{class:'quick-switch','aria-label':'Go to'},el('div',{},glyph('search'),input,
@@ -55,10 +53,10 @@ function commandMenu(config) {
     const q=input.value.toLowerCase().trim();
     const rows=pages.filter(([label,,,keywords])=>(label+' '+keywords).toLowerCase().includes(q));
     list.replaceChildren(...rows.map(([label,href,icon])=>item(label,href,icon)));
-    const matches=recent.filter(task=>[task.goal,task.job?.company,productName(task),statusText(task)]
+    const matches=recent.filter(task=>[task.name,task.goal,task.job?.company,productName(task),statusText(task)]
       .some(value=>value?.toLowerCase().includes(q))).slice(0,5);
     if(matches.length)list.append(el('span',{class:'quick-group'},'Recent tasks'),...matches.map(task=>
-      el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.goal || productName(task)),el('small',{},statusText(task)))));
+      el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.name || task.goal || productName(task)),el('small',{},statusText(task)))));
     if(!list.childElementCount)list.append(el('p',{role:'status'},'No matches. Try “contacts” or “settings”.'));
     list.scrollTop=0;
   };
@@ -82,22 +80,16 @@ function commandMenu(config) {
 export const initialsFor=name=>name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
 export const accountLabel=identity=>'Account '+initialsFor(identity)+' '+identity;
 export function navigation(state,toggleInterviewDrawer) {
-  const products=el('nav',{'aria-label':'Workspace tools',class:'product-nav'},
-    item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
-    item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}));
   const search=commandMenu(state.config);
-  const shortcut=/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K';
-  const finder=el('button',{type:'button',class:'quick-trigger',onclick:()=>search.openSearch(),
-    'aria-label':'Go to '+shortcut,'aria-keyshortcuts':'Control+k Meta+k'},glyph('search'),el('span',{},'Go to'),
-    el('kbd',{'aria-hidden':'true'},shortcut));
   const script=item('Script Copilot','#prompter','copilot',{'aria-expanded':'false','aria-controls':'orbit-script-drawer'});
   script.addEventListener('click',e=>{
     if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;
     e.preventDefault();void toggleInterviewDrawer(script);
   });
-  const nav=el('nav',{'aria-label':'Workspace',class:'workspace-nav'},
-    item('Activity','#history','history'),item('Contacts','#network','network'),
-    el('span',{class:'rail-label'},'Interview & more'),script,item('Recruiting tools','#tools','tools'));
+  const nav=el('nav',{'aria-label':'Workspace tools',class:'workspace-nav product-nav'},
+    item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
+    item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
+    script,item('Contact','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':String(state.account.credits?.remaining ?? '—')+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';
@@ -105,14 +97,14 @@ export function navigation(state,toggleInterviewDrawer) {
     el('span',{class:'rail-avatar','aria-hidden':'true'},initialsFor(identity)),' ',el('span',{class:'rail-name','aria-hidden':'true'},identity));
   const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
     link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
-    link('Recruiting tools','#tools'),link('Billing and credits','#billing'),link('Getting started','#onboarding'),
+    link('Billing and credits','#billing'),link('Getting started','#onboarding'),
     link('Help & support','/support/'));
   const menu=el('details',{class:'account-menu'},trigger,links);
   menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});
   menu.addEventListener('focusout',event=>{if(!menu.contains(event.relatedTarget))menu.open=false;});
   const status=el('a',{id:'route-state',class:'topbar-state active-task-nav',hidden:true});
-  const bar=el('header',{class:'product-topbar orbit-rail'},brand('#home'),finder,
-    el('span',{class:'rail-label'},'Workspace'),products,nav,status,
+  const bar=el('header',{class:'product-topbar orbit-rail'},brand('#home'),
+    el('span',{class:'rail-label'},'Workspace'),nav,status,
     el('div',{class:'rail-bottom'},item('Chrome extension','#settings/outreach/chrome','chrome'),credits),menu);
   const body=el('div',{class:'body'},el('div',{class:'service-alert',role:'status',hidden:true}),
     el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}));

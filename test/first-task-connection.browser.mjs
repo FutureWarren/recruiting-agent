@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 process.env.SITE_TEST_ROOT='dist-web';
 const { serve }=await import('./static-server.mjs');
 
-const origin='https://web-first-preview-staging.up.railway.app';
+const origin='https://app.orbit-reaches.com';
 const extensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 const id='a1252400-ab44-4011-a8bf-c4bbad7ca612';
 const posting='https://jobs.lever.co/fixture/'+id;
@@ -104,11 +104,10 @@ for(const product of ['auto-apply','outreach']){
       await page.getByRole('heading',{name:'Job search results'}).waitFor();
       await button('Find New York University alumni here').waitFor();
       await capture('first-result');
-      await page.getByText('Using Orbit · profile, résumé and Chrome').waitFor();
-      await button('Résumé').click();
-      await page.getByRole('link',{name:'Add my résumé'}).waitFor();
-      await capture('guide');
+      assert.equal(await page.locator('.platform-guide').count(),0);
       await button('Prepare application').click();
+      await page.getByRole('link',{name:'Chrome connection'}).waitFor();
+      assert.equal(await page.locator('.platform-guide').count(),0);
       await page.getByRole('link',{name:'Chrome connection'}).click();
     }else{
       await page.getByLabel('Field or job title').fill('Technology');
@@ -119,6 +118,7 @@ for(const product of ['auto-apply','outreach']){
     }
     const originalGoal=task.goal;
     await page.getByRole('link',{name:'Download Orbit for Chrome'}).waitFor();
+    assert.equal(await page.locator('.platform-guide').count(),0);
     await capture('install');
     await page.reload();
     await page.getByText(originalGoal,{exact:true}).waitFor();

@@ -596,3 +596,31 @@ test('a malformed receipt leaves the current job search recoverable with the sam
   assert.deepEqual(requests,[requests[0],requests[0]]);
   assert.deepEqual(f.writes,[]);
 });
+
+test('first alumni search renews a rejected plan only on an explicit retry',async t=>{
+  const f=await fixture({firstRunEligible:false});
+  t.after(f.close);
+  let plans=0;
+  const bodies=[];
+  await f.page.route('**/api/workspace/plan',route=>route.fulfill({json:{
+    goal:'Find alumni',query:'Example University Technology',qualificationCriteria:[],planSignature:'signature-'+(++plans)
+  }}));
+  await f.page.route('**/api/workspace/tasks',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{tasks:[]}});
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({status:409,json:{error:'The plan changed. Please review again.'}});
+  });
+  await f.signIn('#start/outreach');
+  await f.page.getByLabel('Field or job title').fill('Technology');
+  await f.page.getByLabel('Your school',{exact:true}).fill('Example University');
+  await f.button('Find alumni at Example University').click();
+  await f.page.getByText(/The search plan expired/).waitFor();
+  await f.page.reload();
+  await f.button('Find alumni at Example University').waitFor();
+  assert.equal(plans,1);
+  assert.equal(bodies.length,1);
+  await f.button('Find alumni at Example University').click();
+  await f.page.getByText(/The search plan expired/).waitFor();
+  assert.deepEqual(bodies.map(row=>row.planSignature),['signature-1','signature-2']);
+  assert.equal(bodies[0].requestId,bodies[1].requestId);
+});

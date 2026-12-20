@@ -8,7 +8,13 @@ import { build } from 'esbuild';
 export async function installWebWorkspace(staging) {
   await cp('app',join(staging,'app'),{recursive:true});
   // The private Apply package is supplied only to an account-enabled staging release.
-  if(process.env.ORBIT_APPLY_PREVIEW_ZIP)await cp(process.env.ORBIT_APPLY_PREVIEW_ZIP,join(staging,'app/assets/orbit-apply-preview.zip'));
+  // Both install links must resolve to the same supplied release, including
+  // builds outside the Web Dockerfile. Leave the source connector untouched.
+  if(process.env.ORBIT_APPLY_PREVIEW_ZIP){
+    for(const file of ['orbit-apply-preview.zip','orbit-browser.zip']){
+      await cp(process.env.ORBIT_APPLY_PREVIEW_ZIP,join(staging,'app/assets',file));
+    }
+  }
   async function adapt(dir) {
     for(const file of await readdir(dir,{withFileTypes:true})) {
       const path=join(dir,file.name);

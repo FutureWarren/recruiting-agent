@@ -36,21 +36,11 @@
 .outreach-page .native-task-part label {color:var(--ink);font-weight:630}
 .outreach-page .native-task-part textarea {min-height:clamp(88px,13vh,116px);font-size:16px;line-height:1.6}
 .outreach-page .native-task-part textarea::placeholder {opacity:1}
-.outreach-page .composer-context {
-  border-block-start:1px solid var(--border);display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;
-  padding:15px var(--composer-gutter);font-size:12.5px;
-}
-.outreach-page .composer-context :is(a,summary) {color:var(--ink-2);text-decoration:none;line-height:1.6}
-.composer-context a:first-child {font-weight:600}
-.composer-context a:last-child {margin-inline-start:auto}
-.outreach-page .composer-context :is(a,summary):hover {color:var(--accent-ink);text-decoration:underline}
 .saved-picks[open] {order:3;flex-basis:100%}
 .saved-picks button {display:block;text-align:start;padding:9px 0;border:0;border-bottom:1px solid var(--border);background:none;color:var(--ink);font:inherit}
 .saved-picks button:hover {color:var(--accent-ink)}
 .outreach-page .native-task-settings {padding:13px var(--composer-gutter) 15px}
 .outreach-page .native-task-settings summary {font-size:14px;font-weight:480;color:var(--ink)}
-.outreach-page .outreach-option {margin:10px 0 0}
-.outreach-page .outreach-option p {font-size:12px;color:var(--ink-3);margin-top:3px}
 .outreach-page .native-task-actions {background:var(--surface);padding:14px var(--composer-gutter)}
 #workspace .outreach-page .native-task-actions .primary {
   min-height:44px;min-width:142px;border-radius:8px;
@@ -63,13 +53,11 @@
 .composer-foot .native-task-assurance,.composer-foot .apply-setup-links {font-size:12px;color:var(--ink-2);margin:0 6px 4px}
 .composer-foot .apply-setup-links a {font-size:12px}
 .outreach-page .native-recent {margin-top:42px}
-.outreach-page .active-task-strip:not([hidden]) {margin:0 auto 20px}
 @media(max-height:760px),(max-width:680px){
   .outreach-page .native-task-intro orbit-native-orb {zoom:.75}
   .outreach-page .native-examples {margin-block:12px}
   .outreach-page .native-task-part {padding-block:16px 10px}
   .outreach-page .native-task-part textarea {min-height:84px}
-  .outreach-page .composer-context {padding-block:11px}
 }
 @media(max-width:560px){
   .outreach-page .native-task-editor {--composer-gutter:16px}

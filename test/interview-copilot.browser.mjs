@@ -218,3 +218,54 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
     assert.equal(await panel.count(),0);
   }finally{await browser.close();await server.close();}
 });
+
+test('Copilot can retry setup, reach saved notes and render the native floating controls before capture',async()=>{
+  const server=await serve(),browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:800}});
+    page.setDefaultTimeout(6000);
+    const token='fixture.'+Buffer.from(JSON.stringify({sub:'practice-member'})).toString('base64url')+'.test';
+    await page.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+    let requests=0,coachCalls=0;
+    await page.route('**/api/**',route=>{
+      const path=new URL(route.request().url()).pathname;
+      const reply=json=>route.fulfill({json});
+      if(path.endsWith('/workspace/config'))return reply({enabled:true});
+      if(path.endsWith('/auth/config'))return reply({accountsEnabled:true});
+      if(path.endsWith('/api/me'))return reply({account:{email:'practice@example.test'}});
+      if(path.endsWith('/workspace/profile'))return reply({profile:{name:'Alex'}});
+      if(path.endsWith('/workspace/interview/config'))return reply({enabled:++requests>1,creditsPerAnswer:0});
+      if(path.endsWith('/workspace/interview/voice/config'))return reply({enabled:false});
+      if(path.endsWith('/workspace/prompter'))return reply({script:{text:'My own notes',version:1}});
+      if(path.endsWith('/workspace/interview/coach'))coachCalls++;
+      return route.fulfill({json:{},status:404});
+    });
+    await page.goto(server.base+'/app/#prompter');
+    const practice=page.getByRole('region',{name:'Script Copilot',exact:true});
+    const retry=practice.getByRole('button',{name:'Retry',exact:true});
+    await retry.waitFor();
+    assert.ok(await practice.getByRole('button',{name:'Share screen'}).isDisabled());
+    await retry.click();
+    await practice.getByText('Ready',{exact:true}).waitFor();
+    assert.ok(!await retry.isVisible());
+    await practice.getByRole('button',{name:'Answer style'}).click();
+    await page.keyboard.press('Escape');
+    assert.ok(!await practice.getByLabel('Answer format').isVisible());
+    await practice.getByRole('link',{name:'Script Prompter'}).click();
+    assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'My own notes');
+    if(await page.evaluate(()=>Boolean(window.documentPictureInPicture))){
+      const opened=page.context().waitForEvent('page',{timeout:6000});
+      await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
+      const pip=await opened;
+      await pip.setViewportSize({width:390,height:490});
+      await pip.getByRole('button',{name:'Share screen'}).waitFor({timeout:6000});
+      assert.equal(await pip.locator('.script-head').isVisible(),false);
+      assert.equal(await pip.locator('.script-modes').evaluate(node=>getComputedStyle(node).display),'grid');
+      await pip.getByRole('button',{name:'Text',exact:true}).click();
+      assert.ok(await pip.getByLabel('Practice question').isVisible());
+      assert.ok(await pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await pip.close();
+    }
+    assert.equal(coachCalls,0);
+  }finally{await browser.close();await server.close();}
+});

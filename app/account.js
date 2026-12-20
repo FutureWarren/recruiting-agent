@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { profileOutreach } from './outreach-settings.js';
 import { resumeEditor } from './resume-editor.js';
 import { applicationContact, readFirstRun, saveFirstRunProfile } from './first-run.js';
 import { browserConnection } from './browser-connection.js';
@@ -19,6 +20,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
   const name=input(ctx.profile.name || ctx.account.name || ctx.account.displayName,{required:true,maxlength:160,autocomplete:'name'});
   let {email,emailValues}=applicationContact(ctx,Boolean(applicationId));
   const resume=resumeEditor(ctx);
+  const outreach=profileOutreach(ctx);
   const resumeState=resume.fields[0];
   resumeState.classList.add('list-value');
   const picker=el('label',{class:'text-button file-pick'},'Upload',resume.file);
@@ -33,6 +35,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
     try{
       const receipt=await resume.uploadSelected();
       if(!receipt || ctx.signal.aborted)return;
+      if(outreach)await outreach.editor.load();
       if(!editor){reading.textContent='Résumé uploaded.';return;}
       resume.file.disabled=true;
       reading.textContent='Checking for profile details on this device…';
@@ -124,6 +127,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
     if(conflicts.childElementCount){conflicts.querySelector('button')?.focus();return;}
     save.disabled=true;status.textContent='Saving…';status.dataset.error='false';
     goals.inert=true;
+    outreach?.editor.setDisabled(true);
     try{
       const detailsChanged=Boolean(editor?.isDirty());
       if(editor && !editor.isReady()){status.textContent='Wait for your saved details, or use Reload to try again.';return;}
@@ -146,13 +150,17 @@ export async function profileView(ctx,applicationId=null,section=null) {
         await saveFirstRunProfile(ctx,values,expectedProfile);
         if(ctx.signal.aborted)return;
       }
+      if(outreach){
+        await outreach.editor.save();
+        if(ctx.signal.aborted)return;
+      }
       hero.querySelector('h1').textContent=displayName();
       hero.querySelector('.profile-avatar').textContent=initials(displayName());
       status.textContent='Saved.';announce('Profile saved.');
       // Back to where the person came from, as before.
       location.hash=applicationId?'task/'+applicationId:'home';
     }catch(error){if(!ctx.signal.aborted){status.textContent=error.message;status.dataset.error='true';}}
-    finally{save.disabled=false;goals.inert=false;}
+    finally{save.disabled=false;goals.inert=false;outreach?.editor.setDisabled(false);}
   });
   resume.file.removeAttribute('aria-describedby');
   const goals=group('Job search',[row('Goal',goal),row('Preferences',preferences)],'Orbit uses these to find roles and write outreach.');
@@ -166,7 +174,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
     applicationId ? link('‹ Back to task','#task/'+applicationId,'settings-back') : link('‹ Settings','#settings','settings-back'),
     hero,resumeGroup,
     editor || group('About you',[row('Name',name),row('Email',email)]),
-    goals,conflicts,saving,
+    goals,outreach?.element,conflicts,saving,
     editor?el('div',{class:'list-danger'},editor.removeButton):null);
 }
 
@@ -199,7 +207,8 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   }
   const application=task?.kind==='web_application';
   const browser=browserConnection(ctx,{
-    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal'||Boolean(task?.goalContract?.firstResearch),
+    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal' || Boolean(task?.goalContract?.firstResearch),
+    desktopResearch:task?.desktopResearch===true,
     applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup
   });
   if(chromeSetup){
@@ -224,7 +233,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const permissions=el('details',{class:'gmail-permissions',open:true},permissionsSummary,field('Mailbox to connect',mailbox),
     el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'),
     canAuthorizeSend?el('label',{class:'check'},sendPermission,ctx.config.goalEmailSendEnabled
-      ?'Allow sending for approved emails, follow-ups and explicitly authorized Action Mode tasks'
+      ?'Allow sending for approved emails, follow-ups and Outreach tasks you explicitly authorize'
       :'Send only emails and follow-ups I separately approve'):null);
   const gmail=el('section',{class:'service-section',id:'mailbox'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
   const connectionFeedback=el('p',{role:'status',class:'connection-feedback'});
@@ -264,7 +273,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     gmailHint.textContent=connected
       ?(data.compose_authorized?'Your approved drafts will appear in Gmail.':'To create drafts in this mailbox, select “Create drafts I approve” and connect Gmail again.')
       :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':ctx.config.goalEmailEnabled
-        ?'Choose the mailbox and permissions below. Action Mode tasks can save drafts for the recipients Orbit selects.'
+        ?'Choose the mailbox and permissions below. Outreach can save drafts for the recipients Orbit selects.'
         :'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
     if(connected && data.read_authorized)gmailActions.append(action('Check for replies',async()=>{
       await api('/api/tracker/gmail/sync',{method:'POST',body:{}});

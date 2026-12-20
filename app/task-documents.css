@@ -1,0 +1,57 @@
+/* Files belong to this task. Keep the picker in the composer’s normal flow. */
+.task-documents {
+  padding:14px var(--composer-gutter,18px);
+  border-block-start:1px solid var(--border);
+  text-align:left;min-width:0;
+}
+.document-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px 17px}
+.document-options {min-width:0;max-width:100%;margin-inline-start:auto}
+.document-options:empty,.document-chips:empty,.document-notice:empty,.document-library:empty {display:none}
+.task-documents :is(button,summary):not(:where(.document-options *)) {
+  color:var(--ink-2);background:none;border:0;font:inherit;
+  font-size:13px;line-height:1.45;min-height:28px;padding:3px 0;cursor:pointer;
+}
+.task-documents .document-add {font-weight:610}
+.task-documents :is(button:enabled,summary):not(:where(.document-options *)):hover {color:var(--accent-ink)}
+.task-documents button:disabled:not(:where(.document-options *)) {cursor:default;opacity:.48}
+.document-saved {min-width:0}
+.document-saved summary {width:fit-content;list-style:none}
+.document-saved summary::-webkit-details-marker {display:none}
+.document-saved summary::after {content:'';display:inline-block;vertical-align:3px;width:5px;height:5px;
+  border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-inline:10px 3px}
+.document-saved[open] {order:3;flex:1 0 100%}
+.document-saved[open] summary::after {vertical-align:0;transform:rotate(225deg)}
+.document-library {
+  border:1px solid var(--border);background:var(--surface);border-radius:10px;
+  max-height:260px;overflow:auto;overscroll-behavior:contain;margin:8px 0 0;padding:3px 12px;
+}
+.document-row {display:flex;align-items:center;gap:12px;padding:9px 0}
+.document-row + .document-row {border-top:1px solid var(--border)}
+.task-documents .document-row input[type=checkbox] {width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
+.document-file {min-width:0;display:grid;flex:1}
+.document-file .document-link {text-align:start;font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+.document-file small {font-size:12px;color:var(--ink-3)}
+.document-row .document-remove {font-size:12px}
+.task-documents .document-remove:enabled:hover {color:var(--danger)}
+.task-documents :is(.document-help,.document-notice) {
+  margin:7px 0 0;font-size:12px;line-height:1.55;color:var(--ink-3);overflow-wrap:anywhere;
+}
+.document-library .document-help {margin:9px 0}
+.task-documents .document-notice p {margin:0;font:inherit;color:inherit}
+.task-documents .document-notice.error {color:var(--danger)}
+.document-notice .document-link {font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.document-chips {display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.document-chip {
+  display:inline-flex;align-items:center;max-width:100%;gap:5px;min-width:0;padding-inline-start:10px;
+  border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--ink);font-size:12px;
+}
+.document-chip > span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:250px}
+.document-chip button {font-size:17px;line-height:1;min-width:28px}
+.task-documents :is(button,summary,input):focus-visible {outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:4px}
+@media (max-width:640px) {
+  .task-documents {padding:12px 14px}
+  .document-toolbar {gap:4px 14px}
+  .document-chip > span {max-width:200px}
+  .task-documents :is(button,summary):not(:where(.document-options *)) {min-height:36px}
+  .document-chip button {min-width:36px}
+}

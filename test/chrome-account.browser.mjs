@@ -145,8 +145,10 @@ test('Outreach checks this Chrome profile and LinkedIn before creation, without 
   },releaseId);
   const goal=page.locator('#outreach-goal');
   await goal.fill('Find scientists');
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
+  await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
   await page.getByLabel('Search terms',{exact:true}).fill('scientists');
-  const submit=page.getByRole('button',{name:'Find people'});
+  const submit=page.getByRole('button',{name:'Start research',exact:true});
   await submit.click();
   await page.getByText(/Chrome status is unavailable/).waitFor();
   assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
@@ -231,7 +233,7 @@ test('An Action tab is distinct from a LinkedIn search grant, including at Resum
     document.getElementById('root').append(browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
   },{releaseId,id});
   const resume=page.getByRole('button',{name:'Continue this task'});
-  const missing=page.getByText('Action Mode needs a browser tab',{exact:true});
+  const missing=page.getByText('Outreach needs a browser tab',{exact:true});
   await missing.waitFor();
   assert.equal(await resume.isVisible(),false);
   assert.equal(await page.getByRole('link',{name:/Open LinkedIn/i}).count(),0);
@@ -250,6 +252,7 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   const {page,requests}=await fixture(t,{
     dispatch:({path})=>path==='/api/extension-beta/state'
       ?{json:{status:'Connected',releaseId,agentReady:true,browserReady:true,goalBrowserReady:grant,authorizedTabs:{linkedin:1,browser:grant?1:0}}}
+      :path==='/api/workspace/tasks'?{json:{tasks:[]}}
       :{json:{task:{id,kind:'web_goal',status:'paused_browser'}}},
     extension:message=>message.type==='orbit-installed-ping'
       ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1},
@@ -257,15 +260,19 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   });
   await page.evaluate(async({releaseId,id})=>{
     const {browserConnection}=await import('/app/browser-connection.js');
-    const {actionEditor}=await import('/app/action-mode.js');
+    const {outreachPage}=await import('/app/tasks.js');
     const ctx=window.testContext;
     Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,storeExtensionId:null,releaseId,goalEmailEnabled:true,outreachDraftsEnabled:true});
-    document.getElementById('root').append(actionEditor(ctx),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
+    document.getElementById('root').append(await outreachPage(ctx,{initialAction:true}),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
   },{releaseId,id});
   const resume=page.getByRole('button',{name:'Continue this task'});
-  const start=page.getByRole('button',{name:'Start draft task'});
-  await page.locator('#action-goal').fill('Save three drafts');
-  await page.getByLabel('Maximum recipients').fill('3');
+  const start=page.getByRole('button',{name:'Start with drafts',exact:true});
+  await page.locator('#outreach-goal').fill('Save three drafts');
+  assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
+  await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
+  assert.ok(await page.getByRole('radio',{name:'Draft',exact:true}).isChecked());
+  await page.getByLabel('Maximum recipients',{exact:true}).fill('3');
   await page.getByText('Outreach extension update required',{exact:true}).waitFor();
   await page.locator('form.action-editor').getByText(/chrome:\/\/extensions/).waitFor();
   assert.equal(await start.isDisabled(),true);
@@ -273,14 +280,83 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   upgraded=true;grant=false;
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.getByRole('button',{name:'Refresh connection'}).click();
-  await page.getByText('Action Mode needs a browser tab',{exact:true}).waitFor();
+  await page.getByText('Outreach needs a browser tab',{exact:true}).waitFor();
   assert.equal(await start.isDisabled(),false);
   assert.equal(await resume.isVisible(),false);
-  assert.equal(await page.locator('#action-goal').inputValue(),'Save three drafts');
+  assert.equal(await page.locator('#outreach-goal').inputValue(),'Save three drafts');
   grant=true;
   await page.getByRole('button',{name:'Refresh connection'}).click();
   await resume.waitFor();
   await resume.click();
   await page.waitForFunction(id=>location.hash==='#task/'+id,id);
   assert.deepEqual(requests.filter(r=>r.method!=='GET').map(r=>r.path),['/api/workspace/tasks/'+id+'/resume']);
+});
+
+test('A claimed profile waits for the relay and connects without a second click or grant',async t=>{
+  const releaseId='0.10.1';
+  let claimed=false, relayOnline=false;
+  const {page,messages,requests}=await fixture(t,{
+    dispatch:({path})=>path==='/api/extension-beta/state'
+      ?{json:{status:relayOnline?'Connected':'Stopped',releaseId,agentReady:true,browserReady:false,authorizedTabs:{linkedin:0}}}
+      :{json:{code}},
+    extension:message=>{
+      if(message.type==='orbit-installed-ping')return {installed:true,extensionId:storeExtensionId,releaseId,
+        orbitApplyPanel:true,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+      if(message.type==='orbit-connect'){claimed=true;return {connected:true};}
+      return claimed?{checked:true,ready:false}:{error:'Connect this Chrome profile to Orbit before continuing'};
+    }
+  });
+  await page.evaluate(async releaseId=>{
+    const {browserConnection}=await import('/app/browser-connection.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,releaseId});
+    document.getElementById('root').append(browserConnection(ctx,{}));
+  },releaseId);
+  await page.getByRole('button',{name:'Connect extension',exact:true}).click();
+  await page.getByText('Reconnecting to Orbit for Chrome…',{exact:true}).waitFor();
+  const connected=page.getByText('Chrome connected',{exact:true});
+  assert.equal(await connected.isVisible(),false);
+  relayOnline=true;
+  await connected.waitFor({timeout:4500});
+  assert.equal(messages.filter(m=>m.message.type==='orbit-connect').length,1);
+  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/extension-beta/offers']);
+  assert.equal(await page.getByText(/LinkedIn tab authorized/).isVisible(),false);
+});
+
+test('Desktop research requires a current goal grant on LinkedIn and shows the reviewed count after launch',async t=>{
+  const releaseId='0.10.1', id='2c5d7593-7fe7-43bc-a760-14fe4b0dc129';
+  let granted=false;
+  const {page,requests}=await fixture(t,{
+    dispatch:({path,method,body})=>{
+      if(path==='/api/extension-beta/state')return {json:{status:'Connected',releaseId,agentReady:true,browserReady:true,
+        goalBrowserReady:granted,authorizedTabs:{linkedin:1,browser:granted?1:0}}};
+      if(path==='/api/workspace/plan')return {json:{requestedAction:body.requestedAction,targetCount:body.targetCount,
+        campaignName:'Studio leads',query:'Design',qualificationCriteria:[],planSignature:'f'.repeat(64)}};
+      if(path==='/api/workspace/tasks' && method==='POST')return {json:{task:{...body,id,kind:'web_people_search',desktopResearch:true}}};
+      return {json:{tasks:[]}};
+    },
+    extension:message=>message.type==='orbit-installed-ping'
+      ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,
+        capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}:{checked:true,ready:true}
+  });
+  await page.evaluate(async releaseId=>{
+    const {outreachPage}=await import('/app/tasks.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{releaseId,extensionId:ctx.config.storeExtensionId,desktopOutreachEnabled:true,plannerEnabled:true});
+    document.getElementById('root').append(await outreachPage(ctx));
+  },releaseId);
+  await page.locator('#outreach-goal').fill('Find studio leads');
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
+  const submit=page.getByRole('button',{name:'Start research',exact:true});
+  await submit.click();
+  await page.getByText(/https:\/\/www.linkedin.com.*Authorize this page for goal tasks/).waitFor();
+  const attempts=()=>requests.filter(r=>r.path==='/api/workspace/tasks' && r.method==='POST');
+  assert.equal(attempts().length,0);
+  assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
+  granted=true;
+  await submit.click();
+  await page.waitForURL(url=>url.hash==='#task/'+id);
+  assert.equal(attempts().length,1);
+  assert.equal(attempts()[0].body.targetCount,25);
+  assert.equal(attempts()[0].body.name,'Studio leads');
 });

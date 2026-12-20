@@ -1,10 +1,11 @@
+import { draftConnection, emailIssue } from './task-status.js';
+import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
-import { saveWorkspaceGoal } from './saved-goals.js';
 import { api } from './api.js';
-import { readComposer, writeComposer, clearComposer } from './composer-draft.js';
-import { buildGoalEmailRequest, confirmedGoalEmailCount } from './goal-email-preview.js';
+import { readComposer } from './composer-draft.js';
+import { buildGoalEmailRequest, confirmedGoalEmailCount, verifyReviewedTask } from './goal-email-preview.js';
 import { validTaskId } from './task-return.js';
-import { action, area, el, field, input, link, muted } from './ui.js';
+import { action, el, input, link, muted } from './ui.js';
 
 const endpoint='/api/workspace/goal-tasks';
 export const actionEnabled=config=>(config.goalAgentEnabled===true || config.outreachDraftsEnabled===true) && config.goalEmailEnabled===true;
@@ -25,118 +26,85 @@ export function migrateActionEditor(owner){
   return readComposer(key);
 }
 
-// Keep separate editors and retry receipts. Never inherit authority from a
-// search, a URL, an earlier send, or a suggestion in the user's goal.
-export function actionEditor(ctx){
-  const {config,owner,signal}=ctx;
-  if(!actionEnabled(config))return el('section',{class:'page-title'},el('h1',{},'Action Mode is unavailable'),
-    muted('You can still find people and review outreach.'),link('Back to Outreach','#outreach'));
-  const key='orbit.web.action-editor.'+owner;
-  const legacyKey='orbit.web.pending-task.'+owner+'.cold-email.goal';
+// A bookmark may restore a separate pre-migration draft. Choosing a result in
+// review must never swap out the author's words or attach another task's files.
+export function previousGoal(owner){
   const saved=migrateActionEditor(owner);
-  const old=readComposer('orbit.web.cold-email-editor.'+owner);
+  const legacyKey='orbit.web.pending-task.'+owner+'.cold-email.goal';
   let pending=saved?.pending;
   try{pending??=JSON.parse(sessionStorage.getItem(legacyKey));}catch{}
-  const draft=saved || (old?.unified?old:null);
-  const goal=area(draft?.goal || pending?.goal || '',{id:'action-goal',required:true,maxlength:8000,rows:4,
-    placeholder:'Find two NYU alumni working in clean energy and draft a short introduction.'});
-  const delivery=el('select',{'aria-label':'Email delivery'},
-    el('option',{value:'draft'},'Save Gmail drafts'),
-    el('option',{value:'send',disabled:!config.goalEmailSendEnabled},config.goalEmailSendEnabled?'Send emails':'Send emails · unavailable'),
-    config.goalAgentEnabled?el('option',{value:'research'},'Other browser task'):null);
-  delivery.value=config.goalAgentEnabled && draft?.delivery==='research'?'research':'draft';
-  const target=input(String(draft?.targetCount || pending?.emailDelivery?.targetCount || (config.outreachDraftsEnabled?'':1)),
-    {type:'number',min:1,max:25,step:1,required:true,'aria-label':'Maximum recipients'});
-  const targetField=field('Up to',target);
-  const notice=el('p',{class:'muted',role:'status'});
-  const warning=el('div',{class:'task-pending-note',role:'status'});
-  const consent=input('',{type:'checkbox'});
+  if(!saved && !pending)return null;
+  return {...saved,goal:saved?.goal ?? pending?.goal,documentIds:saved?.documentIds ?? pending?.documentIds,pending};
+}
+
+export function goalControls(ctx,draft,onChange){
+  const {config,signal}=ctx;
+  if(!actionEnabled(config))return null;
+  let pending=draft?.pending;
+  if(pending && typeof pending==='object')delete pending.sendConsent;
+  let mode='draft',active=false;
+  const browserNote=el('p',{class:'goal-cost'},'Your instructions can authorize actions on the selected tab, including LinkedIn invitations. Review the action and limits before starting.');
+  const consent=input('',{type:'checkbox',autocomplete:'off'});
   const permission=el('label',{class:'check'},consent,'I authorize sending to the recipients Orbit selects without reviewing each email.');
-  const submit=el('button',{class:'primary',type:'submit'});
-  const problem=el('div',{class:'task-inline-error',role:'alert'});
-  let busy=false;
-  const saveGoal=action('Save goal',()=>saveWorkspaceGoal(ctx,goal.value),true);
-  const extensionNote=el('p',{class:'muted',role:'status'});
+  const extensionNote=el('p',{class:'goal-extension',role:'status'});
   const checkExtension=config.outreachDraftsEnabled && config.extensionId && self===top;
   let checking=Boolean(checkExtension),needsUpdate=false;
   async function refreshExtension(){
-    if(!checkExtension || signal.aborted)return;
-    checking=true;update();
+    if(!checkExtension || signal.aborted || !active)return;
+    checking=true;onChange();
     let ping;
     try{ping=await extensionMessage(config.extensionId,'orbit-installed-ping');}catch{}
     if(signal.aborted)return;
     checking=false;
     needsUpdate=needsOutreachUpdate(ping);
     if(needsUpdate)extensionNote.replaceChildren(outreachDownload(config),' ',outreachUpdateSteps);
-    else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Without a connection, your task will wait for authorization.');
-    else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on your signed-in LinkedIn tab or a company page.';
-    update();
+    else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Your task will wait for authorization.');
+    else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on LinkedIn or a company page.';
+    if(active)onChange();
   }
-  const form=el('form',{class:'native-task-editor action-editor'},
-    el('div',{class:'native-task-part'},el('label',{for:goal.id},'Your task'),goal),
-    el('div',{class:'native-task-settings'},
-      el('div',{class:'action-fields'},field('Delivery',delivery),targetField),notice,permission,
-      checkExtension?extensionNote:null),
-    warning,problem,el('div',{class:'native-task-actions'},link('Back to Outreach','#outreach'),saveGoal,submit));
-  const persist=()=>writeComposer(key,{goal:goal.value,delivery:delivery.value,targetCount:target.value,pending});
-  function update(){
-    const other=delivery.value==='research',send=delivery.value==='send';
-    target.max=send?'20':'25';
-    permission.hidden=!send;consent.required=send;consent.disabled=!send || busy;
-    targetField.hidden=other;target.disabled=other || busy;
-    goal.readOnly=delivery.disabled=busy;
-    saveGoal.disabled=busy || !goal.value.trim() || goal.value.trim().length>500;
-    saveGoal.title=goal.value.trim().length>500?'Saved goals can have up to 500 characters.':'';
-    const count=target.valueAsNumber;
-    const valid=Number.isInteger(count) && count>=1 && count<=Number(target.max);
-    notice.textContent=other?'Your instructions can authorize actions on the selected tab, including sending LinkedIn invitations. Check the action and limits before starting.':
-      (send?'Orbit selects recipients and sends the emails. ':'Orbit selects recipients and saves drafts in Gmail. Nothing is sent. ')+
-      (valid?'':'Choose 1 to '+target.max+' recipients. ')+
-      'Each new email address costs 3 credits, even if Orbit skips that contact. A confirmed '+
-      (send?'send costs 5. The intermediate draft is free.':'Gmail draft costs 5.');
-    submit.disabled=busy || checking || needsUpdate || !goal.value.trim() || (!other && !valid) || (send && !consent.checked);
-    submit.textContent=busy?'Starting…':other?'Run browser task':send?'Start and send emails':'Start draft task';
-    form.setAttribute('aria-busy',String(busy));
-  }
-  if(pending)warning.append('A previous Action Mode request might already exist. ',link('Check task history','#history'),
-    pending.emailDelivery?.mode==='send'?' Re-select sending only if you intend to retry that same request.':'');
-  form.addEventListener('input',event=>{
-    if(event.target!==consent)consent.checked=false;
-    update();
-    try{persist();}catch{problem.textContent='Your browser couldn’t save this goal. Check your storage settings.';}
-  });
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(signal.aborted || submit.disabled || busy || !form.reportValidity())return;
-    problem.replaceChildren();
-    try{
-      const body=buildGoalEmailRequest({goal:goal.value,mode:delivery.value,count:target.valueAsNumber,
+  const element=el('fieldset',{class:'delivery-settings'},browserNote,permission,checkExtension?extensionNote:null);
+  consent.addEventListener('change',()=>onChange());
+  if(checkExtension)window.addEventListener('focus',()=>{if(!checking && !element.disabled)void refreshExtension();},{signal});
+
+  return {
+    element,
+    snapshot(){return {pending};},
+    activate(outcome){
+      const entering=!active;
+      active=Boolean(outcome);
+      consent.checked=false;
+      mode=outcome==='gmail'?'draft':outcome;
+      if(active && entering && checkExtension){
+        checking=true;
+        queueMicrotask(refreshExtension);
+      }
+    },
+    render(busy){
+      const other=mode==='research',send=mode==='send';
+      permission.hidden=!send;consent.required=send;consent.disabled=!send || busy;
+      browserNote.hidden=!other;
+      return {
+        label:other?'Start task':send?'Start Orbit':'Start with drafts',
+        disabled:checking || needsUpdate || (send && !consent.checked),
+        assurance:other?'Only the tab you authorize can be used.':send?'Orbit selects recipients and sends emails from your Gmail without further review.':'Also writes each email and saves it to your Gmail drafts. Nothing is sent.'
+      };
+    },
+    async start(goal,documentIds,count,options){
+      if(!active || checking || needsUpdate || (mode==='research' && !config.goalAgentEnabled))return;
+      const body=buildGoalEmailRequest({goal,documentIds,mode,count,desktop:config.desktopOutreachEnabled===true,...options,
         sendEnabled:config.goalEmailSendEnabled===true,sendConsent:consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
-      busy=true;update();
-      // Retain retry identity, never authorization. Even a lost reply needs a fresh opt-in.
-      pending={goal:body.goal,requestId:body.requestId,emailDelivery:body.emailDelivery};
-      persist();
+      // Keep the exact retry identity, never the authorization.
+      pending={...body};
+      delete pending.sendConsent;
+      onChange(true);
       const {task}=await api(endpoint,{method:'POST',body});
       if(signal.aborted)return;
       if(!validTaskId(task?.id) || task.kind!=='web_goal')throw Error('Orbit could not confirm the task.');
-      sessionStorage.removeItem(legacyKey);
-      clearComposer(key);
-      window.dispatchEvent(new Event('orbit:balance-changed'));
-      location.hash='task/'+task.id;
-    }catch(error){
-      if(signal.aborted)return;
-      problem.append(error.message+' ',/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
-        error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
-    }finally{busy=false;consent.checked=false;update();}
-  });
-  update();
-  if(checkExtension){
-    void refreshExtension();
-    window.addEventListener('focus',()=>{if(!checking && !busy)void refreshExtension();},{signal});
-  }
-  return el('div',{class:'outreach-home outreach-page action-home'},el('header',{class:'native-task-intro'},
-    el('orbit-native-orb',{size:110,state:'idle','aria-hidden':'true'}),el('h1',{},'Action Mode'),
-    el('p',{},'Give Orbit a goal and choose what it can do.')),form);
+      verifyReviewedTask(task,body);
+      return task;
+    },
+    resetConsent(){consent.checked=false;}
+  };
 }
 
 export const hasReview=task=>task.kind==='web_goal' && task.status==='paused_user' && task.pendingBrowserAction?.status==='pending';
@@ -164,6 +132,30 @@ export function actionReview(task,decide){
   return panel;
 }
 
+const reasonText={
+  email_not_verified:'No verified email address was found.',no_verified_address:'No verified email address was found.',
+  employer_domain_mismatch:'The email found does not belong to their current employer.',
+  prior_contact_or_exclusion:'Skipped: you have contacted this person before or excluded them.',
+  recipient_excluded:'Skipped: this person is on your exclusion list.',duplicate_recipient:'Skipped: already in this task.',
+  invalid_recipient_evidence:'Skipped: Orbit could not confirm who this person is.',
+  email_target_reached:'Skipped: the task already reached its email count.',
+  email_receipt_missing:'Gmail did not confirm this email yet.',
+  email_operation_in_progress:'Still working on this email.',recipient_operation_in_progress:'Still working on this email.',
+  missing_consent:'Missing consent.'
+};
+function friendlyReason(reason,fallback=''){
+  const code=String(reason||'').trim();
+  if(!code)return '';
+  const key=code.toLowerCase().replace(/[\s-]+/g,'_');
+  if(Object.hasOwn(reasonText,key))return reasonText[key];
+  if(fallback)return fallback;
+  const words=code.replace(/[_-]+/g,' ').toLowerCase();
+  return words.charAt(0).toUpperCase()+words.slice(1)+'.';
+}
+const stepLabels={pending:'Not started',in_progress:'In progress',running:'In progress',done:'Done',completed:'Done',
+  failed:'Failed',skipped:'Skipped',blocked:'Blocked',cancelled:'Stopped'};
+const activeStates=['queued','running','paused_browser','paused_user','paused_attention'];
+
 export function actionResults(task,path,signal){
   const email=task.goalContract?.emailDelivery, state=task.agentState || {};
   const receipts=Array.isArray(state.emailOutcomes)?state.emailOutcomes:[];
@@ -171,24 +163,49 @@ export function actionResults(task,path,signal){
     el('h2',{},email?'Email results':'Agent progress'));
   if(email){
     const confirmed=confirmedGoalEmailCount(receipts,email.mode);
+    const connection=draftConnection(task);
+    const active=activeStates.includes(task.status);
     panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+' / '+email.targetCount+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
+    // A finished task short of its count says why and what to do next.
+    if(!active && confirmed<email.targetCount){
+      const counts={};
+      for(const r of receipts)if(r?.status && !['draft_saved','sent'].includes(r.status))counts[r.status]=(counts[r.status]||0)+1;
+      const plural=(n,one,many)=>n+(n===1?' person '+one:' people '+many);
+      const parts=[[counts.not_found,'had no verified email','had no verified email'],
+        [(counts.blocked||0)+(counts.withheld||0),'was skipped','were skipped'],
+        [(counts.uncertain||0)+(counts.failed||0),'needs a check in Gmail','need a check in Gmail'],
+        [counts.review_required,'needs your review','need your review']]
+        .filter(([n])=>n>0).map(([n,one,many])=>plural(n,one,many));
+      const why=task.status==='stopped'?'You stopped this task.':task.status==='failed'?'The task stopped because of an error.':
+        'Orbit could not find enough people it could verify.';
+      panel.append(el('p',{class:'action-summary'},why+(parts.length?' '+parts.join(', ')+'.':'')+
+        ' You can start a new task with a broader goal to reach more people.'));
+    }
     const people=Array.isArray(task.people)?task.people:[];
+    const filter=peopleFilter({signal,key:path}),items=[];
+    filter.mount(panel);
     for(const person of people){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
       const result=matches.at(-1);
       const verified=confirmedGoalEmailCount(matches,email.mode)>0;
-      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):
+      const issue=emailIssue(result?.reason) || (connection && (!result || result.status==='uncertain') &&
+        ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status]);
+      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
         ({not_found:'Email not found',review_required:'Review needed',blocked:'Blocked',
-          uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld'})[result?.status] || 'No confirmed delivery';
+          uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld',
+          draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
+          sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
+          (active?(result?'Working on it':'Not started yet'):'Not reached');
       const item=el('article',{},el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{},status),!verified && result?.reason?muted(String(result.reason).replaceAll('_',' ')):null);
+        el('strong',{},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));
       }catch{}
       for(const a of item.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer';}
-      if(person.profileUrl){
+      // Only offer the email when one may have been written for this person.
+      if(person.profileUrl && (verified || ['uncertain','review_required','failed'].includes(result?.status))){
         const body=el('div',{});
         const view=el('details',{},el('summary',{},'View email'),body);
         let loading=false;
@@ -206,12 +223,21 @@ export function actionResults(task,path,signal){
         view.addEventListener('toggle',()=>{if(view.open && !body.childElementCount)void load();});
         item.append(view);
       }
+      const label=verified?(email.mode==='send'?'Email sent':'Gmail drafts'):
+        ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
+      items.push({node:item,person,tags:[label]});
       panel.append(item);
     }
+    filter.update(items);
     if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':'No confirmed recipients yet.'));
+    // Browser plans and model summaries are instructions, never email receipts.
+    return panel;
   }
-  if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>el('li',{},step.title+' · '+step.status))));
+  if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>{
+    const label=step.status==='in_progress' && !activeStates.includes(task.status)?'Not finished':stepLabels[step.status] || friendlyReason(step.status).replace(/\.$/,'');
+    return el('li',{},step.title+' · '+label);
+  })));
   if(state.history?.length)panel.append(el('h3',{},'Recent activity'),...state.history.slice(-10).map(item=>muted(item.summary)));
-  if(!email && !state.plan?.length && !state.history?.length)panel.append(muted('No activity reported yet.'));
+  if(!state.plan?.length && !state.history?.length)panel.append(muted('No activity reported yet.'));
   return panel;
 }

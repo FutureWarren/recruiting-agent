@@ -12,6 +12,7 @@ export function resumeEditor(ctx, { application = false } = {}) {
   const file = input('', { type: 'file', accept: '.pdf,.doc,.docx', 'aria-describedby': 'resume-writing-help' });
   const help = el('p', { id: 'resume-writing-help', class: 'muted' }, application
     ? 'Orbit can attach the resume on file to an employer form you authorize.'
+    : ctx.config.desktopOutreachEnabled===true?'Review “Attach my current résumé” in email preferences before starting outreach.'
     : 'For personalized drafts, choose a PDF with selectable text or a DOCX with typed text. Orbit keeps image-only scans and older DOC files on file and writes from your profile. Orbit can attach it on an authorized employer form. Web outreach drafts use it for writing, with no email attachment.');
   async function load() {
     const { resume } = await api('/api/profile/resume', { signal: ctx.signal });

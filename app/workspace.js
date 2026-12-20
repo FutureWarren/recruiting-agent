@@ -1,4 +1,3 @@
-import { actionEditor } from './action-mode.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
@@ -342,7 +341,7 @@ async function route() {
   routeState.removeAttribute('href');
   routeState.textContent='';
   let watchingTasks=false;
-  const productLinks=root.querySelectorAll('.product-nav a');
+  const productLinks=root.querySelectorAll('.product-nav a[data-product]');
   const markProduct=(selected,insideTask=false)=>{
     for(const a of productLinks){
       const tool=a.dataset.product;
@@ -353,7 +352,7 @@ async function route() {
     }
   };
   markProduct(introProduct || setupProduct || product);
-  for(const a of root.querySelectorAll('.workspace-nav a,.account-menu nav a,.rail-bottom a')) {
+  for(const a of root.querySelectorAll('.workspace-nav a:not([data-product]),.account-menu nav a,.rail-bottom a')) {
     if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   announce('');
@@ -397,8 +396,15 @@ async function route() {
       content=await jobSearchPage(ctx);
     }
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
-    else if(name==='outreach' && id==='action')content=actionEditor(ctx);
-    else if(product==='outreach' || name==='onboarding')content=await outreachPage(ctx);
+    else if(product==='outreach' || name==='onboarding'){
+      // Old bookmarks enter the same composer. Never restore sending from a URL.
+      const legacy=name==='outreach' && id==='action';
+      if(legacy){
+        const url=new URL(location.href);url.hash='outreach';
+        history.replaceState({outreachDraftFor:ctx.owner},'',url);
+      }
+      content=await outreachPage(ctx,{initialAction:legacy || history.state?.outreachDraftFor===ctx.owner});
+    }
     else if(name==='task' && validTaskId(id)){
       const verified=state.returnTask?.id===id?state.returnTask:null;
       state.returnTask=null;
@@ -442,7 +448,7 @@ async function route() {
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     main.replaceChildren(content);
-    watchActiveTasks(signal,routeState,content.matches('.outreach-home')?content:null);
+    watchActiveTasks(signal,routeState);
     watchingTasks=true;
     // A post-install URL can reopen in a second tab after setup was deferred
     // elsewhere. Keep explicit Getting started navigation available.
@@ -489,7 +495,7 @@ async function route() {
     const guidePage=featureGuidePage(name,product,section);
     if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
       const nav=root.querySelector('.workspace-nav');
-      if(nav)nav.prepend(featureGuide(ctx,guidePage,{autoOpen:false}));
+      if(nav)nav.before(featureGuide(ctx,guidePage,{autoOpen:false}));
     }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
@@ -502,13 +508,13 @@ async function route() {
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     if(!modal?.dialog.open)main.focus({preventScroll:true});
     window.scrollTo(0,0);
-    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals'})[id]:name==='settings' && id==='gmail'?'#mailbox':null;
+    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals',outreach:'#profile-outreach'})[id]:name==='settings' && (id==='gmail' || section==='gmail' && validTaskId(id))?'#mailbox':null;
     if(jump)main.querySelector(jump)?.scrollIntoView({block:'start'});
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
     main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
-    if(!watchingTasks)watchActiveTasks(signal,routeState,null);
+    if(!watchingTasks)watchActiveTasks(signal,routeState);
   }
 }
 async function boot(providerSignIn=false) {
@@ -584,7 +590,11 @@ async function boot(providerSignIn=false) {
 document.querySelector('.skip').addEventListener('click',event=>{
   event.preventDefault(); document.getElementById('content')?.focus();
 });
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',event=>{
+  // Back can arrive before the previous navigation's hashchange. Only the
+  // current route may consume a pending review or another one-time handoff.
+  if(!event.newURL || event.newURL===location.href)void route();
+});
 window.addEventListener('orbit:signed-out',signedOut);
 observeBrowserSession(()=>{setSession('');signedOut();});
 window.addEventListener('orbit:profile-updated',async()=>{

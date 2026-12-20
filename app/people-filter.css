@@ -1,0 +1,27 @@
+.native-people .people-filter {
+  display:grid;
+  gap:9px;
+  min-width:0;
+  margin:0 0 12px;
+}
+.native-people .people-filter[hidden],.people-filter [hidden]{display:none!important}
+.native-people .people-filter input[type=search] {
+  min-width:0;width:100%;box-sizing:border-box;
+  background:var(--surface);color:var(--ink);
+  border:1px solid var(--border-strong,var(--border));border-radius:10px;
+  padding:9px 11px;font:inherit;font-size:13px;line-height:1.4;
+}
+.people-filter input::placeholder{color:var(--ink-3);opacity:1}
+.people-filter-options,.people-filter-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.people-filter button {
+  border:1px solid var(--border);border-radius:999px;background:var(--surface);
+  min-height:30px;padding:5px 10px;color:var(--ink-2);font:inherit;font-size:12px;line-height:1.3;font-weight:500;
+}
+.people-filter button:hover{color:var(--ink);background:var(--surface-2)}
+.people-filter button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.people-filter-summary{justify-content:space-between;color:var(--ink-2);font-size:12px;line-height:1.4}
+.people-filter-summary button{padding:0;border:0;border-radius:4px;text-decoration:underline;text-underline-offset:3px;min-height:25px}
+@media(pointer:coarse){
+  .people-filter button{min-height:36px}
+  .native-people .people-filter input[type=search]{font-size:16px}
+}

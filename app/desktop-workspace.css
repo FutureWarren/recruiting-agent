@@ -1,0 +1,276 @@
+/* The four tools stay together. Background activity belongs to the shell. */
+#workspace .orbit-rail .active-task-nav:not([hidden]) {
+  align-self:flex-start;background:transparent;color:var(--ink-2);font-size:12px;
+  line-height:1.5;gap:7px;margin:6px 0 0;
+}
+.orbit-rail .active-task-nav::before {
+  content:'';width:6px;height:6px;background:var(--ink-3);border-radius:50%;flex:none;
+}
+#workspace .outreach-page .native-task-intro h1 {
+  font-size:29px;font-weight:640;letter-spacing:-.055em;line-height:1.18;
+}
+.outreach-page .native-task-part textarea {resize:none;field-sizing:content;max-height:284px}
+.outreach-page .document-toolbar .document-options {display:contents;font-size:12.5px}
+.outreach-page .task-documents #outreach-cost {margin:3px 0 0;color:var(--ink-2);font-size:12px;line-height:1.55}
+.outreach-page .saved-picks summary {list-style:none;font-weight:450}
+.outreach-page .saved-picks summary::after {
+  content:'';display:inline-block;margin:0 2px 3px 9px;width:5px;height:5px;
+  border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);
+}
+.outreach-page .saved-picks[open] summary::after {transform:rotate(225deg);margin-bottom:0}
+.outreach-page .saved-picks[open] {order:4;max-height:224px;overflow:auto}
+.outreach-page .saved-picks[open] button {padding:9px 0}
+.outreach-page .native-task-part .composer-heading{align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.outreach-page .native-task-part .composer-heading>label{margin:0}
+.outreach-page .native-task-part .task-inline-error:empty{display:none}
+.outreach-outcomes{display:flex;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px}
+.outreach-outcomes[hidden],.native-task-editor .check[hidden]{display:none}
+.outreach-page .review-mode .outreach-outcomes label{
+  display:flex;position:relative;flex:1 0 auto;margin:0;min-width:0;cursor:pointer;
+  font-size:12px;font-weight:500;line-height:1.35;color:var(--ink-2)
+}
+#workspace .outreach-outcomes input[type=radio]{
+  position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer
+}
+.outreach-outcomes label span{
+  text-align:center;width:100%;padding:7px 12px;border-radius:7px;transition:background .16s,color .16s;pointer-events:none
+}
+.outreach-outcomes input:checked+span{color:var(--ink);background:var(--surface);box-shadow:0 1px 3px #15152525,0 0 0 1px #1112220a;font-weight:610}
+.outreach-outcomes input:focus-visible+span{outline:2px solid var(--accent-ink);outline-offset:1px}
+.outreach-outcomes label:hover span{color:var(--ink)}
+.outreach-outcomes input:disabled+span{opacity:.65}
+.document-options small:empty,.goal-extension:empty{display:none}
+.document-options small,.outreach-page .document-options a{font-size:11.5px;color:var(--ink-3);margin-left:auto}
+@media(max-width:630px){
+  .outreach-outcomes{width:100%}
+  .outreach-page .review-mode .outreach-outcomes label{font-size:clamp(11px,3vw,12px)}
+  .outreach-outcomes label span{padding:9px 4px}
+  .document-options small{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){.outreach-outcomes label span{transition:none}}
+.outreach-page .saved-picks button {width:100%;overflow-wrap:anywhere}
+.outreach-page .native-task-settings .search-terms>a {
+  margin-inline-start:8px;font-size:12px;color:var(--ink-2);text-underline-offset:3px;
+}
+.outreach-page .composer-foot .apply-setup-links {display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+#workspace .outreach-page .composer-foot .apply-setup-links a {font-weight:500;color:var(--ink-2);text-decoration-color:var(--border-strong)}
+.outreach-page .native-recent {max-width:540px;margin:30px auto 0}
+.outreach-page .native-recent header {min-height:40px;margin:0}
+.outreach-page .native-recent header h2 {font-size:12.5px;font-weight:560;margin:0}
+.outreach-page .native-recent header a {font-size:11px;color:var(--ink-3);text-decoration:none;white-space:nowrap}
+.outreach-page .native-recent header a:hover {text-decoration:underline}
+.outreach-page .native-recent .muted {font-size:12.5px}
+#workspace .recent-work-row {
+  display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:13px;align-items:center;
+  padding:12px 6px 12px 0;min-height:61px;text-decoration:none;color:var(--ink-2);border-top:1px solid var(--border);
+}
+.recent-work-row:last-child {border-bottom:1px solid var(--border)}
+.recent-work-row :is(strong,small) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent-work-row strong {font-size:12.5px;line-height:1.5;font-weight:500;color:var(--ink)}
+.recent-work-row small {font-size:11px;line-height:1.5;margin-top:2px;color:var(--ink-3)}
+.recent-work-row:hover strong {color:var(--accent-ink)}
+.recent-work-icon {
+  display:grid;place-items:center;border:1px solid var(--border);border-radius:9px;
+  width:32px;height:32px;color:var(--ink-3);background:color-mix(in srgb,var(--surface) 26%,transparent);
+}
+.recent-work-icon::before {
+  content:'';display:block;width:10px;height:13px;border:1px solid;border-radius:2px;
+  background:linear-gradient(currentColor,currentColor) 50% 42%/5px 1px no-repeat,
+    linear-gradient(currentColor,currentColor) 50% 65%/5px 1px no-repeat;
+}
+.recent-work-icon[data-icon=paused]::before {width:7px;height:10px;border:solid;border-width:0 2px;border-radius:0;background:none}
+.recent-work-icon[data-icon=working]::before {width:12px;height:12px;border:2px solid;border-radius:50%;border-top-color:transparent;background:none}
+@media(max-width:880px) {
+  #workspace .orbit-rail .product-nav {width:100%;justify-content:center;gap:clamp(2px,1.1vw,9px)}
+  #workspace .orbit-rail .active-task-nav:not([hidden]) {margin:0;padding:3px 0;font-size:11px}
+}
+@media(max-width:680px) {
+  #workspace .orbit-rail .product-nav {justify-content:space-between;gap:0}
+  #workspace .orbit-rail .product-nav a {padding:8px clamp(3px,1vw,7px);font-size:clamp(11px,3.3vw,13px);min-height:40px}
+  #workspace .outreach-page .native-task-intro h1 {font-size:27px}
+  .outreach-page .native-recent {margin-top:20px}
+  .outreach-page .native-task-intro orbit-native-orb {zoom:.6}
+  .outreach-page .native-examples>span {display:none}
+}
+@media(min-width:881px) {
+  #workspace .orbit-rail .active-task-nav:not([hidden]) {margin-top:auto}
+  #workspace .orbit-rail .active-task-nav:not([hidden])+.rail-bottom {margin-top:0;padding-top:0}
+}
+@media(max-width:500px) {
+  .outreach-page .task-documents .document-toolbar {column-gap:12px}
+  .outreach-page .task-documents :is(.document-help,#outreach-cost) {font-size:11.5px}
+}
+.orbit-shell .body:has(.outreach-history),.outreach-task.saved-work[data-product=outreach] {
+  background:linear-gradient(170deg,var(--surface),var(--surface-2) 85%);min-height:100dvh;
+}
+.outreach-history .history-top {align-items:baseline;flex-wrap:wrap}
+.outreach-history .history-top .page-title p {color:var(--ink-2);font-size:15px;margin:11px 0 0}
+.outreach-history .history-top a {font-size:13px;color:var(--ink-2)}
+.outreach-history .task-row strong {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.outreach-task.saved-work[data-product=outreach] {display:flex;flex-direction:column;align-items:stretch}
+.outreach-task.saved-work[data-product=outreach] > .native-run-main {
+  position:static;align-self:center;width:min(100%,1110px);
+  padding:26px var(--run-pad) 18px;
+}
+.outreach-task.saved-work > .task-option-toolbar {align-self:stretch}
+.saved-work .task-progress {
+  max-width:none;margin:17px 0 0;text-align:left;border:1px solid var(--border);border-radius:17px;
+  background:var(--surface);padding:clamp(17px,2.2vw,28px);box-shadow:0 12px 36px -14px #10102014;
+}
+.saved-work .task-progress h1 {font-size:23px;margin:5px 0 0;letter-spacing:-.04em}
+.saved-work-meta {color:var(--ink-3);font-size:12px}
+.saved-work .task-progress p {margin:10px 0;max-width:none}
+.saved-work .task-progress .native-run-goal {white-space:pre-wrap;font-size:14px;line-height:1.65;color:var(--ink-2)}
+.saved-work .run-goal {margin:16px 0}
+.saved-work .run-goal summary {margin:0;padding:0}
+.saved-work .run-counts {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;max-width:none;margin:16px 0 0}
+.saved-work .run-counts :is(.run-figure,.run-figure small) {font-size:16px;letter-spacing:-.02em}
+.saved-work .run-counts .run-facts {margin:0}
+.saved-work .run-counts progress {order:1;margin:4px 0 0}
+.outreach-task.saved-work[data-product=outreach] > .native-people {
+  width:min(100%,1110px);align-self:center;min-height:0;box-shadow:none;background:transparent;
+  border:0;padding:8px var(--run-pad) 25px;
+}
+.saved-work .native-people .result-person {border:1px solid var(--border);border-radius:12px;margin:8px 0;padding:12px}
+.saved-work .action-results > article {padding:16px;border:1px solid var(--border);border-radius:12px;margin-top:10px}
+
+/* Desktop MissionReview. Goal, task permissions and optional plan share
+   one sheet. Actions stay in the page flow, even with the keyboard open. */
+#workspace .outreach-home [hidden]{display:none}
+/* MissionReview / material.css. Reserve space for the bar outside the
+   scrolling column so that it cannot cover the last line or control. */
+#workspace .orbit-shell:has(.review-screen){height:100dvh;align-items:stretch}
+#workspace .orbit-shell .body:has(.review-screen){display:flex;flex-direction:column;min-height:0;height:100%}
+#workspace .orbit-shell .body #content:has(>.review-screen){max-width:none;padding:0;flex:1;min-height:0}
+#workspace .outreach-home.review-screen{height:100%;max-width:none;display:flex;flex-direction:column;--sheet-pad:29px;text-align:left}
+#workspace .review-col{width:100%;max-width:800px;margin-inline:auto;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:36px 28px 48px;scroll-padding-block:24px}
+.review-screen .review-head{margin:0 4px 28px}
+.review-title{display:flex;align-items:center;gap:8px;min-width:0}
+#workspace .review-screen .review-title :is(h1,input){font-size:34px;font-weight:600;line-height:1.2;letter-spacing:-1.1px;outline:none;margin:0;overflow-wrap:anywhere}
+#workspace .review-screen .review-title input{width:100%;padding:0 3px;min-width:0;border:1px solid var(--accent)}
+.review-head p{font-size:14px;line-height:1.65;margin:7px 0 0;color:var(--ink-2)}
+#workspace .review-screen .native-task-editor{
+  border:1px solid color-mix(in srgb,var(--surface) 80%,transparent);border-radius:22px;padding:0 var(--sheet-pad);text-align:left;
+  background:linear-gradient(155deg,var(--surface) 18%,color-mix(in srgb,var(--surface) 55%,var(--surface-2)));
+  box-shadow:0 12px 34px -12px #17172920,0 1px 3px #17172906;overflow:hidden
+}
+.review-screen .review-goal{padding:25px 0 0}
+.review-screen .review-mode{padding:50px 0 25px}
+.review-section-head{margin-bottom:15px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px;font-size:14px;font-weight:550}
+.review-section-head small,.review-section-head .edit-goal{font:inherit;font-size:12px;font-weight:400;color:var(--ink-3)}
+#workspace .review-section-head .edit-goal,.review-title button{border:0;background:none;display:inline-flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.review-pencil{width:13px;height:13px;background:currentColor!important;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='m3 21 1-5L17 3a2.82 2.82 0 0 1 4 4L8 20z'/%3E%3C/svg%3E")}
+.review-title button{width:26px;height:26px;mask-size:16px;flex:none;opacity:0}
+.review-title:hover button,.review-title button:focus-visible{opacity:1}
+.review-section-head .edit-goal:hover{text-decoration:underline}
+.review-screen .review-mission{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:19px;line-height:1.7;letter-spacing:-.3px;color:var(--ink)}
+#workspace .review-edit textarea{box-sizing:border-box;width:100%;min-height:140px;font:inherit;line-height:1.6;padding:12px;resize:vertical}
+.review-edit-actions{display:flex;justify-content:flex-end;gap:12px;margin:12px 0}
+#workspace .review-edit-actions button{font-size:13px;min-height:36px;padding:7px 14px}
+.review-options{margin:0 calc(-1 * var(--sheet-pad));border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
+.review-options summary{font-size:13px;font-weight:550;color:var(--ink-2);display:flex;align-items:center;gap:8px;cursor:pointer;padding:0 var(--sheet-pad);height:53px;list-style:none}
+.review-options summary::before{content:'›';font-size:16px}
+.review-options[open] summary::before{transform:rotate(90deg)}
+.review-options-panel{border:0;padding:0 var(--sheet-pad) 16px;margin:0;min-width:0}
+.review-options-panel nav,.review-options-panel .tos{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;font-size:12px}
+.review-options-panel .tos-invite{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);padding:12px;display:flex;justify-content:space-between;gap:8px;text-align:left;border-radius:9px}
+.review-options-panel .tos-editor{width:100%}
+#workspace .review-options-panel :is(select,textarea,input:not([type=checkbox],[type=file])){min-width:0;width:100%;font-size:14px;line-height:1.5;padding:8px 10px}
+#workspace .review-screen .task-documents{padding:10px 0;border:0;background:transparent}
+#workspace .review-screen .task-documents .document-help{display:none}
+#workspace .review-mode .review-result{font-size:13px;color:var(--ink);line-height:1.6;margin:0}
+.review-result>span:first-child{color:var(--ink-3)}
+#workspace .review-mode .outreach-outcomes{border:1px solid var(--border);gap:4px;padding:4px;flex-wrap:nowrap}
+#workspace .review-mode .outreach-outcomes label{font-size:14px;flex:1 1 0;color:var(--ink)}
+#workspace .review-mode .outreach-outcomes label span{min-height:42px;display:grid;place-items:center;border-radius:6px;border:1px solid transparent}
+#workspace .review-mode .outreach-outcomes input:checked+span{border-color:color-mix(in srgb,var(--accent) 62%,var(--surface));background:color-mix(in srgb,var(--accent) 16%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 17%,transparent);font-weight:600}
+#workspace .review-screen .native-task-assurance{margin:14px 0 24px;font-size:13px;color:var(--ink-2);line-height:1.6;text-align:left}
+.review-mode .delivery-settings{min-width:0;border:0;padding:0;margin:0}
+.review-count-row:not([hidden]),.review-count-custom:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--ink-2)}
+.review-count-label{margin-right:auto}
+#workspace .review-count-row :is(.review-count-select,input){width:145px;max-width:100%;height:36px;min-height:0;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background-color:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0001;font:inherit;font-size:13px;opacity:1}
+#workspace .review-count-row input{width:74px;background:var(--surface-2)}
+.review-count-custom small{font-size:12px}
+#workspace .review-count-row .review-count-select{appearance:none;padding-right:30px;background-repeat:no-repeat;background-position:right 12px center;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='10' viewBox='0 0 12 10'%3E%3Cpath d='m3 4 3 3 3-3' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+@media (forced-colors:active){#workspace .review-count-row .review-count-select{appearance:auto}}
+.task-limits:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;padding:16px 0 0;margin:32px 0 0;border-top:1px solid var(--border);font-size:12px;line-height:1.75;color:var(--ink-3)}
+.task-limits .goal-cost{flex:1 1 210px}
+#workspace .review-screen :is(p.goal-cost,.goal-extension){margin:16px 0 0;font-size:12.5px;line-height:1.6;color:var(--ink-2)}
+#workspace .review-screen .check{display:flex;align-items:start;gap:10px;font-size:14px;line-height:1.5;margin:16px 0 0}
+#workspace .review-screen .check input{flex:none;width:16px;height:16px;min-height:0;margin:2px 0}
+#workspace .review-screen .native-task-settings{padding:18px 0 22px;border-top:1px solid var(--border)}
+#workspace .review-screen .native-task-settings .search-terms summary{font-size:13px;color:var(--ink-2);font-weight:500;gap:5px}
+#workspace .review-screen .native-task-settings .search-terms summary::before{display:block;border:0;border-left:7px solid;border-block:5px solid transparent;transform:none;width:0;height:0;margin:0}
+#workspace .review-screen .native-task-settings .search-terms[open] summary::before{transform:rotate(90deg)}
+#workspace .review-screen .search-terms summary small{display:none}
+.review-screen .review-chips{margin:7px 0 18px;list-style:none;padding:0}
+.review-chips li{display:grid;grid-template-columns:110px 1fr;gap:15px;font-size:14px;line-height:1.5;padding:9px 0;overflow-wrap:anywhere}
+.review-chips li>span{font-size:13px;font-weight:500;color:var(--ink-3)}
+#workspace .review-screen .browser-choice{margin:0 0 20px}
+#workspace .review-screen .review-bar{padding:17px 28px;background:color-mix(in srgb,var(--surface) 35%,var(--surface-2));box-shadow:0 -8px 25px #00000005}
+#workspace .review-screen .native-task-actions{max-width:736px;margin:auto;padding:0;background:none;border:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#workspace .review-screen .review-bar .native-task-actions button:is(.primary,.secondary){font-size:13px;padding:7px 18px;min-height:36px;min-width:148px;border-radius:9px;line-height:1.4;width:auto}
+#workspace .review-screen .review-bar .native-task-actions button.secondary{min-width:0;font-weight:500;background:none;border:0;color:var(--ink-2)}
+#workspace .review-screen :is(.task-inline-error,.task-pending-note):not(:empty){padding:12px 0;background:none;overflow-wrap:anywhere}
+@media(max-width:880px){
+  #workspace .orbit-shell:has(.review-screen){display:flex;flex-direction:column}
+  #workspace .orbit-shell:has(.review-screen) .orbit-rail{flex:none}
+  #workspace .orbit-shell .body:has(.review-screen){flex:1;height:auto}
+}
+@media(max-width:630px){
+  #workspace .outreach-home.review-screen{--sheet-pad:16px}
+  #workspace .review-col{padding:20px 12px 32px}
+  #workspace .review-screen .native-task-editor{border-radius:16px}
+  .review-screen .review-head{margin:0 4px 18px}
+  #workspace .review-screen .review-title :is(h1,input){font-size:26px}
+  .review-screen .review-goal{padding:18px 0 0}
+  .review-screen .review-mode{padding:24px 0 18px}
+  .review-screen .review-mission{font-size:16px;line-height:1.5}
+  .review-options{margin-top:8px}
+  #workspace .review-mode .outreach-outcomes label{font-size:12px}
+  #workspace .review-screen .review-bar{padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+  #workspace .review-screen .native-task-actions{flex-direction:row;flex-wrap:wrap}
+  #workspace .review-screen .review-bar .native-task-actions button:is(.primary,.secondary){min-width:0;width:auto;padding:10px}
+  #workspace .review-screen .review-bar .native-task-actions button.secondary{padding-inline:0}
+  .review-chips li{grid-template-columns:90px 1fr;gap:8px}
+  .review-count-custom{margin-left:auto}
+  .task-limits:not([hidden]){margin-top:20px;gap:4px 12px}
+}
+
+/* Task and profile editors share the email fields and attachment state. */
+#workspace .review-title button{opacity:.65}
+#workspace .review-title button:hover,#workspace .review-title button:focus-visible{opacity:1}
+#workspace .review-options>summary{height:auto;min-height:53px;padding-block:10px;flex-wrap:wrap}
+.review-options .review-template-note{color:var(--ink-3);font-weight:400;overflow-wrap:anywhere}
+.review-options .review-template-note:empty,.tos-message:empty{display:none}
+#workspace .review-options-panel .outreach-settings{padding:8px 0 12px}
+#workspace .profile-page .outreach-settings{padding:18px}
+#workspace .outreach-settings .tos{margin:0;border:0;padding:0;display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr);font-size:13px;color:var(--ink)}
+.tos-head,.tos-compose-foot,.tos-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tos-preview-text{flex:1 1 180px;overflow-wrap:anywhere;line-height:1.5}
+.tos-resume-note,.tos-state,.tos-count,.tos-editor p,.tos-message{font-size:12.5px;color:var(--ink-2);line-height:1.55;margin:0;overflow-wrap:anywhere}
+.tos-resume-note{margin:-6px 0 0 26px}
+.tos-message:not(:empty){margin-bottom:12px}
+#workspace .outreach-settings .check{display:flex;gap:10px;align-items:center;font-size:14px;margin:0}
+#workspace .outreach-settings .check input{width:16px;height:16px;flex:none;margin:0}
+#workspace .outreach-settings .tos-invite{display:flex;justify-content:space-between;gap:10px;text-align:left;border-radius:9px;background:var(--surface);border:1px solid var(--border);color:var(--ink);font:inherit;padding:14px;cursor:pointer}
+#workspace .outreach-settings .tos-invite:hover{border-color:var(--accent)}
+#workspace .outreach-settings .tos-editor .field{display:grid;gap:6px;margin-block:12px;min-width:0}
+#workspace .outreach-settings .tos-editor :is(input,textarea){min-width:0;width:100%;font-size:14px;line-height:1.5;padding:10px}
+#workspace .outreach-settings .tos-editor textarea{min-height:140px;resize:vertical}
+#workspace .outreach-settings :is(.secondary,.primary){font-size:12.5px;min-height:34px;padding:7px 10px}
+#workspace .review-screen .task-documents>.document-help{display:block}
+#workspace .outreach-task .run-name{font-size:16px;font-weight:550;overflow-wrap:anywhere;color:var(--ink-2)}
+#workspace .outreach-task .task-search-brief dd{white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .goal-budget{margin:12px auto 0;font-size:12.5px;line-height:1.55;color:var(--ink-2)}
+#workspace .goal-cost-warning{padding:9px 12px;border-radius:10px;color:var(--ink);background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 24%,transparent)}
+#workspace .task-progress .goal-budget{max-width:440px;text-wrap:pretty}
+@media (max-height:870px){
+  #workspace .task-progress:has(.goal-budget:not([hidden])){margin-block:clamp(8px,10dvh - 62px,24px) 12px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) orbit-native-orb{margin-bottom:6px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .run-counts{margin-block:12px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .run-facts{margin-top:9px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .actions{margin-top:14px}
+}

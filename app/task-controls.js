@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { el, link, action, announce, muted } from './ui.js';
+import { el, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
 import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText, submitted } from './task-status.js';
 
@@ -32,37 +32,22 @@ function checkBackgroundTasks(nav,tasks){
   if(changed || current.size<previous.size)window.dispatchEvent(new Event('orbit:balance-changed'));
 }
 
-export function watchActiveTasks(signal,nav,host) {
-  const section=el('section',{class:'active-task-strip','aria-label':'Running tasks',hidden:true});
-  if(host){
-    const editor=host.querySelector('.native-examples,.native-task-editor');
-    if(editor)editor.before(section);
-    else host.prepend(section);
-  }
+export function watchActiveTasks(signal,nav) {
   let timer,inFlight=false,again=false,lastSignature,activeCount=0,lastTasks=[],lastPage;
   function show(tasks,stale){
     activeCount=tasks.length;
-    const signature=JSON.stringify([stale,tasks.map(t=>[t.id,t.goal,t.status,t.kind,statusText(t),progressText(t)])]);
+    const summary=activeSummary(tasks);
+    const signature=JSON.stringify([stale,summary,tasks[0]?.id]);
     if(signature===lastSignature)return;
     lastSignature=signature;
     nav.hidden=!tasks.length;
     if(tasks.length){
-      nav.textContent=stale?'Check task status':activeSummary(tasks);
+      nav.textContent=stale?'Check task status':summary;
       nav.href=taskLink(tasks[0]);
       nav.title=stale?'Status unavailable. Open your most recent active task.':'Open the most recent active task on the first page of history';
     }else{
       nav.removeAttribute('href');nav.removeAttribute('title');nav.textContent='';
     }
-    section.hidden=!tasks.length;
-    if(!host)return;
-    const focused=document.activeElement?.closest('.active-task-strip a')?.getAttribute('href');
-    section.replaceChildren(el('h2',{},stale?'Last known activity':'In progress'),
-      ...tasks.slice(0,3).map(task=>el('a',{class:'active-task-row',href:taskLink(task)},
-        el('strong',{class:'active-task-goal',title:task.goal || 'Untitled task'},task.goal || 'Untitled task'),
-        el('span',{class:'task-status','data-state':task.status},task.status==='running'?'Working':statusText(task)),
-        el('span',{class:'active-task-progress'},progressText(task)))),
-      ...(tasks.length?[link('View all in Task history','#history','active-task-history')]:[]));
-    if(focused)[...section.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
   }
   async function refresh(){
     clearTimeout(timer);
@@ -110,7 +95,7 @@ export function watchActiveTasks(signal,nav,host) {
 // profile metadata and draft bodies are intentionally excluded at every depth.
 const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome','phase','mode']);
 const safeDates=new Set(['createdAt','updatedAt','startedAt','completedAt','stoppedAt','timestamp','at','observedAt','confirmedAt','finishedAt']);
-const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
+const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','researchProgress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
 function reportProjection(value){
   if(Array.isArray(value))return value.map(reportProjection).filter(item=>item!==undefined);
   if(!value || typeof value!=='object')return undefined;
@@ -122,7 +107,7 @@ function reportProjection(value){
       safe[key]=item;
     }else if(safeDates.has(key) && typeof item==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(item)){
       safe[key]=item;
-    }else if(/^(?:limit|target|total|found|processed|remaining|used|approved|confirmed|matched|count|[a-zA-Z]+Count|[a-zA-Z]+Limit)$/.test(key) && typeof item==='number' && Number.isFinite(item)){
+    }else if(/^(?:limit|target|total|found|processed|page|examined|remaining|used|approved|confirmed|matched|count|[a-zA-Z]+Count|[a-zA-Z]+Limit)$/.test(key) && typeof item==='number' && Number.isFinite(item)){
       safe[key]=item;
     }else if(['allowed','enabled','authorized','limited','matched','qualified'].includes(key) && typeof item==='boolean'){
       safe[key]=item;
@@ -157,21 +142,38 @@ function textValue(value){
   if(value===undefined || value===null || value==='')return null;
   return typeof value==='object'?JSON.stringify(value,null,2):String(value);
 }
+// As in Desktop's technical trace, only product labels are displayed and
+// consecutive repeats collapse. Observations/plans are not recipient events.
+function emailTimeline(history){
+  const labels={not_found:'No verified address',review_required:'Recipient review requested',
+    uncertain:'Confirmation needed',failed:'Email step failed',withheld:'Email withheld',blocked:'Step blocked',
+    pending_review:'Browser action awaiting review',rejected:'Browser action rejected',stale:'Browser authorization changed'};
+  const rows=[];
+  for(const event of Array.isArray(history)?history.slice().reverse():[]){
+    if(!Object.hasOwn(labels,event?.status))continue;
+    const label=labels[event.status],last=rows.at(-1);
+    if(last?.label===label){last.count++;continue;}
+    if(rows.length===12)break;
+    const time=Date.parse(event.observedAt);
+    rows.push({label,count:1,time:Number.isFinite(time)?new Date(time).toLocaleTimeString():''});
+  }
+  return rows.map(({label,count,time})=>(time?time+' · ':'')+label+(count>1?' (×'+count+')':''));
+}
 function consoleContent(task,payload){
   const apply=task.kind==='web_application';
-  const permissions=textValue(task.permissions ?? payload?.permissions) ||
+  const email=task.kind==='web_goal' && task.goalContract?.emailDelivery;
+  const permissions=email?(email.mode==='send'?'Send emails from Gmail.':'Save Gmail drafts. Nothing is sent.'):
+    textValue(task.permissions ?? payload?.permissions) ||
     (task.kind==='web_job_search'?'Orbit reads available employer job postings.':
-      task.kind==='web_goal'?(task.goalContract?.emailDelivery?
-        'Orbit selects recipients. Delivery requires a verified Gmail receipt for the selected mode.':
-        'Check the selected tab and your permissions in Chrome.'):
+      task.kind==='web_goal'?'Check the selected tab and your permissions in Chrome.':
       apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
       'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
+  const limits=email?email.targetCount:textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.budget);
   const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
-  const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
+  const result=email?progressText(task):textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
   const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
-  const timeline=Array.isArray(events)?events.map(event=>{
+  const timeline=email?emailTimeline(task.agentState?.history):Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
     return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
@@ -181,7 +183,7 @@ function consoleContent(task,payload){
   }
   return [
     el('h2',{},'Agent console'),
-    ...([task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
+    ...(email?[muted(statusText(task))]:[task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
     el('h3',{},'Permissions'),el('p',{},permissions),
     el('h3',{},'Limits'),el('p',{},limits ?? 'No limit reported by this task.'),
     el('h3',{},'Latest result'),el('p',{},result || (apply?'No result reported yet.':progressText(task))),
@@ -239,7 +241,6 @@ export function taskControls(ctx,id,render){
   const stopButton=el('button',{type:'button',class:'secondary task-stop-button',hidden:true,onclick:()=>confirmStop(stopButton)},'Stop');
   const newTask=()=>{
     if(task?.kind==='web_job_search' && ctx.config.capabilities?.job_search?.status==='Integrated')location.hash='#job-search';
-    else if(task?.kind==='web_goal' && (ctx.config.goalAgentEnabled || ctx.config.outreachDraftsEnabled) && ctx.config.goalEmailEnabled)location.hash='outreach/action';
     else location.hash=['web_application','web_job_search'].includes(task?.kind)?'#auto-apply':'#outreach';
   };
   menu.append(details,consoleItem,exportItem,endItem,item('New task',newTask),item('Settings',()=>{location.hash='#settings/'+encodeURIComponent(id);}));
