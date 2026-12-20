@@ -120,10 +120,10 @@ export function researchSummary(ctx){
     el('div',{class:'task-limits'},el('span',{},'Up to ',el('strong',{},'1'),' verified match'),credits,note));
   return {element,render(prepare){
     result.replaceChildren(el('span',{},'Result:'),prepare?' Draft for review':' Research results');
-    const remaining=(ctx.liveAccount || ctx.account)?.credits?.remaining;
-    credits.hidden=!Number.isFinite(remaining) || ctx.balanceUnavailable?.();
-    if(!credits.hidden)credits.replaceChildren(el('strong',{},remaining.toLocaleString()),' credits available');
+    const remaining=ctx.account?.credits?.remaining;
+    if(!Number.isFinite(remaining) || ctx.balanceUnavailable?.())credits.replaceChildren(link('Check credit balance','#billing'));
+    else credits.replaceChildren(el('strong',{},remaining.toLocaleString()),' credits available');
     note.textContent=prepare?'3 credits per new email address · 5 per confirmed Gmail draft':
-      'Web checks up to 10 profiles for one match. Nothing is drafted or sent.';
+      'Web checks up to 10 profiles for one match.';
   }};
 }

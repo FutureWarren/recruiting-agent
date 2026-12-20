@@ -233,7 +233,7 @@ test('An Action tab is distinct from a LinkedIn search grant, including at Resum
     document.getElementById('root').append(browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
   },{releaseId,id});
   const resume=page.getByRole('button',{name:'Continue this task'});
-  const missing=page.getByText('Action Mode needs a browser tab',{exact:true});
+  const missing=page.getByText('Outreach needs a browser tab',{exact:true});
   await missing.waitFor();
   assert.equal(await resume.isVisible(),false);
   assert.equal(await page.getByRole('link',{name:/Open LinkedIn/i}).count(),0);
@@ -280,7 +280,7 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   upgraded=true;grant=false;
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.getByRole('button',{name:'Refresh connection'}).click();
-  await page.getByText('Action Mode needs a browser tab',{exact:true}).waitFor();
+  await page.getByText('Outreach needs a browser tab',{exact:true}).waitFor();
   assert.equal(await start.isDisabled(),false);
   assert.equal(await resume.isVisible(),false);
   assert.equal(await page.locator('#outreach-goal').inputValue(),'Save three drafts');

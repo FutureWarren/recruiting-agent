@@ -590,7 +590,11 @@ async function boot(providerSignIn=false) {
 document.querySelector('.skip').addEventListener('click',event=>{
   event.preventDefault(); document.getElementById('content')?.focus();
 });
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',event=>{
+  // Back can arrive before the previous navigation's hashchange. Only the
+  // current route may consume a pending review or another one-time handoff.
+  if(!event.newURL || event.newURL===location.href)void route();
+});
 window.addEventListener('orbit:signed-out',signedOut);
 observeBrowserSession(()=>{setSession('');signedOut();});
 window.addEventListener('orbit:profile-updated',async()=>{

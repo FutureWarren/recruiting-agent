@@ -216,7 +216,12 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     }
     assurance.textContent=current?.assurance || (willPrepare()?'Review one verified match before saving a Gmail draft. Nothing is sent.':'Finds and checks people on LinkedIn. Nothing is drafted or sent.');
     if(background)background.hidden=Boolean(goal.value.trim());
-    settings.hidden=usingGoal;
+    settings.hidden=usingGoal && (outcome==='research' || !plan?.qualificationCriteria?.length);
+    if(config.plannerEnabled){
+      for(const node of queryDetails.children){
+        if(node!==planPreview && node.tagName!=='SUMMARY')node.hidden=usingGoal;
+      }
+    }
     keywords.disabled=usingGoal || !reviewing;
     if(delivery){delivery.element.hidden=!usingGoal;delivery.element.disabled=!usingGoal;}
     form.setAttribute('aria-busy',String(submitting || suggesting));
@@ -239,7 +244,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     prompt.hidden=reviewing;goal.disabled=reviewing;goal.readOnly=reviewing || locked;
     keywords.readOnly=locked || editing || suggesting;
     if(suggest)suggest.disabled=locked || suggesting || editing || tooLong();
-    keywordNotice.hidden=!keywords.value.trim() && !needsPlan || Boolean(plan);
+    keywordNotice.hidden=usingGoal || !keywords.value.trim() && !needsPlan || Boolean(plan);
     keywordNotice.textContent=keywordNotice.hidden?'':needsPlan?'Review your search terms. Suggest terms again or edit the keywords for a manual search.':
       'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Suggest terms from goal” to check for matches.':'Review each profile on LinkedIn.');
     planPreview.replaceChildren(...(plan?.qualificationCriteria.length?taskCriteria(plan.qualificationCriteria):
@@ -280,7 +285,10 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       queryDetails.open=true;
       problem.textContent=error.message;
     }finally{
-      if(version===revision && !signal.aborted){suggesting=false;renderForm();}
+      if(version===revision && !signal.aborted){
+        suggesting=false;renderForm();
+        if(problem.textContent)problem.scrollIntoView({block:'nearest'});
+      }
     }
   }
   const suggest=config.plannerEnabled?action('Suggest terms from goal',suggestSearch,true):null;
@@ -441,6 +449,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(signal.aborted || !reviewedGoal || reviewedGoal!==goal.value.trim() || editing || submitting ||
       submit.disabled || (queue && !preflight.contains(createAnyway)) || !form.reportValidity())return;
     const value=reviewedGoal;
+    const showFeedback=()=>{
+      if(signal.aborted)return;
+      const node=problem.textContent?problem:preflight;
+      if(node.textContent)node.scrollIntoView({block:'nearest'});
+    };
     problem.replaceChildren();preflight.replaceChildren();
     submitting=true;renderForm();
     if(isDelivery()){
@@ -454,7 +467,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
         if(signal.aborted)return;
         problem.append(error.message+' ',/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
           error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
-      }finally{delivery.resetConsent();submitting=false;renderForm();}
+      }finally{delivery.resetConsent();submitting=false;renderForm();showFeedback();}
       return;
     }
     try {
@@ -515,7 +528,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       else if(!profile?.name && willPrepare())problem.append(link('Add your name','#profile'));
       else if(readEditor(key)?.requestId)problem.append(link('Check task history','#history'));
     }
-    finally {submitting=false;renderForm();}
+    finally {submitting=false;renderForm();showFeedback();}
   }
   const examples=[
     ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.','NYU investment banking'],
@@ -538,7 +551,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     el('p',{class:'native-task-assurance'},'You’ll review your task before Orbit starts.'),
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')));
-  showPrompt();files.recheck();
+  showPrompt();
   for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,()=>{
     if(reviewedGoal && !isDelivery())research.render(willPrepare());
   },{signal});
@@ -546,6 +559,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     sessionStorage.removeItem(editorKey+'.returnReview');
     if(sameGoal && initialGoal.trim())showReview();
   }
+  files.recheck();
   if((reusedGoal || handoff) && rememberEditor()){
     sessionStorage.removeItem(reuseKey);
     if(handoff)window.OrbitNetworkingBridge.clear();
@@ -580,7 +594,7 @@ export async function historyView(ctx) {
   const search=input('',{type:'search',placeholder:'Search loaded tasks', 'aria-label':'Search loaded tasks'});
   const filter=el('select',{'aria-label':'Filter tasks'},
     ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Outreach and people'],
-      ['action','Action Mode'],['apply','Auto Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
+      ['apply','Auto Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
   const status=el('div',{class:'history-status',role:'status'},'Loading tasks…');
   const controls=el('div',{class:'history-controls'},search,filter);
   const previousFilters=historyFilters.get(ctx.profile);
@@ -600,8 +614,7 @@ export async function historyView(ctx) {
         case 'paused':return task.status?.startsWith('paused_');
         case 'attention':return needsAttention(task);
         case 'completed':return task.status==='completed' && !preparingOutreach(task) && !needsAttention(task);
-        case 'outreach':return !task.kind || task.kind==='web_people_search';
-        case 'action':return task.kind==='web_goal';
+        case 'outreach':return !task.kind || task.kind==='web_people_search' || task.kind==='web_goal';
         case 'apply':return task.kind==='web_application';
         case 'jobs':return task.kind==='web_job_search';
         case 'failed':return task.status==='failed' || task.outreachPreparation?.status==='failed';
@@ -1118,7 +1131,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       browserStatus.textContent=apply?'Chrome connected. Select this employer form in the extension, then check the authorized form here.':
         current.kind==='web_goal'?(data.goalBrowserReady===true && data.authorizedTabs?.browser>0 && data.agentReady!==false
           ?'A browser tab is authorized for this account. Check the selected tab before resuming.'
-          :'This account has no confirmed Action Mode tab. In Chrome, open the Orbit extension and choose “Authorize this page for goal tasks”. A LinkedIn search grant alone is insufficient.'):
+          :'This account has no authorized Outreach tab. In Chrome, open the Orbit extension and choose “Authorize this page for goal tasks”. A LinkedIn search grant alone is insufficient.'):
         data.agentReady===false?'Chrome is connected to your account. The browser agent isn’t ready yet. Check the connection before resuming.':
         data.browserReady===true && data.authorizedTabs?.linkedin>0?'LinkedIn authorized for this account. Choose Resume to continue.':
         'Chrome is connected to your account. Open Orbit on your signed-in LinkedIn tab and choose “Use this LinkedIn tab”.';

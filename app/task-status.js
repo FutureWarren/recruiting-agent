@@ -9,7 +9,7 @@ export function personCount(task) {
 export function productName(task) {
   if(task.kind==='web_application')return 'Auto Apply';
   if(task.kind==='web_job_search')return 'Job search';
-  if(task.kind==='web_goal')return 'Action Mode';
+  if(task.kind==='web_goal')return 'Outreach';
   return task.outreachPreparation?'Outreach':'People search';
 }
 
@@ -71,7 +71,7 @@ export function progressText(task) {
     return 'Auto Apply';
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
-  if(task.kind==='web_goal')return 'Action Mode';
+  if(task.kind==='web_goal')return 'Outreach';
   const count=personCount(task);
   return count===null?'':count+' '+(count===1?'person':'people')+' found';
 }

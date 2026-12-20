@@ -157,6 +157,25 @@ test('An 80% profile can continue to review without updating the profile or star
   assert.deepEqual(writes,[]);
 });
 
+for(const immediate of [true,false])test('Back from the profile restores review without launching it '+(immediate?'immediately':'after profile loads'),async t=>{
+  const {open,writes}=await workspace(t,{},({path,reply})=>{
+    if(path==='/api/workspace/application-profile')return reply({accountId:'journey',profile:{school:'NYU',graduationYear:'2027'}});
+    if(path==='/api/profile/resume')return reply({resume:{filename:'resume.pdf'}});
+  });
+  const page=await open('outreach');
+  const goal='Find former classmates in Boston';
+  await prompt(page).fill(goal);
+  await button(page,'Review task').click();
+  await button(page,'Complete my profile').click();
+  await page.waitForURL('**/#profile');
+  if(!immediate)await page.getByText('About you',{exact:true}).waitFor();
+  await page.goBack();
+  await reviewHeading(page).waitFor();
+  await reviewedGoal(page,goal);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  assert.deepEqual(writes,[]);
+});
+
 test('The composer only opens review. Keyboard shortcuts, edits, changing outcomes and leaving review never start tasks',async t=>{
   const planner='/api/workspace/plan';
   const {open,writes}=await workspace(t,{...flags,plannerEnabled:true,outreachPreparationEnabled:true},

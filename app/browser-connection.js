@@ -104,7 +104,7 @@ export async function outreachConnection(ctx,goalTask=false) {
     state.waiting?'Chrome is reconnecting. Keep Chrome open and check again.':
     !state.online?'Connect this Chrome profile to your Orbit account.':
     device.agentReady===false?'Chrome is connected, but the browser agent is unavailable. Check again later.':
-    goalTask?(state.ready?'Action Mode tab authorized. Check the selected tab before resuming.':
+    goalTask?(state.ready?'Browser tab authorized. Check the selected tab before resuming.':
       'In Orbit for Chrome, choose “Authorize this page for goal tasks”. LinkedIn search access alone is insufficient.'):
     state.ready?'LinkedIn authorized for this account. Keep that tab open.':
     device.authorizedTabs?.linkedin>0?'Check the selected LinkedIn tab for a sign-in or verification prompt. Then check again here.':
@@ -357,9 +357,9 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       message='Outreach extension update required';
       help='Your task is saved. Reload Orbit before resuming.';
     } else if(goalTask && online){
-      message=embeddedSetup?(ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Authorize your LinkedIn tab'):ready?'Action Mode tab authorized':authorized?'Waiting for the browser agent':'Action Mode needs a browser tab';
+      message=embeddedSetup?(ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Authorize your LinkedIn tab'):ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Outreach needs a browser tab';
       help=embeddedSetup?(ready?'Keep the authorized LinkedIn tab open.':'After authorizing LinkedIn, choose Check again.'):authorized?'Keep the selected tab open and check the task before resuming.':
-        'Check for Action Mode tab access in this Chrome profile. If the extension only offers LinkedIn search or application tabs, contact support for a compatible version.';
+        'Check for Outreach tab access in this Chrome profile. If the extension only offers LinkedIn search or application tabs, contact support for a compatible version.';
     } else if(authorized) {
       message=ready?'Ready · LinkedIn tab authorized':'LinkedIn tab authorized';
       help=(!accountVerified?'This account has an authorized LinkedIn tab. It may be in another Chrome profile. ':'')+
@@ -434,7 +434,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     });
     return checking;
   }
-  if(scoped && !compact)section.append(muted(goalTask?'This task needs the browser tab you authorize for Action Mode. Return here after checking the extension.':apply
+  if(scoped && !compact)section.append(muted(goalTask?'This task needs the browser tab you authorize for Outreach. Return here after checking the extension.':apply
     ? 'Orbit uses Chrome to prepare the employer form you select. Your application stays open here while you connect.'
     : 'Orbit uses the LinkedIn tab you select to verify people for this search. Your search stays open here while you connect.'));
   if(compact){

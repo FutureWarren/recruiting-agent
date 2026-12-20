@@ -224,7 +224,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const permissions=el('details',{class:'gmail-permissions',open:true},permissionsSummary,field('Mailbox to connect',mailbox),
     el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'),
     canAuthorizeSend?el('label',{class:'check'},sendPermission,ctx.config.goalEmailSendEnabled
-      ?'Allow sending for approved emails, follow-ups and explicitly authorized Action Mode tasks'
+      ?'Allow sending for approved emails, follow-ups and Outreach tasks you explicitly authorize'
       :'Send only emails and follow-ups I separately approve'):null);
   const gmail=el('section',{class:'service-section',id:'mailbox'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
   const connectionFeedback=el('p',{role:'status',class:'connection-feedback'});
@@ -264,7 +264,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     gmailHint.textContent=connected
       ?(data.compose_authorized?'Your approved drafts will appear in Gmail.':'To create drafts in this mailbox, select “Create drafts I approve” and connect Gmail again.')
       :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':ctx.config.goalEmailEnabled
-        ?'Choose the mailbox and permissions below. Action Mode tasks can save drafts for the recipients Orbit selects.'
+        ?'Choose the mailbox and permissions below. Outreach can save drafts for the recipients Orbit selects.'
         :'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
     if(connected && data.read_authorized)gmailActions.append(action('Check for replies',async()=>{
       await api('/api/tracker/gmail/sync',{method:'POST',body:{}});

@@ -224,7 +224,6 @@ export function taskControls(ctx,id,render){
   const stopButton=el('button',{type:'button',class:'secondary task-stop-button',hidden:true,onclick:()=>confirmStop(stopButton)},'Stop');
   const newTask=()=>{
     if(task?.kind==='web_job_search' && ctx.config.capabilities?.job_search?.status==='Integrated')location.hash='#job-search';
-    else if(task?.kind==='web_goal' && (ctx.config.goalAgentEnabled || ctx.config.outreachDraftsEnabled) && ctx.config.goalEmailEnabled)location.hash='outreach/action';
     else location.hash=['web_application','web_job_search'].includes(task?.kind)?'#auto-apply':'#outreach';
   };
   menu.append(details,consoleItem,exportItem,endItem,item('New task',newTask),item('Settings',()=>{location.hash='#settings/'+encodeURIComponent(id);}));
