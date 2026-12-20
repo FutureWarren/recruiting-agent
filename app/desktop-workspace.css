@@ -24,7 +24,7 @@
 .outreach-page .native-task-part .composer-heading>label{margin:0}
 .outreach-page .native-task-part .task-inline-error:empty{display:none}
 .outreach-outcomes{display:flex;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px}
-.outreach-outcomes[hidden],.recipient-limit[hidden],.native-task-editor .check[hidden]{display:none}
+.outreach-outcomes[hidden],.native-task-editor .check[hidden]{display:none}
 .outreach-page .review-mode .outreach-outcomes label{
   display:flex;position:relative;flex:1 0 auto;margin:0;min-width:0;cursor:pointer;
   font-size:12px;font-weight:500;line-height:1.35;color:var(--ink-2)
@@ -41,18 +41,11 @@
 .outreach-outcomes input:disabled+span{opacity:.65}
 .document-options small:empty,.goal-extension:empty{display:none}
 .document-options small,.outreach-page .document-options a{font-size:11.5px;color:var(--ink-3);margin-left:auto}
-#workspace .recipient-limit{align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);margin:0 0 0 auto}
-#workspace .recipient-limit:not([hidden]){display:flex}
-#workspace .recipient-limit input{min-height:32px;width:64px;padding:4px 7px;border:1px solid var(--border-strong);border-radius:7px;font:inherit;font-size:14px;color:var(--ink);background:var(--surface)}
-.task-documents .goal-extension,.task-documents .goal-cost{font-size:12px;line-height:1.55;margin:4px 0 0;color:var(--ink-2)}
-.action-editor .task-documents .check{margin:11px 0 6px;line-height:1.55;font-size:13px}
-.action-editor .task-documents .check input{flex:none;width:16px;height:16px;align-self:start;margin:2px 0}
 @media(max-width:630px){
   .outreach-outcomes{width:100%}
   .outreach-page .review-mode .outreach-outcomes label{font-size:clamp(11px,3vw,12px)}
   .outreach-outcomes label span{padding:9px 4px}
-  .outreach-page .review-mode .outreach-outcomes:has(label:nth-child(4)) label{flex-basis:calc(50% - 2px)}
-  #workspace .recipient-limit,.document-options small{margin-left:0}
+  .document-options small{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){.outreach-outcomes label span{transition:none}}
 .outreach-page .saved-picks button {width:100%;overflow-wrap:anywhere}
@@ -146,50 +139,98 @@
 /* Desktop MissionReview. Goal, task permissions and optional plan share
    one sheet. Actions stay in the page flow, even with the keyboard open. */
 #workspace .outreach-home [hidden]{display:none}
-#workspace .outreach-home.review-screen{max-width:744px;padding-top:18px}
+/* MissionReview / material.css. Reserve space for the bar outside the
+   scrolling column so that it cannot cover the last line or control. */
+#workspace .orbit-shell:has(.review-screen){height:100dvh;align-items:stretch}
+#workspace .orbit-shell .body:has(.review-screen){display:flex;flex-direction:column;min-height:0;height:100%}
+#workspace .orbit-shell .body #content:has(>.review-screen){max-width:none;padding:0;flex:1;min-height:0}
+#workspace .outreach-home.review-screen{height:100%;max-width:none;display:flex;flex-direction:column;--sheet-pad:29px;text-align:left}
+#workspace .review-col{width:100%;max-width:800px;margin-inline:auto;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:36px 28px 48px;scroll-padding-block:24px}
 .review-screen .review-head{margin:0 4px 28px}
-#workspace .review-screen .review-head h1{font-size:34px;font-weight:650;line-height:1.2;letter-spacing:-1.1px;outline:none;margin:0}
+.review-title{display:flex;align-items:center;gap:8px;min-width:0}
+#workspace .review-screen .review-title :is(h1,input){font-size:34px;font-weight:600;line-height:1.2;letter-spacing:-1.1px;outline:none;margin:0;overflow-wrap:anywhere}
+#workspace .review-screen .review-title input{width:100%;padding:0 3px;min-width:0;border:1px solid var(--accent)}
 .review-head p{font-size:14px;line-height:1.65;margin:7px 0 0;color:var(--ink-2)}
-#workspace .review-screen .native-task-editor{border-radius:22px;padding:0 29px;text-align:left;border-color:var(--border);box-shadow:0 12px 34px -12px #17172920,0 1px 3px #17172906}
-.review-screen :is(.review-goal,.review-mode){padding:25px 0}
-.review-screen .review-mode{border-block-start:1px solid var(--border)}
+#workspace .review-screen .native-task-editor{
+  border:1px solid color-mix(in srgb,var(--surface) 80%,transparent);border-radius:22px;padding:0 var(--sheet-pad);text-align:left;
+  background:linear-gradient(155deg,var(--surface) 18%,color-mix(in srgb,var(--surface) 55%,var(--surface-2)));
+  box-shadow:0 12px 34px -12px #17172920,0 1px 3px #17172906;overflow:hidden
+}
+.review-screen .review-goal{padding:25px 0 0}
+.review-screen .review-mode{padding:50px 0 25px}
 .review-section-head{margin-bottom:15px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px;font-size:14px;font-weight:550}
-.review-section-head small,.review-section-head .edit-goal{font:inherit;font-size:12.5px;font-weight:450;color:var(--ink-2)}
-.review-section-head .edit-goal{border:0;background:none;padding:4px;color:var(--accent-ink);cursor:pointer}
+.review-section-head small,.review-section-head .edit-goal{font:inherit;font-size:12px;font-weight:400;color:var(--ink-3)}
+#workspace .review-section-head .edit-goal,.review-title button{border:0;background:none;display:inline-flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.review-pencil{width:13px;height:13px;background:currentColor!important;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='m3 21 1-5L17 3a2.82 2.82 0 0 1 4 4L8 20z'/%3E%3C/svg%3E")}
+.review-title button{width:26px;height:26px;mask-size:16px;flex:none;opacity:0}
+.review-title:hover button,.review-title button:focus-visible{opacity:1}
 .review-section-head .edit-goal:hover{text-decoration:underline}
 .review-screen .review-mission{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:19px;line-height:1.7;letter-spacing:-.3px;color:var(--ink)}
 #workspace .review-edit textarea{box-sizing:border-box;width:100%;min-height:140px;font:inherit;line-height:1.6;padding:12px;resize:vertical}
-.review-edit-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:12px}
+.review-edit-actions{display:flex;justify-content:flex-end;gap:12px;margin:12px 0}
 #workspace .review-edit-actions button{font-size:13px;min-height:36px;padding:7px 14px}
-#workspace .review-mode .outreach-outcomes{border:1px solid var(--border);gap:4px;padding:4px}
-#workspace .review-mode .outreach-outcomes label{font-size:13px;flex:1 0 auto}
-#workspace .review-mode .outreach-outcomes label span{min-height:34px;display:grid;place-items:center}
-#workspace .review-screen .native-task-assurance{margin:14px 0 0;font-size:14px;color:var(--ink-2);line-height:1.6}
-#workspace .review-screen .task-documents{padding:0 0 18px;border:0;margin-top:-10px}
+.review-options{margin:0 calc(-1 * var(--sheet-pad));border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
+.review-options summary{font-size:13px;font-weight:550;color:var(--ink-2);display:flex;align-items:center;gap:8px;cursor:pointer;padding:0 var(--sheet-pad);height:53px;list-style:none}
+.review-options summary::before{content:'›';font-size:16px}
+.review-options[open] summary::before{transform:rotate(90deg)}
+.review-options-panel{border:0;padding:0 var(--sheet-pad) 16px;margin:0;min-width:0}
+.review-options-panel nav,.review-options-panel .tos{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;font-size:12px}
+.review-options-panel .tos-invite{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);padding:12px;display:flex;justify-content:space-between;gap:8px;text-align:left;border-radius:9px}
+.review-options-panel .tos-editor{width:100%}
+#workspace .review-options-panel :is(select,textarea,input:not([type=checkbox],[type=file])){min-width:0;width:100%;font-size:14px;line-height:1.5;padding:8px 10px}
+#workspace .review-screen .task-documents{padding:10px 0;border:0;background:transparent}
 #workspace .review-screen .task-documents .document-help{display:none}
-#workspace .review-screen .native-task-settings{padding:18px 0;border-top:1px solid var(--border)}
-.review-mode .delivery-settings{min-width:0;border:0;padding:0;margin:16px 0 0}
-#workspace .delivery-settings .recipient-limit{margin:0;font-size:13px;justify-content:space-between;color:var(--ink)}
-#workspace .delivery-settings .recipient-limit input{width:74px;text-align:center}
-#workspace .review-screen :is(.goal-cost,.goal-extension,#outreach-cost:not(:empty)){margin:12px 0 0;font-size:12.5px;line-height:1.6;color:var(--ink-2)}
-#workspace .review-screen #outreach-cost:empty{display:none}
-#workspace .review-screen #outreach-cost:not(:empty){margin:0 0 12px}
-#workspace .review-screen .delivery-settings .check{align-items:start;gap:10px;font-size:14px;line-height:1.5;margin:16px 0 0}
-#workspace .delivery-settings .check input{flex:none;width:16px;height:16px;min-height:0;margin:2px 0}
-#workspace .review-screen .native-task-actions{padding:18px 4px;background:none;border:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
-#workspace .review-screen .native-task-actions .secondary{font-size:14px;background:none;border:0}
-#workspace .review-screen .task-inline-error:not(:empty){padding:12px 0}
-#workspace .review-screen .task-pending-note:not(:empty){padding:12px 0;background:none;overflow-wrap:anywhere}
-@media(max-width:620px){
-  #workspace .outreach-home.review-screen{padding-top:10px}
-  #workspace .review-screen .native-task-editor{border-radius:16px;padding:0 16px}
-  .review-screen .review-head{margin:0 0 18px}
-  #workspace .review-screen .review-head h1{font-size:27px}
-  .review-screen :is(.review-goal,.review-mode){padding:18px 0}
+#workspace .review-mode .review-result{font-size:13px;color:var(--ink);line-height:1.6;margin:0}
+.review-result>span:first-child{color:var(--ink-3)}
+#workspace .review-mode .outreach-outcomes{border:1px solid var(--border);gap:4px;padding:4px;flex-wrap:nowrap}
+#workspace .review-mode .outreach-outcomes label{font-size:14px;flex:1 1 0;color:var(--ink)}
+#workspace .review-mode .outreach-outcomes label span{min-height:42px;display:grid;place-items:center;border-radius:6px;border:1px solid transparent}
+#workspace .review-mode .outreach-outcomes input:checked+span{border-color:color-mix(in srgb,var(--accent) 62%,var(--surface));background:color-mix(in srgb,var(--accent) 16%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 17%,transparent);font-weight:600}
+#workspace .review-screen .native-task-assurance{margin:14px 0 24px;font-size:13px;color:var(--ink-2);line-height:1.6;text-align:left}
+.review-mode .delivery-settings{min-width:0;border:0;padding:0;margin:0}
+.review-count-row:not([hidden]),.review-count-custom:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--ink-2)}
+.review-count-label{margin-right:auto}
+#workspace .review-count-row :is(.review-count-select,input){width:145px;max-width:100%;height:36px;min-height:0;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background-color:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0001;font:inherit;font-size:13px;opacity:1}
+#workspace .review-count-row input{width:74px;background:var(--surface-2)}
+.review-count-custom small{font-size:12px}
+.task-limits:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;padding:16px 0 0;margin:32px 0 0;border-top:1px solid var(--border);font-size:12px;line-height:1.75;color:var(--ink-3)}
+.task-limits .goal-cost{flex:1 1 210px}
+#workspace .review-screen :is(p.goal-cost,.goal-extension){margin:16px 0 0;font-size:12.5px;line-height:1.6;color:var(--ink-2)}
+#workspace .review-screen .check{display:flex;align-items:start;gap:10px;font-size:14px;line-height:1.5;margin:16px 0 0}
+#workspace .review-screen .check input{flex:none;width:16px;height:16px;min-height:0;margin:2px 0}
+#workspace .review-screen .native-task-settings{padding:18px 0 22px;border-top:1px solid var(--border)}
+#workspace .review-screen .search-terms summary{list-style:revert;display:list-item;font-weight:500}
+#workspace .review-screen .search-terms summary::before,#workspace .review-screen .search-terms summary small{display:none}
+.review-screen .review-chips{margin:7px 0 18px;list-style:none;padding:0}
+.review-chips li{display:grid;grid-template-columns:110px 1fr;gap:15px;font-size:14px;line-height:1.5;padding:9px 0;overflow-wrap:anywhere}
+.review-chips li>span{font-size:13px;font-weight:500;color:var(--ink-3)}
+#workspace .review-screen .browser-choice{margin:0 0 20px}
+#workspace .review-screen .review-bar{padding:17px 28px;background:color-mix(in srgb,var(--surface) 35%,var(--surface-2));box-shadow:0 -8px 25px #00000005}
+#workspace .review-screen .native-task-actions{max-width:736px;margin:auto;padding:0;background:none;border:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#workspace .review-screen .native-task-actions button{font-size:13px;padding:8px 18px;min-height:36px;min-width:148px;border-radius:9px;line-height:1.4;width:auto}
+#workspace .review-screen .native-task-actions .secondary{min-width:0;font-weight:500;background:none;border:0;color:var(--ink-2)}
+#workspace .review-screen :is(.task-inline-error,.task-pending-note):not(:empty){padding:12px 0;background:none;overflow-wrap:anywhere}
+@media(max-width:880px){
+  #workspace .orbit-shell:has(.review-screen){display:flex;flex-direction:column}
+  #workspace .orbit-shell:has(.review-screen) .orbit-rail{flex:none}
+  #workspace .orbit-shell .body:has(.review-screen){flex:1;height:auto}
+}
+@media(max-width:630px){
+  #workspace .outreach-home.review-screen{--sheet-pad:16px}
+  #workspace .review-col{padding:20px 12px 32px}
+  #workspace .review-screen .native-task-editor{border-radius:16px}
+  .review-screen .review-head{margin:0 4px 18px}
+  #workspace .review-screen .review-title :is(h1,input){font-size:26px}
+  .review-screen .review-goal{padding:18px 0 0}
+  .review-screen .review-mode{padding:24px 0 18px}
   .review-screen .review-mission{font-size:16px;line-height:1.5}
+  .review-options{margin-top:8px}
   #workspace .review-mode .outreach-outcomes label{font-size:12px}
-  #workspace .review-mode .outreach-outcomes:has(label:nth-child(4)) label{flex:1 0 calc(50% - 3px)}
+  #workspace .review-screen .review-bar{padding:12px 16px max(12px,env(safe-area-inset-bottom))}
   #workspace .review-screen .native-task-actions{flex-direction:row;flex-wrap:wrap}
   #workspace .review-screen .native-task-actions button{min-width:0;width:auto;padding:10px}
-  #workspace .review-screen .native-task-actions .secondary{padding-inline:0;font-size:13px}
+  #workspace .review-screen .native-task-actions .secondary{padding-inline:0}
+  .review-chips li{grid-template-columns:90px 1fr;gap:8px}
+  .review-count-custom{margin-left:auto}
+  .task-limits:not([hidden]){margin-top:20px;gap:4px 12px}
 }

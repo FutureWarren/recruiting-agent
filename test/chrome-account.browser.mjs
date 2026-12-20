@@ -148,7 +148,7 @@ test('Outreach checks this Chrome profile and LinkedIn before creation, without 
   await page.getByRole('button',{name:'Review task',exact:true}).click();
   await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
   await page.getByLabel('Search terms',{exact:true}).fill('scientists');
-  const submit=page.getByRole('button',{name:'Start task',exact:true});
+  const submit=page.getByRole('button',{name:'Start research',exact:true});
   await submit.click();
   await page.getByText(/Chrome status is unavailable/).waitFor();
   assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
@@ -266,13 +266,13 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
     document.getElementById('root').append(await outreachPage(ctx,{initialAction:true}),browserConnection(ctx,{goalTask:true,taskId:id,taskStatus:'paused_browser'}));
   },{releaseId,id});
   const resume=page.getByRole('button',{name:'Continue this task'});
-  const start=page.getByRole('button',{name:'Start task',exact:true});
+  const start=page.getByRole('button',{name:'Start with drafts',exact:true});
   await page.locator('#outreach-goal').fill('Save three drafts');
-  assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients'}).count(),0);
+  assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients',exact:true}).count(),0);
   await page.getByRole('button',{name:'Review task',exact:true}).click();
   await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
-  assert.ok(await page.getByRole('radio',{name:'Gmail drafts',exact:true}).isChecked());
-  await page.getByLabel('Maximum recipients').fill('3');
+  assert.ok(await page.getByRole('radio',{name:'Draft',exact:true}).isChecked());
+  await page.getByLabel('Maximum recipients',{exact:true}).fill('3');
   await page.getByText('Outreach extension update required',{exact:true}).waitFor();
   await page.locator('form.action-editor').getByText(/chrome:\/\/extensions/).waitFor();
   assert.equal(await start.isDisabled(),true);

@@ -1,3 +1,5 @@
+import { offerProfileReminder } from './profile-reminder.js';
+import { reviewHeading, taskCriteria, taskPreferences, researchSummary, namedTask } from './task-review.js';
 import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, actionReview, actionResults, hasReview } from './action-mode.js';
@@ -9,7 +11,7 @@ import { validTaskId } from './task-return.js';
 import { submitted, statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
-import { deferFirstRun, readFirstRun, writeFirstRun } from './first-run.js';
+import { deferFirstRun, readFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
@@ -29,7 +31,7 @@ function taskDate(value,short=false){
 export function taskRow(task) {
   const date=taskDate(task.createdAt),progress=progressText(task);
   return el('a',{class:'row task-row feature-row',href:'#task/'+encodeURIComponent(task.id)},
-    el('div',{},el('strong',{},task.goal || 'Untitled task'),
+    el('div',{},el('strong',{},task.name || task.goal || 'Untitled task'),
       el('small',{},productName(task),progress && progress!==productName(task)?' · '+progress:null,date?' · ':null,date)),
     el('span',{class:'task-status','data-state':task.status},statusText(task)));
 }
@@ -70,7 +72,7 @@ export function recentActivity(ctx,{title,label,empty,matches,compact=false}) {
   observeTasks(ctx.signal,(page,stale,retry)=>{
     taskListNotice(status,stale,retry);
     if(!page)return;
-    tasks=page.tasks.filter(matches).slice(0,3);
+    tasks=page.tasks.filter(matches).slice(0,3).map(task=>namedTask(ctx.owner,task));
     const next=JSON.stringify(tasks.map(t=>[t.id,statusText(t),progressText(t),t.goal,t.name,t.createdAt]));
     if(next===signature)return;
     signature=next;
@@ -130,8 +132,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
   const keywords=input(sameGoal?.query || (!restored && !fromBookmark && initialGoal===savedApplication?.goal?savedApplication?.query:'') || '',{maxlength:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
-  const planPreview=el('p',{class:'muted',role:'status'});
-  const cost=el('p',{id:'outreach-cost','aria-live':'polite'});
+  const planPreview=el('ul',{class:'review-chips','aria-label':'Requested profile criteria'});
+  const research=researchSummary(ctx);
   const assurance=el('p',{class:'native-task-assurance'});
   const canPrepare=Boolean(config.outreachPreparationEnabled && (config.plannerEnabled || plan));
   const initialMode=sameGoal?.outcome || (sameGoal?.prepareOutreach?'draft':fromBookmark?'gmail':'people');
@@ -139,20 +141,26 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   let reviewedGoal=null,editing=false;
   const willPrepare=()=>outcome==='draft';
   const isDelivery=()=>Boolean(delivery && outcome!=='people' && !willPrepare());
-  const modes=[['people','Find people']];
-  if(canPrepare)modes.push(['draft','Review a match']);
-  if(delivery){
-    modes.push(['gmail','Gmail drafts']);
-    if(config.goalEmailSendEnabled===true)modes.push(['send','Send emails']);
-    if(config.goalAgentEnabled===true)modes.push(['research','Browser task']);
-  }
-  if(!modes.some(([value])=>value===outcome))outcome='people';
+  const modes=[['people','Research']];
+  if(delivery || canPrepare)modes.push([delivery?'gmail':'draft','Draft']);
+  if(delivery && config.goalEmailSendEnabled===true)modes.push(['send','Send']);
+  const browserAvailable=delivery && config.goalAgentEnabled===true;
+  if(!modes.some(([value])=>value===outcome) && !(willPrepare() && canPrepare) &&
+      !(browserAvailable && outcome==='research'))outcome='people';
+  const heading=reviewHeading(owner,sameGoal?.taskName,rememberEditor);
+  const preferences=taskPreferences({saved:sameGoal?.template,canPrepare,canDeliver:Boolean(delivery),
+    onDestination:choose,onChange(){
+      delivery?.resetConsent();preflight.replaceChildren();rememberEditor();renderForm();
+    }});
+  const deliveryGoal=()=>outcome==='gmail' || outcome==='send'?preferences.instructions(reviewedGoal):reviewedGoal;
   const outcomes=el('div',{class:'outreach-outcomes',role:'group','aria-label':'Task outcome',hidden:modes.length<2});
   const radios=modes.map(([value,label])=>{
     const radio=input(value,{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>choose(value)});
     outcomes.append(el('label',{},radio,el('span',{},label)));
     return radio;
   });
+  const browserChoice=browserAvailable?input('research',{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>choose('research')}):null;
+  if(browserChoice)radios.push(browserChoice);
   const tooLong=()=>goal.value.trim().length>500;
   const lengthNote=el('p',{class:'task-inline-error',role:'status'});
   const savedHint=el('small',{role:'status'});
@@ -162,8 +170,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const form=el('form',{class:'native-task-editor'},prompt);
   const settings=el('div',{class:'native-task-settings'});
   const queryDetails=config.plannerEnabled
-    ? el('details',{class:'search-terms'},el('summary',{},'Review details',queryHint),field('Search terms',keywords),
-        muted('Orbit uses these terms to search LinkedIn.'),planPreview)
+    ? el('details',{class:'search-terms'},el('summary',{},'View task details',queryHint),planPreview,field('Search terms',keywords),
+        muted('Orbit uses these terms to search LinkedIn.'))
     : el('div',{class:'search-terms'},field('Search terms',keywords),planPreview);
   const keywordNotice=el('p',{class:'muted',role:'status'});
   const submitLabel=document.createTextNode('');
@@ -189,64 +197,44 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     }
     renderForm();
   }});
-  const reminderKey='outreach-profile-reminder';
-  async function offerProfileReminder(){
-    const state=readFirstRun(ctx,reminderKey);
-    if(state.dismissed || !(state.firstDraft || activity.tasks.some(task=>task.confirmedDraftCount>0)))return true;
-    if(reminderOpen)return false;
-    reminderOpen=true;renderForm();
-    try{
-      const [account,resume]=await Promise.all([api('/api/workspace/application-profile',{signal}),api('/api/profile/resume',{signal})]);
-      if(signal.aborted)return false;
-      const p=account.profile || {};
-      const fields=[['Name',Boolean(p.firstName && p.lastName || profile.name)],['Contact',Boolean(p.email && p.phone)],['School and education',Boolean(p.school && p.degree)],['Recruiting direction',Boolean(profile.goal)],['Résumé',Boolean(resume.resume?.filename)],['LinkedIn',Boolean(p.linkedin)]];
-      const percent=Math.round(100*fields.filter(([,done])=>done).length/fields.length);
-      if(percent===100)return true;
-      const never=el('input',{type:'checkbox'});
-      const dialog=el('dialog',{class:'orbit-setup-modal','aria-label':'Complete your Outreach profile'});
-      return await new Promise(resolve=>{
-        let settled=false;
-        const finish=proceed=>{if(settled)return;settled=true;if(never.checked)writeFirstRun(ctx,reminderKey,{...readFirstRun(ctx,reminderKey),dismissed:true,firstDraft:true});dialog.close();dialog.remove();resolve(proceed);};
-        dialog.append(el('header',{class:'setup-modal-header'},el('h2',{},'Make Orbit more you'),muted('Your Outreach profile is '+percent+'% complete. Add details for better personalization, or keep going.')),el('ul',{},...fields.filter(([,done])=>!done).map(([label])=>el('li',{},label))),el('label',{class:'check'},never,'Don’t show this again'),el('div',{class:'setup-modal-footer'},el('button',{type:'button',class:'secondary',onclick:()=>finish(true)},'Continue with task'),el('button',{type:'button',class:'primary',onclick:()=>{rememberEditor();finish(false);location.hash='profile';}},'Complete my profile')));
-        dialog.addEventListener('cancel',event=>{event.preventDefault();finish(true);});
-        signal.addEventListener('abort',()=>finish(false),{once:true});
-        document.body.append(dialog);dialog.showModal();
-      });
-    }catch{return !signal.aborted;}
-    finally{reminderOpen=false;renderForm();}
-  }
   function renderForm(){
     const reviewing=reviewedGoal!==null;
     const usingGoal=isDelivery();
     const locked=submitting || reminderOpen || files.busy;
     const current=usingGoal?delivery.render(locked || editing):null;
     for(const radio of radios){
-      radio.checked=radio.value===outcome;
+      radio.checked=radio.value===outcome || (radio.value==='gmail' && willPrepare());
       radio.disabled=locked || editing || (radio.value==='draft' && !config.plannerEnabled && !plan);
     }
     form.classList.toggle('action-editor',reviewing && usingGoal);
-    const description=willPrepare()?'3 credits per new email address · 5 per confirmed Gmail draft':'';
-    if(cost.textContent!==description)cost.textContent=description;
-    assurance.textContent=current?.assurance || (willPrepare()?'Review one verified match before saving a Gmail draft. Nothing is sent.':'Find people on LinkedIn. No email lookup or drafting.');
+    if(reviewing){
+      heading.render(reviewedGoal,plan,locked || editing);
+      preferences.render(outcome,locked || editing);
+      research.element.hidden=usingGoal;
+      if(!usingGoal)research.render(willPrepare());
+      actionKind.textContent=outcome==='research'?'Browser task':'Email outreach';
+    }
+    assurance.textContent=current?.assurance || (willPrepare()?'Review one verified match before saving a Gmail draft. Nothing is sent.':'Finds and checks people on LinkedIn. Nothing is drafted or sent.');
     if(background)background.hidden=Boolean(goal.value.trim());
     settings.hidden=usingGoal;
     keywords.disabled=usingGoal || !reviewing;
     if(delivery){delivery.element.hidden=!usingGoal;delivery.element.disabled=!usingGoal;}
     form.setAttribute('aria-busy',String(submitting || suggesting));
-    submitLabel.textContent=submitting?'Starting task…':suggesting?'Reading…':current?.label || 'Start task';
+    submitLabel.textContent=submitting?'Starting task…':suggesting?'Reading…':current?.label || (willPrepare()?'Start with drafts':'Start research');
     queryHint.textContent=suggesting?'Checking…':needsPlan?'Review needed':plan?'Suggested':keywords.value.trim()?'Custom':'Automatic';
     files.setDisabled(submitting || reminderOpen || editing);
     for(const control of [useJob,...choices.querySelectorAll('button'),...picks.querySelectorAll('button')]){
       if(control)control.disabled=locked;
     }
-    lengthNote.textContent=!usingGoal && tooLong()?'Shorten your search to 500 characters or choose Gmail drafts for longer instructions.':'';
+    const instructionsTooLong=reviewing && usingGoal && deliveryGoal().length>8000;
+    lengthNote.textContent=instructionsTooLong?'Shorten the goal and email template to 8,000 characters combined.':!usingGoal && tooLong()?'Shorten your search to 500 characters or choose Gmail drafts for longer instructions.':'';
     saveGoal.disabled=locked || !goal.value.trim() || tooLong();
     saveGoal.title=tooLong()?'Quick picks can have up to 500 characters.':'';
     reviewButton.disabled=reviewing || locked || !goal.value.trim() || !files.ready;
     adjust.disabled=locked;
     edit.disabled=locked || editing;
     saveEdit.disabled=locked || !editArea.value.trim();
-    submit.disabled=!reviewing || reviewedGoal!==goal.value.trim() || editing || locked || suggesting || !files.ready ||
+    submit.disabled=!reviewing || reviewedGoal!==goal.value.trim() || editing || locked || suggesting || instructionsTooLong || !files.ready ||
       (usingGoal?current.disabled:tooLong() || !keywords.value.trim() || needsPlan);
     prompt.hidden=reviewing;goal.disabled=reviewing;goal.readOnly=reviewing || locked;
     keywords.readOnly=locked || editing || suggesting;
@@ -254,15 +242,14 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     keywordNotice.hidden=!keywords.value.trim() && !needsPlan || Boolean(plan);
     keywordNotice.textContent=keywordNotice.hidden?'':needsPlan?'Review your search terms. Suggest terms again or edit the keywords for a manual search.':
       'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Suggest terms from goal” to check for matches.':'Review each profile on LinkedIn.');
-    planPreview.textContent=plan?.qualificationCriteria.length
-      ? 'Requested profile criteria · '+plan.qualificationCriteria.map(item=>item.value).join(' · ')
-      : plan ? 'Add a role, employer, school or location to your goal to verify a match.' : '';
+    planPreview.replaceChildren(...(plan?.qualificationCriteria.length?taskCriteria(plan.qualificationCriteria):
+      plan?[el('li',{},'Add a role, employer, school or location to your goal to verify a match.')]:[]));
   }
   function rememberEditor(){
     try{
       // A switch or a browser restart must not discard an unacknowledged
       // receipt. Only an identical reviewed scope can reuse it at Start.
-      writeComposer(editorKey,{goal:goal.value,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
+      writeComposer(editorKey,{goal:goal.value,taskName:heading.alias,template:preferences.snapshot,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
         outcome:outcome==='send'?'gmail':outcome,goalOptions:delivery?.snapshot(),searchReceipt:receipt,
         ...(plan?signedFields(plan):needsPlan?{needsPlan:true}:{})});
       savedHint.textContent=goal.value.trim()?'Saved on this device':'';
@@ -283,7 +270,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       if(version!==revision || signal.aborted)return;
       if(data.requestedAction==='unsupported')throw Error(data.unsupportedReason || 'Choose a supported search goal.');
       if(!Array.isArray(data.qualificationCriteria) || !data.planSignature || !data.query)throw Error('This workspace needs the updated search planner.');
-      plan={goal:value,query:data.query,...signedFields(data)};
+      plan={goal:value,query:data.query,campaignName:data.campaignName,...signedFields(data)};
       needsPlan=false;
       problem.replaceChildren();preflight.replaceChildren();
       keywords.value=plan.query;
@@ -315,7 +302,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(reviewedGoal!==null || submitting || files.busy || signal.aborted)return;
     invalidatePlan();
     outcome=fromJob?'people':fromBookmark?'gmail':'people';
-    delivery?.resetCount();
+    delivery?.resetCount();heading.reset();preferences.reset();
     goal.value=value;keywords.value=query;
     picks.open=false;
     files.clearSelection();
@@ -331,8 +318,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   refreshPicks();
   files.options.append(picks,savedHint);
   if(background)files.options.append(background);
-  queryDetails.append(link('Email preferences →','#profile'),link('Profile résumé →','#profile/resume'));
-  settings.append(cost,queryDetails,keywordNotice);
+  settings.append(queryDetails,keywordNotice);
   if(needsPlan)queryDetails.open=true;
 
   const problem=el('div',{class:'task-inline-error',role:'alert'});
@@ -344,10 +330,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   if(receipt || delivery?.snapshot().pending || readEditor(key) || readEditor(oldKey))pendingNotice.append(
     'A previous request may already have started. ',link('Check task history','#history'),' before trying again.');
 
-  const title=el('h1',{tabindex:'-1'},'Review task');
-  const heading=el('header',{class:'review-head'},title,el('p',{},'Confirm your goal, mode, and count.'));
   const mission=el('p',{class:'review-mission'});
-  const edit=el('button',{class:'edit-goal',type:'button',onclick:()=>setEditing(true)},'Edit');
+  const edit=el('button',{class:'edit-goal',type:'button',onclick:()=>setEditing(true)},el('span',{class:'review-pencil','aria-hidden':'true'}),'Edit');
   const editArea=area('',{'aria-label':'Goal',maxlength:goal.maxLength,rows:4,oninput:()=>renderForm()});
   const saveEdit=el('button',{type:'button',class:'primary',onclick:()=>{
     if(!editing || !editArea.value.trim())return;
@@ -358,9 +342,14 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     el('button',{type:'button',class:'secondary',onclick:()=>setEditing(false)},'Cancel'),saveEdit));
   const reviewGoal=el('section',{class:'review-goal','aria-label':'Goal'},
     el('div',{class:'review-section-head'},'Goal',edit),mission,editingArea);
+  const actionKind=el('span',{class:'action-kind'});
   const reviewMode=el('section',{class:'review-mode','aria-label':'Task mode'},
+    el('p',{class:'review-result'},el('span',{},'Action:'),' ',actionKind),
     el('div',{class:'review-section-head'},'What may Orbit do?',modes.length>1?el('small',{},'Choose one'):null),
-    outcomes,assurance,lengthNote,delivery?.element);
+    outcomes,assurance,lengthNote,research.element,delivery?.element);
+  const alternate=browserChoice?el('label',{class:'check browser-choice'},browserChoice,'Browser task'):null;
+  const scroll=el('div',{class:'review-col'});
+  const bar=el('div',{class:'review-bar'});
   const adjust=el('button',{type:'button',class:'secondary',onclick:()=>showPrompt(true)},'Adjust task');
   const reviewActions=el('div',{class:'native-task-actions review-actions'},adjust,submit);
   const promptActions=el('div',{class:'native-task-actions'},saveGoal,reviewButton);
@@ -404,10 +393,16 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     edit.hidden=false;mission.hidden=false;editingArea.hidden=true;
     page.classList.add('review-screen');
     files.options.replaceChildren();
-    form.replaceChildren(prompt,reviewGoal,files.element,reviewMode,settings,pendingNotice,problem,preflight);
-    page.replaceChildren(heading,form,reviewActions);
+    if(!files.ids.length)preferences.controls.append(files.element);
+    else reviewGoal.append(files.element);
+    preferences.element.open=false;
+    form.replaceChildren(prompt,reviewGoal,preferences.element,reviewMode,settings,pendingNotice,problem,preflight);
+    if(alternate)form.append(alternate);
+    scroll.replaceChildren(heading.element,form);
+    bar.replaceChildren(reviewActions);
+    page.replaceChildren(scroll,bar);
     choose(outcome);
-    title.focus({preventScroll:true});heading.scrollIntoView({block:'start'});
+    scroll.scrollTop=0;heading.focus();
   }
   function choose(next){
     if(!reviewedGoal || editing || submitting || files.busy || signal.aborted)return;
@@ -425,7 +420,15 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     event.preventDefault();
     if(reviewedGoal!==null || reviewButton.disabled || signal.aborted || !goal.value.trim())return;
     showReview();
-    if(!isDelivery())void offerProfileReminder();
+    const reviewed=reviewedGoal;
+    reminderOpen=true;renderForm();
+    void offerProfileReminder(ctx,{mission:reviewed,
+      isCurrent:()=>reviewedGoal===reviewed && !editing && !submitting,
+      onProfile:()=>{
+        if(rememberEditor())sessionStorage.setItem(editorKey+'.returnReview','true');
+        location.hash='profile';
+      }
+    }).finally(()=>{reminderOpen=false;if(!signal.aborted)renderForm();});
   });
   goal.addEventListener('keydown',event=>{
     if(event.key==='Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing){
@@ -442,10 +445,10 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     submitting=true;renderForm();
     if(isDelivery()){
       try{
-        const task=await delivery.start(value,files.ids);
+        const task=await delivery.start(deliveryGoal(),files.ids);
         if(signal.aborted || !task)return;
         if(fromBookmark)sessionStorage.removeItem(key+'.goal');
-        clearComposer(editorKey);balanceChanged();
+        heading.save(task.id);clearComposer(editorKey);balanceChanged();
         location.hash='task/'+task.id;
       }catch(error){
         if(signal.aborted)return;
@@ -461,7 +464,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       if(willPrepare() && !profile?.name)throw Error('Save your profile before asking Orbit to prepare outreach.');
       if(willPrepare() && !planned?.qualificationCriteria.length){
         queryDetails.open=true;
-        throw Error('Use suggested terms with a role, employer, school or location, or choose “Find people” for a keyword search.');
+        throw Error('Use suggested terms with a role, employer, school or location, or choose “Research” for a keyword search.');
       }
       // Reuse the same request ID if the server accepted a request but the browser missed the response.
       const previous=[readEditor(key),readEditor(oldKey),receipt].find(item=>item?.requestId && item.goal===value &&
@@ -502,7 +505,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       if(!validTaskId(task?.id))throw Error('Orbit didn’t confirm the task. Check history before retrying.');
       balanceChanged();
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
-      sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
+      heading.save(task.id);sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
       location.hash='task/'+encodeURIComponent(task.id);
     } catch(error){
       if(signal.aborted)return;
@@ -536,6 +539,13 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
       link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')));
   showPrompt();files.recheck();
+  for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,()=>{
+    if(reviewedGoal && !isDelivery())research.render(willPrepare());
+  },{signal});
+  if(sessionStorage.getItem(editorKey+'.returnReview')){
+    sessionStorage.removeItem(editorKey+'.returnReview');
+    if(sameGoal && initialGoal.trim())showReview();
+  }
   if((reusedGoal || handoff) && rememberEditor()){
     sessionStorage.removeItem(reuseKey);
     if(handoff)window.OrbitNetworkingBridge.clear();
@@ -599,7 +609,7 @@ export async function historyView(ctx) {
       }
     };
     const query=search.value.trim().toLowerCase();
-    const tasks=[...known.values()].filter(task=>matches(task) && [task.goal,task.job?.company,productName(task),statusText(task)]
+    const tasks=[...known.values()].map(task=>namedTask(ctx.owner,task)).filter(task=>matches(task) && [task.name,task.goal,task.job?.company,productName(task),statusText(task)]
       .some(value=>value?.toLowerCase().includes(query)));
     historyFilters.set(ctx.profile,{query:search.value,filter:filter.value});
     controls.hidden=!known.size;
@@ -831,7 +841,6 @@ async function resultView(person, draft, task, ctx) {
     confirmed=true;
     balanceChanged();
     if(task.outreachPreparation && !task.confirmedDraftCount)result.dispatchEvent(new Event('orbit:draft-confirmed',{bubbles:true}));
-    writeFirstRun(ctx,'outreach-profile-reminder',{...readFirstRun(ctx,'outreach-profile-reminder'),firstDraft:true});
     approveButton.textContent='Approve Gmail draft';
     for(const control of review.querySelectorAll('button,input,textarea'))control.disabled=true;
     receipt.textContent='Gmail confirmed your draft in '+expectedMailbox+'.';

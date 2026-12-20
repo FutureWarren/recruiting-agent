@@ -258,7 +258,7 @@ test('a saved Chrome application prefills a reviewable Outreach task without tre
   await f.page.getByRole('button',{name:'Review task',exact:true}).click();
   await f.page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
   assert.equal(await f.page.getByLabel('Search terms',{exact:true}).inputValue(),'Example Capital Analyst');
-  assert.equal(await f.page.getByRole('button',{name:'Start task',exact:true}).isEnabled(),true);
+  assert.equal(await f.page.getByRole('button',{name:'Start research',exact:true}).isEnabled(),true);
   assert.equal(f.requests.filter(call=>call.method!=='GET').length,0);
   assert.equal(new URL(f.page.url()).search,'');
   assert.equal(await f.page.getByRole('heading',{name:'Application submitted'}).count(),0);

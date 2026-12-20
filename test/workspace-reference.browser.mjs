@@ -107,7 +107,9 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     assert.equal(await editor.getByRole('checkbox').count(), 0);
     assert.ok(await editor.getByRole('button', { name: 'Review task', exact: true }).isDisabled());
     assert.equal(await main.getByRole('group', { name: 'Task outcome' }).count(), 0);
-    assert.equal(await main.getByRole('button', { name: 'Start task', exact: true }).count(), 0);
+    for (const name of ['Start research', 'Start with drafts', 'Start Orbit', 'Start task']) {
+      assert.equal(await main.getByRole('button', { name, exact: true }).count(), 0);
+    }
     assert.equal(await main.getByRole('spinbutton', { name: 'Maximum recipients' }).count(), 0);
     assert.equal(await main.getByRole('textbox', { name: 'Search terms' }).count(), 0);
     assert.equal(await editor.locator('textarea').count(), 1);
@@ -271,14 +273,19 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await page.getByRole('heading', { name: 'Review task', exact: true }).waitFor();
       assert.ok(await goal.isHidden());
       await page.getByText(copy, { exact: true }).waitFor();
-      const outcomes = page.getByRole('group', { name: 'Task outcome' });
-      const review = outcomes.getByRole('radio', { name: 'Review a match', exact: true });
-      await review.check();
-      assert.equal(await review.inputValue(), 'draft');
-      assert.equal(await outcomes.getByRole('radio', { name: 'Find people', exact: true }).inputValue(), 'people');
-      assert.equal(await outcomes.getByRole('radio', { name: 'Gmail drafts', exact: true }).inputValue(), 'gmail');
-      assert.equal(await outcomes.getByRole('radio').count(), 3);
-      const start = page.getByRole('button', { name: 'Start task', exact: true });
+      const outcomes = page.getByRole('group', { name: 'Task outcome', exact: true });
+      const draft = outcomes.getByRole('radio', { name: 'Draft', exact: true });
+      await draft.check();
+      assert.equal(await draft.inputValue(), 'gmail');
+      assert.equal(await outcomes.getByRole('radio', { name: 'Research', exact: true }).inputValue(), 'people');
+      assert.equal(await outcomes.getByRole('radio').count(), 2);
+      await page.getByText('Email preferences for this task', { exact: true }).click();
+      const destination = page.getByLabel('Draft destination', { exact: true });
+      assert.equal(await destination.inputValue(), 'gmail');
+      await destination.selectOption('draft');
+      assert.equal(await destination.inputValue(), 'draft');
+      assert.ok(await draft.isChecked());
+      const start = page.getByRole('button', { name: 'Start with drafts', exact: true });
       assert.equal(await start.getAttribute('type'), 'button');
       assert.ok(await start.isEnabled());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Review fits the viewport');

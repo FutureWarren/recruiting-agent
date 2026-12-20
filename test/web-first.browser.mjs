@@ -129,9 +129,9 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByText('Goal saved to Task history.').waitFor();
     await page.getByRole('button',{name:'Review task',exact:true}).click();
     await page.getByRole('heading',{name:'Review task',exact:true}).waitFor();
-    await page.getByRole('radio',{name:'Review a match',exact:true}).check();
+    await page.getByRole('radio',{name:'Draft',exact:true}).check();
     assert.ok(!requests.some(r=>r.path==='/api/workspace/tasks' && r.method==='POST'));
-    await page.getByRole('button',{name:'Start task',exact:true}).click();
+    await page.getByRole('button',{name:'Start with drafts',exact:true}).click();
     await page.getByText('Waiting for Chrome',{exact:true}).waitFor();
     await page.reload(); await page.getByRole('button',{name:'Resume',exact:true}).click();
     await page.getByText('Outreach is ready for your review.').waitFor({timeout:18000});

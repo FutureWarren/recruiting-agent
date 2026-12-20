@@ -114,7 +114,7 @@ test('a failed list does not block composition and a missing task ID survives ta
   await page.getByRole('button',{name:'Review task',exact:true}).click();
   await page.getByLabel('Search terms',{exact:true}).fill('climate analyst');
   assert.equal(requests.length,0);
-  await page.getByRole('button',{name:'Start task',exact:true}).click();
+  await page.getByRole('button',{name:'Start research',exact:true}).click();
   await page.locator('.task-inline-error').getByRole('link',{name:'Check task history'}).waitFor();
   assert.equal(requests.length,1);
   await page.close();
@@ -124,7 +124,7 @@ test('a failed list does not block composition and a missing task ID survives ta
   await page.getByText(/A previous request may already have started/).waitFor();
   assert.equal(await page.getByLabel('Search terms',{exact:true}).inputValue(),'climate analyst');
   assert.equal(requests.length,1);
-  await page.getByRole('button',{name:'Start task',exact:true}).click();
+  await page.getByRole('button',{name:'Start research',exact:true}).click();
   assert.equal(await page.getByRole('link',{name:'Review credits'}).getAttribute('href'),'#billing');
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0],requests[1]);

@@ -15,13 +15,18 @@ const flags={goalAgentEnabled:true,goalEmailEnabled:true,goalEmailSendEnabled:tr
 const testGoal='Send introductions to two alumni';
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const outcome=(page,name)=>page.getByRole('radio',{name,exact:true});
+const sendConsent=page=>page.getByRole('checkbox',{
+  name:'I authorize sending to the recipients Orbit selects without reviewing each email.',exact:true
+});
 
 const prompt=page=>page.locator('#outreach-goal');
 const reviewHeading=page=>page.getByRole('heading',{name:'Review task',exact:true});
-const start=page=>button(page,'Start task');
+const startResearch=page=>button(page,'Start research');
+const startDrafts=page=>button(page,'Start with drafts');
+const preferences=page=>page.getByText('Email preferences for this task',{exact:true});
 const searchTerms=page=>page.getByRole('textbox',{name:'Search terms',exact:true});
 const reviewedGoal=async(page,text)=>{
-  const copy=page.getByText(text,{exact:true});
+  const copy=page.locator('.review-mission').and(page.getByText(text,{exact:true}));
   await copy.waitFor();
   assert.ok(!await prompt(page).isVisible());
 };
@@ -30,13 +35,14 @@ async function review(page,shortcut){
   await editor.waitFor();
   const text=await editor.inputValue();
   assert.ok(text.trim());
-  assert.equal(await page.getByRole('group',{name:'Task outcome'}).count(),0);
+  assert.equal(await page.getByRole('group',{name:'Task outcome',exact:true}).count(),0);
   assert.equal(await page.getByRole('radio').count(),0);
   assert.equal(await searchTerms(page).count(),0);
-  assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients'}).count(),0);
+  assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients',exact:true}).count(),0);
   assert.equal(await button(page,'Suggest terms from goal').count(),0);
-  assert.equal(await start(page).count(),0);
-  assert.equal(await button(page,'Start and send emails').count(),0);
+  for(const name of ['Start research','Start with drafts','Start Orbit','Start task']){
+    assert.equal(await button(page,name).count(),0);
+  }
   if(shortcut)await editor.press(shortcut);
   else await button(page,'Review task').click();
   await reviewHeading(page).waitFor();
@@ -99,7 +105,7 @@ test('Outreach remains a people search and both Action capabilities are required
   assert.equal(await page.locator('a[href="#outreach/action"]').count(),0);
   await review(page);
   await searchTerms(page).fill('alumni');
-  await start(page).click();
+  await startResearch(page).click();
   await page.getByText(/Search unavailable/).waitFor();
   assert.deepEqual(writes.map(w=>w.path),[tasks]);
   assert.equal(writes[0].body.emailDelivery,undefined);
@@ -109,18 +115,46 @@ test('Outreach remains a people search and both Action capabilities are required
     const direct=await open();
     await prompt(direct).fill(testGoal);
     await review(direct);
-    for(const name of ['Gmail drafts','Send emails','Browser task'])assert.equal(await outcome(direct,name).count(),0);
+    for(const name of ['Draft','Send','Browser task'])assert.equal(await outcome(direct,name).count(),0);
     await direct.close();
   }
   Object.assign(config,flags,{goalEmailSendEnabled:false});
   await page.reload();
   assert.equal(await prompt(page).inputValue(),testGoal);
   await review(page);
-  await outcome(page,'Gmail drafts').check();
+  await outcome(page,'Draft').check();
   await reviewedGoal(page,testGoal);
-  assert.equal(await outcome(page,'Send emails').count(),0);
-  assert.ok(await outcome(page,'Gmail drafts').isChecked());
+  assert.equal(await outcome(page,'Send').count(),0);
+  assert.ok(await outcome(page,'Draft').isChecked());
   assert.equal(writes.length,1);
+});
+
+test('An 80% profile can continue to review without updating the profile or starting a task',async t=>{
+  const {open,writes}=await workspace(t,{},({path,reply})=>{
+    if(path==='/api/workspace/application-profile')return reply({accountId:'journey',profile:{school:'NYU',graduationYear:'2027'}});
+    if(path==='/api/profile/resume')return reply({resume:{filename:'resume.pdf'}});
+  });
+  const page=await open('outreach');
+  const goal='Find former classmates in Boston';
+  await prompt(page).fill(goal);
+  await button(page,'Review task').click();
+  const dialog=page.getByRole('dialog',{name:'Your profile is incomplete.',exact:true});
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole('progressbar',{name:'Profile completion',exact:true}).getAttribute('aria-valuenow'),'80');
+  await dialog.getByText('80% complete.',{exact:true}).waitFor();
+  await dialog.getByText('Career interests',{exact:true}).waitFor();
+  assert.ok(await button(dialog,'Complete my profile').isVisible());
+  assert.deepEqual(writes,[]);
+  await button(dialog,'Continue anyway').click();
+  await dialog.waitFor({state:'detached'});
+  await reviewHeading(page).waitFor();
+  await reviewedGoal(page,goal);
+  await searchTerms(page).fill('Boston alumni');
+  assert.ok(await startResearch(page).isEnabled());
+  await button(page,'Adjust task').click();
+  await review(page);
+  assert.equal(await dialog.count(),0,'Returning to the same task should skip the reminder');
+  assert.deepEqual(writes,[]);
 });
 
 test('The composer only opens review. Keyboard shortcuts, edits, changing outcomes and leaving review never start tasks',async t=>{
@@ -138,15 +172,23 @@ test('The composer only opens review. Keyboard shortcuts, edits, changing outcom
   assert.ok(await button(page,'Save as quick pick').isEnabled());
   assert.deepEqual(writes,[]);
   await review(page,'Control+Enter');
-  await page.getByRole('group',{name:'Task outcome'}).waitFor();
-  await outcome(page,'Review a match').check();
-  const consent=page.getByRole('checkbox',{name:/I authorize sending/});
-  for(const name of ['Find people','Gmail drafts','Send emails','Review a match','Send emails']){
+  await page.getByRole('group',{name:'Task outcome',exact:true}).waitFor();
+  await outcome(page,'Draft').check();
+  await preferences(page).click();
+  const destination=page.getByLabel('Draft destination',{exact:true});
+  assert.equal(await destination.inputValue(),'gmail');
+  await destination.selectOption('draft');
+  await startDrafts(page).waitFor();
+  assert.equal(await destination.inputValue(),'draft');
+  assert.ok(await outcome(page,'Draft').isChecked());
+  await destination.selectOption('gmail');
+  const consent=sendConsent(page);
+  for(const name of ['Research','Draft','Send','Draft','Send']){
     await outcome(page,name).check();
     await reviewedGoal(page,testGoal);
-    if(name==='Send emails'){
+    if(name==='Send'){
       assert.equal(await consent.isChecked(),false);
-      assert.ok(await button(page,'Start and send emails').isDisabled());
+      assert.ok(await button(page,'Start Orbit').isDisabled());
       await consent.check();
     }else assert.equal(await consent.count(),0);
   }
@@ -155,7 +197,7 @@ test('The composer only opens review. Keyboard shortcuts, edits, changing outcom
   await prompt(page).waitFor();
   assert.equal(await prompt(page).inputValue(),testGoal);
   await review(page,'Meta+Enter');
-  await outcome(page,'Send emails').check();
+  await outcome(page,'Send').check();
   assert.equal(await consent.isChecked(),false);
   await editGoal(page,'Discard this edit',false);
   await reviewedGoal(page,testGoal);
@@ -168,14 +210,14 @@ test('The composer only opens review. Keyboard shortcuts, edits, changing outcom
 test('Send requires an explicit choice and fresh consent for the current goal, limit and browser session',async t=>{
   const {open,writes}=await workspace(t,flags,({path,reply})=>path===goals?reply({message:'Not acknowledged'},503):undefined);
   const page=await open('outreach/action','?delivery=send&consent=true');
-  const limit=page.getByLabel('Maximum recipients');
-  const consent=page.getByRole('checkbox',{name:/I authorize sending/});
-  const send=button(page,'Start and send emails');
+  const limit=page.getByLabel('Maximum recipients',{exact:true});
+  const consent=sendConsent(page);
+  const send=button(page,'Start Orbit');
   await prompt(page).fill(testGoal);
   await review(page);
-  assert.equal(await outcome(page,'Gmail drafts').isChecked(),true);
+  assert.equal(await outcome(page,'Draft').isChecked(),true);
   assert.equal(await consent.count(),0);
-  await outcome(page,'Send emails').check();
+  await outcome(page,'Send').check();
   assert.equal(await send.isDisabled(),true);
   await consent.check();
   assert.equal(await send.isEnabled(),true);
@@ -184,22 +226,22 @@ test('Send requires an explicit choice and fresh consent for the current goal, l
   await consent.check();
   const revised=testGoal+' in New York';
   await editGoal(page,revised);
-  assert.ok(await outcome(page,'Gmail drafts').isChecked(),'Editing an authorized goal must revert to drafts');
+  assert.ok(await outcome(page,'Draft').isChecked(),'Editing an authorized goal must revert to drafts');
   assert.equal(await consent.count(),0);
-  await outcome(page,'Send emails').check();
+  await outcome(page,'Send').check();
   assert.equal(await consent.isChecked(),false);
   assert.equal(await send.isDisabled(),true);
   await consent.check();
-  await outcome(page,'Gmail drafts').check();
-  await outcome(page,'Send emails').check();
+  await outcome(page,'Draft').check();
+  await outcome(page,'Send').check();
   assert.equal(await consent.isChecked(),false);
   await consent.check();
   await page.reload();
   assert.equal(await prompt(page).inputValue(),revised);
   await review(page);
-  assert.equal(await outcome(page,'Gmail drafts').isChecked(),true);
+  assert.equal(await outcome(page,'Draft').isChecked(),true);
   assert.equal(writes.length,0);
-  await outcome(page,'Send emails').check();
+  await outcome(page,'Send').check();
   assert.equal(await send.isDisabled(),true);
   await consent.check();
   await send.click();
@@ -214,10 +256,78 @@ test('Send requires an explicit choice and fresh consent for the current goal, l
     Object.values(store).some(value=>value.includes('sendConsent')))),false);
   await page.reload();
   await review(page);
-  assert.equal(await outcome(page,'Gmail drafts').isChecked(),true,'A pending send cannot silently re-authorize another send.');
-  await outcome(page,'Send emails').check();
+  assert.equal(await outcome(page,'Draft').isChecked(),true,'A pending send cannot silently re-authorize another send.');
+  await outcome(page,'Send').check();
   assert.equal(await send.isDisabled(),true);
   assert.equal(writes.length,1);
+});
+
+test('Task names and email examples stay separate from research, profile data and send authority',async t=>{
+  const {open,writes}=await workspace(t,flags,({path,reply})=>{
+    if(path===tasks || path===goals)return reply({message:'No receipt'},503);
+  });
+  const page=await open();
+  const goal='Find analytics alumni in New York';
+  await prompt(page).fill(goal);
+  await review(page);
+  await button(page,'Rename task').click();
+  const name=page.getByRole('textbox',{name:'Task name',exact:true});
+  await name.fill('New York alumni');
+  await name.press('Enter');
+  assert.equal(await reviewHeading(page).textContent(),'New York alumni');
+  await reviewedGoal(page,goal);
+  await outcome(page,'Draft').check();
+  await preferences(page).click();
+  await page.getByText('Use my own email template',{exact:true}).click();
+  await page.getByLabel('Subject',{exact:true}).fill('Coffee in New York?');
+  await page.getByLabel('Email body',{exact:true}).fill('I would love to hear about your team.');
+  assert.deepEqual(writes,[]);
+  await outcome(page,'Research').check();
+  await searchTerms(page).fill('alumni analytics');
+  await startResearch(page).click();
+  await page.getByText('No receipt Check task history',{exact:true}).waitFor();
+  assert.deepEqual(writes.map(w=>w.path),[tasks]);
+  assert.deepEqual(writes[0].body,{goal,query:'alumni analytics',requestId:writes[0].body.requestId});
+  await outcome(page,'Draft').check();
+  await startDrafts(page).click();
+  await page.getByText('No receipt Check task history',{exact:true}).waitFor();
+  assert.deepEqual(writes.map(w=>w.path),[tasks,goals]);
+  assert.deepEqual(writes[1].body,{
+    goal:goal+'\n\nEmail template for this task:\nSubject: Coffee in New York?\nI would love to hear about your team.',
+    requestId:writes[1].body.requestId,emailDelivery:{mode:'draft',targetCount:1}
+  });
+});
+
+test('Changing a preset never carries a 25-draft limit or prior consent into a send',async t=>{
+  const {open,writes}=await workspace(t,flags);
+  const page=await open();
+  await prompt(page).fill('Draft introductions to alumni');
+  await review(page);
+  const preset=page.getByRole('combobox',{name:'How many people',exact:true});
+  const limits=page.getByRole('group',{name:'Task limits',exact:true});
+  const count=page.getByLabel('Maximum recipients',{exact:true});
+  await outcome(page,'Draft').check();
+  await preset.selectOption('25');
+  await limits.getByText('Up to 25 drafts',{exact:true}).waitFor();
+  assert.ok(await count.isHidden());
+  assert.ok(await startDrafts(page).isEnabled());
+  await outcome(page,'Send').check();
+  assert.equal(await preset.inputValue(),'custom');
+  assert.equal(await count.inputValue(),'25');
+  assert.equal(await count.getAttribute('aria-invalid'),'true');
+  await sendConsent(page).check();
+  const send=button(page,'Start Orbit');
+  assert.ok(await send.isDisabled());
+  await preset.selectOption('20');
+  await limits.getByText('Up to 20 emails',{exact:true}).waitFor();
+  assert.ok(!await sendConsent(page).isChecked());
+  assert.ok(await send.isDisabled());
+  await sendConsent(page).check();
+  assert.ok(await send.isEnabled());
+  await preset.selectOption('10');
+  assert.ok(!await sendConsent(page).isChecked());
+  assert.ok(await send.isDisabled());
+  assert.deepEqual(writes,[]);
 });
 
 test('Selecting Gmail drafts keeps the current goal and files even when a different legacy draft exists',async t=>{
@@ -238,18 +348,18 @@ test('Selecting Gmail drafts keeps the current goal and files even when a differ
   assert.equal(await prompt(archived).inputValue(),testGoal);
   await button(archived,'Remove '+file.name+' from this task').waitFor();
   await review(archived);
-  assert.ok(await outcome(archived,'Gmail drafts').isChecked());
-  await outcome(archived,'Send emails').check();
-  assert.ok(await button(archived,'Start and send emails').isDisabled());
+  assert.ok(await outcome(archived,'Draft').isChecked());
+  await outcome(archived,'Send').check();
+  assert.ok(await button(archived,'Start Orbit').isDisabled());
   await archived.close();
   const current='Research local renewable energy firms';
   await prompt(page).fill(current);
   await review(page);
-  for(const name of ['Gmail drafts','Send emails','Find people']){
+  for(const name of ['Draft','Send','Research']){
     await outcome(page,name).check();
     await reviewedGoal(page,current);
     assert.equal(await page.locator('.document-chip').count(),0);
-    if(name==='Send emails')assert.ok(await button(page,'Start and send emails').isDisabled());
+    if(name==='Send')assert.ok(await button(page,'Start Orbit').isDisabled());
   }
   assert.deepEqual(writes,[]);
 });
@@ -266,13 +376,13 @@ test('Draft retry after a lost response reuses one request across tabs and never
   const page=await open();
   await prompt(page).fill(testGoal);
   await review(page);
-  const count=page.getByLabel('Maximum recipients');
+  const count=page.getByLabel('Maximum recipients',{exact:true});
   await count.fill('26');
-  assert.ok(await start(page).isDisabled());
+  assert.ok(await startDrafts(page).isDisabled());
   await count.fill('2');
-  await page.getByText(/Each new email address costs 3 credits/).waitFor();
+  await page.getByText('Each new email address costs 3 credits, even if skipped. 5 per confirmed Gmail draft.',{exact:true}).waitFor();
   // Keep the request in flight through the second click.
-  try{await start(page).dblclick();}finally{release();}
+  try{await startDrafts(page).dblclick();}finally{release();}
   await page.getByText(/Receipt unavailable/).waitFor();
   assert.equal(writes.length,1);
   await page.close();
@@ -280,8 +390,8 @@ test('Draft retry after a lost response reuses one request across tabs and never
   assert.equal(await prompt(restored).inputValue(),testGoal);
   await review(restored);
   await restored.getByText(/A previous request may already have started/).waitFor();
-  assert.equal(await restored.getByLabel('Maximum recipients').inputValue(),'2');
-  await start(restored).click();
+  assert.equal(await restored.getByLabel('Maximum recipients',{exact:true}).inputValue(),'2');
+  await startDrafts(restored).click();
   await restored.waitForURL(url=>url.hash==='#task/'+id);
   await restored.getByRole('heading',{level:1,name:'No confirmed delivery'}).waitFor();
   assert.deepEqual(writes.map(w=>[w.method,w.path]),[['POST',goals],['POST',goals]]);
@@ -298,11 +408,11 @@ test('The browser-only choice omits email authority even after switching from a 
   const page=await open();
   await prompt(page).fill(testGoal);
   await review(page);
-  await outcome(page,'Send emails').check();
-  await page.getByRole('checkbox',{name:/I authorize sending/}).check();
+  await outcome(page,'Send').check();
+  await sendConsent(page).check();
   await outcome(page,'Browser task').check();
   assert.equal(await page.getByRole('spinbutton').count(),0);
-  await start(page).click();
+  await button(page,'Start task').click();
   await page.getByText(/Browser unavailable/).waitFor();
   assert.deepEqual(writes.map(w=>w.path),[goals]);
   assert.deepEqual(Object.keys(writes[0].body).sort(),['goal','requestId']);
@@ -481,14 +591,14 @@ test('Submitting a migrated request clears the legacy draft without reviving or 
   await page.evaluate(()=>{location.hash='outreach/action';});
   await page.waitForFunction(text=>document.getElementById('outreach-goal')?.value===text,testGoal);
   await review(page);
-  assert.ok(await outcome(page,'Gmail drafts').isChecked());
-  await start(page).click();
+  assert.ok(await outcome(page,'Draft').isChecked());
+  await startDrafts(page).click();
   await page.waitForURL(url=>url.hash==='#task/'+id);
   assert.deepEqual(writes,[{path:goals,method:'POST',body:legacy}]);
   await page.evaluate(()=>{location.hash='outreach';});
   assert.equal(await prompt(page).inputValue(),current);
   await review(page);
-  await outcome(page,'Gmail drafts').check();
+  await outcome(page,'Draft').check();
   await reviewedGoal(page,current);
   assert.equal(await page.getByText(/A previous request may already have started/).count(),0);
 });
@@ -593,12 +703,14 @@ test('Outreach can start 25 drafts without enabling other browser tasks or sendi
   const page=await open('outreach');
   await prompt(page).fill('Draft introductions for 25 alumni');
   await review(page);
-  await outcome(page,'Gmail drafts').check();
+  await outcome(page,'Draft').check();
   assert.equal(await outcome(page,'Browser task').count(),0);
-  assert.equal(await outcome(page,'Send emails').count(),0);
-  assert.ok(await start(page).isDisabled());
-  await page.getByLabel('Maximum recipients').fill('25');
-  await start(page).click();
+  assert.equal(await outcome(page,'Send').count(),0);
+  const count=page.getByLabel('Maximum recipients',{exact:true});
+  await count.fill('');
+  assert.ok(await startDrafts(page).isDisabled());
+  await count.fill('25');
+  await startDrafts(page).click();
   await page.getByText(/Receipt unavailable/).waitFor();
   assert.deepEqual(writes.map(w=>[w.path,w.body.emailDelivery]),[[goals,{mode:'draft',targetCount:25}]]);
   assert.equal(writes[0].body.sendConsent,undefined);
@@ -610,8 +722,9 @@ test('A lost people search receipt survives a new browser session and switching 
   const text='Find alumni in Boston.';
   await prompt(original).fill(text);
   await review(original);
+  await outcome(original,'Research').check();
   await searchTerms(original).fill('Boston alumni');
-  await start(original).click();
+  await startResearch(original).click();
   await original.getByText(/No receipt/).waitFor();
   assert.equal(writes.length,1);
   await original.close();
@@ -619,12 +732,12 @@ test('A lost people search receipt survives a new browser session and switching 
   const restored=await open('outreach');
   assert.equal(await prompt(restored).inputValue(),text);
   await review(restored);
-  await outcome(restored,'Gmail drafts').check();
-  await outcome(restored,'Find people').check();
+  await outcome(restored,'Draft').check();
+  await outcome(restored,'Research').check();
   assert.equal(await searchTerms(restored).inputValue(),'Boston alumni');
   await reviewedGoal(restored,text);
   assert.equal(writes.length,1);
-  await start(restored).click();
+  await startResearch(restored).click();
   await restored.getByText(/No receipt/).waitFor();
   assert.deepEqual(writes.map(w=>w.path),[tasks,tasks]);
   assert.match(writes[0].body.requestId,/^[a-f\d-]{36}$/i);
@@ -654,39 +767,40 @@ test('The current task keeps its files across review and outcome changes. Changi
   assert.ok(saved.includes(id));
   assert.doesNotMatch(saved,/private-overview|cHJpdmF0ZQ==/);
   await review(page);
+  await outcome(page,'Research').check();
   await searchTerms(page).fill('Boston alumni');
-  await start(page).click();
+  await startResearch(page).click();
   await page.getByText(/No receipt/).waitFor();
   await page.reload();
   await review(page);
-  await start(page).click();
+  await startResearch(page).click();
   await page.getByText(/No receipt/).waitFor();
   let requests=writes.filter(w=>w.path===tasks);
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0].body.documentIds,[id]);
   assert.deepEqual(requests[0].body,requests[1].body);
-  await outcome(page,'Gmail drafts').check();
+  await outcome(page,'Draft').check();
   await reviewedGoal(page,text);
   await remove.waitFor();
-  await outcome(page,'Send emails').check();
-  const consent=page.getByRole('checkbox',{name:/I authorize sending/});
+  await outcome(page,'Send').check();
+  const consent=sendConsent(page);
   await consent.check();
   await remove.click();
   assert.equal(await consent.isChecked(),false);
-  assert.ok(await button(page,'Start and send emails').isDisabled());
+  assert.ok(await button(page,'Start Orbit').isDisabled());
   await page.locator('.document-saved summary').click();
-  const use=page.getByLabel('Use '+file.name);
+  const use=page.getByLabel('Use '+file.name,{exact:true});
   await use.waitFor();
   assert.ok(!await use.isChecked());
   await consent.check();
   await use.check();
   assert.equal(await consent.isChecked(),false);
-  assert.ok(await button(page,'Start and send emails').isDisabled());
+  assert.ok(await button(page,'Start Orbit').isDisabled());
   await page.reload();
   await remove.waitFor();
   await review(page);
-  assert.ok(await outcome(page,'Gmail drafts').isChecked());
-  await start(page).click();
+  assert.ok(await outcome(page,'Draft').isChecked());
+  await startDrafts(page).click();
   await page.getByText(/No receipt/).waitFor();
   const draft=writes.find(w=>w.path===goals);
   assert.equal(draft.body.emailDelivery.mode,'draft');
@@ -700,9 +814,9 @@ test('The current task keeps its files across review and outcome changes. Changi
   assert.ok(await button(page,'Review task').isDisabled());
   await button(page,'Remove Unavailable file from this task').click();
   await review(page);
-  await outcome(page,'Find people').check();
+  await outcome(page,'Research').check();
   await searchTerms(page).fill('Boston alumni');
-  await start(page).click();
+  await startResearch(page).click();
   await page.getByText(/No receipt/).waitFor();
   requests=writes.filter(w=>w.path===tasks);
   assert.equal(requests.length,3);
@@ -736,7 +850,8 @@ test('Replacing a task with a quick pick, example or saved job clears private fi
   await page.reload();
   assert.equal(await page.locator('#outreach-goal').inputValue(),'Find colleagues');
   await review(page);
-  await start(page).click();
+  await outcome(page,'Research').check();
+  await startResearch(page).click();
   await page.getByText(/No receipt/).waitFor();
   assert.deepEqual(writes.map(w=>[w.path,w.body.query,w.body.documentIds]),[[tasks,'New company',undefined]]);
 });
@@ -748,13 +863,13 @@ test('Reviewing and editing a long Gmail prompt never truncates it or sends it t
   await prompt(page).fill(long);
   assert.ok(await button(page,'Save as quick pick').isDisabled());
   await review(page,'Control+Enter');
-  assert.ok(await outcome(page,'Gmail drafts').isChecked());
+  assert.ok(await outcome(page,'Draft').isChecked());
   const edited=long+' Stay within my list.';
   await editGoal(page,edited);
-  await outcome(page,'Find people').check();
+  await outcome(page,'Research').check();
   await reviewedGoal(page,edited);
-  assert.ok(await start(page).isDisabled());
-  await outcome(page,'Gmail drafts').check();
+  assert.ok(await startResearch(page).isDisabled());
+  await outcome(page,'Draft').check();
   await reviewedGoal(page,edited);
   await button(page,'Adjust task').click();
   await prompt(page).waitFor();
