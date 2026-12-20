@@ -530,6 +530,13 @@ test('Paused outreach shows Gmail progress and remaining costs without exposing 
   const budget=progress.locator('.goal-budget');
   assert.match(await budget.textContent(),/125 credits, or 200.*81 credits available.*16 with saved addresses or 10 with new addresses/);
   assert.ok(await progress.getByRole('button',{name:'Resume'}).isEnabled());
+  const mobile=page.viewportSize();
+  for(const [width,height] of [[1287,806],[1280,768]]){
+    await page.setViewportSize({width,height});
+    const rect=await progress.getByRole('button',{name:'Resume'}).boundingBox();
+    assert.ok(rect.y>0 && rect.y+rect.height<=height-8,'Resume is visible without scrolling at '+height+'px, bottom '+(rect.y+rect.height));
+  }
+  await page.setViewportSize(mobile);
   assert.equal(await progress.getByRole('link',{name:'Review your browser connection'}).getAttribute('href'),'#settings/'+id+'/chrome');
   await page.getByRole('button',{name:'More options'}).click();
   await page.getByRole('menuitem',{name:'Agent console'}).click();

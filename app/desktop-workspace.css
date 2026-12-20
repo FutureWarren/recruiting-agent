@@ -265,5 +265,12 @@
 #workspace .outreach-task .run-name{font-size:16px;font-weight:550;overflow-wrap:anywhere;color:var(--ink-2)}
 #workspace .outreach-task .task-search-brief dd{white-space:pre-wrap;overflow-wrap:anywhere}
 #workspace .goal-budget{margin:12px auto 0;font-size:12.5px;line-height:1.55;color:var(--ink-2)}
-#workspace .goal-cost-warning{padding:10px 12px;border-radius:10px;color:#7a4a00;background:#fff6e5;border:1px solid #f2d9a6}
-@media (prefers-color-scheme:dark){#workspace .goal-cost-warning{color:#f5cf86;background:#2f2414;border-color:#5a4520}}
+#workspace .goal-cost-warning{padding:9px 12px;border-radius:10px;color:var(--ink);background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 24%,transparent)}
+#workspace .task-progress .goal-budget{max-width:440px;text-wrap:pretty}
+@media (max-height:870px){
+  #workspace .task-progress:has(.goal-budget:not([hidden])){margin-block:clamp(8px,10dvh - 62px,24px) 12px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) orbit-native-orb{margin-bottom:6px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .run-counts{margin-block:12px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .run-facts{margin-top:9px}
+  #workspace .task-progress:has(.goal-budget:not([hidden])) .actions{margin-top:14px}
+}
