@@ -53,10 +53,10 @@ function commandMenu(config) {
     const q=input.value.toLowerCase().trim();
     const rows=pages.filter(([label,,,keywords])=>(label+' '+keywords).toLowerCase().includes(q));
     list.replaceChildren(...rows.map(([label,href,icon])=>item(label,href,icon)));
-    const matches=recent.filter(task=>[task.goal,task.job?.company,productName(task),statusText(task)]
+    const matches=recent.filter(task=>[task.name,task.goal,task.job?.company,productName(task),statusText(task)]
       .some(value=>value?.toLowerCase().includes(q))).slice(0,5);
     if(matches.length)list.append(el('span',{class:'quick-group'},'Recent tasks'),...matches.map(task=>
-      el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.goal || productName(task)),el('small',{},statusText(task)))));
+      el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.name || task.goal || productName(task)),el('small',{},statusText(task)))));
     if(!list.childElementCount)list.append(el('p',{role:'status'},'No matches. Try “contacts” or “settings”.'));
     list.scrollTop=0;
   };

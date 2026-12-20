@@ -508,7 +508,7 @@ async function route() {
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     if(!modal?.dialog.open)main.focus({preventScroll:true});
     window.scrollTo(0,0);
-    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals'})[id]:name==='settings' && id==='gmail'?'#mailbox':null;
+    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals',outreach:'#profile-outreach'})[id]:name==='settings' && id==='gmail'?'#mailbox':null;
     if(jump)main.querySelector(jump)?.scrollIntoView({block:'start'});
   } catch(error) {
     if(signal.aborted)return;

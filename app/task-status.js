@@ -33,6 +33,7 @@ export function statusText(task) {
   if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
   if(state==='paused_user')return 'Paused';
   if(state==='paused_browser')return 'Waiting for Chrome';
+  if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode==='RESEARCH_PARTIAL')return 'Partial results';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
@@ -72,6 +73,10 @@ export function progressText(task) {
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
   if(task.kind==='web_goal')return 'Outreach';
+  if(task.desktopResearch && task.researchProgress){
+    const {matched,targetCount}=task.researchProgress;
+    return matched+' / '+targetCount+' matches';
+  }
   const count=personCount(task);
   return count===null?'':count+' '+(count===1?'person':'people')+' found';
 }
@@ -85,6 +90,8 @@ export function activeSummary(tasks){
 }
 
 const recovery={
+  RESEARCH_PARTIAL:'Orbit saved the matches it could verify. Check the results or adjust your search criteria.',
+  RESEARCH_LIMIT_REACHED:'Orbit reached the research limit. Your results are saved. Adjust the search criteria to start another search.',
   RESEARCH_NO_PROFILES:'No LinkedIn profiles were returned. Check the search in your authorized tab before resuming.',
   RESEARCH_EDUCATION_UNAVAILABLE:'Orbit found profiles but could not read their education. Check that LinkedIn shows Education and that you have the latest Orbit extension, then resume.',
   RESEARCH_NO_VERIFIED_MATCH:'Orbit could not verify the requested match. Resume to check again or start a new search with different criteria.',
@@ -104,6 +111,9 @@ export function statusDetail(task){
   if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
     return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
+  if(task.desktopResearch && task.errorCode==='GOAL_BROWSER_AUTHORIZATION_REQUIRED')
+    return 'On https://www.linkedin.com, open Orbit for Chrome and choose “Authorize this page for goal tasks”.';
+  if(task.researchProgress?.reason==='unsupported_criteria')return 'Orbit cannot verify one or more criteria. Review the search before trying again.';
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';
@@ -112,5 +122,5 @@ export function statusDetail(task){
   if(task.status!=='running')return '';
   return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
     openclaw:'Preparing the search.',linkedin_search:'Searching LinkedIn for people matching your goal.',
-    results:'Checking the results.'})[task.stage] || '';
+    profile_read:'Checking the current profile against your criteria.',results:'Checking the results.'})[task.stage] || '';
 }

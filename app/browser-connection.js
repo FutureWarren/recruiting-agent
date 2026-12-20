@@ -67,6 +67,7 @@ async function readBrowserState(signal){
   return device;
 }
 
+const goalAccess='Open https://www.linkedin.com in Chrome. In Orbit for Chrome, choose “Authorize this page for goal tasks”.';
 const grantSteps='On your signed-in LinkedIn tab, open Orbit for Chrome from the Extensions menu and choose “Use this LinkedIn tab”.';
 const grantCheck='If Orbit already shows an authorized tab, keep it open and check again here.';
 // This signal comes from the running background worker. Two older packages
@@ -104,6 +105,7 @@ export async function outreachConnection(ctx,goalTask=false) {
     state.waiting?'Chrome is reconnecting. Keep Chrome open and check again.':
     !state.online?'Connect this Chrome profile to your Orbit account.':
     device.agentReady===false?'Chrome is connected, but the browser agent is unavailable. Check again later.':
+    goalTask==='research'?(state.ready?'Browser tab authorized. Check that the selected tab is https://www.linkedin.com.':goalAccess):
     goalTask?(state.ready?'Browser tab authorized. Check the selected tab before resuming.':
       'In Orbit for Chrome, choose “Authorize this page for goal tasks”. LinkedIn search access alone is insufficient.'):
     state.ready?'LinkedIn authorized for this account. Keep that tab open.':
@@ -112,7 +114,9 @@ export async function outreachConnection(ctx,goalTask=false) {
   return {...state,message};
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,goalTask=false,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,goalTask=false,desktopResearch=false,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
+  if(ctx.config.desktopOutreachEnabled===true && product==='outreach' && !taskId)desktopResearch=true;
+  if(desktopResearch)goalTask=true;
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
     const setupHash=taskId?'#settings/'+encodeURIComponent(taskId)+'/chrome':'#settings/'+(product || 'outreach')+'/chrome';
     return el('section',{class:'service-section'},el('h2',{},'Connect this Chrome profile'),
@@ -142,7 +146,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const mark=()=>{autoPairAttempted=false;const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});void refresh(true);};
   guide?.installLinks.forEach(node=>node.addEventListener('click',mark));
   const manage=taskId?el('details',{class:'connection-options'},el('summary',{},'Connection options')):null;
-  const target=goalTask?null:apply
+  const target=goalTask && !desktopResearch?null:apply
     ? posting && el('a',{href:posting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open employer form')
     : el('a',{href:'https://www.linkedin.com/',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Open LinkedIn in a new tab');
   if(target) {
@@ -294,7 +298,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // A failed relay revoke can hide the device from /state before the
     // server confirms revocation. Keep retry available and disable handoffs.
     const retryStop=failedAction==='disconnect';
-    const updateOutreach=goalTask && ctx.config.outreachDraftsEnabled && needsOutreachUpdate(ping);
+    const updateOutreach=goalTask && (ctx.config.outreachDraftsEnabled || ctx.config.desktopOutreachEnabled===true) && needsOutreachUpdate(ping);
     if(goalTask){
       const authorized=!updateOutreach && snapshot.online && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
       snapshot={...snapshot,authorized,ready:authorized && device.agentReady!==false};
@@ -358,7 +362,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       help='Your task is saved. Reload Orbit before resuming.';
     } else if(goalTask && online){
       message=embeddedSetup?(ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Authorize your LinkedIn tab'):ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Outreach needs a browser tab';
-      help=embeddedSetup?(ready?'Keep the authorized LinkedIn tab open.':'After authorizing LinkedIn, choose Check again.'):authorized?'Keep the selected tab open and check the task before resuming.':
+      help=desktopResearch && !authorized?goalAccess:embeddedSetup?(ready?'Keep the authorized LinkedIn tab open.':'After authorizing LinkedIn, choose Check again.'):authorized?'Keep the selected tab open and check the task before resuming.':
         'Check for Outreach tab access in this Chrome profile. If the extension only offers LinkedIn search or application tabs, contact support for a compatible version.';
     } else if(authorized) {
       message=ready?'Ready · LinkedIn tab authorized':'LinkedIn tab authorized';

@@ -238,3 +238,29 @@
   .review-count-custom{margin-left:auto}
   .task-limits:not([hidden]){margin-top:20px;gap:4px 12px}
 }
+
+/* Task and profile editors share the email fields and attachment state. */
+#workspace .review-title button{opacity:.65}
+#workspace .review-title button:hover,#workspace .review-title button:focus-visible{opacity:1}
+#workspace .review-options>summary{height:auto;min-height:53px;padding-block:10px;flex-wrap:wrap}
+.review-options .review-template-note{color:var(--ink-3);font-weight:400;overflow-wrap:anywhere}
+.review-options .review-template-note:empty,.tos-message:empty{display:none}
+#workspace .review-options-panel .outreach-settings{padding:8px 0 12px}
+#workspace .profile-page .outreach-settings{padding:18px}
+#workspace .outreach-settings .tos{margin:0;border:0;padding:0;display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr);font-size:13px;color:var(--ink)}
+.tos-head,.tos-compose-foot,.tos-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tos-preview-text{flex:1 1 180px;overflow-wrap:anywhere;line-height:1.5}
+.tos-resume-note,.tos-state,.tos-count,.tos-editor p,.tos-message{font-size:12.5px;color:var(--ink-2);line-height:1.55;margin:0;overflow-wrap:anywhere}
+.tos-resume-note{margin:-6px 0 0 26px}
+.tos-message:not(:empty){margin-bottom:12px}
+#workspace .outreach-settings .check{display:flex;gap:10px;align-items:center;font-size:14px;margin:0}
+#workspace .outreach-settings .check input{width:16px;height:16px;flex:none;margin:0}
+#workspace .outreach-settings .tos-invite{display:flex;justify-content:space-between;gap:10px;text-align:left;border-radius:9px;background:var(--surface);border:1px solid var(--border);color:var(--ink);font:inherit;padding:14px;cursor:pointer}
+#workspace .outreach-settings .tos-invite:hover{border-color:var(--accent)}
+#workspace .outreach-settings .tos-editor .field{display:grid;gap:6px;margin-block:12px;min-width:0}
+#workspace .outreach-settings .tos-editor :is(input,textarea){min-width:0;width:100%;font-size:14px;line-height:1.5;padding:10px}
+#workspace .outreach-settings .tos-editor textarea{min-height:140px;resize:vertical}
+#workspace .outreach-settings :is(.secondary,.primary){font-size:12.5px;min-height:34px;padding:7px 10px}
+#workspace .review-screen .task-documents>.document-help{display:block}
+#workspace .outreach-task .run-name{font-size:16px;font-weight:550;overflow-wrap:anywhere;color:var(--ink-2)}
+#workspace .outreach-task .task-search-brief dd{white-space:pre-wrap;overflow-wrap:anywhere}

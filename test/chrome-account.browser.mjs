@@ -322,3 +322,41 @@ test('A claimed profile waits for the relay and connects without a second click 
   assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/extension-beta/offers']);
   assert.equal(await page.getByText(/LinkedIn tab authorized/).isVisible(),false);
 });
+
+test('Desktop research requires a current goal grant on LinkedIn and shows the reviewed count after launch',async t=>{
+  const releaseId='0.10.1', id='2c5d7593-7fe7-43bc-a760-14fe4b0dc129';
+  let granted=false;
+  const {page,requests}=await fixture(t,{
+    dispatch:({path,method,body})=>{
+      if(path==='/api/extension-beta/state')return {json:{status:'Connected',releaseId,agentReady:true,browserReady:true,
+        goalBrowserReady:granted,authorizedTabs:{linkedin:1,browser:granted?1:0}}};
+      if(path==='/api/workspace/plan')return {json:{requestedAction:body.requestedAction,targetCount:body.targetCount,
+        campaignName:'Studio leads',query:'Design',qualificationCriteria:[],planSignature:'f'.repeat(64)}};
+      if(path==='/api/workspace/tasks' && method==='POST')return {json:{task:{...body,id,kind:'web_people_search',desktopResearch:true}}};
+      return {json:{tasks:[]}};
+    },
+    extension:message=>message.type==='orbit-installed-ping'
+      ?{installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,
+        capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}:{checked:true,ready:true}
+  });
+  await page.evaluate(async releaseId=>{
+    const {outreachPage}=await import('/app/tasks.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{releaseId,extensionId:ctx.config.storeExtensionId,desktopOutreachEnabled:true,plannerEnabled:true});
+    document.getElementById('root').append(await outreachPage(ctx));
+  },releaseId);
+  await page.locator('#outreach-goal').fill('Find studio leads');
+  await page.getByRole('button',{name:'Review task',exact:true}).click();
+  const submit=page.getByRole('button',{name:'Start research',exact:true});
+  await submit.click();
+  await page.getByText(/https:\/\/www.linkedin.com.*Authorize this page for goal tasks/).waitFor();
+  const attempts=()=>requests.filter(r=>r.path==='/api/workspace/tasks' && r.method==='POST');
+  assert.equal(attempts().length,0);
+  assert.equal(await page.getByRole('button',{name:'Create task anyway'}).count(),0);
+  granted=true;
+  await submit.click();
+  await page.waitForURL(url=>url.hash==='#task/'+id);
+  assert.equal(attempts().length,1);
+  assert.equal(attempts()[0].body.targetCount,25);
+  assert.equal(attempts()[0].body.name,'Studio leads');
+});

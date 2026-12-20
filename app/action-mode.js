@@ -2,7 +2,7 @@ import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { api } from './api.js';
 import { readComposer } from './composer-draft.js';
-import { buildGoalEmailRequest, confirmedGoalEmailCount } from './goal-email-preview.js';
+import { buildGoalEmailRequest, confirmedGoalEmailCount, verifyReviewedTask } from './goal-email-preview.js';
 import { validTaskId } from './task-return.js';
 import { action, el, input, link, muted } from './ui.js';
 
@@ -42,31 +42,7 @@ export function goalControls(ctx,draft,onChange){
   let pending=draft?.pending;
   if(pending && typeof pending==='object')delete pending.sendConsent;
   let mode='draft',active=false;
-  const initialCount=config.outreachDraftsEnabled?'':'1';
-  const target=input(String(draft?.targetCount ?? pending?.emailDelivery?.targetCount ?? initialCount),
-    {type:'number',min:1,max:25,step:1,required:true,autocomplete:'off','aria-label':'Maximum recipients'});
-  const resultLabel=document.createTextNode('');
-  const result=el('p',{class:'review-result'},el('span',{},'Result:'),' ',resultLabel);
-  const preset=el('select',{class:'review-count-select','aria-label':'How many people',autocomplete:'off'});
-  const range=el('small',{});
-  const custom=el('span',{class:'review-count-custom'},target,range);
-  const limit=el('div',{class:'review-count-row'},el('span',{class:'review-count-label'},'How many people'),preset,custom);
-  let customCount=draft?.customCount===true || !['10','25'].includes(target.value);
-  const quantity=el('span',{'aria-live':'polite'});
-  const balance=el('span',{'aria-live':'polite'});
-  const notice=el('span',{class:'goal-cost'});
-  const limits=el('div',{class:'task-limits',role:'group','aria-label':'Task limits'},quantity,balance,notice);
   const browserNote=el('p',{class:'goal-cost'},'Your instructions can authorize actions on the selected tab, including LinkedIn invitations. Review the action and limits before starting.');
-  function showBalance(){
-    const {remaining,reserved}=ctx.account?.credits ?? {};
-    if(!navigator.onLine || ctx.balanceUnavailable?.() || !Number.isFinite(remaining)){
-      balance.replaceChildren(link('Check credit balance','#billing'));
-      return;
-    }
-    balance.replaceChildren(el('strong',{},remaining.toLocaleString()),' credits available',
-      Number.isFinite(reserved) && reserved>0?' · '+reserved.toLocaleString()+' reserved':'');
-  }
-  for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,showBalance,{signal});
   const consent=input('',{type:'checkbox',autocomplete:'off'});
   const permission=el('label',{class:'check'},consent,'I authorize sending to the recipients Orbit selects without reviewing each email.');
   const extensionNote=el('p',{class:'goal-extension',role:'status'});
@@ -85,36 +61,18 @@ export function goalControls(ctx,draft,onChange){
     else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on LinkedIn or a company page.';
     if(active)onChange();
   }
-  const element=el('fieldset',{class:'delivery-settings'},result,limit,limits,browserNote,permission,checkExtension?extensionNote:null);
-  preset.addEventListener('change',()=>{
-    consent.checked=false;
-    customCount=preset.value==='custom';
-    if(!customCount)target.value=preset.value;
-    onChange(true);
-    if(customCount)target.focus();
-  });
-  target.addEventListener('input',()=>{consent.checked=false;onChange(true);});
+  const element=el('fieldset',{class:'delivery-settings'},browserNote,permission,checkExtension?extensionNote:null);
   consent.addEventListener('change',()=>onChange());
-  if(checkExtension)window.addEventListener('focus',()=>{if(!checking && !target.readOnly)void refreshExtension();},{signal});
+  if(checkExtension)window.addEventListener('focus',()=>{if(!checking && !element.disabled)void refreshExtension();},{signal});
 
   return {
     element,
-    snapshot(){return {targetCount:target.value,customCount,pending};},
+    snapshot(){return {pending};},
     activate(outcome){
       const entering=!active;
       active=Boolean(outcome);
       consent.checked=false;
       mode=outcome==='gmail'?'draft':outcome;
-      if(active && mode!=='research'){
-        const maximum=mode==='send'?'20':'25';
-        target.max=maximum;
-        range.textContent='1–'+maximum+' people';
-        preset.replaceChildren(...['10',maximum].map(value=>el('option',{value},value+' people')),
-          el('option',{value:'custom'},'Custom number'));
-        // Never silently change a reviewed limit when switching from draft to send.
-        if(!['10',maximum].includes(target.value))customCount=true;
-        showBalance();
-      }
       if(active && entering && checkExtension){
         checking=true;
         queueMicrotask(refreshExtension);
@@ -123,43 +81,27 @@ export function goalControls(ctx,draft,onChange){
     render(busy){
       const other=mode==='research',send=mode==='send';
       permission.hidden=!send;consent.required=send;consent.disabled=!send || busy;
-      result.hidden=limit.hidden=limits.hidden=other;
       browserNote.hidden=!other;
-      resultLabel.nodeValue=send?'Emails sent':'Gmail drafts';
-      preset.disabled=other || busy;
-      preset.value=customCount?'custom':target.value;
-      custom.hidden=!customCount;
-      target.disabled=other || busy || !customCount;target.readOnly=busy;
-      const count=target.valueAsNumber;
-      const valid=Number.isInteger(count) && count>=1 && count<=Number(target.max);
-      target.setAttribute('aria-invalid',String(!valid && target.value!==''));
-      const unit=send?'email':'draft';
-      const summary=valid?'Up to '+count+' '+unit+(count===1?'':'s'):'Choose 1 to '+target.max+' recipients.';
-      if(quantity.textContent!==summary){
-        if(valid)quantity.replaceChildren('Up to ',el('strong',{},count),' '+unit+(count===1?'':'s'));
-        else quantity.textContent=summary;
-      }
-      const cost='Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.');
-      if(notice.textContent!==cost)notice.textContent=cost;
       return {
         label:other?'Start task':send?'Start Orbit':'Start with drafts',
-        disabled:checking || needsUpdate || (!other && !valid) || (send && !consent.checked),
+        disabled:checking || needsUpdate || (send && !consent.checked),
         assurance:other?'Only the tab you authorize can be used.':send?'Orbit selects recipients and sends emails from your Gmail without further review.':'Also writes each email and saves it to your Gmail drafts. Nothing is sent.'
       };
     },
-    async start(goal,documentIds){
+    async start(goal,documentIds,count,options){
       if(!active || checking || needsUpdate || (mode==='research' && !config.goalAgentEnabled))return;
-      const body=buildGoalEmailRequest({goal,documentIds,mode,count:target.valueAsNumber,
+      const body=buildGoalEmailRequest({goal,documentIds,mode,count,desktop:config.desktopOutreachEnabled===true,...options,
         sendEnabled:config.goalEmailSendEnabled===true,sendConsent:consent.checked,prior:pending,newId:()=>crypto.randomUUID()});
       // Keep the exact retry identity, never the authorization.
-      pending={goal:body.goal,requestId:body.requestId,emailDelivery:body.emailDelivery,documentIds:body.documentIds};
+      pending={...body};
+      delete pending.sendConsent;
       onChange(true);
       const {task}=await api(endpoint,{method:'POST',body});
       if(signal.aborted)return;
       if(!validTaskId(task?.id) || task.kind!=='web_goal')throw Error('Orbit could not confirm the task.');
+      verifyReviewedTask(task,body);
       return task;
     },
-    resetCount(){target.value=initialCount;customCount=true;consent.checked=false;},
     resetConsent(){consent.checked=false;}
   };
 }

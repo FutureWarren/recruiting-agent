@@ -95,7 +95,7 @@ export function watchActiveTasks(signal,nav) {
 // profile metadata and draft bodies are intentionally excluded at every depth.
 const safeTokens=new Set(['kind','status','stage','type','errorCode','emailStatus','resumeStatus','referralStatus','referralPreparationStatus','field','outcome','phase','mode']);
 const safeDates=new Set(['createdAt','updatedAt','startedAt','completedAt','stoppedAt','timestamp','at','observedAt','confirmedAt','finishedAt']);
-const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
+const safeContainers=new Set(['task','events','timeline','permissions','limits','progress','researchProgress','outreachPreparation','qualification','criteria','latestResult','lastResult','people','results','goalContract','emailDelivery','agentState','emailOutcomes','plan','history']);
 function reportProjection(value){
   if(Array.isArray(value))return value.map(reportProjection).filter(item=>item!==undefined);
   if(!value || typeof value!=='object')return undefined;
@@ -107,7 +107,7 @@ function reportProjection(value){
       safe[key]=item;
     }else if(safeDates.has(key) && typeof item==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(item)){
       safe[key]=item;
-    }else if(/^(?:limit|target|total|found|processed|remaining|used|approved|confirmed|matched|count|[a-zA-Z]+Count|[a-zA-Z]+Limit)$/.test(key) && typeof item==='number' && Number.isFinite(item)){
+    }else if(/^(?:limit|target|total|found|processed|page|examined|remaining|used|approved|confirmed|matched|count|[a-zA-Z]+Count|[a-zA-Z]+Limit)$/.test(key) && typeof item==='number' && Number.isFinite(item)){
       safe[key]=item;
     }else if(['allowed','enabled','authorized','limited','matched','qualified'].includes(key) && typeof item==='boolean'){
       safe[key]=item;
@@ -151,7 +151,7 @@ function consoleContent(task,payload){
         'Check the selected tab and your permissions in Chrome.'):
       apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
       'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
+  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
   const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
   const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);

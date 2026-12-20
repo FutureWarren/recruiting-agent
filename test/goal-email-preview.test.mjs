@@ -41,3 +41,24 @@ test('a retry is bound to the ordered reference files, including legacy empty se
   assert.equal(retry(['b','a']),'new-id')
   assert.equal(retry([]),'new-id')
 })
+
+test('Desktop email selection is structured and binds name, attachment version and template to the receipt',()=>{
+  const outreach={emailTemplate:{subject:'  Coffee?  ',body:'Hello  \r\nWorld  '},attachResume:true}
+  const resumeVersion='a'.repeat(64)
+  const desktop={...opts,desktop:true,count:200,name:'NYU',outreach,resumeVersion}
+  const prior={...buildGoalEmailRequest(desktop),requestId:'prior'}
+  assert.deepEqual(prior,{goal:opts.goal,name:'NYU',outreach:{emailTemplate:{subject:'Coffee?',body:'Hello\nWorld'},attachResume:true},
+    resumeVersion,requestId:'prior',emailDelivery:{mode:'draft',targetCount:200}})
+  assert.equal(buildGoalEmailRequest({...desktop,prior}).requestId,'prior')
+  for(const change of [{count:199},{resumeVersion:'b'.repeat(64)},{name:'Columbia'},
+    {outreach:{...outreach,emailTemplate:null}},{outreach:{...outreach,attachResume:false}}])
+    assert.equal(buildGoalEmailRequest({...desktop,prior,...change}).requestId,'new-id')
+  assert.throws(()=>buildGoalEmailRequest({...desktop,resumeVersion:''}),/résumé/)
+  assert.throws(()=>buildGoalEmailRequest({...desktop,name:'a'.repeat(121)}),/120/)
+  assert.throws(()=>buildGoalEmailRequest({...desktop,count:201}),/200/)
+  assert.throws(()=>buildGoalEmailRequest({...desktop,mode:'send',sendEnabled:true}),/Authorize/)
+  assert.equal(buildGoalEmailRequest({...desktop,mode:'send',sendEnabled:true,sendConsent:true}).emailDelivery.targetCount,200)
+  assert.deepEqual(buildGoalEmailRequest({...desktop,mode:'research'}),{goal:opts.goal,name:'NYU',requestId:'new-id'})
+  assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'bad\nsubject',body:''},attachResume:false}}),/subject/)
+  assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'',body:'a'.repeat(2001)},attachResume:false}}),/2,000/)
+})

@@ -281,16 +281,34 @@ test('Send requires an explicit choice and fresh consent for the current goal, l
   assert.equal(writes.length,1);
 });
 
-test('Task names and email examples stay separate from research, profile data and send authority',async t=>{
-  const {open,writes}=await workspace(t,flags,({path,reply})=>{
+const defaultsPath='/api/workspace/outreach-defaults';
+const planPath='/api/workspace/plan';
+const desktopFlags={...flags,desktopOutreachEnabled:true,plannerEnabled:true};
+const resume={filename:'Profile résumé.pdf',version:'e'.repeat(64)};
+const defaults={outreach:{emailTemplate:null,attachResume:false},resume};
+const presetFor=page=>page.getByRole('combobox',{name:'How many people',exact:true});
+const customFor=page=>page.getByLabel('Custom number of people',{exact:true});
+const attachment=page=>page.getByLabel('Attach my current résumé',{exact:true});
+const signed=(input,version='a')=>({requestedAction:input.requestedAction,targetCount:input.targetCount,
+  campaignName:'NYU alumni',query:input.query || 'NYU',qualificationCriteria:[{field:'education',value:'NYU'}],
+  planSignature:version.repeat(64)});
+
+test('Desktop task names, reference files, templates and résumé selections survive retries and stay out of the mission',async t=>{
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply,body})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+    if(path==='/api/workspace/documents')return reply({documents:[{id,name:'notes.txt',sizeBytes:4,textStatus:'ready'}]});
     if(path===tasks || path===goals)return reply({message:'No receipt'},503);
   });
-  const page=await open();
+  const page=await open('outreach');
   const goal='Find analytics alumni in New York';
   await prompt(page).fill(goal);
+  await page.getByText('Saved files',{exact:true}).click();
+  await page.getByLabel('Use notes.txt').check();
   await review(page);
-  await button(page,'Rename task').click();
-  const name=page.getByRole('textbox',{name:'Task name',exact:true});
+  await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
+  await button(page,'Rename campaign').click();
+  const name=page.getByRole('textbox',{name:'Campaign name',exact:true});
   await name.fill('New York alumni');
   await name.press('Enter');
   assert.equal(await reviewHeading(page).textContent(),'New York alumni');
@@ -298,23 +316,170 @@ test('Task names and email examples stay separate from research, profile data an
   await outcome(page,'Draft').check();
   await preferences(page).click();
   await page.getByText('Use my own email template',{exact:true}).click();
-  await page.getByLabel('Subject',{exact:true}).fill('Coffee in New York?');
-  await page.getByLabel('Email body',{exact:true}).fill('I would love to hear about your team.');
-  assert.deepEqual(writes,[]);
+  const emailTemplate={subject:'Coffee in New York?',body:'I would love to hear about your team.'};
+  await page.getByLabel('Subject',{exact:true}).fill(emailTemplate.subject);
+  await page.getByLabel('Email body',{exact:true}).fill(emailTemplate.body);
+  await attachment(page).check();
+  await page.getByText(/Profile résumé.pdf · Uses/).waitFor();
+  await button(page,'Done').click();
+  assert.deepEqual(writes.map(w=>w.path),[planPath]);
   await outcome(page,'Research').check();
-  await searchTerms(page).fill('alumni analytics');
   await startResearch(page).click();
   await page.getByText('No receipt Check task history',{exact:true}).waitFor();
-  assert.deepEqual(writes.map(w=>w.path),[tasks]);
-  assert.deepEqual(writes[0].body,{goal,query:'alumni analytics',requestId:writes[0].body.requestId});
+  assert.deepEqual(writes.map(w=>w.path),[planPath,tasks]);
+  const {campaignName,...plan}=signed(writes[0].body);
+  assert.deepEqual(writes[1].body,{goal,...plan,name:'New York alumni',documentIds:[id],requestId:writes[1].body.requestId});
   await outcome(page,'Draft').check();
   await startDrafts(page).click();
   await page.getByText('No receipt Check task history',{exact:true}).waitFor();
-  assert.deepEqual(writes.map(w=>w.path),[tasks,goals]);
-  assert.deepEqual(writes[1].body,{
-    goal:goal+'\n\nEmail template for this task:\nSubject: Coffee in New York?\nI would love to hear about your team.',
-    requestId:writes[1].body.requestId,emailDelivery:{mode:'draft',targetCount:1}
+  assert.deepEqual(writes.map(w=>w.path),[planPath,tasks,goals]);
+  assert.deepEqual(writes[2].body,{goal,name:'New York alumni',outreach:{emailTemplate,attachResume:true},documentIds:[id],
+    resumeVersion:resume.version,requestId:writes[2].body.requestId,emailDelivery:{mode:'draft',targetCount:25}});
+  await page.reload();
+  await review(page);
+  await startDrafts(page).click();
+  await page.getByText(/No receipt/).waitFor();
+  assert.deepEqual(writes[3],writes[2]);
+  await preferences(page).click();
+  await outcome(page,'Send').check();
+  await sendConsent(page).check();
+  await attachment(page).uncheck();
+  assert.equal(await sendConsent(page).isChecked(),false);
+  await sendConsent(page).check();
+  await button(page,'Edit email template').click();
+  await button(page,'Clear and let Orbit write').click();
+  assert.equal(await sendConsent(page).isChecked(),false);
+  await sendConsent(page).check();
+  await button(page,'Start Orbit').click();
+  await page.getByText(/No receipt/).waitFor();
+  assert.deepEqual(writes[4].body.outreach,{emailTemplate:null,attachResume:false});
+  assert.equal(writes[4].body.resumeVersion,undefined);
+  assert.equal(writes[4].body.sendConsent,true);
+  assert.notEqual(writes[4].body.requestId,writes[3].body.requestId);
+});
+
+test('Review re-signs committed counts and edited terms, keeps the goal count hint and ignores late or mismatched plans',async t=>{
+  let release;
+  const delayed=new Promise(resolve=>{release=resolve;});
+  const {open,writes}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath){
+      if(body.targetCount===50)return delayed.then(()=>reply(signed(body,'c')));
+      if(body.targetCount===7)return reply(signed({...body,targetCount:1}));
+      return reply(signed({...body,targetCount:body.preferGoalCount?12:body.targetCount},body.preferGoalCount?'a':'b'));
+    }
+    if(path===tasks)return reply({message:'Search unavailable'},503);
   });
+  const page=await open('outreach');
+  const goal='Find 12 NYU alumni and draft coffee chat emails';
+  await prompt(page).fill(goal);
+  await review(page);
+  await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
+  assert.deepEqual(writes[0].body,{goal,requestedAction:'people_research',targetCount:25,preferGoalCount:true});
+  const preset=presetFor(page),custom=customFor(page);
+  assert.deepEqual(await preset.locator('option').allTextContents(),['10 people','25 people','50 people','Custom number']);
+  assert.equal(await custom.inputValue(),'12');
+  await custom.fill('201');
+  await custom.press('Enter');
+  assert.ok(await startResearch(page).isDisabled());
+  await custom.fill('150');
+  assert.equal(writes.length,1);
+  await custom.press('Enter');
+  await page.getByText('Up to 150 verified matches',{exact:true}).waitFor();
+  await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
+  assert.deepEqual(writes[1].body,{goal,requestedAction:'people_research',targetCount:150,
+    previousPlan:signed({requestedAction:'people_research',targetCount:12})});
+  await preset.selectOption('50');
+  await button(page,'Updating plan…').waitFor();
+  assert.ok(await button(page,'Updating plan…').isDisabled());
+  await preset.selectOption('10');
+  await startResearch(page).waitFor();
+  release();
+  await page.locator('.search-terms summary').click();
+  await searchTerms(page).fill('NYU analysts');
+  await searchTerms(page).press('Enter');
+  await startResearch(page).waitFor();
+  assert.equal(writes.at(-1).body.query,'NYU analysts');
+  assert.equal(writes.at(-1).body.previousPlan.targetCount,10);
+  assert.equal(await preset.inputValue(),'10');
+  await outcome(page,'Draft').check();
+  assert.equal(await preset.inputValue(),'10');
+  await outcome(page,'Research').check();
+  await preset.selectOption('custom');
+  await custom.fill('7');
+  await custom.press('Enter');
+  await page.getByText(/did not match/).waitFor();
+  assert.ok(await startResearch(page).isDisabled());
+  await custom.fill('200');
+  await custom.press('Enter');
+  await startResearch(page).waitFor();
+  assert.ok(writes.every(w=>w.path===planPath));
+  await startResearch(page).click();
+  await page.getByText(/Search unavailable/).waitFor();
+  const body=writes.at(-1).body;
+  assert.equal(body.targetCount,200);
+  assert.equal(body.requestedAction,'people_research');
+  assert.equal(body.query,'NYU analysts');
+  assert.equal(body.planSignature,'b'.repeat(64));
+  assert.equal(body.goal,goal);
+  assert.equal(body.outreach,undefined);
+  await page.reload();
+  await review(page);
+  assert.equal(await custom.inputValue(),'200');
+  await startResearch(page).click();
+  await page.getByText(/Search unavailable/).waitFor();
+  assert.deepEqual(writes.at(-1).body,body);
+});
+
+test('Profile defaults are account settings, task overrides are local, and missing files or preferences block email only',async t=>{
+  let stored=defaults,failed=false;
+  const {open,writes}=await workspace(t,desktopFlags,({path,method,body,reply})=>{
+    if(path===defaultsPath){
+      if(failed)return reply({error:'Unavailable'},503);
+      if(method==='PUT')stored={outreach:body.outreach,resume};
+      return reply(stored);
+    }
+    if(path==='/api/profile/resume')return reply({resume});
+    if(path===planPath)return reply(signed(body));
+    if(path===goals)return reply({message:'No receipt'},503);
+  });
+  const profile=await open('profile/outreach');
+  await profile.getByText('Use my own email template',{exact:true}).click();
+  await profile.getByLabel('Subject',{exact:true}).fill('From the profile');
+  await attachment(profile).check();
+  await button(profile,'Save').click();
+  await profile.waitForURL('**/#home');
+  assert.deepEqual(writes[0],{path:defaultsPath,method:'PUT',body:{outreach:{attachResume:true,
+    emailTemplate:{subject:'From the profile',body:''}},resumeVersion:resume.version}});
+  const page=await open('outreach');
+  await prompt(page).fill('Find analysts at NYU');
+  await review(page);
+  await outcome(page,'Draft').check();
+  await preferences(page).click();
+  await page.getByText('Your profile template',{exact:true}).waitFor();
+  assert.ok(await attachment(page).isChecked());
+  await button(page,'Edit email template').click();
+  await button(page,'Clear and let Orbit write').click();
+  await attachment(page).uncheck();
+  await startDrafts(page).click();
+  await page.getByText(/No receipt/).waitFor();
+  assert.deepEqual(writes.at(-1).body.outreach,{emailTemplate:null,attachResume:false});
+  assert.equal(writes.filter(w=>w.path===defaultsPath).length,1);
+  failed=true;
+  await page.reload();
+  await review(page);
+  await button(page,'Retry preferences').waitFor();
+  assert.ok(await startDrafts(page).isDisabled());
+  await outcome(page,'Research').check();
+  assert.ok(await startResearch(page).isEnabled());
+  await outcome(page,'Draft').check();
+  failed=false;stored={...stored,resume:null};
+  await button(page,'Retry preferences').click();
+  await attachment(page).check();
+  await page.getByRole('link',{name:'Upload a résumé',exact:true}).waitFor();
+  assert.ok(await startDrafts(page).isDisabled());
+  await attachment(page).uncheck();
+  assert.ok(await startDrafts(page).isEnabled());
 });
 
 test('Changing a preset never carries a 25-draft limit or prior consent into a send',async t=>{
@@ -908,3 +1073,92 @@ test('missing education evidence gives research a distinct resumable status',asy
   assert.equal(await page.getByRole('link',{name:'Edit search criteria'}).getAttribute('href'),'#setup/outreach')
   assert.equal(writes.length,0)
 })
+
+test('Research history and task detail use saved names and honest partial counts through the search limit',async t=>{
+  const task={id,kind:'web_people_search',goal:'Find analysts at NYU',name:'Alumni research',targetCount:50,desktopResearch:true,
+    status:'paused_attention',errorCode:'RESEARCH_PARTIAL',people:[],
+    researchProgress:{page:3,examined:24,matched:4,targetCount:50,reason:'repeated_page'}};
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply})=>{
+    if(path===tasks+'/'+id)return reply({task});
+    if(path===tasks+'/'+id+'/outreach')return reply({drafts:[]});
+  },[task]);
+  const page=await open('history');
+  const row=page.getByRole('link',{name:/Alumni research.*4 \/ 50 matches.*Partial results/});
+  await row.click();
+  await page.getByText('Alumni research',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Partial results',exact:true}).waitFor();
+  assert.equal(await page.locator('.run-figure').innerText(),'4 / 50');
+  await page.getByText('Page 3 · 24 profiles examined',{exact:true}).waitFor();
+  task.errorCode='RESEARCH_LIMIT_REACHED';
+  task.researchProgress={...task.researchProgress,page:50,examined:250,reason:'profile_limit'};
+  await button(page,'Refresh status').click();
+  await page.getByText(/Orbit reached the research limit/).waitFor();
+  await page.getByText('Page 50 · 250 profiles examined',{exact:true}).waitFor();
+  assert.equal(await button(page,'Resume').count(),0);
+  await page.getByRole('link',{name:'Edit search criteria'}).click();
+  assert.equal(await prompt(page).inputValue(),task.goal);
+  assert.deepEqual(writes,[]);
+});
+
+test('An Orbit draft previews one match, then restores the original Gmail count and checks the exact server receipt',async t=>{
+  let mismatch=true;
+  const {open,writes}=await workspace(t,{...desktopFlags,outreachPreparationEnabled:true},({path,body,reply})=>{
+    if(path===defaultsPath)return reply({...defaults,outreach:{emailTemplate:null,attachResume:true}});
+    if(path===planPath)return reply(signed(body));
+    if(path===tasks)return reply({message:'No receipt'},503);
+    if(path===goals){
+      const task={goal:body.goal,name:body.name,id,kind:'web_goal',status:'queued',outreach:body.outreach,
+        goalContract:{emailDelivery:{mode:'draft',targetCount:mismatch?1:body.emailDelivery.targetCount}}};
+      mismatch=false;
+      return reply({task});
+    }
+    if(path===tasks+'/'+id)return reply({task:{goal:testGoal,id,name:'NYU alumni',kind:'web_goal',status:'completed',
+      outreach:{emailTemplate:null,attachResume:true,resume},goalContract:{emailDelivery:{mode:'draft',targetCount:50}}}});
+  });
+  const page=await open('outreach');
+  await prompt(page).fill(testGoal);
+  await review(page);
+  await outcome(page,'Draft').check();
+  await presetFor(page).selectOption('50');
+  await startDrafts(page).waitFor();
+  await preferences(page).click();
+  const destination=page.getByLabel('Draft destination',{exact:true});
+  await destination.selectOption('draft');
+  await page.getByText('Up to 1 verified match',{exact:true}).waitFor();
+  await startDrafts(page).click();
+  await page.getByText(/No receipt/).waitFor();
+  const preview=writes.at(-1);
+  assert.equal(preview.path,tasks);
+  assert.equal(preview.body.prepareOutreach,true);
+  assert.equal(preview.body.targetCount,1);
+  assert.equal(preview.body.requestedAction,'email_outreach');
+  assert.equal(preview.body.outreach.attachResume,true);
+  assert.equal(preview.body.resumeVersion,resume.version);
+  await destination.selectOption('gmail');
+  assert.equal(await presetFor(page).inputValue(),'50');
+  await startDrafts(page).click();
+  await page.getByText(/could not confirm the reviewed task settings/).waitFor();
+  await startDrafts(page).click();
+  await page.waitForURL('**/#task/'+id);
+  assert.deepEqual(writes.at(-1),writes.at(-2));
+  assert.equal(writes.at(-1).body.emailDelivery.targetCount,50);
+  await page.getByText('Selected · '+resume.filename,{exact:true}).waitFor();
+});
+
+test('A legacy blank Gmail count cannot lock an upgraded research draft to the old planner limit',async t=>{
+  const {open,writes}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  await prompt(page).waitFor();
+  await page.evaluate(old=>{
+    sessionStorage.setItem('orbit.web.cold-email-editor.journey',JSON.stringify(old));
+  },{...signed({targetCount:1,requestedAction:'people_research'}),goal:'Find alumni',outcome:'people',
+    goalOptions:{targetCount:'',customCount:true}});
+  await page.reload();
+  await review(page);
+  await startResearch(page).waitFor();
+  assert.equal(await presetFor(page).inputValue(),'25');
+  assert.deepEqual(writes.map(w=>w.body),[{goal:'Find alumni',targetCount:25,requestedAction:'people_research',preferGoalCount:true}]);
+});
