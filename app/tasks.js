@@ -9,7 +9,7 @@ import { outreachConnection } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
-import { submitted, statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
@@ -1197,7 +1197,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(!outreach || current.status!=='paused_browser')return;
       // Paused is still the server state. This cue never submits a resume.
       const heading=main.querySelector('.task-progress > h1');
-      const label=ready?'Ready to resume':statusText(current);
+      const label=ready && !draftConnection(current)?'Ready to resume':statusText(current);
       const resume=main.querySelector('[data-resume]');
       const settings=main.querySelector('.task-reconnect');
       if(resume)resume.className=ready?'primary':'secondary';
@@ -1243,7 +1243,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
 
   // Receipt counts can change without updating the task's own timestamp.
   const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
-    task.name,task.targetCount,task.researchProgress,task.outreach,
+    task.name,task.targetCount,task.researchProgress,task.outreach,task.draftConnection,
     task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
     task.confirmedDraftCount,task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState]);
   const checked=el('time',{});
@@ -1347,9 +1347,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
           return;
         }
       }
+      const connection=verb==='resume' && draftConnection(current);
+      if(connection && connection.status!=='confirm')return;
       const payload=decision
         ? await api('/api/workspace/goal-tasks/'+encodeURIComponent(id)+'/approve',{method:'POST',body:decision})
-        : await api(path+'/'+verb,{method:'POST',body:{}});
+        : await api(path+'/'+verb,{method:'POST',body:connection?{confirmDraftConnection:connection.revision}:{}});
       if(ctx.signal.aborted)return;
       if(payload.task?.id!==id)throw Error('Orbit couldn’t confirm the change. Refresh the task status before trying again.');
       if(decision)manualRefreshPending=true;
@@ -1365,6 +1367,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
             return;
           }else problem.append(action('Check latest review',()=>poll(true),true));
           for(const b of controls.querySelectorAll('button'))b.disabled=true;
+        }
+        if(verb==='resume' && error.status===409 && (draftConnection(current) || /gmail|mailbox/i.test(error.message))){
+          manualRefreshPending=true;
+          return;
         }
         if(error.status===409 && /reconnect|browser/i.test(error.message) && !main.querySelector('.task-reconnect')){
           const reconnect=link('Review your browser connection','#settings/'+id+'/chrome','secondary');
@@ -1476,16 +1482,21 @@ export async function taskView(ctx, id, verifiedTask=null) {
           location.hash='outreach';
         },true));
       }
+      const connection=draftConnection(task);
+      if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
       for(const [verb,label,states] of [
         ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
-        const button=action(label,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser');
+        if(verb==='resume' && connection && connection.status!=='confirm')continue;
+        const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
+        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser');
         if(verb==='resume')button.dataset.resume='';
         controls.append(button);
       }
       controls.append(chrome.stopButton);
-      if(ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
-      if(['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED')
+      const showChrome=!connection || connection.status==='confirm' && task.status==='paused_browser';
+      if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
+      if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))
         info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome',
           task.status==='paused_browser'?'task-reconnect primary':'task-reconnect'));
       info.append(problem);

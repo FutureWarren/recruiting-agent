@@ -526,3 +526,72 @@ test('Action results keep the search caret and selected receipt filter when the 
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(activity,[]);
 });
+
+test('Gmail reconnection needs an explicit fresh confirmation for the same paused draft task',async t=>{
+  const email='sender@example.test',profileUrl='https://www.linkedin.com/in/example';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',
+    people:[{name:'Casey Example',profileUrl}],goalContract:{emailDelivery:{mode:'draft',targetCount:1}},
+    agentState:{emailOutcomes:[{profileUrl,status:'uncertain',reason:'EMAIL_OPERATION_UNCONFIRMED'}]},
+    draftConnection:{status:'reconnect',email}};
+  const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push({path,body:request.postDataJSON()});
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/resume'){
+      if(writes.length===1){
+        task.draftConnection={status:'locked',email};
+        return reply({error:'Gmail authorization changed.'},409);
+      }
+      delete task.draftConnection;
+      task.status='queued';task.errorCode=null;
+      return reply({task});
+    }
+  });
+  const page=await open('task/'+id);
+  const resume=page.getByRole('button',{name:/^Resume/});
+  const confirm=page.getByRole('button',{name:'Resume drafts with '+email,exact:true});
+  const stop=page.getByRole('button',{name:'Stop',exact:true});
+  const refresh=()=>page.getByRole('button',{name:'Refresh status'}).click();
+  const link=page.getByRole('link',{name:'Reconnect Gmail',exact:true});
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'),'#settings/'+id+'/gmail');
+  assert.match(await page.locator('.task-stage').innerText(),/sender@example\.test/);
+  assert.doesNotMatch(await page.locator('main').innerText(),/Check Gmail/);
+  assert.equal(await resume.count(),0);
+  await stop.waitFor();
+  task.draftConnection={status:'confirm',email,revision:'first'};
+  await refresh();
+  await confirm.waitFor();
+  assert.deepEqual(writes,[]);
+  await confirm.click();
+  await page.getByRole('heading',{name:'Check Gmail',exact:true}).waitFor();
+  assert.equal(await resume.count(),0);
+  assert.equal(await link.count(),0);
+  await stop.waitFor();
+  task.draftConnection={status:'confirm',email,revision:'second'};
+  await refresh();
+  await confirm.click();
+  await page.getByRole('heading',{name:'Queued',exact:true}).waitFor();
+  assert.deepEqual(writes,['first','second'].map(confirmDraftConnection=>({path:base+'/'+id+'/resume',body:{confirmDraftConnection}})));
+});
+
+test('pre-dispatch errors identify the failed step without asking users to check Gmail',async t=>{
+  const profileUrl='https://www.linkedin.com/in/example';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',
+    people:[{name:'Casey Example',profileUrl}],goalContract:{emailDelivery:{mode:'draft',targetCount:1}},
+    agentState:{emailOutcomes:[]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  for(const [reason,pattern] of [['EMAIL_LOOKUP_UNCONFIRMED',/email address/],
+    ['DRAFT_WRITING_UNCONFIRMED',/email text/],['DRAFT_RECORD_UNCONFIRMED',/saved in Orbit/]]){
+    task.agentState.emailOutcomes=[{profileUrl,status:'uncertain',reason}];
+    await page.getByRole('button',{name:'Refresh status'}).click();
+    await page.locator('.task-stage').filter({hasText:pattern}).waitFor();
+    await page.getByRole('article').filter({hasText:pattern}).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(),/Check Gmail/);
+  }
+});

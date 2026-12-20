@@ -26,11 +26,32 @@ export function needsRefresh(task) {
   return !['stopped','failed'].includes(task.referralStatus) && !['failed','no_match','uncertain'].includes(task.referralPreparationStatus);
 }
 
+// Only a fresh, paused draft task can ask for mailbox confirmation.
+export function draftConnection(task) {
+  if(task.kind!=='web_goal' || task.goalContract?.emailDelivery?.mode!=='draft' ||
+      !task.status?.startsWith('paused_') || !task.draftConnection)return null;
+  const {status,email,revision}=task.draftConnection;
+  if(typeof email==='string' && email.trim()){
+    if(status==='reconnect')return {status,email};
+    if(status==='confirm' && typeof revision==='string' && revision.trim())return {status,email,revision};
+  }
+  return {status:'locked'};
+}
+
+const emailIssues={
+  DRAFT_WRITING_UNCONFIRMED:'Orbit couldn’t confirm the email text.',
+  EMAIL_LOOKUP_UNCONFIRMED:'Orbit couldn’t confirm the recipient’s email address.',
+  DRAFT_RECORD_UNCONFIRMED:'Orbit couldn’t confirm that the draft was saved in Orbit.'
+};
+export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
+
 export function statusText(task) {
   const state=task.status;
   if(state==='stopped')return 'Stopped';
   if(state==='failed')return 'Failed';
   if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
+  const connection=draftConnection(task);
+  if(connection)return ({reconnect:'Reconnect Gmail',confirm:'Confirm Gmail account',locked:'Check Gmail'})[connection.status];
   if(state==='paused_user')return 'Paused';
   if(state==='paused_browser')return 'Waiting for Chrome';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode==='RESEARCH_PARTIAL')return 'Partial results';
@@ -109,6 +130,17 @@ const recovery={
 export function statusDetail(task){
   if(task.status==='completed')return '';
   if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
+  const connection=draftConnection(task);
+  if(connection?.status==='reconnect')
+    return 'Reconnect '+connection.email+' with permission to create drafts. Return here to confirm before Orbit continues.';
+  if(connection?.status==='confirm')
+    return 'Confirm that Orbit may save drafts in '+connection.email+' for this task. Orbit won’t send them.';
+  if(connection)return 'Check Gmail for an existing draft. Orbit can’t safely resume or switch accounts until the previous request is resolved.';
+  if(task.goalContract?.emailDelivery){
+    const outcomes=task.agentState?.emailOutcomes;
+    const issue=emailIssue(task.errorCode) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason));
+    if(issue && (task.status?.startsWith('paused_') || task.status==='failed'))return issue;
+  }
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
     return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
   if(task.desktopResearch && task.errorCode==='GOAL_BROWSER_AUTHORIZATION_REQUIRED')

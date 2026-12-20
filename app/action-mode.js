@@ -1,3 +1,4 @@
+import { draftConnection, emailIssue } from './task-status.js';
 import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { api } from './api.js';
@@ -138,6 +139,7 @@ export function actionResults(task,path,signal){
     el('h2',{},email?'Email results':'Agent progress'));
   if(email){
     const confirmed=confirmedGoalEmailCount(receipts,email.mode);
+    const connection=draftConnection(task);
     panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+' / '+email.targetCount+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
     const people=Array.isArray(task.people)?task.people:[];
@@ -147,11 +149,13 @@ export function actionResults(task,path,signal){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
       const result=matches.at(-1);
       const verified=confirmedGoalEmailCount(matches,email.mode)>0;
-      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):
+      const issue=emailIssue(result?.reason) || (connection && (!result || result.status==='uncertain') &&
+        ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status]);
+      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
         ({not_found:'Email not found',review_required:'Review needed',blocked:'Blocked',
           uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld'})[result?.status] || 'No confirmed delivery';
       const item=el('article',{},el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{},status),!verified && result?.reason?muted(String(result.reason).replaceAll('_',' ')):null);
+        el('strong',{},status),!verified && !issue && result?.reason?muted(String(result.reason).replaceAll('_',' ')):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));
