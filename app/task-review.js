@@ -107,8 +107,21 @@ export function reviewCount(ctx,draft,onChange){
   const quantity=el('span',{'aria-live':'polite'});
   const balance=el('span',{'aria-live':'polite'});
   const notice=el('span',{class:'goal-cost'});
+  const shortfall=el('p',{class:'goal-cost-warning',role:'status',hidden:true});
   const limits=el('div',{class:'task-limits',role:'group','aria-label':'Task limits'},quantity,balance,notice);
-  const element=el('div',{class:'research-summary'},result,row,limits);
+  const element=el('div',{class:'research-summary'},result,row,limits,shortfall);
+  let costMode=null;
+  // Warn before Start when the balance cannot cover the requested emails:
+  // 3 credits per new address and 5 per confirmed draft or send.
+  function showShortfall(){
+    if(!costMode){shortfall.hidden=true;return;}
+    const remaining=ctx.account?.credits?.remaining,n=count(),perEmail=8;
+    if(!Number.isFinite(remaining) || !Number.isInteger(n) || remaining>=n*perEmail){shortfall.hidden=true;return;}
+    const covered=Math.floor(remaining/perEmail);
+    shortfall.hidden=false;
+    shortfall.textContent=covered<1?'You do not have enough credits for one email (about '+perEmail+' credits each). Add credits before starting.':
+      'Your '+remaining.toLocaleString()+' credits cover about '+covered+' of '+n+' emails. Orbit stops when credits run out, so consider choosing '+covered+'.';
+  }
   let customCount=draft?.customCount===true,editing=false,fixed=false;
   let explicit=draft?.explicitCount ?? Boolean(draft?.pending || draft?.targetCount);
   function showBalance(){
@@ -119,6 +132,7 @@ export function reviewCount(ctx,draft,onChange){
     }
     balance.replaceChildren(el('strong',{},remaining.toLocaleString()),' credits available',
       Number.isFinite(reserved) && reserved>0?' · '+reserved.toLocaleString()+' reserved':'');
+    showShortfall();
   }
   for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,showBalance,{signal});
   showBalance();
@@ -176,6 +190,8 @@ export function reviewCount(ctx,draft,onChange){
       notice.textContent=send || gmail?'Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.'):
         prepare?'3 credits per new email address · 5 per confirmed Gmail draft':
         fixed?'Web checks up to 10 profiles for one match.':'Research only. Actual results depend on available profiles and verifiable matches.';
+      costMode=send || gmail?outcome:null;
+      showShortfall();
     }
   };
 }

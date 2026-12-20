@@ -264,3 +264,5 @@
 #workspace .review-screen .task-documents>.document-help{display:block}
 #workspace .outreach-task .run-name{font-size:16px;font-weight:550;overflow-wrap:anywhere;color:var(--ink-2)}
 #workspace .outreach-task .task-search-brief dd{white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .review-screen .goal-cost-warning{margin:12px 0 0;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.55;color:#7a4a00;background:#fff6e5;border:1px solid #f2d9a6}
+@media (prefers-color-scheme:dark){#workspace .review-screen .goal-cost-warning{color:#f5cf86;background:#2f2414;border-color:#5a4520}}

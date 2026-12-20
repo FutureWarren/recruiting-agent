@@ -132,3 +132,4 @@
 @media (prefers-reduced-motion:reduce){
   #workspace .demo-stage *,#workspace .demo-stage *:before,#workspace .demo-stage *:after{animation:none!important;transition:none!important}
 }
+.action-results .action-summary{margin:-12px 0 24px;font-size:13px;line-height:1.6;color:var(--ink-2)}

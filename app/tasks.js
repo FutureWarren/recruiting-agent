@@ -22,6 +22,15 @@ import { h, el, card, field, area, input, link, action, muted, announce, personL
 const taskBase='/api/workspace/tasks';
 const balanceChanged=()=>window.dispatchEvent(new Event('orbit:balance-changed'));
 
+// A goal that asks for emails opens on Draft, never on Send: sending stays an
+// explicit choice. Research stays the default for every other goal.
+const NO_EMAIL=/^\s*(?:please\s+)?(?:do not|don't|dont|never|no|without|avoid|not)\b|^\s*(?:不要|别|不用|无需|不必|禁止|请勿|先别)/iu;
+export function goalAsksForEmail(text){
+  return String(text||'').normalize('NFKC').replace(/[‘’]/g,"'").split(/[,.;!?\n，。；！？]+|\s+(?:but|instead|rather than)\s+/iu)
+    .some(clause=>!NO_EMAIL.test(clause) &&
+      (/\b(?:cold[- ]?e-?mails?|e-?mail (?:them|him|her|each|every|all)|draft\b[^.;!?]{0,40}\be-?mails?|send\b[^.;!?]{0,40}\be-?mails?|write\b[^.;!?]{0,40}\be-?mails?|reach out\b[^.;!?]{0,40}\b(?:by|via|over) e-?mail)\b/iu.test(clause) ||
+       /(?:发|写|起草|草拟|撰写|发送).{0,12}(?:邮件|冷邮件)|冷邮件/u.test(clause)));
+}
 function taskDate(value,short=false){
   const date=new Date(value);
   if(!value || !Number.isFinite(date.valueOf()))return null;
@@ -157,9 +166,9 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const planPreview=el('ul',{class:'review-chips','aria-label':'Requested profile criteria'});
   const assurance=el('p',{class:'native-task-assurance'});
   const canPrepare=Boolean(config.outreachPreparationEnabled && (config.plannerEnabled || plan));
-  const initialMode=sameGoal?.outcome || (sameGoal?.prepareOutreach?'draft':fromBookmark?'gmail':'people');
+  const initialMode=sameGoal?.outcome || (sameGoal?.prepareOutreach?'draft':fromBookmark||goalAsksForEmail(initialGoal)?(delivery?'gmail':canPrepare?'draft':'people'):'people');
   let outcome=initialMode==='send'?'gmail':initialMode;
-  let reviewedGoal=null,editing=false;
+  let reviewedGoal=null,editing=false,pickedGoal=sameGoal?.pickedGoal??null;
   const willPrepare=()=>outcome==='draft';
   const isDelivery=()=>Boolean(delivery && outcome!=='people' && !willPrepare());
   const modes=[['people','Research']];
@@ -194,11 +203,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   }
   const outcomes=el('div',{class:'outreach-outcomes',role:'group','aria-label':'Task outcome',hidden:modes.length<2});
   const radios=modes.map(([value,label])=>{
-    const radio=input(value,{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>choose(value)});
+    const radio=input(value,{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>{pickedGoal=goal.value.trim();choose(value);}});
     outcomes.append(el('label',{},radio,el('span',{},label)));
     return radio;
   });
-  const browserChoice=browserAvailable?input('research',{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>choose('research')}):null;
+  const browserChoice=browserAvailable?input('research',{type:'radio',name:'outcome',autocomplete:'off',onchange:()=>{pickedGoal=goal.value.trim();choose('research');}}):null;
   if(browserChoice)radios.push(browserChoice);
   const tooLong=()=>goal.value.trim().length>500;
   const searchTooLong=()=>tooLong() && !signedReview;
@@ -299,7 +308,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       // A switch or a browser restart must not discard an unacknowledged
       // receipt. Only an identical reviewed scope can reuse it at Start.
       writeComposer(editorKey,{goal:goal.value,taskName:heading.edited,outreach:preferences.snapshot,customQuery,plannedCount,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
-        outcome:outcome==='send'?'gmail':outcome,goalOptions:{...count.snapshot(),...delivery?.snapshot()},searchReceipt:receipt,
+        outcome:outcome==='send'?'gmail':outcome,pickedGoal,goalOptions:{...count.snapshot(),...delivery?.snapshot()},searchReceipt:receipt,
         ...(plan?{campaignName:plan.campaignName,...signedFields(plan,desktop)}:needsPlan?{needsPlan:true}:{})});
       savedHint.textContent=goal.value.trim()?'Saved on this device':'';
       return true;
@@ -389,7 +398,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   function replaceGoal(value,query='',fromJob=false){
     if(reviewedGoal!==null || submitting || files.busy || signal.aborted)return;
     invalidatePlan();
-    outcome=fromJob?'people':fromBookmark?'gmail':'people';
+    outcome=fromJob?'people':fromBookmark||goalAsksForEmail(value)?(delivery?'gmail':canPrepare?'draft':'people'):'people';
     basePlan=null;plannedCount=false;count.reset();heading.reset();preferences.reset();customQuery=Boolean(query);
     goal.value=value;keywords.value=query;
     picks.open=false;
@@ -478,6 +487,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     resetReview();
     reviewedGoal=goal.value.trim();
     if(searchTooLong() && delivery)outcome='gmail';
+    // Until the person picks a mode for this goal, an email goal opens on Draft.
+    else if(outcome==='people' && pickedGoal!==reviewedGoal && goalAsksForEmail(reviewedGoal))outcome=delivery?'gmail':canPrepare?'draft':'people';
     mission.textContent=reviewedGoal;
     edit.hidden=false;mission.hidden=false;editingArea.hidden=true;
     page.classList.add('review-screen');
@@ -1492,7 +1503,9 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const connection=draftConnection(task);
       if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
       for(const [verb,label,states] of [
-        ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
+        // While waiting for Chrome, Resume and Stop are the useful choices;
+        // offering Pause beside Resume reads as two opposite states at once.
+        ['pause','Pause',['queued','running']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
         const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
