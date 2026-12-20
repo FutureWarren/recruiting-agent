@@ -1,6 +1,6 @@
 import { offerProfileReminder } from './profile-reminder.js';
-import { reviewedName, sameReviewedOptions, verifyReviewedTask } from './goal-email-preview.js';
-import { reviewHeading, taskCriteria, taskPreferences, reviewCount } from './task-review.js';
+import { confirmedGoalEmailCount, reviewedName, sameReviewedOptions, verifyReviewedTask } from './goal-email-preview.js';
+import { emailBudget, reviewHeading, taskCriteria, taskPreferences, reviewCount } from './task-review.js';
 import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, actionReview, actionResults, hasReview } from './action-mode.js';
@@ -9,7 +9,7 @@ import { outreachConnection } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
-import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, preparingOutreach, isActiveTask } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
@@ -1152,6 +1152,10 @@ function runCounts(task,matches){
   }else if(first || drafts)facts.push(people.length+' '+(people.length===1?'profile':'profiles')+' found');
   if(!first && !research && (task.qualificationCriteria?.length || matches))facts.push(matches+' verified');
   if(!drafts && confirmed)facts.push(task.confirmedDraftCount+' Gmail drafts confirmed');
+  return progressCounts(value,target,label,facts);
+}
+
+function progressCounts(value,target,label,facts){
   return el('div',{class:'run-counts'},
     el('div',{class:'run-figure'},String(value),target?el('small',{},' / '+target):null),
     target?el('progress',{max:target,value:Math.min(target,value),'aria-label':label}):null,
@@ -1174,6 +1178,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const refresh=action('Refresh status',()=>poll(true),true);
   chrome.toolbar.prepend(title,refresh);
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
+  const budget=emailBudget(ctx);
   let current,version,timer,readController,changing=false,failures=0;
   // A grant conflict invalidates the proposal, independently of subsequent
   // status reads. Only a fresh proposal may be approved. Store no page content.
@@ -1256,7 +1261,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
     task.name,task.targetCount,task.researchProgress,task.outreach,task.draftConnection,
     task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
-    task.confirmedDraftCount,task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState]);
+    task.confirmedDraftCount,personCount(task),task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState]);
   const checked=el('time',{});
   const freshnessMs=15000;
   let lastCheck=0,freshnessTimer,revision=0,manualRefreshPending=false;
@@ -1443,7 +1448,17 @@ export async function taskView(ctx, id, verifiedTask=null) {
         el('h1',{'aria-live':'polite'},heading),
         detail?el('p',{class:'task-stage'},detail):null,emptyFirstSearch?null:goal);
       if(task.kind==='web_goal'){
-        if(task.agentState?.summary)info.append(muted(task.agentState.summary));
+        const email=task.goalContract?.emailDelivery;
+        if(email){
+          const count=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
+          const found=personCount(task);
+          const facts=found===null?[]:[found+(found===1?' person found':' people found')];
+          info.append(progressCounts(count,email.targetCount,email.mode==='send'?'Emails sent':'Gmail drafts confirmed',facts));
+          if(task.status.startsWith('paused_')){
+            budget.render(email.mode,email.targetCount-count);
+            info.append(budget.element);
+          }
+        }else if(task.agentState?.summary)info.append(muted(task.agentState.summary));
         if(hasReview(task))info.append(actionReview(task,(body,row)=>change('decide',row,body)));
       }else if(!emptyFirstSearch)info.append(runCounts(task,matches));
       const controls=el('div',{class:'actions'});

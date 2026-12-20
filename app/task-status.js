@@ -112,6 +112,14 @@ export function activeSummary(tasks){
   return [running && running+' running',queued && queued+' queued',paused && paused+' paused',preparing && preparing+' preparing'].filter(Boolean).join(' · ');
 }
 
+const linkedInRecovery={
+  LINKEDIN_ATTENTION:'Orbit couldn’t read the selected LinkedIn page. Check that the right tab is open in Chrome, then resume.',
+  LINKEDIN_PAGE_CHANGED:'The selected LinkedIn page changed. Return to the page you want Orbit to use in Chrome, then resume.',
+  LINKEDIN_PAGE_NOT_READY:'The LinkedIn page wasn’t ready. Wait for it to finish loading in Chrome, then resume.',
+  LINKEDIN_VERIFICATION_REQUIRED:'LinkedIn needs you to sign in or complete verification. Finish that step in Chrome, then resume.',
+  LINKEDIN_PAGE_UNCONFIRMED:'Orbit couldn’t confirm the LinkedIn page. Check the selected tab in Chrome and reload it before resuming.'
+};
+
 const recovery={
   RESEARCH_PARTIAL:'Orbit saved the matches it could verify. Check the results or adjust your search criteria.',
   RESEARCH_LIMIT_REACHED:'Orbit reached the research limit. Your results are saved. Adjust the search criteria to start another search.',
@@ -121,7 +129,6 @@ const recovery={
   AGENT_DISABLED:'Browser tasks are unavailable in this workspace. Try again when access is restored.',
   AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
-  LINKEDIN_ATTENTION:'Check LinkedIn for a sign-in or verification prompt, then resume.',
   OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t verify these results. Check your LinkedIn tab before resuming.',
   GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
   GOAL_BUDGET_REACHED:'This task reached its limit. Review the results before starting another task.',
@@ -138,6 +145,8 @@ export function statusDetail(task){
   if(connection?.status==='confirm')
     return 'Confirm that Orbit may save drafts in '+connection.email+' for this task. Orbit won’t send them.';
   if(connection)return 'Check Gmail for an existing draft. Orbit can’t safely resume or switch accounts until the previous request is resolved.';
+  // The current browser blocker takes precedence over a previous recipient's issue.
+  if(Object.hasOwn(linkedInRecovery,task.errorCode))return linkedInRecovery[task.errorCode];
   if(task.goalContract?.emailDelivery){
     const outcomes=task.agentState?.emailOutcomes;
     const issue=emailIssue(task.errorCode) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason));

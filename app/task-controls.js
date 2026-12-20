@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { el, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
-import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, submitted } from './task-status.js';
+import { activeSummary, isActiveTask, personCount, preparingOutreach, progressText, statusText, submitted } from './task-status.js';
 
 export { isActiveTask };
 const taskBase='/api/workspace/tasks';
@@ -142,21 +142,38 @@ function textValue(value){
   if(value===undefined || value===null || value==='')return null;
   return typeof value==='object'?JSON.stringify(value,null,2):String(value);
 }
+// As in Desktop's technical trace, only product labels are displayed and
+// consecutive repeats collapse. Observations/plans are not recipient events.
+function emailTimeline(history){
+  const labels={not_found:'No verified address',review_required:'Recipient review requested',
+    uncertain:'Confirmation needed',failed:'Email step failed',withheld:'Email withheld',blocked:'Step blocked',
+    pending_review:'Browser action awaiting review',rejected:'Browser action rejected',stale:'Browser authorization changed'};
+  const rows=[];
+  for(const event of Array.isArray(history)?history.slice().reverse():[]){
+    if(!Object.hasOwn(labels,event?.status))continue;
+    const label=labels[event.status],last=rows.at(-1);
+    if(last?.label===label){last.count++;continue;}
+    if(rows.length===12)break;
+    const time=Date.parse(event.observedAt);
+    rows.push({label,count:1,time:Number.isFinite(time)?new Date(time).toLocaleTimeString():''});
+  }
+  return rows.map(({label,count,time})=>(time?time+' · ':'')+label+(count>1?' (×'+count+')':''));
+}
 function consoleContent(task,payload){
   const apply=task.kind==='web_application';
-  const permissions=textValue(task.permissions ?? payload?.permissions) ||
+  const email=task.kind==='web_goal' && task.goalContract?.emailDelivery;
+  const permissions=email?(email.mode==='send'?'Send emails from Gmail.':'Save Gmail drafts. Nothing is sent.'):
+    textValue(task.permissions ?? payload?.permissions) ||
     (task.kind==='web_job_search'?'Orbit reads available employer job postings.':
-      task.kind==='web_goal'?(task.goalContract?.emailDelivery?
-        'Orbit selects recipients. Delivery requires a verified Gmail receipt for the selected mode.':
-        'Check the selected tab and your permissions in Chrome.'):
+      task.kind==='web_goal'?'Check the selected tab and your permissions in Chrome.':
       apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
       'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.emailDelivery?.targetCount ?? task.goalContract?.budget);
+  const limits=email?email.targetCount:textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.budget);
   const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
-  const result=textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
+  const result=email?progressText(task):textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
   const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
-  const timeline=Array.isArray(events)?events.map(event=>{
+  const timeline=email?emailTimeline(task.agentState?.history):Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
     return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
@@ -166,7 +183,7 @@ function consoleContent(task,payload){
   }
   return [
     el('h2',{},'Agent console'),
-    ...([task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
+    ...(email?[muted(statusText(task))]:[task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
     el('h3',{},'Permissions'),el('p',{},permissions),
     el('h3',{},'Limits'),el('p',{},limits ?? 'No limit reported by this task.'),
     el('h3',{},'Latest result'),el('p',{},result || (apply?'No result reported yet.':progressText(task))),

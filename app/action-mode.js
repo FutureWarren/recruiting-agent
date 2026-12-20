@@ -140,14 +140,15 @@ const reasonText={
   invalid_recipient_evidence:'Skipped: Orbit could not confirm who this person is.',
   email_target_reached:'Skipped: the task already reached its email count.',
   email_receipt_missing:'Gmail did not confirm this email yet.',
-  email_operation_in_progress:'Still working on this email.',recipient_operation_in_progress:'Still working on this email.'
+  email_operation_in_progress:'Still working on this email.',recipient_operation_in_progress:'Still working on this email.',
+  missing_consent:'Missing consent.'
 };
-// Never show raw internal codes. Unknown codes become a plain sentence.
-function friendlyReason(reason){
+function friendlyReason(reason,fallback=''){
   const code=String(reason||'').trim();
   if(!code)return '';
-  const known=reasonText[code.toLowerCase().replace(/[\s-]+/g,'_')];
-  if(known)return known;
+  const key=code.toLowerCase().replace(/[\s-]+/g,'_');
+  if(Object.hasOwn(reasonText,key))return reasonText[key];
+  if(fallback)return fallback;
   const words=code.replace(/[_-]+/g,' ').toLowerCase();
   return words.charAt(0).toUpperCase()+words.slice(1)+'.';
 }
@@ -193,10 +194,11 @@ export function actionResults(task,path,signal){
       const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
         ({not_found:'Email not found',review_required:'Review needed',blocked:'Blocked',
           uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld',
-          draft_saved:'Draft saved, not sent',sent:'Sent, not counted as a draft'})[result?.status] ||
+          draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
+          sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
           (active?(result?'Working on it':'Not started yet'):'Not reached');
       const item=el('article',{},el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason)):null);
+        el('strong',{},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));
@@ -228,12 +230,14 @@ export function actionResults(task,path,signal){
     }
     filter.update(items);
     if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':'No confirmed recipients yet.'));
+    // Browser plans and model summaries are instructions, never email receipts.
+    return panel;
   }
   if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>{
     const label=step.status==='in_progress' && !activeStates.includes(task.status)?'Not finished':stepLabels[step.status] || friendlyReason(step.status).replace(/\.$/,'');
     return el('li',{},step.title+' · '+label);
   })));
   if(state.history?.length)panel.append(el('h3',{},'Recent activity'),...state.history.slice(-10).map(item=>muted(item.summary)));
-  if(!email && !state.plan?.length && !state.history?.length)panel.append(muted('No activity reported yet.'));
+  if(!state.plan?.length && !state.history?.length)panel.append(muted('No activity reported yet.'));
   return panel;
 }

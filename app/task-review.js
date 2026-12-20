@@ -92,6 +92,33 @@ export function taskPreferences({ctx,saved,onChange,canPrepare,canDeliver,onDest
   };
 }
 
+// Estimate only. The user's chosen target and the worker's stopping rules stay intact.
+export function emailBudget(ctx){
+  const element=el('p',{class:'goal-budget',role:'status',hidden:true});
+  let mode,count;
+  function refresh(){
+    element.hidden=!['draft','send'].includes(mode) || !Number.isSafeInteger(count) || count<1;
+    if(element.hidden){element.textContent='';return;}
+    const remaining=ctx.account?.credits?.remaining;
+    const known=navigator.onLine && !ctx.balanceUnavailable?.() && Number.isFinite(remaining);
+    const minimum=5*count,withLookups=8*count;
+    const unit=mode==='send'?'send':'draft';
+    const cost=count+' confirmed '+unit+(count===1?' costs':'s cost')+' at least '+minimum.toLocaleString()+
+      ' credits, or '+withLookups.toLocaleString()+' if every address is new. Extra lookups cost more.';
+    element.classList.toggle('goal-cost-warning',known && remaining<withLookups);
+    element.textContent=cost;
+    if(known && remaining<withLookups){
+      const cached=Math.max(0,Math.floor(remaining/5)),fresh=Math.max(0,Math.floor(remaining/8));
+      const balance=remaining.toLocaleString()+' credits available. ';
+      element.append(' '+balance+(remaining<minimum?
+        'That covers at most '+cached+' with saved addresses or '+fresh+' with new addresses.':
+        'You may need more for new addresses.'));
+    }
+  }
+  for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,refresh,{signal:ctx.signal});
+  return {element,render(nextMode,nextCount){mode=nextMode;count=nextCount;refresh();}};
+}
+
 // Research and Gmail share the same reviewed target. Browser tasks have
 // their own scope, and the one-match Orbit preview remains a separate product.
 export function reviewCount(ctx,draft,onChange){
@@ -107,21 +134,9 @@ export function reviewCount(ctx,draft,onChange){
   const quantity=el('span',{'aria-live':'polite'});
   const balance=el('span',{'aria-live':'polite'});
   const notice=el('span',{class:'goal-cost'});
-  const shortfall=el('p',{class:'goal-cost-warning',role:'status',hidden:true});
+  const budget=emailBudget(ctx);
   const limits=el('div',{class:'task-limits',role:'group','aria-label':'Task limits'},quantity,balance,notice);
-  const element=el('div',{class:'research-summary'},result,row,limits,shortfall);
-  let costMode=null;
-  // Warn before Start when the balance cannot cover the requested emails:
-  // 3 credits per new address and 5 per confirmed draft or send.
-  function showShortfall(){
-    if(!costMode){shortfall.hidden=true;return;}
-    const remaining=ctx.account?.credits?.remaining,n=count(),perEmail=8;
-    if(!Number.isFinite(remaining) || !Number.isInteger(n) || remaining>=n*perEmail){shortfall.hidden=true;return;}
-    const covered=Math.floor(remaining/perEmail);
-    shortfall.hidden=false;
-    shortfall.textContent=covered<1?'You do not have enough credits for one email (about '+perEmail+' credits each). Add credits before starting.':
-      'Your '+remaining.toLocaleString()+' credits cover about '+covered+' of '+n+' emails. Orbit stops when credits run out, so consider choosing '+covered+'.';
-  }
+  const element=el('div',{class:'research-summary'},result,row,limits,budget.element);
   let customCount=draft?.customCount===true,editing=false,fixed=false;
   let explicit=draft?.explicitCount ?? Boolean(draft?.pending || draft?.targetCount);
   function showBalance(){
@@ -132,7 +147,6 @@ export function reviewCount(ctx,draft,onChange){
     }
     balance.replaceChildren(el('strong',{},remaining.toLocaleString()),' credits available',
       Number.isFinite(reserved) && reserved>0?' · '+reserved.toLocaleString()+' reserved':'');
-    showShortfall();
   }
   for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,showBalance,{signal});
   showBalance();
@@ -190,8 +204,7 @@ export function reviewCount(ctx,draft,onChange){
       notice.textContent=send || gmail?'Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.'):
         prepare?'3 credits per new email address · 5 per confirmed Gmail draft':
         fixed?'Web checks up to 10 profiles for one match.':'Research only. Actual results depend on available profiles and verifiable matches.';
-      costMode=send || gmail?outcome:null;
-      showShortfall();
+      budget.render(gmail?'draft':send?'send':null,valid()?n:null);
     }
   };
 }

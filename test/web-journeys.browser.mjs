@@ -298,6 +298,34 @@ const signed=(input,version='a')=>({requestedAction:input.requestedAction,target
   campaignName:'NYU alumni',query:input.query || 'NYU',qualificationCriteria:[{field:'education',value:'NYU'}],
   planSignature:version.repeat(64)});
 
+test('Review distinguishes the minimum cost from new-address costs without silently changing the draft target',async t=>{
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply,body})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  let remaining=81;
+  await page.route('**/api/me',route=>route.fulfill({json:{account:{credits:{remaining}}}}));
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await prompt(page).fill('Find alumni for coffee chats');
+  await review(page);
+  const budget=page.locator('.review-screen .goal-budget');
+  assert.equal(await budget.isVisible(),false);
+  await outcome(page,'Draft').check();
+  await budget.filter({hasText:/25 confirmed drafts cost at least 125 credits, or 200.*81 credits available/}).waitFor();
+  assert.equal(await presetFor(page).inputValue(),'25');
+  await startDrafts(page).and(page.locator(':enabled')).waitFor();
+  remaining=125;
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await budget.filter({hasText:/125 credits available.*may need more/}).waitFor();
+  await presetFor(page).selectOption('10');
+  await budget.filter({hasText:/10 confirmed drafts cost at least 50 credits, or 80/}).waitFor();
+  assert.equal(await page.locator('.goal-cost-warning').isVisible(),false);
+  await outcome(page,'Research').check();
+  assert.equal(await budget.isVisible(),false);
+  assert.ok(writes.every(w=>w.path===planPath));
+});
+
 test('Desktop task names, reference files, templates and résumé selections survive retries and stay out of the mission',async t=>{
   const {open,writes}=await workspace(t,desktopFlags,({path,reply,body})=>{
     if(path===defaultsPath)return reply(defaults);

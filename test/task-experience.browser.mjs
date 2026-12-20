@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium } from 'playwright';
-import { statusText, needsRefresh, progressText } from '../app/task-status.js';
+import { statusDetail, statusText, needsRefresh, progressText } from '../app/task-status.js';
 
 process.env.SITE_TEST_ROOT='dist-web';
 const {serve}=await import('./static-server.mjs');
@@ -488,6 +488,73 @@ test('People search filters only loaded evidence and keeps the current query whi
   assert.equal(await rows.count(),3);
   assert.equal(await panel.locator('details.person-disclosure[open]').count(),2);
   assert.equal(await panel.locator('.native-people-title>span').first().textContent(),'3');
+  assert.deepEqual(writes,[]);
+});
+
+test('LinkedIn recovery uses the current code, not a guess or an old email issue',()=>{
+  const task={kind:'web_goal',status:'paused_attention',goalContract:{emailDelivery:{mode:'draft',targetCount:25}},
+    agentState:{emailOutcomes:[{reason:'EMAIL_LOOKUP_UNCONFIRMED'}]}};
+  for(const [errorCode,match] of Object.entries({
+    LINKEDIN_ATTENTION:/couldn’t read the selected LinkedIn page/,
+    LINKEDIN_PAGE_CHANGED:/Return to the page/,
+    LINKEDIN_PAGE_NOT_READY:/Wait for it to finish loading/,
+    LINKEDIN_VERIFICATION_REQUIRED:/sign in or complete verification/,
+    LINKEDIN_PAGE_UNCONFIRMED:/reload it/
+  })){
+    const detail=statusDetail({...task,errorCode});
+    assert.match(detail,match);
+    if(errorCode!=='LINKEDIN_VERIFICATION_REQUIRED')assert.doesNotMatch(detail,/sign in|verification/i);
+  }
+});
+
+test('Paused outreach shows Gmail progress and remaining costs without exposing agent instructions',async t=>{
+  const raw='orbit_cold_email';
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'paused_attention',
+    stage:'relay',errorCode:'LINKEDIN_ATTENTION',people:[],goalContract:{emailDelivery:{mode:'draft',targetCount:25}},
+    agentState:{summary:raw,plan:[{title:raw,status:'planned'}],history:['observed','planned','observed','planned']
+      .map(status=>({status,summary:raw})),emailOutcomes:[]}};
+  const writes=[];
+  let remaining=81;
+  const open=await workspace(t,({path,reply,request})=>{
+    if(request.method()!=='GET')writes.push(path);
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task,latestResult:raw,events:[{message:raw}]});
+  },()=>({remaining}));
+  const page=await open('task/'+id);
+  const progress=page.getByRole('region',{name:'Task progress'});
+  const bar=progress.getByRole('progressbar',{name:'Gmail drafts confirmed'});
+  await progress.getByText(/couldn’t read the selected LinkedIn page/).waitFor();
+  assert.equal(await bar.getAttribute('max'),'25');
+  assert.equal(await bar.getAttribute('value'),'0');
+  await progress.getByText('0 people found').waitFor();
+  const budget=progress.locator('.goal-budget');
+  assert.match(await budget.textContent(),/125 credits, or 200.*81 credits available.*16 with saved addresses or 10 with new addresses/);
+  assert.ok(await progress.getByRole('button',{name:'Resume'}).isEnabled());
+  const mobile=page.viewportSize();
+  for(const [width,height] of [[1287,806],[1280,768]]){
+    await page.setViewportSize({width,height});
+    const rect=await progress.getByRole('button',{name:'Resume'}).boundingBox();
+    assert.ok(rect.y>0 && rect.y+rect.height<=height-8,'Resume is visible without scrolling at '+height+'px, bottom '+(rect.y+rect.height));
+  }
+  await page.setViewportSize(mobile);
+  assert.equal(await progress.getByRole('link',{name:'Review your browser connection'}).getAttribute('href'),'#settings/'+id+'/chrome');
+  await page.getByRole('button',{name:'More options'}).click();
+  await page.getByRole('menuitem',{name:'Agent console'}).click();
+  const consolePanel=page.getByRole('region',{name:'Agent console'});
+  await consolePanel.getByText('0 / 25 drafts confirmed').waitFor();
+  assert.doesNotMatch(await page.locator('.outreach-task').textContent(),/Current plan|Recent activity|orbit_cold_email|observed|planned|LINKEDIN_ATTENTION/);
+  const saved={status:'draft_saved',messageId:'1',threadId:'2',draftId:'3'};
+  task.agentState.emailOutcomes.push(saved,{...saved},{...saved,draftId:'4',threadId:''},{status:'sent',messageId:'5',threadId:'6'});
+  task.agentState.history.push({status:'blocked',summary:raw},{status:'blocked',summary:raw});
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await consolePanel.getByText('Step blocked (×2)').waitFor();
+  assert.equal(await bar.getAttribute('value'),'1');
+  assert.match(await budget.textContent(),/24 confirmed drafts cost at least 120 credits, or 192/);
+  remaining=200;
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await progress.locator('.goal-cost-warning').waitFor({state:'hidden'});
+  assert.doesNotMatch(await budget.textContent(),/81 credits/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(writes,[]);
 });
 
