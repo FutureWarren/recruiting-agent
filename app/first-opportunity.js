@@ -52,13 +52,13 @@ export function firstOpportunity(ctx, product) {
       let id;
       if(people){
         const firstResearch={school:university,industry};
-        const signature=JSON.stringify(firstResearch);
+        const signature=JSON.stringify(ctx.config.desktopFirstResearch ? [2,firstResearch] : firstResearch);
         let pending=readFirstRun(ctx,'opportunity').pending;
         if(pending?.signature!==signature){
           const plan=await api('/api/workspace/plan',{method:'POST',signal:ctx.signal,body:{firstResearch}});
           if(!plan.goal || !plan.query || !plan.planSignature || !Array.isArray(plan.qualificationCriteria))throw Error('Orbit could not prepare this search. Try again.');
           const body={firstResearch,goal:plan.goal,query:plan.query,qualificationCriteria:plan.qualificationCriteria,
-            planSignature:plan.planSignature,requestId:await resultKey('first-opportunity-research',ctx.owner,signature)};
+            planSignature:plan.planSignature,requestId:await resultKey('first-opportunity-research',ctx.owner,JSON.stringify(firstResearch))};
           pending={signature,body};ctx.signal.throwIfAborted();save({pending});
         }
         const {task}=await api('/api/workspace/tasks',{method:'POST',signal:ctx.signal,body:pending.body});id=task?.id;
@@ -86,6 +86,6 @@ export function firstOpportunity(ctx, product) {
   return el('section',{class:'first-run opportunity','aria-labelledby':'first-run-title'},
     el('header',{},el('orbit-native-orb',{size:78,state:'idle','aria-hidden':'true'}),
       el('h1',{id:'first-run-title'},'What field are you interested in?'),
-      el('p',{class:'setup-description'},people?'Find someone from your school working in a field you care about.':'Start with one opening from an employer. Add your school to look for alumni at that company.')),
+      el('p',{class:'setup-description'},people?(ctx.config.desktopFirstResearch?'Search LinkedIn for one alum working as an Analyst, Associate or VP in your field. Orbit can review multiple pages. No emails or invitations.':'Find someone from your school working in a field you care about.'):'Start with one opening from an employer. Add your school to look for alumni at that company.')),
     form);
 }

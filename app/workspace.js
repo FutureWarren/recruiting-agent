@@ -455,6 +455,15 @@ async function route() {
     if(self===top && url.searchParams.get('orbitInstall')==='1'){
       const preference=readFirstRun(ctx,'unified-onboarding');
       const deferred=preference.dismissed || isFirstRunDeferred(ctx,'outreach');
+      // Installation is device-scoped. Returning Outreach accounts can
+      // reconnect without replaying setup or auto-claiming a new browser.
+      if(name==='onboarding' && ctx.firstRunEligibleByProduct?.outreach===false &&
+          !['auto-apply','tools'].includes(preference.choice)){
+        url.searchParams.delete('orbitInstall');
+        url.hash='settings/outreach/chrome';
+        history.replaceState(history.state,'',url);
+        return route();
+      }
       if(name==='onboarding' && (deferred || preference.choice)){
         url.hash=['auto-apply','tools'].includes(preference.choice)?preference.choice:'outreach';
         if(deferred && preference.choice!=='auto-apply')url.searchParams.delete('orbitInstall');

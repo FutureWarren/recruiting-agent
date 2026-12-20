@@ -199,7 +199,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   }
   const application=task?.kind==='web_application';
   const browser=browserConnection(ctx,{
-    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal',
+    taskId:chromeSetup?taskId:null,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal'||Boolean(task?.goalContract?.firstResearch),
     applicationUrl:application?task.job?.url:null,taskStatus:task?.status,fromSetup
   });
   if(chromeSetup){

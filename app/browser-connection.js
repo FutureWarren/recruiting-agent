@@ -357,8 +357,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       message='Outreach extension update required';
       help='Your task is saved. Reload Orbit before resuming.';
     } else if(goalTask && online){
-      message=ready?'Action Mode tab authorized':authorized?'Waiting for the browser agent':'Action Mode needs a browser tab';
-      help=authorized?'Keep the selected tab open and check the task before resuming.':
+      message=embeddedSetup?(ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Authorize your LinkedIn tab'):ready?'Action Mode tab authorized':authorized?'Waiting for the browser agent':'Action Mode needs a browser tab';
+      help=embeddedSetup?(ready?'Keep the authorized LinkedIn tab open.':'After authorizing LinkedIn, choose Check again.'):authorized?'Keep the selected tab open and check the task before resuming.':
         'Check for Action Mode tab access in this Chrome profile. If the extension only offers LinkedIn search or application tabs, contact support for a compatible version.';
     } else if(authorized) {
       message=ready?'Ready · LinkedIn tab authorized':'LinkedIn tab authorized';

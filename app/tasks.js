@@ -1025,9 +1025,12 @@ function runCounts(task,matches){
   const first=Boolean(task.firstResearch);
   const value=drafts?task.confirmedDraftCount:first?matches:people.length;
   const target=drafts?prep.limit:first?1:null;
-  const label=drafts?'Gmail drafts confirmed':first?'school matches verified':'profiles found';
+  const label=drafts?'Gmail drafts confirmed':task.goalContract?.firstResearch?'school and industry matches verified':first?'school matches verified':'profiles found';
   const facts=[];
-  if(first || drafts)facts.push(people.length+' '+(people.length===1?'profile':'profiles')+' found');
+  if(task.goalContract?.firstResearch && task.agentState?.research){
+    const {pages,profiles}=task.agentState.research;
+    facts.push(pages+' result page visits', profiles+' profiles read');
+  }else if(first || drafts)facts.push(people.length+' '+(people.length===1?'profile':'profiles')+' found');
   if(!first && (task.qualificationCriteria?.length || matches))facts.push(matches+' verified');
   if(!drafts && confirmed)facts.push(task.confirmedDraftCount+' Gmail drafts confirmed');
   return el('div',{class:'run-counts'},
@@ -1096,7 +1099,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     checkingBrowser=true;lastBrowserCheck=Date.now();
     try{
       if(outreach){
-        const connection=await outreachConnection(ctx,Boolean(draftGoal()));
+        const connection=await outreachConnection(ctx,Boolean(draftGoal() || current.goalContract?.firstResearch));
         showConnection(connection.message+(connection.ready?' Choose Resume to continue.':''),connection.ready);
         return;
       }
@@ -1223,7 +1226,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       // The server accepts a paired device even when no LinkedIn tab has
       // been selected. Avoid queueing a run the relay would immediately refuse.
       if(verb==='resume' && needsOutreachGrant()){
-        const connection=await outreachConnection(ctx,Boolean(draftGoal()));
+        const connection=await outreachConnection(ctx,Boolean(draftGoal() || current.goalContract?.firstResearch));
         if(ctx.signal.aborted)return;
         if(!connection.ready){
           browserStatus.textContent=connection.message;
@@ -1302,7 +1305,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
         controls.append(link('Edit search criteria',task.firstResearch?'#setup/outreach':'#outreach','secondary'));
       }
       if(firstResult) {
-        if(matches)info.append(muted('LinkedIn education lists '+task.firstResearch.school+' for the verified match. Review the profile before drafting an email.'));
+        if(matches)info.append(muted(task.goalContract?.firstResearch?
+          'Verified education at '+task.firstResearch.school+' and current work in '+task.firstResearch.industry+'. Review the evidence below.':'LinkedIn education lists '+task.firstResearch.school+' for the verified match. Review the profile before drafting an email.'));
         else {
           if(emptyFirstSearch)info.append(muted('No LinkedIn profiles matched your search for alumni of '+task.firstResearch.school+'. Try a different school name or field.'),goal);
           else info.append(muted('Orbit could not verify attendance at '+task.firstResearch.school+' from the available LinkedIn education details. Try another school name or search.'));
