@@ -132,6 +132,29 @@ export function actionReview(task,decide){
   return panel;
 }
 
+const reasonText={
+  email_not_verified:'No verified email address was found.',no_verified_address:'No verified email address was found.',
+  employer_domain_mismatch:'The email found does not belong to their current employer.',
+  prior_contact_or_exclusion:'Skipped: you have contacted this person before or excluded them.',
+  recipient_excluded:'Skipped: this person is on your exclusion list.',duplicate_recipient:'Skipped: already in this task.',
+  invalid_recipient_evidence:'Skipped: Orbit could not confirm who this person is.',
+  email_target_reached:'Skipped: the task already reached its email count.',
+  email_receipt_missing:'Gmail did not confirm this email yet.',
+  email_operation_in_progress:'Still working on this email.',recipient_operation_in_progress:'Still working on this email.'
+};
+// Never show raw internal codes. Unknown codes become a plain sentence.
+function friendlyReason(reason){
+  const code=String(reason||'').trim();
+  if(!code)return '';
+  const known=reasonText[code.toLowerCase().replace(/[\s-]+/g,'_')];
+  if(known)return known;
+  const words=code.replace(/[_-]+/g,' ').toLowerCase();
+  return words.charAt(0).toUpperCase()+words.slice(1)+'.';
+}
+const stepLabels={pending:'Not started',in_progress:'In progress',running:'In progress',done:'Done',completed:'Done',
+  failed:'Failed',skipped:'Skipped',blocked:'Blocked',cancelled:'Stopped'};
+const activeStates=['queued','running','paused_browser','paused_user','paused_attention'];
+
 export function actionResults(task,path,signal){
   const email=task.goalContract?.emailDelivery, state=task.agentState || {};
   const receipts=Array.isArray(state.emailOutcomes)?state.emailOutcomes:[];
@@ -140,8 +163,24 @@ export function actionResults(task,path,signal){
   if(email){
     const confirmed=confirmedGoalEmailCount(receipts,email.mode);
     const connection=draftConnection(task);
+    const active=activeStates.includes(task.status);
     panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+' / '+email.targetCount+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
+    // A finished task short of its count says why and what to do next.
+    if(!active && confirmed<email.targetCount){
+      const counts={};
+      for(const r of receipts)if(r?.status && !['draft_saved','sent'].includes(r.status))counts[r.status]=(counts[r.status]||0)+1;
+      const plural=(n,one,many)=>n+(n===1?' person '+one:' people '+many);
+      const parts=[[counts.not_found,'had no verified email','had no verified email'],
+        [(counts.blocked||0)+(counts.withheld||0),'was skipped','were skipped'],
+        [(counts.uncertain||0)+(counts.failed||0),'needs a check in Gmail','need a check in Gmail'],
+        [counts.review_required,'needs your review','need your review']]
+        .filter(([n])=>n>0).map(([n,one,many])=>plural(n,one,many));
+      const why=task.status==='stopped'?'You stopped this task.':task.status==='failed'?'The task stopped because of an error.':
+        'Orbit could not find enough people it could verify.';
+      panel.append(el('p',{class:'action-summary'},why+(parts.length?' '+parts.join(', ')+'.':'')+
+        ' You can start a new task with a broader goal to reach more people.'));
+    }
     const people=Array.isArray(task.people)?task.people:[];
     const filter=peopleFilter({signal,key:path}),items=[];
     filter.mount(panel);
@@ -153,15 +192,18 @@ export function actionResults(task,path,signal){
         ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status]);
       const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
         ({not_found:'Email not found',review_required:'Review needed',blocked:'Blocked',
-          uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld'})[result?.status] || 'No confirmed delivery';
+          uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld',
+          draft_saved:'Draft saved, not sent',sent:'Sent, not counted as a draft'})[result?.status] ||
+          (active?(result?'Working on it':'Not started yet'):'Not reached');
       const item=el('article',{},el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{},status),!verified && !issue && result?.reason?muted(String(result.reason).replaceAll('_',' ')):null);
+        el('strong',{},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason)):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));
       }catch{}
       for(const a of item.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer';}
-      if(person.profileUrl){
+      // Only offer the email when one may have been written for this person.
+      if(person.profileUrl && (verified || ['uncertain','review_required','failed'].includes(result?.status))){
         const body=el('div',{});
         const view=el('details',{},el('summary',{},'View email'),body);
         let loading=false;
@@ -187,7 +229,10 @@ export function actionResults(task,path,signal){
     filter.update(items);
     if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':'No confirmed recipients yet.'));
   }
-  if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>el('li',{},step.title+' · '+step.status))));
+  if(state.plan?.length)panel.append(el('h3',{},'Current plan'),el('ol',{},...state.plan.map(step=>{
+    const label=step.status==='in_progress' && !activeStates.includes(task.status)?'Not finished':stepLabels[step.status] || friendlyReason(step.status).replace(/\.$/,'');
+    return el('li',{},step.title+' · '+label);
+  })));
   if(state.history?.length)panel.append(el('h3',{},'Recent activity'),...state.history.slice(-10).map(item=>muted(item.summary)));
   if(!email && !state.plan?.length && !state.history?.length)panel.append(muted('No activity reported yet.'));
   return panel;

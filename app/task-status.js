@@ -70,7 +70,9 @@ export function statusText(task) {
     const email=task.goalContract?.emailDelivery;
     if(!email)return 'Task ended';
     const n=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
-    return n>=email.targetCount && n>0 ? (email.mode==='send'?'Sending confirmed':'Drafts confirmed') : n?'Partially confirmed':'No confirmed delivery';
+    const send=email.mode==='send';
+    return n>=email.targetCount && n>0 ? (send?'All emails sent':'All drafts saved') :
+      n?(send?'Some emails sent':'Some drafts saved'):(send?'No emails sent':'No drafts saved');
   }
   if(task.approvedDraftCount>task.confirmedDraftCount)return 'Gmail confirmation pending';
   if(task.confirmedDraftCount>0)return 'Gmail draft saved';

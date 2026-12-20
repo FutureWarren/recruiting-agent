@@ -129,6 +129,8 @@
 @media(max-width:1010px) and (min-width:881px),(max-width:740px){
   .outreach-task,.outreach-task:has(.result-review[open]) {display:flex;flex-direction:column;align-items:stretch;gap:20px}
   .outreach-task .native-people {padding:18px 0 0;border-left:none;border-top:1px solid var(--border)}
+  /* In the stacked layout the status bar spans the full width. */
+  .outreach-task > .task-option-toolbar {align-self:stretch}
 }
 @media(max-width:560px) {
   .outreach-home .native-task-intro {margin-bottom:18px}

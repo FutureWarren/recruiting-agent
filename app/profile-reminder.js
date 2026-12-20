@@ -85,8 +85,10 @@ export async function offerProfileReminder(ctx,{
   const {owner,account,profile,signal}=ctx;
   if(signal.aborted || !owner || account?.onboardingCompleted!==true || account.signedIn===false ||
      !profile || guidedReview || !filled(mission) || !isCurrent())return;
-  const key=reminderKey(owner,mission.trim());
-  if(alreadySeen(key))return;
+  // Show the reminder at most once per browser session for an account, not
+  // once per task: repeating it on every Review interrupts the main flow.
+  const key=reminderKey(owner,mission.trim()),ownerKey='orbit.web.profile-reminder.'+owner;
+  if(alreadySeen(key) || alreadySeen(ownerKey))return;
   let progress;
   try{
     // Incomplete or unavailable data must never block review or lower the score.
@@ -98,14 +100,16 @@ export async function offerProfileReminder(ctx,{
        Array.isArray(application.profile) || (stored.resume!==null && !filled(stored.resume?.filename)))return;
     progress=completion(profile,application.profile,stored.resume);
   }catch{return;}
-  if(signal.aborted || !isCurrent() || !progress.missing.length || alreadySeen(key) || document.querySelector('dialog[open]'))return;
+  if(signal.aborted || !isCurrent() || !progress.missing.length || alreadySeen(key) || alreadySeen(ownerKey) || document.querySelector('dialog[open]'))return;
 
   const {dialog,close,profile:complete,proceed}=reminderDialog(progress);
   const previous=document.activeElement;
   document.body.append(dialog);
   try{dialog.showModal();}catch{dialog.remove();return;}
-  seen.add(key);
-  try{sessionStorage.setItem(key,'1');}catch{/* Keep the in-memory key. */}
+  for(const shown of [key,ownerKey]){
+    seen.add(shown);
+    try{sessionStorage.setItem(shown,'1');}catch{/* Keep the in-memory key. */}
+  }
   const openProfile=await new Promise(resolve=>{
     const dismiss=()=>finish(false);
     function finish(edit){

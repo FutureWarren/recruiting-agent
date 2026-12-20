@@ -1496,7 +1496,9 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const connection=draftConnection(task);
       if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
       for(const [verb,label,states] of [
-        ['pause','Pause',['queued','running','paused_browser']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
+        // While waiting for Chrome, Resume and Stop are the useful choices;
+        // offering Pause beside Resume reads as two opposite states at once.
+        ['pause','Pause',['queued','running']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
         const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;

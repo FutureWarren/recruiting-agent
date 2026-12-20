@@ -154,6 +154,11 @@ test('An 80% profile can continue to review without updating the profile or star
   await button(page,'Adjust task').click();
   await review(page);
   assert.equal(await dialog.count(),0,'Returning to the same task should skip the reminder');
+  await button(page,'Adjust task').click();
+  await prompt(page).fill('Find former classmates in Chicago');
+  await review(page);
+  await reviewedGoal(page,'Find former classmates in Chicago');
+  assert.equal(await dialog.count(),0,'A second task in the same session should not repeat the reminder');
   assert.deepEqual(writes,[]);
 });
 
@@ -577,7 +582,7 @@ test('Draft retry after a lost response reuses one request across tabs and never
   assert.equal(await restored.getByLabel('Maximum recipients',{exact:true}).inputValue(),'2');
   await startDrafts(restored).click();
   await restored.waitForURL(url=>url.hash==='#task/'+id);
-  await restored.getByRole('heading',{level:1,name:'No confirmed delivery'}).waitFor();
+  await restored.getByRole('heading',{level:1,name:'No drafts saved'}).waitFor();
   assert.deepEqual(writes.map(w=>[w.method,w.path]),[['POST',goals],['POST',goals]]);
   const {requestId}=writes[0].body;
   assert.match(requestId,/^[a-f\d-]{36}$/i);
@@ -619,15 +624,17 @@ test('Action results count unique, complete receipts only for the selected deliv
   for(const mode of ['draft','send']){
     const sending=mode==='send';
     if(sending){task.goalContract.emailDelivery.mode=mode;await page.reload();}
-    await page.getByRole('heading',{level:1,name:'Partially confirmed'}).waitFor();
+    await page.getByRole('heading',{level:1,name:sending?'Some emails sent':'Some drafts saved'}).waitFor();
     await results.getByText(sending?'1 / 3 emails sent':'1 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
-    await recipient('Alex').getByText(sending?'No confirmed delivery':'Draft saved',{exact:true}).waitFor();
-    await recipient('Lee').getByText(sending?'Sent':'No confirmed delivery',{exact:true}).waitFor();
+    await recipient('Alex').getByText(sending?'Draft saved, not sent':'Draft saved',{exact:true}).waitFor();
+    await recipient('Lee').getByText(sending?'Sent':'Sent, not counted as a draft',{exact:true}).waitFor();
+    await results.getByText(/Orbit could not find enough people it could verify\. 1 person was skipped\./).waitFor();
+    await results.getByText('Missing consent.',{exact:true}).waitFor();
     await recipient('Taylor').getByText('Withheld',{exact:true}).waitFor();
   }
   task.agentState.emailOutcomes=[{...sent,threadId:null},draft];
   await page.reload();
-  await page.getByRole('heading',{level:1,name:'No confirmed delivery'}).waitFor();
+  await page.getByRole('heading',{level:1,name:'No emails sent'}).waitFor();
   await results.getByText('0 / 3 emails sent',{exact:true}).waitFor();
   assert.deepEqual(writes,[]);
 });
