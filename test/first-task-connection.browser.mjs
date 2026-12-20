@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 process.env.SITE_TEST_ROOT='dist-web';
 const { serve }=await import('./static-server.mjs');
 
-const origin='https://web-first-preview-staging.up.railway.app';
+const origin='https://app.orbit-reaches.com';
 const extensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 const id='a1252400-ab44-4011-a8bf-c4bbad7ca612';
 const posting='https://jobs.lever.co/fixture/'+id;

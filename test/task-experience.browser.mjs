@@ -576,6 +576,34 @@ test('Gmail reconnection needs an explicit fresh confirmation for the same pause
   assert.deepEqual(writes,['first','second'].map(confirmDraftConnection=>({path:base+'/'+id+'/resume',body:{confirmDraftConnection}})));
 });
 
+test('a Chrome grant conflict during Gmail confirmation keeps the task-specific recovery link',async t=>{
+  const email='sender@example.test';
+  const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',people:[],
+    goalContract:{emailDelivery:{mode:'draft',targetCount:1}},draftConnection:{status:'confirm',email,revision:'first'}};
+  const writes=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(request.method()!=='GET')writes.push({path,body:request.postDataJSON()});
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/resume')return reply({error:'Reconnect your authorized browser.'},409);
+  });
+  const page=await open('task/'+id);
+  const recovery=page.getByRole('link',{name:'Review your browser connection'});
+  await page.getByRole('button',{name:'Resume drafts with '+email}).click();
+  await recovery.waitFor();
+  assert.equal(await recovery.getAttribute('href'),'#settings/'+id+'/chrome');
+  task.name='Refreshed draft task';
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByText(task.name,{exact:true}).waitFor();
+  assert.match(await page.locator('.task-control-error').innerText(),/Reconnect your authorized browser/);
+  assert.equal(await recovery.count(),1);
+  task.draftConnection={status:'reconnect',email};
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByRole('link',{name:'Reconnect Gmail'}).waitFor();
+  assert.equal(await recovery.count(),0);
+  assert.deepEqual(writes,[{path:base+'/'+id+'/resume',body:{confirmDraftConnection:'first'}}]);
+});
+
 test('pre-dispatch errors identify the failed step without asking users to check Gmail',async t=>{
   const profileUrl='https://www.linkedin.com/in/example';
   const task={id,kind:'web_goal',goal:'Prepare outreach',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',

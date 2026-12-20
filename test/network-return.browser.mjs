@@ -215,10 +215,10 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
   }finally{await browser.close();await server.close();}
 });
 
-test('the packaged extension is offered only to its matching preview and device status guides setup',async()=>{
+test('the packaged extension is offered only to its matching workspace and device status guides setup',async()=>{
   const server=await serve(),browser=await chromium.launch();
   const context=await browser.newContext({viewport:{width:375,height:820}}),page=await context.newPage();
-  const preview='https://web-first-preview-staging.up.railway.app',id='iklepcigjgjccemdfajanmnkpogbnmma';
+  const workspaceOrigin='https://app.orbit-reaches.com',id='iklepcigjgjccemdfajanmnkpogbnmma';
   let extensionId=id,connection={status:'Stopped'},mailbox={status:'not_connected'};
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -242,7 +242,7 @@ test('the packaged extension is offered only to its matching preview and device 
       }
       return route.abort();
     });
-    await page.goto(preview+'/settings-fixture');
+    await page.goto(workspaceOrigin+'/settings-fixture');
     const guide=page.getByText('Install in this Chrome profile',{exact:true});
     const download=page.getByRole('link',{name:'Download Orbit for Chrome'});
     await download.waitFor();

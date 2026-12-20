@@ -6,10 +6,9 @@ import { leverPostingUrl } from './jobs.js';
 import { applyProfileTransfer } from './apply-profile-transfer.js';
 import { chromeInstallGuide } from './chrome-install-guide.js';
 
-const previewOrigin='https://web-first-preview-staging.up.railway.app';
 // Chrome extensions cannot be installed on a phone or tablet.
 const handheld=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'') || (navigator.maxTouchPoints>1 && /Macintosh/.test(navigator.userAgent||''));
-const previewExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
+const packagedExtensionId='iklepcigjgjccemdfajanmnkpogbnmma';
 
 export function extensionMessage(extensionId,type,extra={}) {
   const runtime=window.chrome?.runtime;
@@ -126,7 +125,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   }
   const extensionId=ctx.config.extensionId || '';
   const timedSignal=()=>AbortSignal.any([ctx.signal,AbortSignal.timeout(12000)]);
-  const packaged=[previewOrigin,'https://app.orbit-reaches.com'].includes(location.origin) && extensionId===previewExtensionId;
+  const packaged=location.origin==='https://app.orbit-reaches.com' && extensionId===packagedExtensionId;
   const apply=product==='auto-apply';
   const posting=apply && applicationUrl ? leverPostingUrl(applicationUrl) : null;
   const scoped=Boolean(taskId || product);

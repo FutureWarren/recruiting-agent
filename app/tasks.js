@@ -1249,6 +1249,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const checked=el('time',{});
   const freshnessMs=15000;
   let lastCheck=0,freshnessTimer,revision=0,manualRefreshPending=false;
+  let browserConflictRevision;
   function markChecked(){
     // The service clock can differ from this device. Show when this tab read
     // the status and keep the service's own event timestamp in the console.
@@ -1333,6 +1334,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
     // the next check behind its entire timeout.
     readController?.abort();
     clearTimeout(timer);
+    browserConflictRevision=undefined;
     changing=true;controls.inert=true;chrome.toolbar.inert=true;
     controls.setAttribute('aria-busy','true');
     try{
@@ -1368,9 +1370,14 @@ export async function taskView(ctx, id, verifiedTask=null) {
           }else problem.append(action('Check latest review',()=>poll(true),true));
           for(const b of controls.querySelectorAll('button'))b.disabled=true;
         }
-        if(verb==='resume' && error.status===409 && (draftConnection(current) || /gmail|mailbox/i.test(error.message))){
-          manualRefreshPending=true;
-          return;
+        if(verb==='resume' && error.status===409){
+          // A valid Gmail confirmation can still be blocked by an expired Chrome grant.
+          // Keep that recovery link until another action or a different confirmation.
+          if(/browser/i.test(error.message))browserConflictRevision=draftConnection(current)?.revision;
+          else if(draftConnection(current) || /gmail|mailbox/i.test(error.message)){
+            manualRefreshPending=true;
+            return;
+          }
         }
         if(error.status===409 && /reconnect|browser/i.test(error.message) && !main.querySelector('.task-reconnect')){
           const reconnect=link('Review your browser connection','#settings/'+id+'/chrome','secondary');
@@ -1522,7 +1529,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
     container.dataset.orbitState=statusText(task);
     title.replaceChildren(productName(task),' · Checked ',checked);
     markChecked();
-    problem.replaceChildren();
+    if(!browserConflictRevision || browserConflictRevision!==draftConnection(task)?.revision || current?.status!==task.status){
+      browserConflictRevision=undefined;
+      problem.replaceChildren();
+    }
     if(blocked){
       if(hasReview(task) && blocked===reviewKey(task.pendingBrowserAction)){
         requestFreshReview(main.querySelector('.action-review .actions'));
