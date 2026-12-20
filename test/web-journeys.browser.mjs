@@ -371,7 +371,7 @@ test('Review re-signs committed counts and edited terms, keeps the goal count hi
     if(path===tasks)return reply({message:'Search unavailable'},503);
   });
   const page=await open('outreach');
-  const goal='Find 12 NYU alumni and draft coffee chat emails';
+  const goal='Find 12 NYU alumni for coffee chats';
   await prompt(page).fill(goal);
   await review(page);
   await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
@@ -1161,4 +1161,20 @@ test('A legacy blank Gmail count cannot lock an upgraded research draft to the o
   await startResearch(page).waitFor();
   assert.equal(await presetFor(page).inputValue(),'25');
   assert.deepEqual(writes.map(w=>w.body),[{goal:'Find alumni',targetCount:25,requestedAction:'people_research',preferGoalCount:true}]);
+});
+
+test('An email goal opens on Draft until the person picks a mode, and never opens on Send',async t=>{
+  const {open}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  await prompt(page).fill('Find 5 NYU alumni at Goldman and send them cold emails');
+  await review(page);
+  const draft=page.locator('input[type=radio][name=outcome]:checked');
+  await draft.waitFor({state:'attached'});
+  assert.notEqual(await draft.getAttribute('value'),'people');
+  assert.notEqual(await draft.getAttribute('value'),'send');
+  await page.locator('input[type=radio][name=outcome][value=people]').check({force:true});
+  assert.equal(await page.locator('input[type=radio][name=outcome]:checked').getAttribute('value'),'people');
 });
