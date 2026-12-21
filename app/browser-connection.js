@@ -297,6 +297,23 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }
   }
 
+  // With an Outreach-capable extension, open and authorize LinkedIn on our own:
+  // installing Orbit for Chrome should be the only step the user takes.
+  let autoOutreachTried=false;
+  function maybeOpenOutreach(snapshot,ping){
+    if(autoOutreachTried || !goalTask || ctx.signal.aborted || document.hidden || changePending)return;
+    if(!(ping?.outreachWindow>=1) || !snapshot.installed || !snapshot.compatible || snapshot.authorized)return;
+    autoOutreachTried=true;
+    connectChromeForOutreach(ctx).then(outcome=>{
+      if(ctx.signal.aborted)return;
+      if(outcome==='sign_in')hint.textContent='Sign in to LinkedIn in the window Orbit opened. Orbit continues after you sign in.';
+      void refresh(true);
+    },error=>{
+      if(ctx.signal.aborted)return;
+      autoOutreachTried=false;
+      failure.textContent=error.message;failure.hidden=false;
+    });
+  }
   function render(snapshot,device,ping,probeError){
     // A failed relay revoke can hide the device from /state before the
     // server confirms revocation. Keep retry available and disable handoffs.
@@ -395,6 +412,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     icon.textContent=online?'✓':'↗';
     icon.classList.toggle('connected',online);
     onConnectionChange?.(snapshot);
+    maybeOpenOutreach(snapshot,ping);
   }
 
   async function check(force){

@@ -1163,6 +1163,9 @@ function progressCounts(value,target,label,facts){
     facts.length?el('div',{class:'run-facts'},facts.join(' · ')):null);
 }
 
+// Tasks whose Chrome connection was already attempted automatically in this page load.
+const autoChromeTried=new Set();
+
 export async function taskView(ctx, id, verifiedTask=null) {
   const path=taskBase+'/'+id;
   const container=el('div',{class:'outreach-task'});
@@ -1346,6 +1349,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
 
   // Pair this Chrome profile, open LinkedIn, authorize it and resume, in one click.
   function oneClickChrome(controls){
+    let auto=false;
     const button=action('Connect Chrome and continue',async()=>{
       problem.textContent='';
       try{
@@ -1368,10 +1372,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
         }
         if(!ctx.signal.aborted)browserStatus.textContent='LinkedIn is open and authorized. Choose Resume to continue.';
       }catch(error){
-        if(!ctx.signal.aborted)problem.textContent=error.message;
-      }
+        // An automatic attempt without the extension stays quiet; the button remains.
+        if(!ctx.signal.aborted && !(auto && error.install))problem.textContent=error.message;
+      }finally{auto=false;}
     });
     button.className='primary task-connect-chrome';
+    button.autoClick=()=>{auto=true;button.click();};
     return button;
   }
   async function change(verb,controls,decision){
@@ -1563,8 +1569,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
       const showChrome=!connection || connection.status==='confirm' && task.status==='paused_browser';
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
       if(showChrome && task.status==='paused_browser' && needsOutreachGrant(task)){
-        info.append(oneClickChrome(controls),
+        const connectButton=oneClickChrome(controls);
+        info.append(connectButton,
           link('Connection settings','#settings/'+encodeURIComponent(task.id)+'/chrome','task-settings-link'));
+        // Don't wait for a click: with the extension installed, connect and open LinkedIn right away.
+        if(!autoChromeTried.has(task.id)){autoChromeTried.add(task.id);setTimeout(()=>{if(!ctx.signal.aborted && connectButton.isConnected)connectButton.autoClick();},0);}
       }else if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))
         info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome',
           task.status==='paused_browser'?'task-reconnect primary':'task-reconnect'));
