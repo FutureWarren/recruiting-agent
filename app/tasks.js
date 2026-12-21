@@ -1197,10 +1197,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
       link('Review your browser connection','#settings/'+id+'/chrome'));
   }
   let checkingBrowser=false,checkAgain=false,lastBrowserCheck=0;
-  const draftGoal=()=>current.kind==='web_goal' && current.goalContract?.emailDelivery && ctx.config.outreachDraftsEnabled===true;
-  const needsOutreachGrant=()=>ctx.config.extensionId && (
-    (current.desktopResearch && current.status?.startsWith('paused_')) ||
-    ((current.kind==='web_people_search' || draftGoal()) && current.status==='paused_browser' &&
+  const draftGoalOf=task=>task.kind==='web_goal' && task.goalContract?.emailDelivery && ctx.config.outreachDraftsEnabled===true;
+  const draftGoal=()=>draftGoalOf(current);
+  const needsOutreachGrant=(task=current)=>Boolean(task) && ctx.config.extensionId && (
+    (task.desktopResearch && task.status?.startsWith('paused_')) ||
+    ((task.kind==='web_people_search' || draftGoalOf(task)) && task.status==='paused_browser' &&
       (ctx.config.releaseId || ctx.config.minimumReleaseId || ctx.config.storeExtensionId)));
   const grantMode=()=>current.desktopResearch?'research':Boolean(draftGoal() || current.goalContract?.firstResearch);
   async function checkBrowser(){
@@ -1561,7 +1562,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       controls.append(chrome.stopButton);
       const showChrome=!connection || connection.status==='confirm' && task.status==='paused_browser';
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
-      if(showChrome && task.status==='paused_browser' && needsOutreachGrant()){
+      if(showChrome && task.status==='paused_browser' && needsOutreachGrant(task)){
         info.append(oneClickChrome(controls),
           link('Connection settings','#settings/'+encodeURIComponent(task.id)+'/chrome','task-settings-link'));
       }else if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))

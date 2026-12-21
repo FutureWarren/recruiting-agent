@@ -165,7 +165,7 @@ export function actionResults(task,path,signal){
     const confirmed=confirmedGoalEmailCount(receipts,email.mode);
     const connection=draftConnection(task);
     const active=activeStates.includes(task.status);
-    panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+' / '+email.targetCount+
+    panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+(Number(email.targetCount)>0?' / '+email.targetCount:'')+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
     // A finished task short of its count says why and what to do next.
     if(!active && confirmed<email.targetCount){
