@@ -132,14 +132,14 @@
 #workspace .outreach-task .task-progress .actions{justify-content:center;gap:10px}
 #workspace .outreach-task .task-progress:has(.task-connect-chrome:not([hidden])) .actions{margin-top:14px}
 /* Empty results: one column, results become a quiet line under the card. */
-#workspace .outreach-task[data-product="outreach"]:has(.action-results > p.muted){display:flex;flex-direction:column;align-items:stretch;gap:18px}
-#workspace .outreach-task:has(.action-results > p.muted) .action-results{
+#workspace .outreach-task:not(.email-goal)[data-product="outreach"]:has(.action-results > p.muted){display:flex;flex-direction:column;align-items:stretch;gap:18px}
+#workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .action-results{
   max-width:560px;width:100%;margin:0 auto;padding:16px 20px;border:0;border-radius:var(--p-radius);background:var(--p-card);box-shadow:0 0 0 1px var(--p-line)}
-#workspace .outreach-task:has(.action-results > p.muted) .action-results h2{font-size:15px;margin:0}
-#workspace .outreach-task:has(.action-results > p.muted) .action-results .action-tally{font-size:13px;color:var(--p-ink-3);margin:2px 0 0}
-#workspace .outreach-task:has(.action-results > p.muted) .action-results > p.muted{display:none}
-#workspace .outreach-task:has(.action-results > p.muted) .people-filter{display:none}
-#workspace .outreach-task .native-people:not(:has(> p.muted)){background:var(--p-card);border-radius:var(--p-radius);box-shadow:0 0 0 1px var(--p-line);padding:18px 22px}
+#workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .action-results h2{font-size:15px;margin:0}
+#workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .action-results .action-tally{font-size:13px;color:var(--p-ink-3);margin:2px 0 0}
+#workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .action-results > p.muted{display:none}
+#workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .people-filter{display:none}
+#workspace .outreach-task:not(.email-goal) .native-people:not(:has(> p.muted)){background:var(--p-card);border-radius:var(--p-radius);box-shadow:0 0 0 1px var(--p-line);padding:18px 22px}
 #workspace .outreach-task .task-end-footer{border:0;justify-content:center}
 
 /* ---------- History ---------- */

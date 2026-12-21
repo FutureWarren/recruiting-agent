@@ -1290,6 +1290,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
     results.live.hidden=!running;
     const state=running?'working':current.status==='failed'?'error':
       fresh && (current.status==='queued' || preparingOutreach(current))?'thinking':
+      // A finished email task rests on the same mark the desktop app shows.
+      current.status==='completed' && current.goalContract?.emailDelivery?'idle':
       current.confirmedDraftCount>0?'success':'waiting';
     if(orb.getAttribute('state')!==state)orb.setAttribute('state',state);
   }
@@ -1460,15 +1462,25 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(task.stage==='needs_input' && ctx.config.extensionId)view.querySelector('.job-card')?.prepend(browserStatus);
     }else{
       if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer);
+      // Email outreach uses the desktop dashboard layout: progress on the
+      // left and a compact people list on the right, during and after a run.
+      const emailGoal=task.kind==='web_goal' && Boolean(task.goalContract?.emailDelivery);
+      container.classList.toggle('email-goal',emailGoal);
       const firstResult=Boolean(task.firstResearch && task.status==='completed');
       const emptyFirstSearch=firstResult && !task.people?.length;
       container.classList.toggle('empty-first-search',emptyFirstSearch);
-      const archived=!firstResult && ['completed','failed','stopped'].includes(task.status) && !preparingOutreach(task) && !hasReview(task);
+      const archived=!emailGoal && !firstResult && ['completed','failed','stopped'].includes(task.status) && !preparingOutreach(task) && !hasReview(task);
       if(archived && !container.classList.contains('saved-work'))goal.open=true;
+      // Like the desktop, the goal stays folded, unless a finished email task
+      // attached a résumé: which file went out should be visible at a glance.
+      if(emailGoal && task.status==='completed' && task.outreach?.attachResume && !goal.dataset.shown){
+        goal.open=true;goal.dataset.shown='true';
+      }
       container.classList.toggle('saved-work',archived);
       const matches=(task.people || []).filter(p=>verifiedProfile(p,task.firstResearch)).length;
       const heading=firstResult?(matches?'You found your first connection.':'No matching alumni verified yet.'):statusText(task);
-      const detail=hasReview(task)?'Orbit is waiting for your decision.':statusDetail(task) || (task.status==='running'?'Orbit is working on your task…':'');
+      const detail=hasReview(task)?'Orbit is waiting for your decision.':statusDetail(task) || (task.status==='running'?'Orbit is working on your task…':
+        emailGoal && task.status==='completed'?'Here’s what Orbit produced.':'');
       const focused=document.activeElement===goal.firstChild;
       goal.replaceChildren(el('summary',{},'Goal'),el('p',{class:'native-run-goal'},task.goal));
       if(task.outreach){

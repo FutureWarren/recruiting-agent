@@ -156,11 +156,22 @@ const stepLabels={pending:'Not started',in_progress:'In progress',running:'In pr
   failed:'Failed',skipped:'Skipped',blocked:'Blocked',cancelled:'Stopped'};
 const activeStates=['queued','running','paused_browser','paused_user','paused_attention'];
 
+const initials=name=>String(name||'?').trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase();
+const gmailUrl=(thread,mailbox)=>'https://mail.google.com/mail/'+(mailbox?'?authuser='+encodeURIComponent(mailbox):'')+'#all/'+encodeURIComponent(thread);
+
+function peopleHeader(task){
+  const state=['running','queued'].includes(task.status)?'Live':task.status?.startsWith('paused_')?'Paused':
+    task.status==='completed'?'Complete':'Ended';
+  const count=Array.isArray(task.people)?task.people.length:0;
+  return el('header',{class:'people-header'},el('h2',{},'People found',el('small',{},' '+count)),
+    el('span',{class:'people-state','data-live':String(state==='Live')},state));
+}
+
 export function actionResults(task,path,signal){
   const email=task.goalContract?.emailDelivery, state=task.agentState || {};
   const receipts=Array.isArray(state.emailOutcomes)?state.emailOutcomes:[];
   const panel=el('section',{class:'native-people action-results','aria-label':email?'Email receipts':'Agent progress'},
-    el('h2',{},email?'Email results':'Agent progress'));
+    email?peopleHeader(task):el('h2',{},'Agent progress'));
   if(email){
     const confirmed=confirmedGoalEmailCount(receipts,email.mode);
     const connection=draftConnection(task);
@@ -183,7 +194,7 @@ export function actionResults(task,path,signal){
         ' You can start a new task with a broader goal to reach more people.'));
     }
     const people=Array.isArray(task.people)?task.people:[];
-    const filter=peopleFilter({signal,key:path}),items=[];
+    const filter=peopleFilter({signal,key:path}),items=[],gmailLinks=[];
     filter.mount(panel);
     for(const person of people){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
@@ -197,13 +208,25 @@ export function actionResults(task,path,signal){
           draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
           sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
           (active?(result?'Working on it':'Not started yet'):'Not reached');
-      const item=el('article',{},el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
+      const tone=verified?'done':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
+        active && result?'progress':'muted';
+      const item=el('article',{class:'person-row','data-tone':tone},
+        el('span',{class:'person-initials','aria-hidden':'true'},initials(person.name)),
+        el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
+        el('strong',{class:'person-status'},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));
       }catch{}
       for(const a of item.querySelectorAll('a')){a.target='_blank';a.rel='noopener noreferrer';}
+      // Gmail confirmed this message, so it can be opened directly.
+      const receipt=matches.find(r=>confirmedGoalEmailCount([r],email.mode)>0);
+      if(receipt){
+        const open=link('Open in Gmail ↗',gmailUrl(receipt.threadId));
+        open.className='person-gmail';open.target='_blank';open.rel='noopener noreferrer';
+        gmailLinks.push([open,receipt.threadId]);
+        item.append(open);
+      }
       // Only offer the email when one may have been written for this person.
       if(person.profileUrl && (verified || ['uncertain','review_required','failed'].includes(result?.status))){
         const body=el('div',{});
@@ -225,11 +248,18 @@ export function actionResults(task,path,signal){
       }
       const label=verified?(email.mode==='send'?'Email sent':'Gmail drafts'):
         ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
-      items.push({node:item,person,tags:[label]});
-      panel.append(item);
+      items.push({node:item,person,tags:[label],rank:verified?0:tone==='progress'?1:tone==='attention'?2:3});
     }
+    // Finished drafts come first; the rest keep the order Orbit found them.
+    items.sort((a,b)=>a.rank-b.rank);
+    for(const {node} of items)panel.append(node);
     filter.update(items);
-    if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':'No confirmed recipients yet.'));
+    // Point the Gmail links at the connected mailbox when several are signed in.
+    if(gmailLinks.length)void api('/api/tracker/gmail-agent/capability',{signal}).then(capability=>{
+      if(capability?.email)for(const [open,thread] of gmailLinks)open.href=gmailUrl(thread,capability.email);
+    }).catch(()=>{});
+    if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':
+      active?'People will appear here as Orbit finds them.':'No people were saved for this task.'));
     // Browser plans and model summaries are instructions, never email receipts.
     return panel;
   }
