@@ -59,7 +59,7 @@ export function goalControls(ctx,draft,onChange){
     needsUpdate=needsOutreachUpdate(ping);
     if(needsUpdate)extensionNote.replaceChildren(outreachDownload(config),' ',outreachUpdateSteps);
     else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Your task will wait for authorization.');
-    else extensionNote.textContent='In Orbit for Chrome, choose “Authorize this page for goal tasks” on LinkedIn or a company page.';
+    else extensionNote.textContent=ping.outreachWindow>=1?'Orbit for Chrome is installed. After you start, one click connects Chrome and opens LinkedIn.':'Orbit for Chrome is installed. After you start, connect Chrome from the task page.';
     if(active)onChange();
   }
   const element=el('fieldset',{class:'delivery-settings'},browserNote,permission,checkExtension?extensionNote:null);

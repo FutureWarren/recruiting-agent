@@ -5,7 +5,7 @@ import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, actionReview, actionResults, hasReview } from './action-mode.js';
 import { releaseAccepted } from './release-compat.js';
-import { outreachConnection } from './browser-connection.js';
+import { outreachConnection, connectChromeForOutreach } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
@@ -1343,6 +1343,36 @@ export async function taskView(ctx, id, verifiedTask=null) {
     else if(needsRefresh(current))void poll();
   }
 
+  // Pair this Chrome profile, open LinkedIn, authorize it and resume, in one click.
+  function oneClickChrome(controls){
+    const button=action('Connect Chrome and continue',async()=>{
+      problem.textContent='';
+      try{
+        const outcome=await connectChromeForOutreach(ctx);
+        if(ctx.signal.aborted)return;
+        if(outcome==='sign_in'){
+          browserStatus.textContent='Sign in to LinkedIn in the window Orbit opened, then choose Continue.';
+          button.textContent='Continue';
+          return;
+        }
+        if(outcome==='manual'){
+          browserStatus.textContent='Chrome is connected. Open linkedin.com, click the Orbit icon in the Chrome toolbar and choose “Authorize this page for goal tasks”, then choose Resume. Updating Orbit for Chrome makes this one click.';
+          return;
+        }
+        browserStatus.textContent='LinkedIn is ready. Resuming…';
+        for(let attempt=0;attempt<8 && !ctx.signal.aborted;attempt++){
+          const connection=await outreachConnection(ctx,grantMode());
+          if(connection.ready){await change('resume',controls);return;}
+          await new Promise(resolve=>setTimeout(resolve,1500));
+        }
+        if(!ctx.signal.aborted)browserStatus.textContent='LinkedIn is open and authorized. Choose Resume to continue.';
+      }catch(error){
+        if(!ctx.signal.aborted)problem.textContent=error.message;
+      }
+    });
+    button.className='primary task-connect-chrome';
+    return button;
+  }
   async function change(verb,controls,decision){
     if(changing || chrome.isInteracting() || (decision && blocked===reviewKey(decision)))return;
     revision++;
@@ -1531,7 +1561,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
       controls.append(chrome.stopButton);
       const showChrome=!connection || connection.status==='confirm' && task.status==='paused_browser';
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
-      if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))
+      if(showChrome && task.status==='paused_browser' && needsOutreachGrant()){
+        info.append(oneClickChrome(controls),
+          link('Connection settings','#settings/'+encodeURIComponent(task.id)+'/chrome','task-settings-link'));
+      }else if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))
         info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome',
           task.status==='paused_browser'?'task-reconnect primary':'task-reconnect'));
       info.append(problem);

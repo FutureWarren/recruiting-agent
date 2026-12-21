@@ -16,7 +16,7 @@ export function extensionMessage(extensionId,type,extra={}) {
     throw Object.assign(Error('Open Orbit in desktop Chrome to use the extension.'),{missing:true});
   }
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup'].includes(type)?25000:4500);
+    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-outreach-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup'].includes(type)?25000:4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
@@ -28,6 +28,8 @@ export function extensionMessage(extensionId,type,extra={}) {
         if(type==='orbit-connect' && response?.connected===true) return resolve();
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
         if(type==='orbit-research-window' && typeof response?.error==='string') return reject(Error(response.error));
+        if(type==='orbit-outreach-window' && (response?.authorized===true || response?.needsSignIn===true)) return resolve(response);
+        if(type==='orbit-outreach-window' && typeof response?.error==='string') return reject(Error(response.error));
         if(type==='orbit-apply-readiness' && response?.checked===true && typeof response.ready==='boolean') return resolve(response);
         if(type==='orbit-apply-readiness' && response?.error) return reject(Error(response.error));
         if(type==='orbit-application-profile-sync' && response?.prepared===true) return resolve(response);
@@ -480,4 +482,37 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
 }
 
 // Setup can proceed during a verified reconnect; actual browser work still checks its own readiness.
+// One click from a task: pair this Chrome profile if needed, then let the
+// extension open LinkedIn and authorize that tab. Older extensions fall back
+// to the manual popup step. Returns 'ready', 'sign_in' or 'manual'.
+export async function connectChromeForOutreach(ctx) {
+  const extensionId=ctx.config.extensionId||'';
+  let ping;
+  try { ping=await extensionMessage(extensionId,'orbit-installed-ping'); }
+  catch(error){ throw Object.assign(Error(error.missing?'Install Orbit for Chrome in this Chrome profile, then try again.':error.message),{install:Boolean(error.missing)}); }
+  if(!acceptsExtension(ctx.config,ping))throw Error('Update Orbit for Chrome, then try again.');
+  const identity=await readIdentity(ctx,ping);
+  if(identity?.state==='mismatch')throw Error('This Chrome profile is signed in to a different Orbit account. Use the Chrome profile you connected before, or disconnect it in the Orbit side panel.');
+  if(identity?.state!=='verified'){
+    const claim=async()=>{
+      const {code}=await api('/api/extension-beta/offers',{method:'POST',body:{extensionId},signal:AbortSignal.any([ctx.signal,AbortSignal.timeout(12000)])});
+      await extensionMessage(extensionId,'orbit-connect',{code});
+    };
+    if(navigator.locks)await navigator.locks.request('orbit-connect-'+extensionId,{signal:ctx.signal},claim); else await claim();
+  }
+  if(!(ping.outreachWindow>=1))return 'manual';
+  const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
+  if(!account?.accountId || account.accountId!==ctx.owner)throw Error('Your Orbit account could not be verified. Refresh and try again.');
+  // The relay may take a moment to see a fresh pairing.
+  for(let attempt=0;;attempt++){
+    try{
+      const result=await extensionMessage(extensionId,'orbit-outreach-window',{accountId:account.accountId});
+      return result.authorized?'ready':'sign_in';
+    }catch(error){
+      if(attempt>=3 || !/Connect this Chrome profile to Orbit first/.test(error.message))throw error;
+      await new Promise(resolve=>setTimeout(resolve,1500));
+    }
+  }
+}
+
 export const chromeSetupReady = s=>Boolean(s.installed&&s.compatible&&s.hasPanel&&(s.online||s.waiting));
