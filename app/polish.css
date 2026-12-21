@@ -188,3 +188,11 @@
 #workspace .settings-page .settings-index button:hover{color:var(--p-ink);background:color-mix(in srgb,var(--p-ink) 5%,transparent)}
 #workspace .outreach-history>.list:has(>p.muted:only-child){padding:16px 20px}
 #workspace .outreach-history>.list>p.muted{margin:0;color:var(--p-ink-3)}
+
+/* Review: the enabled start button uses the accent like every other primary action. */
+#workspace .review-screen .review-bar .native-task-actions button.primary:not(:disabled){background:var(--p-accent);color:#fff}
+#workspace .review-screen .review-bar .native-task-actions button.primary:hover:not(:disabled){background:var(--accent-hover,#4a4ad9)}
+/* Credit warning: one quiet line instead of a yellow box. */
+#workspace .orbit-shell .goal-cost-warning{background:none;border:0;padding:0 0 0 14px;position:relative;color:var(--p-ink-2);font-size:13px;line-height:1.55}
+#workspace .orbit-shell .goal-cost-warning::before{content:"";position:absolute;left:0;top:.5em;width:7px;height:7px;border-radius:50%;background:#ff9f0a}
+#workspace .outreach-task .task-progress .goal-cost-warning{text-align:left;max-width:420px;margin-inline:auto}
