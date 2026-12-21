@@ -86,7 +86,7 @@ export function statusText(task) {
 export function progressText(task) {
   if(task.kind==='web_goal' && task.goalContract?.emailDelivery){
     const {mode,targetCount}=task.goalContract.emailDelivery;
-    return confirmedGoalEmailCount(task.agentState?.emailOutcomes,mode)+' / '+targetCount+(mode==='send'?' sent':' drafts confirmed');
+    return confirmedGoalEmailCount(task.agentState?.emailOutcomes,mode)+(Number(targetCount)>0?' / '+targetCount:'')+(mode==='send'?' sent':' drafts confirmed');
   }
   if(task.kind==='web_application'){
     if(task.stage==='submitted')return submitted(task)?'Receipt received':'Receipt missing';

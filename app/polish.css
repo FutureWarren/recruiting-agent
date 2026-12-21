@@ -1,0 +1,190 @@
+/* Final visual layer for the web workspace. Loaded last so every screen
+   shares one set of buttons, cards, links and spacing instead of the
+   per-screen variants that grew in the earlier stylesheets. */
+:root{
+  --p-bg:#f5f5f7;
+  --p-card:#fff;
+  --p-ink:#1d1d1f;
+  --p-ink-2:#6e6e73;
+  --p-ink-3:#86868b;
+  --p-line:#e8e8ed;
+  --p-accent:var(--accent,#5c5cf2);
+  --p-accent-ink:var(--accent-ink,#4646c8);
+  --p-radius:18px;
+  --p-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--p-bg:#111113;--p-card:#1c1c1f;--p-ink:#f5f5f7;--p-ink-2:#a1a1a6;--p-ink-3:#8e8e93;--p-line:#2c2c30;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
+}
+:root[data-theme="dark"]{--p-bg:#111113;--p-card:#1c1c1f;--p-ink:#f5f5f7;--p-ink-2:#a1a1a6;--p-ink-3:#8e8e93;--p-line:#2c2c30;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
+
+/* ---------- Canvas ---------- */
+#workspace .orbit-shell,#workspace .orbit-shell .body,
+#workspace .orbit-shell .body:has(#content > .outreach-page),
+#workspace .orbit-shell .body:has(.outreach-history){background:var(--p-bg)}
+#workspace .orbit-shell{color:var(--p-ink);-webkit-font-smoothing:antialiased}
+
+/* ---------- Buttons: one primary, one secondary, both pills ---------- */
+#workspace .orbit-shell button.primary,#workspace .orbit-shell a.primary{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:40px;padding:0 20px;border:0;border-radius:999px;
+  background:var(--p-accent);color:#fff;font-size:14px;font-weight:600;letter-spacing:-.01em;
+  box-shadow:none;text-decoration:none;cursor:pointer;transition:background .15s,opacity .15s,transform .1s}
+#workspace .orbit-shell button.primary:hover:not(:disabled){background:var(--accent-hover,#4a4ad9)}
+#workspace .orbit-shell button.primary:active:not(:disabled){transform:scale(.98)}
+#workspace .orbit-shell button.primary:disabled,#workspace .orbit-shell button.primary[aria-disabled="true"],
+#workspace .orbit-shell .native-task-actions button.primary:disabled{border:0;
+  background:var(--p-accent);color:#fff;opacity:.38;cursor:default}
+#workspace .orbit-shell button.secondary,#workspace .orbit-shell a.secondary{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:40px;padding:0 18px;border-radius:999px;
+  border:1px solid var(--p-line);background:var(--p-card);color:var(--p-ink);
+  font-size:14px;font-weight:500;box-shadow:none;text-decoration:none;cursor:pointer;transition:background .15s}
+#workspace .orbit-shell button.secondary:hover:not(:disabled){background:color-mix(in srgb,var(--p-ink) 4%,var(--p-card))}
+#workspace .orbit-shell button.secondary.task-stop-button{color:#d70015}
+#workspace .orbit-shell button.primary.task-end-destructive{background:#d70015}
+
+/* Inline text links: accent colour, underline only on hover. Row links keep their own look. */
+#workspace .orbit-shell main :is(.task-settings-link,.task-history-link,.native-recent>header a,.document-options a,
+  .apply-setup-links a,.outreach-history>header a,.review-options nav a,.goal-extension a,.composer-foot a){
+  text-decoration:none;color:var(--p-accent-ink)}
+#workspace .orbit-shell main :is(.task-settings-link,.task-history-link,.native-recent>header a,.document-options a,
+  .apply-setup-links a,.outreach-history>header a,.review-options nav a,.goal-extension a,.composer-foot a):hover{text-decoration:underline}
+
+/* Inputs */
+#workspace .orbit-shell main :is(input[type=text],input[type=search],input[type=number],input:not([type]),select){
+  border:1px solid var(--p-line);border-radius:10px;background:var(--p-card);color:var(--p-ink);min-height:38px}
+#workspace .orbit-shell main :is(input,select,textarea):focus-visible{outline:none;border-color:var(--p-accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--p-accent) 18%,transparent)}
+
+/* ---------- Sidebar ---------- */
+#workspace .orbit-rail{background:var(--p-bg);border-right:1px solid var(--p-line)}
+#workspace .orbit-rail .product-nav a,#workspace .orbit-rail .rail-bottom a{border-radius:10px;color:var(--p-ink-2);font-weight:500}
+#workspace .orbit-rail .product-nav a:hover,#workspace .orbit-rail .rail-bottom a:hover{background:color-mix(in srgb,var(--p-ink) 5%,transparent);color:var(--p-ink)}
+#workspace .orbit-rail .product-nav a[aria-current]{background:var(--p-card);color:var(--p-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06),0 0 0 1px var(--p-line)}
+#workspace .orbit-rail .product-nav a[aria-current] svg{color:var(--p-accent)}
+#workspace .orbit-rail .rail-label{color:var(--p-ink-3);font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:none}
+
+/* ---------- Outreach home ---------- */
+#workspace .outreach-home:not(.review-screen) .native-task-intro orbit-native-orb{display:none}
+#workspace .outreach-home:not(.review-screen) .native-task-intro{padding-top:clamp(24px,8vh,72px)}
+#workspace .outreach-home .native-task-intro h1{font-weight:700;letter-spacing:-.035em;color:var(--p-ink)}
+#workspace .outreach-home .native-task-intro p{color:var(--p-ink-2);font-size:16px}
+#workspace .outreach-home .native-examples button{border-radius:999px;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-ink);font-weight:500;min-height:34px;padding:0 14px}
+#workspace .outreach-home .native-examples button:hover{border-color:color-mix(in srgb,var(--p-ink) 22%,var(--p-line))}
+#workspace .outreach-home .native-examples>span{color:var(--p-ink-3)}
+#workspace .outreach-home:not(.review-screen) .native-task-editor{
+  border:0;border-radius:22px;background:var(--p-card);box-shadow:var(--p-shadow),0 0 0 1px var(--p-line);overflow:hidden}
+#workspace .outreach-home:not(.review-screen) .native-task-editor textarea{font-size:17px;line-height:1.5;color:var(--p-ink)}
+#workspace .outreach-home:not(.review-screen) .composer-heading label{color:var(--p-ink-3);font-size:12px;font-weight:600;letter-spacing:.01em}
+#workspace .outreach-home:not(.review-screen) .task-documents{border-top:1px solid var(--p-line);background:transparent}
+#workspace .outreach-home:not(.review-screen) .document-help{display:none}
+#workspace .outreach-home:not(.review-screen) .native-task-actions{border-top:1px solid var(--p-line);background:transparent}
+#workspace .outreach-home:not(.review-screen) .native-task-actions button.secondary{border:0;background:none;color:var(--p-ink-2);padding:0 6px;font-weight:500}
+#workspace .outreach-home .composer-foot{color:var(--p-ink-3)}
+
+/* Recent work: a single grouped list, like Settings on macOS. */
+#workspace .native-recent{background:var(--p-card);border-radius:var(--p-radius);box-shadow:var(--p-shadow),0 0 0 1px var(--p-line);padding:6px 0 4px}
+#workspace .native-recent>header{padding:12px 20px 8px;border:0}
+#workspace .native-recent>header h2{font-size:15px;font-weight:600;color:var(--p-ink)}
+#workspace .native-recent .recent-work-row{padding:12px 20px;border:0;border-top:1px solid var(--p-line);border-radius:0;text-decoration:none;color:var(--p-ink)}
+#workspace .native-recent .recent-work-row:hover{background:color-mix(in srgb,var(--p-ink) 3%,var(--p-card))}
+#workspace .native-recent .recent-work-row strong{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#workspace .native-recent .recent-work-row small{color:var(--p-ink-3)}
+#workspace .native-recent .recent-work-icon{border:0;background:color-mix(in srgb,var(--p-accent) 10%,var(--p-card));color:var(--p-accent-ink);border-radius:50%}
+
+/* ---------- Review screen ---------- */
+#workspace .review-screen .review-head h1{font-size:28px;font-weight:700;letter-spacing:-.03em}
+#workspace .review-screen .review-head p{color:var(--p-ink-2)}
+#workspace .review-screen .action-editor{border:0;border-radius:22px;background:var(--p-card);box-shadow:var(--p-shadow),0 0 0 1px var(--p-line)}
+#workspace .review-screen .review-mission{font-size:17px;line-height:1.5}
+#workspace .review-screen .action-editor .review-options{background:transparent;border-top:1px solid var(--p-line);border-bottom:1px solid var(--p-line)}
+#workspace .review-screen .action-editor .review-options>summary{background:transparent;color:var(--p-ink-2)}
+#workspace .review-screen .review-result:has(.action-kind){display:none}
+#workspace .review-screen .review-mode .review-section-head{font-weight:600}
+/* Segmented control, iOS style: grey track, white thumb. */
+#workspace .review-screen .review-mode .outreach-outcomes{background:color-mix(in srgb,var(--p-ink) 6%,var(--p-card));border:0;border-radius:11px;padding:3px}
+#workspace .review-screen .review-mode .outreach-outcomes label span{border:0;border-radius:8px;min-height:36px;font-weight:500;color:var(--p-ink-2)}
+#workspace .review-screen .review-mode .outreach-outcomes input:checked+span{background:var(--p-card);color:var(--p-ink);font-weight:600;border:0;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+#workspace .review-screen .task-limits{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--p-ink-3);border-top:1px solid var(--p-line);padding-top:14px}
+#workspace .review-screen .task-limits strong{color:var(--p-ink);font-weight:600}
+#workspace .review-screen .goal-extension{font-size:13px;color:var(--p-ink-2);background:color-mix(in srgb,var(--p-accent) 6%,var(--p-card));border-radius:12px;padding:10px 14px}
+#workspace .review-screen .browser-choice{color:var(--p-ink-2);font-size:13px}
+#workspace .review-screen .review-bar{background:color-mix(in srgb,var(--p-bg) 82%,transparent);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);border-top:1px solid var(--p-line);box-shadow:none}
+#workspace .review-screen .review-bar .native-task-actions button.primary{min-height:40px;border-radius:999px;font-size:14px;padding:0 22px}
+
+/* ---------- Task page ---------- */
+#workspace .outreach-task>.task-option-toolbar{border-bottom:1px solid var(--p-line);background:transparent;width:100%;align-self:stretch}
+#workspace .outreach-task .task-context{color:var(--p-ink-3)}
+#workspace .outreach-task .task-option-toolbar button.secondary{min-height:34px;font-size:13px;padding:0 14px}
+#workspace .outreach-task .task-option-trigger{border-radius:999px;border:1px solid var(--p-line);background:var(--p-card);min-height:34px;min-width:34px}
+#workspace .outreach-task .task-history-link{font-size:13px;color:var(--p-ink-2)}
+/* The status card. */
+#workspace .outreach-task .task-progress{
+  background:var(--p-card);border-radius:24px;box-shadow:var(--p-shadow),0 0 0 1px var(--p-line);
+  padding:28px 32px 30px;max-width:560px;margin-inline:auto;text-align:center}
+#workspace .outreach-task .task-progress orbit-native-orb{transform:scale(.6);margin:-18px auto -26px}
+#workspace .outreach-task .task-progress h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin-top:2px}
+#workspace .outreach-task .run-name{font-size:13px;font-weight:600;color:var(--p-ink-3);text-transform:none}
+#workspace .outreach-task .task-progress .task-stage{color:var(--p-ink-2);font-size:15px}
+#workspace .outreach-task .run-counts{margin-top:18px;padding:16px 0;border-block:1px solid var(--p-line)}
+#workspace .outreach-task .run-figure{font-size:34px;font-weight:700;letter-spacing:-.03em}
+#workspace .outreach-task .run-unit,#workspace .outreach-task .run-facts{color:var(--p-ink-3);font-size:13px}
+#workspace .outreach-task .task-browser-status{font-size:14px;color:var(--p-ink-2)}
+#workspace .outreach-task .task-progress .task-connect-chrome{display:flex;margin:16px auto 6px;min-height:44px;padding:0 26px;font-size:15px}
+#workspace .outreach-task .task-progress .task-settings-link{display:block;text-align:center;font-size:13px;margin:4px 0 0}
+#workspace .outreach-task .task-progress .actions{justify-content:center;gap:10px}
+#workspace .outreach-task .task-progress:has(.task-connect-chrome:not([hidden])) .actions{margin-top:14px}
+/* Empty results: one column, results become a quiet line under the card. */
+#workspace .outreach-task[data-product="outreach"]:has(.action-results > p.muted){display:flex;flex-direction:column;align-items:stretch;gap:18px}
+#workspace .outreach-task:has(.action-results > p.muted) .action-results{
+  max-width:560px;width:100%;margin:0 auto;padding:16px 20px;border:0;border-radius:var(--p-radius);background:var(--p-card);box-shadow:0 0 0 1px var(--p-line)}
+#workspace .outreach-task:has(.action-results > p.muted) .action-results h2{font-size:15px;margin:0}
+#workspace .outreach-task:has(.action-results > p.muted) .action-results .action-tally{font-size:13px;color:var(--p-ink-3);margin:2px 0 0}
+#workspace .outreach-task:has(.action-results > p.muted) .action-results > p.muted{display:none}
+#workspace .outreach-task:has(.action-results > p.muted) .people-filter{display:none}
+#workspace .outreach-task .native-people:not(:has(> p.muted)){background:var(--p-card);border-radius:var(--p-radius);box-shadow:0 0 0 1px var(--p-line);padding:18px 22px}
+#workspace .outreach-task .task-end-footer{border:0;justify-content:center}
+
+/* ---------- History ---------- */
+#workspace .outreach-history h1{font-size:32px;font-weight:700;letter-spacing:-.035em}
+#workspace .outreach-history :is(input,select){border-radius:999px;padding-inline:16px}
+#workspace .outreach-history .history-top>a{color:var(--p-accent-ink);text-decoration:none;font-weight:500}
+#workspace .outreach-history .list{background:var(--p-card);border:0;border-radius:var(--p-radius);box-shadow:var(--p-shadow),0 0 0 1px var(--p-line);overflow:hidden}
+#workspace .outreach-history .list>.row{padding:14px 20px;border:0;border-top:1px solid var(--p-line);margin:0;border-radius:0;text-decoration:none;color:var(--p-ink);gap:16px}
+#workspace .outreach-history .list>.row:first-child{border-top:0}
+#workspace .outreach-history .list>.row:hover{background:color-mix(in srgb,var(--p-ink) 3%,var(--p-card))}
+#workspace .outreach-history .list>.row strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+#workspace .outreach-history .list>.row small{color:var(--p-ink-3)}
+#workspace .outreach-history .task-status{flex:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--p-ink) 6%,var(--p-card));color:var(--p-ink-2);white-space:nowrap}
+#workspace .outreach-history .task-status::before{display:none}
+#workspace .outreach-history .history-group{color:var(--p-ink-3);font-size:12px}
+
+/* ---------- Settings ---------- */
+#workspace .orbit-shell main .settings-page h1,#workspace .orbit-shell main h1{letter-spacing:-.03em}
+#workspace .orbit-shell main a.primary.chrome-install-cta{width:auto;display:inline-flex;min-height:44px;padding:0 26px}
+
+@media (max-height:900px){
+  #workspace .outreach-task .task-progress orbit-native-orb{display:none}
+  #workspace .outreach-task .task-progress{padding-top:22px;margin-top:8px}
+  #workspace .outreach-task .run-counts{margin-top:12px;padding:10px 0}
+  #workspace .outreach-task .task-history-link{margin-bottom:0}
+}
+@media (max-width:720px){
+  #workspace .orbit-shell :is(button.primary,a.primary,button.secondary,a.secondary){min-height:44px}
+  #workspace .outreach-task .task-progress{padding:22px 18px 24px;border-radius:20px}
+  #workspace .outreach-home:not(.review-screen) .native-task-editor{border-radius:18px}
+}
+@media (prefers-reduced-motion:reduce){#workspace .orbit-shell :is(button.primary,button.secondary){transition:none}}
+
+/* Settings: grouped inset lists. */
+#workspace .settings-page .list-rows{background:var(--p-card);border:0;border-radius:var(--p-radius);box-shadow:0 0 0 1px var(--p-line);overflow:hidden}
+#workspace .settings-page .list-rows>.list-row{padding:13px 18px;border:0;border-top:1px solid var(--p-line);margin:0;border-radius:0}
+#workspace .settings-page .list-rows>.list-row:first-child{border-top:0}
+#workspace .settings-page .list-rows>a.list-row:hover{background:color-mix(in srgb,var(--p-ink) 3%,var(--p-card));text-decoration:none}
+#workspace .settings-page .list-row small{color:var(--p-ink-3)}
+#workspace .settings-page .list-title{font-size:13px;font-weight:600;color:var(--p-ink-3);border:0;margin-bottom:8px}
+#workspace .settings-page .settings-index{border-bottom:1px solid var(--p-line)}
+#workspace .settings-page .settings-index button{border:0;background:none;color:var(--p-ink-2);font-weight:500;border-radius:999px;padding:6px 12px}
+#workspace .settings-page .settings-index button:hover{color:var(--p-ink);background:color-mix(in srgb,var(--p-ink) 5%,transparent)}
+#workspace .outreach-history>.list:has(>p.muted:only-child){padding:16px 20px}
+#workspace .outreach-history>.list>p.muted{margin:0;color:var(--p-ink-3)}
