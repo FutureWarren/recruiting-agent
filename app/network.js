@@ -54,7 +54,7 @@ function contactRow(c,cards) {
   return el('a',{class:'ux-person-row network-contact',href},
     el('span',{class:'ux-person-identity'},avatar(c.name),el('span',{},el('strong',{},c.name),el('small',{},[c.title,company].filter(Boolean).join(' · ')))),
     el('span',{class:'ux-person-origin'},...(origin || [el('span',{'aria-label':'No recorded task'},'—')])),state,
-    el('span',{class:'ux-person-open','aria-hidden':'true'},'›'));
+    el('span',{class:'ux-person-open','aria-hidden':'true'},glyph(ARROW)));
 }
 
 function sorted(contacts,sort){
@@ -68,10 +68,11 @@ function options(select,items,value){
   select.value=value;
 }
 
-function glyph(cards){
+const LIST='M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',GRID='M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',ARROW='M5 12h14M13 6l6 6-6 6';
+function glyph(d){
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
   for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
-  path.setAttribute('d',cards?'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z':'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01');
+  path.setAttribute('d',d);
   svg.append(path);
   return svg;
 }
@@ -106,7 +107,7 @@ export async function network(ctx) {
   const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter people'});
   const found=el('button',{type:'button',class:'network-browse-found',hidden:true,onclick:()=>choose('all')});
   const active=el('div',{class:'ux-active-filters',hidden:true});
-  const layouts=[false,true].map(cards=>el('button',{type:'button','aria-label':cards?'Card view':'List view',onclick:()=>{state.layout=cards?'cards':'list';remember();render();}},glyph(cards)));
+  const layouts=[false,true].map(cards=>el('button',{type:'button','aria-label':cards?'Card view':'List view',onclick:()=>{state.layout=cards?'cards':'list';remember();render();}},glyph(cards?GRID:LIST)));
   const archived=el('button',{type:'button',class:'followup-quiet',onclick:()=>{state.archived=!state.archived;void fetchPage();}});
   const advanced=el('div',{class:'network-filter-controls'},el('label',{},'Company',company),el('label',{},'Sort',sort),el('label',{},'More views',more),archived);
   const controls=el('div',{class:'network-contact-controls'},pills,task,query,

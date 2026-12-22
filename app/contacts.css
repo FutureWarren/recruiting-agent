@@ -111,3 +111,9 @@
   #workspace .contacts-list .ux-people-list{padding:0 14px}
   #workspace .contacts-list .ux-people-columns{padding:13px 14px}
 }
+#workspace .contacts-list .followup-entry-actions .primary{background:var(--ink);border-color:var(--ink);color:var(--ink-contrast);min-height:42px;padding:10px 18px}
+.contacts-list .network-filters button>span{margin-left:6px;color:var(--ink-3);font-weight:450}
+.contacts-list .network-filters button[aria-pressed=true]>span{color:inherit;opacity:.65}
+.contacts-list .network-filters button+button::before{content:"·";margin-right:12px;color:var(--ink-3);font-weight:400}
+.contacts-list .network-filters button[aria-pressed=true]::before{display:none}
+.contacts-list .ux-person-open{display:grid;opacity:.4}
