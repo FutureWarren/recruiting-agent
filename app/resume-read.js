@@ -33,23 +33,36 @@ async function readPdf(bytes, signal){
   }
 }
 
-async function readDocx(bytes){
-  const {unzipSync}=await import('/app/vendor/docx.js');
-  const path='word/document.xml';
-  const result=unzipSync(bytes,{filter:entry=>entry.name===path && entry.originalSize<4*1024*1024});
-  if(!result[path])return '';
-  const xml=new TextDecoder().decode(result[path]);
+// Word text a reader would see: headers first (many templates keep the name
+// and contact line there), then the body. Tracked deletions and moved-away
+// text are skipped; a text box or fallback drawing is read once.
+const SKIP=new Set(['del','moveFrom','instrText','delText','Fallback']);
+function docxPart(xml){
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))return '';
   const document=new DOMParser().parseFromString(xml,'application/xml');
   if(document.querySelector('parsererror'))return '';
-  return Array.from(document.getElementsByTagNameNS('*','p'),p=>
-    Array.from(p.getElementsByTagNameNS('*','*'),item=>{
-      // Preserve Word's visual boundaries between contact details and lines.
-      // Field instructions, tracked deletions and embedded objects are not text.
-      if(item.localName==='t')return item.textContent;
-      if(item.localName==='tab')return ' | ';
-      return ['br','cr'].includes(item.localName)?'\n':'';
-    }).join('')).join('\n');
+  const lines=[];
+  const walk=(node,line)=>{
+    for(const item of node.children){
+      if(SKIP.has(item.localName))continue;
+      if(item.localName==='p'){const own=[];walk(item,own);lines.push(own.join(''));continue;}
+      if(item.localName==='t' && line)line.push(item.textContent);
+      else if(item.localName==='tab' && line)line.push(' | ');
+      else if(['br','cr'].includes(item.localName) && line)line.push('\n');
+      else walk(item,line);
+    }
+  };
+  walk(document,null);
+  return lines.join('\n');
+}
+async function readDocx(bytes){
+  const {unzipSync}=await import('/app/vendor/docx.js');
+  const wanted=/^word\/(document|header\d+)\.xml$/;
+  const result=unzipSync(bytes,{filter:entry=>wanted.test(entry.name) && entry.originalSize<4*1024*1024});
+  if(!result['word/document.xml'])return '';
+  const decode=name=>docxPart(new TextDecoder().decode(result[name]));
+  const headers=Object.keys(result).filter(name=>name!=='word/document.xml').sort().map(decode).filter(text=>text.trim());
+  return [...new Set(headers),decode('word/document.xml')].join('\n');
 }
 
 export async function suggestFromFile(file, signal){

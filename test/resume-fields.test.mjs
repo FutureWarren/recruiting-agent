@@ -48,3 +48,16 @@ test('Word separators and degree labels are preserved, sensitive headings do not
     assert.deepEqual(resumeFields(title+'\na@example.test'),{email:'a@example.test'});
   }
 });
+
+test('a typical finance résumé header and school line still fill',()=>{
+  const text=[
+    'JORDAN K. EXAMPLE','New York, NY | (212) 555-0199 | jordan@example.test | linkedin.com/in/jordan-example',
+    'EDUCATION','New York University, Leonard N. Stern School of Business | New York, NY',
+    'Bachelor of Science in Finance, Minor in Data Science | Expected May 2027','EXPERIENCE','Analyst'
+  ].join('\n');
+  assert.deepEqual(resumeFields(text),{
+    firstName:'Jordan',lastName:'Example',email:'jordan@example.test',phone:'(212) 555-0199',
+    linkedin:'https://linkedin.com/in/jordan-example',school:'New York University',
+    degree:'Bachelor of Science',major:'Finance',graduationYear:'2027'
+  });
+});
