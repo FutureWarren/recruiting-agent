@@ -43,6 +43,7 @@ export function watchActiveTasks(signal,nav) {
     nav.hidden=!tasks.length;
     if(tasks.length){
       nav.textContent=stale?'Check task status':summary;
+      nav.dataset.activity=!stale && tasks.some(t=>t.status==='running')?'running':'idle';
       nav.href=taskLink(tasks[0]);
       nav.title=stale?'Status unavailable. Open your most recent active task.':'Open the most recent active task on the first page of history';
     }else{

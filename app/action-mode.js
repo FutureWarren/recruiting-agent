@@ -167,6 +167,8 @@ function peopleHeader(task){
     el('span',{class:'people-state','data-live':String(state==='Live')},state));
 }
 
+// Per task: people and statuses already shown, so only real changes animate.
+const shownRows=new Map();
 export function actionResults(task,path,signal){
   const email=task.goalContract?.emailDelivery, state=task.agentState || {};
   const receipts=Array.isArray(state.emailOutcomes)?state.emailOutcomes:[];
@@ -196,6 +198,7 @@ export function actionResults(task,path,signal){
     const people=Array.isArray(task.people)?task.people:[];
     const filter=peopleFilter({signal,key:path}),items=[],gmailLinks=[];
     filter.mount(panel);
+    const nextRows=new Map();
     for(const person of people){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
       const result=matches.at(-1);
@@ -210,7 +213,9 @@ export function actionResults(task,path,signal){
           (active?(result?'Working on it':'Not started yet'):'Not reached');
       const tone=verified?'done':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
         active && result?'progress':'muted';
-      const item=el('article',{class:'person-row','data-tone':tone},
+      const seen=shownRows.get(path),key=person.profileUrl || person.name || '';
+      nextRows.set(key,status);
+      const item=el('article',{class:'person-row'+(seen && !seen.has(key)?' row-new':''),'data-tone':tone},
         el('span',{class:'person-initials','aria-hidden':'true'},initials(person.name)),
         el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
         el('strong',{class:'person-status'},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
@@ -248,11 +253,14 @@ export function actionResults(task,path,signal){
       }
       const label=verified?(email.mode==='send'?'Email sent':'Gmail drafts'):
         ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
+      if(seen?.has(key) && seen.get(key)!==status)item.querySelector('.person-status')?.classList.add('status-changed');
       items.push({node:item,person,tags:[label],rank:verified?0:tone==='progress'?1:tone==='attention'?2:3});
     }
     // Finished drafts come first; the rest keep the order Orbit found them.
     items.sort((a,b)=>a.rank-b.rank);
     for(const {node} of items)panel.append(node);
+    if(!shownRows.has(path) && people.length)panel.classList.add('rows-arrive');
+    shownRows.set(path,nextRows);
     filter.update(items);
     // Point the Gmail links at the connected mailbox when several are signed in.
     if(gmailLinks.length)void api('/api/tracker/gmail-agent/capability',{signal}).then(capability=>{

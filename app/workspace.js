@@ -447,6 +447,7 @@ async function route() {
       else if(name==='task' && result!=='connected')banner.append(link('Open Gmail settings','#settings/'+id));
       content.prepend(banner);url.searchParams.delete('gmail');history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
+    content.classList?.add('route-arrive');
     main.replaceChildren(content);
     watchActiveTasks(signal,routeState);
     watchingTasks=true;

@@ -1,0 +1,63 @@
+/* Motion carried over from the desktop app (renderer polish.css, dashboard.css,
+   refinement.css). Same curves and durations; every animation runs only once on
+   arrival or on a real change, never on a status poll that changed nothing. */
+:root{--m-ease:cubic-bezier(.22,1,.36,1);--m-ease-in-out:cubic-bezier(.65,0,.35,1);--m-1:140ms;--m-2:220ms;--m-3:320ms}
+
+/* Progress bar: desktop gradient, with the sheen only while Orbit is running. */
+#workspace .run-counts progress{-webkit-appearance:none;appearance:none;border:0;height:4px;border-radius:999px;overflow:hidden;
+  background:rgba(21,21,26,.07);color:var(--accent)}
+#workspace .run-counts progress::-webkit-progress-bar{background:rgba(21,21,26,.07);border-radius:999px}
+#workspace .run-counts progress::-webkit-progress-value{border-radius:999px;background:linear-gradient(90deg,#7b7bff,var(--accent))}
+#workspace .run-counts progress::-moz-progress-bar{border-radius:999px;background:linear-gradient(90deg,#7b7bff,var(--accent))}
+@media (prefers-color-scheme:dark){#workspace .run-counts progress,#workspace .run-counts progress::-webkit-progress-bar{background:rgba(255,255,255,.1)}}
+
+#workspace .people-header .people-state[data-live="true"]::before{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}
+#workspace .person-row a.person-gmail{text-decoration:none}
+#workspace .person-row a.person-gmail:hover{text-decoration:underline}
+#workspace .run-figure{font-variant-numeric:tabular-nums}
+#workspace .orbit-rail .active-task-nav[data-activity="running"]::before{background:var(--success,#1f9d55)}
+
+@media (prefers-reduced-motion:no-preference){
+  @keyframes m-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes m-fade{from{opacity:0}to{opacity:1}}
+  @keyframes m-row-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes m-pop{0%{transform:scale(.86);opacity:.4}60%{transform:scale(1.06);opacity:1}100%{transform:none}}
+  @keyframes m-ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}100%{box-shadow:0 0 0 6px transparent}}
+  @keyframes m-pulse{50%{opacity:.35}}
+  @keyframes m-sheen{from{background-position:-60% 0,0 0}to{background-position:160% 0,0 0}}
+
+  /* Route change: the new page settles in like desktop's workspace-arrive. */
+  #workspace .route-arrive{animation:m-rise var(--m-3) var(--m-ease) both}
+
+  /* Running: sheen across the filled part of the bar. */
+  #workspace .task-progress[data-state="running"] .run-counts progress::-webkit-progress-value{
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent),linear-gradient(90deg,#7b7bff,var(--accent));
+    background-size:45% 100%,100% 100%;background-repeat:no-repeat;animation:m-sheen 2.8s var(--m-ease-in-out) infinite}
+  #workspace .task-progress h1.heading-swap,#workspace .task-progress .task-stage.heading-swap{animation:m-fade var(--m-2) ease both}
+  #workspace .run-figure.count-bump{animation:m-pop 420ms var(--m-ease) both}
+
+  /* People list: the first view staggers in; later, only new people slide in
+     and only a changed status pops. */
+  #workspace .action-results.rows-arrive article.person-row{animation:m-row-in var(--m-3) var(--m-ease) both}
+  #workspace .action-results.rows-arrive article.person-row:nth-of-type(2){animation-delay:40ms}
+  #workspace .action-results.rows-arrive article.person-row:nth-of-type(3){animation-delay:80ms}
+  #workspace .action-results.rows-arrive article.person-row:nth-of-type(4){animation-delay:120ms}
+  #workspace .action-results.rows-arrive article.person-row:nth-of-type(5){animation-delay:160ms}
+  #workspace .action-results.rows-arrive article.person-row:nth-of-type(n+6){animation-delay:200ms}
+  #workspace .action-results article.person-row.row-new{animation:m-row-in 420ms var(--m-ease) both}
+  #workspace .person-row .person-status.status-changed{animation:m-pop 420ms var(--m-ease) both}
+  #workspace .people-header .people-state[data-live="true"]::before{animation:m-ping 1.8s var(--m-ease) infinite}
+
+  /* Sidebar: the running count breathes like desktop's working dot. */
+  #workspace .orbit-rail .active-task-nav[data-activity="running"]::before{animation:m-pulse 2s ease-in-out infinite}
+
+  /* Touch feedback and hover, desktop timings. */
+  #workspace .orbit-shell :is(button,a.primary,a.secondary,.native-examples button){transition:background-color var(--m-1) ease,color var(--m-1) ease,
+    border-color var(--m-1) ease,box-shadow var(--m-2) var(--m-ease),transform var(--m-1) var(--m-ease),opacity var(--m-1) ease}
+  #workspace .orbit-shell :is(button,a.primary,a.secondary):not(:disabled):active{transform:scale(.97)}
+  #workspace .orbit-shell nav a{transition:background-color var(--m-1) ease,color var(--m-1) ease,box-shadow var(--m-2) var(--m-ease)}
+  #workspace .action-results article.person-row{transition:background-color var(--m-1) ease}
+  #workspace .action-results article.person-row:hover{background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+  #workspace .native-recent li,#workspace .native-recent article,#workspace .history .list>*{transition:background-color var(--m-1) ease}
+  #workspace details[open]>:not(summary){animation:m-fade var(--m-2) ease both}
+}

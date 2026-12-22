@@ -1183,6 +1183,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
   const budget=emailBudget(ctx);
   let current,version,timer,readController,changing=false,failures=0;
+  // What the progress block last showed, so a real change animates once.
+  let shownCount=null,shownHeading=null;
   // A grant conflict invalidates the proposal, independently of subsequent
   // status reads. Only a fresh proposal may be approved. Store no page content.
   const blockedKey='orbit.web.blocked-review.'+ctx.owner+'.'+id;
@@ -1446,6 +1448,19 @@ export async function taskView(ctx, id, verifiedTask=null) {
     }
   }
 
+  function animateProgress(info){
+    const h1=info.querySelector(':scope > h1'),stage=info.querySelector(':scope > .task-stage');
+    const text=h1?.textContent || '';
+    if(shownHeading!==null && text!==shownHeading){h1?.classList.add('heading-swap');stage?.classList.add('heading-swap');}
+    shownHeading=text;
+    const figure=info.querySelector('.run-figure');
+    const number=figure?.firstChild,target=Number(number?.nodeValue);
+    if(!figure || !Number.isFinite(target)){shownCount=null;return;}
+    const from=shownCount;shownCount=target;
+    if(from===null || from>=target || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    // The figure always shows the confirmed value; only the change is marked.
+    figure.classList.add('count-bump');
+  }
   function render(task,payload=null){
     if(ctx.signal.aborted)return;
     if(task?.id!==id)throw Error('Orbit couldn’t verify this task. Reopen it from Task history.');
@@ -1593,6 +1608,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(isActiveTask(task) || controls.childElementCount>1)info.append(controls);
       const back=task.sourceApplicationId?link('Back to application','#task/'+task.sourceApplicationId,'task-history-link'):link('← Task history','#history','task-history-link');
       main.replaceChildren(back,info);
+      animateProgress(info);
       if(focused)goal.firstChild.focus({preventScroll:true});
       if(task.kind==='web_goal'){
         const previous=container.querySelector('.action-results') || results.panel;
