@@ -166,7 +166,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const planPreview=el('ul',{class:'review-chips','aria-label':'Requested profile criteria'});
   const assurance=el('p',{class:'native-task-assurance'});
   const canPrepare=Boolean(config.outreachPreparationEnabled && (config.plannerEnabled || plan));
-  const initialMode=sameGoal?.outcome || (sameGoal?.prepareOutreach?'draft':fromBookmark||goalAsksForEmail(initialGoal)?(delivery?'gmail':canPrepare?'draft':'people'):'people');
+  const initialMode=sameGoal?.outcome || (sameGoal?.prepareOutreach?'draft':fromBookmark||goalAsksForEmail(initialGoal)?emailDefault():'people');
   let outcome=initialMode==='send'?'gmail':initialMode;
   let reviewedGoal=null,editing=false,pickedGoal=sameGoal?.pickedGoal??null;
   const willPrepare=()=>outcome==='draft';
@@ -395,10 +395,18 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   keywords.addEventListener('keydown',event=>{
     if(event.key==='Enter' && !event.isComposing){event.preventDefault();keywords.blur();}
   });
+  // Remember the draft destination the person last chose (Alan: it reset to
+  // Save in Gmail on every task). Per-browser convenience only.
+  function emailDefault(){
+    let saved='';try{saved=localStorage.getItem('orbit.draftDestination')||'';}catch{}
+    if(saved==='draft' && canPrepare)return 'draft';
+    if(saved==='gmail' && delivery)return 'gmail';
+    return delivery?'gmail':canPrepare?'draft':'people';
+  }
   function replaceGoal(value,query='',fromJob=false){
     if(reviewedGoal!==null || submitting || files.busy || signal.aborted)return;
     invalidatePlan();
-    outcome=fromJob?'people':fromBookmark||goalAsksForEmail(value)?(delivery?'gmail':canPrepare?'draft':'people'):'people';
+    outcome=fromJob?'people':fromBookmark||goalAsksForEmail(value)?emailDefault():'people';
     basePlan=null;plannedCount=false;count.reset();heading.reset();preferences.reset();customQuery=Boolean(query);
     goal.value=value;keywords.value=query;
     picks.open=false;
@@ -419,6 +427,23 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   if(needsPlan)queryDetails.open=true;
 
   const problem=el('div',{class:'task-inline-error',role:'alert'});
+  // Say up front what Start would reject: the server needs a sender name and a
+  // connected Gmail with compose permission before a Save-in-Gmail task.
+  const readiness=el('div',{class:'task-inline-error',role:'status',hidden:true});
+  let readinessCheck=0;
+  async function checkReadiness(){
+    const run=++readinessCheck;
+    if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();return;}
+    let mailbox=null;
+    try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
+    if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
+    const missing=[];
+    if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
+    if(mailbox?.status!=='connected' || !mailbox.compose_authorized)missing.push(['connect Gmail with draft permission',link('Open Gmail settings','#settings/gmail')]);
+    readiness.hidden=!missing.length;
+    readiness.replaceChildren(...(missing.length?['Before Save in Gmail can start, '+missing.map(m=>m[0]).join(' and ')+'. ',...missing.flatMap(m=>[m[1],' ']),
+      'Or choose “Review one match in Orbit”.']:[]));
+  }
   const pendingNotice=el('div',{class:'task-pending-note',role:'status'});
   const preflight=el('div',{class:'task-pending-note',role:'status'});
   const createAnyway=el('button',{type:'button',class:'secondary'},'Create task anyway');
@@ -488,7 +513,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     reviewedGoal=goal.value.trim();
     if(searchTooLong() && delivery)outcome='gmail';
     // Until the person picks a mode for this goal, an email goal opens on Draft.
-    else if(outcome==='people' && pickedGoal!==reviewedGoal && goalAsksForEmail(reviewedGoal))outcome=delivery?'gmail':canPrepare?'draft':'people';
+    else if(outcome==='people' && pickedGoal!==reviewedGoal && goalAsksForEmail(reviewedGoal))outcome=emailDefault();
     mission.textContent=reviewedGoal;
     edit.hidden=false;mission.hidden=false;editingArea.hidden=true;
     page.classList.add('review-screen');
@@ -496,7 +521,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(!files.ids.length)preferences.controls.append(files.element);
     else reviewGoal.append(files.element);
     preferences.element.open=false;
-    form.replaceChildren(prompt,reviewGoal,preferences.element,preferences.issue,reviewMode,settings,pendingNotice,problem,preflight);
+    form.replaceChildren(prompt,reviewGoal,readiness,preferences.element,preferences.issue,reviewMode,settings,pendingNotice,problem,preflight);
     if(alternate)form.append(alternate);
     scroll.replaceChildren(heading.element,form);
     bar.replaceChildren(reviewActions);
@@ -508,6 +533,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   function choose(next){
     if(!reviewedGoal || editing || submitting || files.busy || signal.aborted)return;
     outcome=next;
+    if(next==='gmail' || next==='draft'){try{localStorage.setItem('orbit.draftDestination',next);}catch{}}
+    void checkReadiness();
     if(isDelivery() && !needsSignedPlan()){revision++;suggesting=false;}
     delivery?.activate(isDelivery()?next:null);
     problem.replaceChildren();preflight.replaceChildren();
