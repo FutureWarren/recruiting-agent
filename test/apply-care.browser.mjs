@@ -153,3 +153,25 @@ test('Apply shows one next step, preserves setup progress and never treats it as
   assert.equal(await page.getByRole('link',{name:'Search employer job boards'}).count(),0);
   assert.deepEqual(writes,[]);
 });
+
+test('setup reads the résumé on file with the signed-in account, and a failed read can be retried',async t=>{
+  const {page,base}=await fixture(t),saved=resumeFile('lee@example.test'),seen=[];
+  const token='fixture.'+Buffer.from(JSON.stringify({sub:'care'})).toString('base64url')+'.test';
+  let fail=true;
+  await page.route('**/api/profile/resume',route=>route.fulfill({json:{resume:{filename:'Lee 100% Resume.docx'}}}));
+  await page.route('**/api/profile/resume/content',route=>{
+    seen.push(route.request().headers().authorization);
+    // The real endpoint refuses a request without the account's bearer.
+    if(seen.at(-1)!=='Bearer '+token)return route.fulfill({status:401,json:{error:'Sign in to download the resume on file'}});
+    if(fail){fail=false;return route.fulfill({status:503,json:{}});}
+    return route.fulfill({contentType:saved.mimeType,body:saved.buffer});
+  });
+  await page.goto(base+'/app/#auto-apply');
+  const dialog=page.getByRole('dialog');
+  await dialog.getByText('Lee 100% Resume.docx').waitFor();
+  await dialog.getByRole('button',{name:'Continue'}).click();
+  await dialog.getByText(/couldn’t open the résumé on file/).waitFor();
+  await dialog.getByRole('button',{name:'Continue'}).click();
+  await dialog.getByText(/couldn’t open the résumé on file/).waitFor({state:'detached'});
+  assert.deepEqual(seen,['Bearer '+token,'Bearer '+token]);
+});

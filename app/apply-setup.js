@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, session } from './api.js';
 import { area, el, field, input, link } from './ui.js';
 import { firstRunStep, readFirstRun, writeFirstRun, deferFirstRun } from './first-run.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
@@ -52,12 +52,13 @@ const PRIVATE=[
 const MAX_RESUME=3*1024*1024; // What Orbit for Chrome can attach.
 const label=key=>key==='graduationMonth'?'Graduation month':AUTOFILL_FIELD_LABELS[key] || key;
 
-async function accountResumeFile(signal){
-  const response=await fetch('/api/profile/resume/content',{credentials:'same-origin',signal});
-  if(!response.ok)return null;
+async function accountResumeFile(saved,signal){
+  const token=session();
+  const response=await fetch('/api/profile/resume/content',{credentials:'same-origin',cache:'no-store',signal,
+    headers:token?{Authorization:'Bearer '+token}:{}});
+  if(!response.ok || session()!==token)return null;
   const blob=await response.blob();
-  const name=/filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(response.headers.get('content-disposition') || '')?.[1];
-  return new File([blob],decodeURIComponent(name || 'resume.pdf'),{type:blob.type});
+  return new File([blob],saved?.filename || 'resume.pdf',{type:blob.type});
 }
 const base64=file=>new Promise((resolve,reject)=>{
   const reader=new FileReader();
@@ -158,7 +159,7 @@ export function applyTutorialModal(ctx){
   }
 
   async function readResume(){
-    const file=chosenFile || await accountResumeFile(local.signal).catch(()=>null);
+    const file=chosenFile || await accountResumeFile(resume,local.signal).catch(()=>null);
     if(!file)throw Error('Orbit couldn’t open the résumé on file. Try again, or choose the file here.');
     if(file.size>MAX_RESUME)throw Error('Choose a résumé under 3 MB so Orbit can attach it to applications.');
     resumeFile=file;
