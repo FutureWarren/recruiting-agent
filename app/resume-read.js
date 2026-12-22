@@ -1,4 +1,5 @@
 import { resumeFields } from './resume-fields.js';
+import { extractResumeExperience, resumeGraduationMonth } from './resume-experience.js';
 
 async function readPdf(bytes, signal){
   const pdf=await import('/app/vendor/pdf.js');
@@ -65,11 +66,17 @@ async function readDocx(bytes){
   return [...new Set(headers),decode('word/document.xml')].join('\n');
 }
 
-export async function suggestFromFile(file, signal){
+async function fileText(file, signal){
   const bytes=new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
   const text=/\.docx$/i.test(file.name)?await readDocx(bytes):
     /\.pdf$/i.test(file.name)?await readPdf(bytes,signal):'';
   signal.throwIfAborted();
-  return resumeFields(text);
+  return text;
+}
+export const suggestFromFile=async(file,signal)=>resumeFields(await fileText(file,signal));
+/** Everything Auto Apply setup can propose from one read of the file. */
+export async function readForApplications(file, signal){
+  const text=await fileText(file,signal);
+  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text)};
 }

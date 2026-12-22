@@ -1,18 +1,19 @@
 import { api } from './api.js';
-import { el, field, input, link } from './ui.js';
+import { area, el, field, input, link } from './ui.js';
 import { firstRunStep, readFirstRun, writeFirstRun, deferFirstRun } from './first-run.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
 import { notifyStoreExtension } from './chrome-account.js';
-import { releaseAccepted } from './release-compat.js';
 import { ACCOUNT_APPLICATION_FIELDS } from './application-profile.js';
 import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 import { dialogShell } from './setup-modal.js';
+import { chromeInstallGuide } from './chrome-install-guide.js';
 
-// Auto Apply setup as one short conversation: Orbit starts from the résumé
-// and account details it already has and asks only for what is missing.
-// Shared details are saved to the account with explicit consent on Review.
-// Eligibility answers never go to the account: a current extension receives
-// them directly; an older one asks them in its own Chrome page.
+// Auto Apply setup as one conversation in one dialog: Orbit starts from the
+// résumé, the account and what Chrome already holds, asks only for what is
+// missing, shows everything once on Review, and never sends anyone to another
+// page. Shared details are saved to the account with explicit consent on Review.
+// Private answers never go to the account: they are held in this dialog and
+// handed straight to Orbit for Chrome.
 const KEY='apply-tutorial';
 const QUESTIONS=[
   {id:'name',title:'What’s your name?',description:'As it should appear on your applications.',keys:['firstName','lastName'],
@@ -21,17 +22,35 @@ const QUESTIONS=[
   {id:'phone',title:'What’s your phone number?',description:'Employers use it to schedule interviews.',keys:['phone'],type:{phone:'tel'},autocomplete:{phone:'tel'}},
   {id:'school',title:'Where do you go to school?',keys:['school'],placeholder:{school:'e.g. New York University'}},
   {id:'study',title:'What are you studying?',keys:['degree','major'],placeholder:{degree:'e.g. Bachelor of Science',major:'e.g. Economics'}},
-  {id:'grad',title:'When do you graduate?',keys:['graduationYear'],placeholder:{graduationYear:'YYYY'},inputmode:{graduationYear:'numeric'}},
+  {id:'grad',title:'When do you graduate?',keys:['graduationMonth','graduationYear'],placeholder:{graduationYear:'YYYY'},inputmode:{graduationYear:'numeric'}},
   {id:'place',title:'Where are you based?',keys:['city','state','country'],optional:['state'],autocomplete:{city:'address-level2',state:'address-level1',country:'country-name'}},
   {id:'linkedin',title:'Add your LinkedIn',description:'Optional. Many applications ask for it.',keys:['linkedin'],optional:['linkedin'],
     type:{linkedin:'url'},placeholder:{linkedin:'https://linkedin.com/in/…'}}
 ];
-const ELIGIBILITY=[
-  {key:'workAuthorizedUS',title:'Are you authorized to work in the United States?'},
-  {key:'needsSponsorship',title:'Will you now or in the future need visa sponsorship?'}
-];
-const label=key=>AUTOFILL_FIELD_LABELS[key] || key;
-const missing=(answers,question)=>question.keys.some(key=>!(question.optional || []).includes(key) && !String(answers[key] || '').trim());
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const YES_NO=[['yes','Yes'],['no','No']];
+const DECLINE=['decline','I prefer not to answer'];
+const STAYS='This answer stays in Chrome on this computer. It is never saved to your Orbit account.';
+const VOLUNTARY='Voluntary. Employers ask this for equal-opportunity reporting. '+STAYS;
+// Answered in this dialog, kept only in Chrome. Values match Orbit for Chrome.
+const PRIVATE=[
+  {id:'workAuthorizedUS',kicker:'Work eligibility',title:'Are you authorized to work in the United States?',description:STAYS,choices:YES_NO,name:'Authorized to work in the US'},
+  {id:'needsSponsorship',kicker:'Work eligibility',title:'Will you now or in the future need visa sponsorship?',description:STAYS,choices:YES_NO,name:'Needs visa sponsorship'},
+  {id:'workLocations',kicker:'Your preferences',title:'Where would you like to work?',description:'One city per line, your favorite first.',type:'lines',name:'Preferred cities'},
+  {id:'willingToRelocate',kicker:'Your preferences',title:'Are you willing to relocate?',choices:YES_NO,name:'Willing to relocate',optional:true},
+  {id:'availableFrom',kicker:'Your preferences',title:'When can you start?',description:'Optional. The earliest date you could begin.',type:'date',name:'Earliest start date',optional:true},
+  {id:'ai',kicker:'Your preferences',title:'Should AI help with unusual questions?',
+    description:'For unfamiliar fields and written answers, Orbit sends the question, the job description, your résumé text, contact, education and work details through its server to its AI provider (Qwen, Alibaba Cloud). Work eligibility and voluntary answers are never sent. You review everything before you submit.',
+    choices:[['yes','Yes, draft answers for me'],['no','No, leave them for me']],name:'AI help'},
+  {id:'gender',self:true,title:'What is your gender?',choices:[['female','Female'],['male','Male'],['nonbinary','Non-binary'],DECLINE],name:'Gender'},
+  {id:'hispanicLatino',self:true,title:'Are you Hispanic or Latino?',choices:[...YES_NO,DECLINE],name:'Hispanic or Latino'},
+  {id:'race',self:true,title:'How do you describe your race?',choices:[['american-indian','American Indian or Alaska Native'],['asian','Asian'],['black','Black or African American'],
+    ['pacific-islander','Native Hawaiian or Other Pacific Islander'],['white','White'],['two-or-more','Two or more races'],DECLINE],name:'Race'},
+  {id:'veteran',self:true,title:'Are you a protected veteran?',choices:[...YES_NO,DECLINE],name:'Veteran status'},
+  {id:'disability',self:true,title:'Do you have a disability?',choices:[['yes','Yes, or I had one'],['no','No'],DECLINE],name:'Disability status'}
+].map(q=>q.self?{...q,kicker:'About you · voluntary',description:VOLUNTARY,optional:true}:q);
+const MAX_RESUME=3*1024*1024; // What Orbit for Chrome can attach.
+const label=key=>key==='graduationMonth'?'Graduation month':AUTOFILL_FIELD_LABELS[key] || key;
 
 async function accountResumeFile(signal){
   const response=await fetch('/api/profile/resume/content',{credentials:'same-origin',signal});
@@ -56,16 +75,18 @@ export function applyTutorialModal(ctx){
   modal.content.append(host);
 
   let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false;
+  let inChrome={answered:[],hasResume:false},experience=[],returnToReview=false,updateTimer;
   let firstState;const known=new Promise(resolve=>{firstState=resolve;});
-  const answers={},fromResume=new Set(),eligibility={};
-  let steps=[],index=0,loadError='';
+  const answers={},fromResume=new Set(),secret={};
+  let steps=[],index=0;
+  local.signal.addEventListener('abort',()=>clearTimeout(updateTimer),{once:true});
 
   const connected=()=>chromeSetupReady(chrome) && chrome.online;
   function getConnection(){
     connection??=browserConnection(local,{product:'auto-apply',compact:true,embeddedSetup:true,onConnectionChange:state=>{
       const before=connected();chrome=state;firstState();
       // Continue on its own as soon as Chrome connects.
-      if(!before && connected() && steps[index]==='chrome')void detectDirect().then(()=>go(index+1));
+      if(!before && connected() && steps[index]==='chrome')void chromeReady();
     }});
     return connection;
   }
@@ -74,19 +95,41 @@ export function applyTutorialModal(ctx){
       const ping=await extensionMessage(ctx.config.extensionId,'orbit-installed-ping');
       directSetup=ping?.capabilities?.applicationSetup>=1;
     }catch{directSetup=false;}
+    if(!directSetup)return;
+    // Chrome reports which questions are done, never the answers.
+    try{inChrome=await extensionMessage(ctx.config.extensionId,'orbit-application-setup-status',{expectedAccountId:ctx.owner});}
+    catch{inChrome={answered:[],hasResume:false};}
+  }
+  const usable=()=>connected() && directSetup;
+  // Moves on by itself once Chrome is connected and current.
+  async function chromeReady(){
+    await detectDirect();
+    if(local.signal.aborted || steps[index]!=='chrome')return;
+    if(!usable()){if(connected())render();return;}
+    plan();go(1);
   }
 
+  const held=id=>inChrome.answered.includes(id);
+  const answeredInChrome=q=>q.self?held('selfIdentification'):q.id==='ai'?held('aiControls'):held(q.id);
   function plan(){
-    // Fixed once the résumé is read, so the counter does not jump around.
-    const questions=QUESTIONS.filter(question=>missing(answers,question) || (question.id==='linkedin' && !answers.linkedin));
-    steps=['resume',...questions.map(q=>q.id),'review',...(connected()?[]:['chrome']),'private','done'];
+    // Fixed once the résumé and Chrome are read, so the counter does not jump around.
+    const gap=question=>question.keys.some(key=>key==='graduationMonth'?!answers[key] && !held(key):
+      !(question.optional || []).includes(key) && !String(answers[key] || '').trim());
+    const questions=QUESTIONS.filter(question=>gap(question) || (question.id==='linkedin' && !answers.linkedin));
+    steps=['resume',...(usable()?[]:['chrome']),...questions.map(q=>q.id),...PRIVATE.filter(q=>!answeredInChrome(q)).map(q=>q.id),'review','done'];
+  }
+  const advance=()=>{const back=returnToReview;returnToReview=false;go(back?stepOf('review'):index+1);};
+  // Opens one question from Review and comes straight back to it.
+  function edit(ids){
+    for(const id of ids)if(!steps.includes(id))steps.splice(stepOf('review'),0,id);
+    returnToReview=ids.length===1;go(stepOf(ids[0]));
   }
   function go(next){
     if(next>0 && !readFirstRun(ctx,KEY).completed)writeFirstRun(ctx,KEY,{...readFirstRun(ctx,KEY),step:next,completed:false});
     index=Math.max(0,Math.min(next,steps.length-1));
     render();
     modal.dialog.scrollTop=0;
-    const answer=matchMedia('(pointer:fine)').matches && host.querySelector('.first-answer input');
+    const answer=matchMedia('(pointer:fine)').matches && host.querySelector('.first-answer :is(input,select,textarea)');
     (answer || host.querySelector('h1'))?.focus({preventScroll:true});
   }
   const stepOf=id=>steps.indexOf(id);
@@ -115,12 +158,15 @@ export function applyTutorialModal(ctx){
   }
 
   async function readResume(){
-    const file=chosenFile || (resume?await accountResumeFile(local.signal).catch(()=>null):null);
+    const file=chosenFile || await accountResumeFile(local.signal).catch(()=>null);
+    if(!file)throw Error('Orbit couldn’t open the résumé on file. Try again, or choose the file here.');
+    if(file.size>MAX_RESUME)throw Error('Choose a résumé under 3 MB so Orbit can attach it to applications.');
     resumeFile=file;
-    if(!file)return;
     try{
-      const {suggestFromFile}=await import('./resume-read.js');
-      const fields=await suggestFromFile(file,local.signal);
+      const {readForApplications}=await import('./resume-read.js');
+      const {fields,experience:positions,graduationMonth}=await readForApplications(file,local.signal);
+      if(!held('workExperience'))experience=positions;
+      if(graduationMonth && !answers.graduationMonth){answers.graduationMonth=graduationMonth;fromResume.add('graduationMonth');}
       for(const [key,value] of Object.entries(fields || {})){
         if(!ACCOUNT_APPLICATION_FIELDS.includes(key) || typeof value!=='string' || !value.trim() || String(answers[key] || '').trim())continue;
         try{validateAutofillProfile({[key]:value});}catch{continue;}
@@ -131,7 +177,7 @@ export function applyTutorialModal(ctx){
   async function uploadChosen(){
     const types={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
     const contentType=types[chosenFile.name.split('.').pop().toLowerCase()];
-    if(!contentType || !chosenFile.size || chosenFile.size>5*1024*1024)throw Error('Choose a PDF or Word document up to 5 MB.');
+    if(!contentType || !chosenFile.size || chosenFile.size>MAX_RESUME)throw Error('Choose a PDF or Word document up to 3 MB.');
     const body={filename:chosenFile.name,contentType,dataBase64:await base64(chosenFile),attachToOutreach:'preserve'};
     const result=await api('/api/profile/resume',{method:'PUT',body,signal:local.signal});
     if(!result.resume?.filename)throw Error('Upload not confirmed. Try again.');
@@ -147,29 +193,69 @@ export function applyTutorialModal(ctx){
     account=result;
     notifyStoreExtension(ctx);
   }
-  async function finishPrivate(){
-    if(directSetup){
-      const file=resumeFile || (resume?await accountResumeFile(local.signal).catch(()=>null):null);
-      const result=await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{
-        expectedAccountId:ctx.owner,expectedVersion:account.version,answers:{...eligibility},
-        ...(file?{resume:{name:file.name,type:file.type,data:await base64(file)}}:{})});
-      if(result?.saved!==true)throw Error('Chrome did not confirm your answers. Try again.');
-    }
-    const readiness=await extensionMessage(ctx.config.extensionId,'orbit-apply-readiness',{expectedAccountId:ctx.owner});
-    if(!readiness.ready)throw Error(directSetup?'Chrome saved your answers but still needs a detail. Open Orbit in Chrome to finish.':
-      'Finish and save the questions in the Chrome tab, then try again.');
+  async function finish(){
+    const sent={...secret};
+    if(sent.ai){sent.aiControls=sent.aiEssay=sent.ai==='yes';delete sent.ai;}
+    if(answers.graduationMonth)sent.graduationMonth=answers.graduationMonth;
+    if(experience.length)sent.workExperience=experience;
+    const result=await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{
+      expectedAccountId:ctx.owner,expectedVersion:account.version,answers:sent,
+      resume:{name:resumeFile.name,type:resumeFile.type,data:await base64(resumeFile)}});
+    if(result.ready!==true)throw Error('Still needed: '+(result.missing || ['a detail in Chrome']).join(', ')+'.');
     writeFirstRun(ctx,KEY,{completed:true});
     go(stepOf('done'));
   }
-  async function openChromeQuestions(status){
-    status.textContent='Opening Chrome…';
-    const result=await extensionMessage(ctx.config.extensionId,'orbit-application-profile-sync',{expectedAccountId:ctx.owner,expectedVersion:account.version,setup:true});
-    if(result.version!==account.version || !releaseAccepted(ctx.config,result.releaseId))throw Error('Update Orbit for Chrome, then try again.');
-    status.textContent='Answer the questions in the new Chrome tab and save. Then come back here.';
+
+  // One private question. Choosing an answer moves on, like the rest of the conversation.
+  function privateStep(q){
+    const base={kicker:q.kicker,title:q.title,description:q.description,onNext:advance,
+      onSkip:q.optional?()=>{delete secret[q.id];advance();}:undefined};
+    if(q.self && !returnToReview){
+      const last=steps.findLastIndex(id=>PRIVATE.some(p=>p.self && p.id===id));
+      base.onSkip=()=>{for(const p of PRIVATE)if(p.self && steps.indexOf(p.id)>=index)delete secret[p.id];go(last+1);};
+      base.skipLabel='Skip these questions';
+    }
+    if(q.choices){
+      const group=el('div',{class:'apply-choices'+(q.choices.length===2?' two':''),role:'group','aria-labelledby':'first-run-title'},...q.choices.map(([value,text])=>
+        el('button',{type:'button','aria-pressed':String(secret[q.id]===value),onclick:event=>{
+          secret[q.id]=value;
+          for(const b of group.children)b.setAttribute('aria-pressed',String(b===event.currentTarget));
+          const form=group.closest('form');form.dispatchEvent(new Event('input'));
+          // Long enough to see the choice land.
+          setTimeout(()=>{if(form.isConnected)form.requestSubmit();},180);
+        }},text)));
+      return {...base,content:[group],canSubmit:()=>Boolean(secret[q.id])};
+    }
+    const control=q.type==='lines'?area(secret[q.id] ?? answers.city ?? '',{name:q.id,rows:3,maxlength:1000,placeholder:'New York\nBoston'}):
+      input(secret[q.id] || '',{name:q.id,type:q.type});
+    const answer=field(q.name,control);answer.classList.add('first-answer');
+    return {...base,content:[answer],canSubmit:()=>Boolean(control.value.trim()),onNext:()=>{secret[q.id]=control.value.trim();advance();}};
+  }
+  // An older extension cannot take the answers. Update it here, without leaving setup.
+  function updateStep(){
+    const store=ctx.config.storeExtensionId && ctx.config.storeExtensionId===ctx.config.extensionId?'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId:null;
+    const guide=chromeInstallGuide({storeUrl:store,downloadUrl:store?null:'/app/assets/orbit-apply-preview.zip'});
+    guide.classList.add('compact-install-guide');guide.update({installed:true,compatible:false});
+    const poll=async()=>{
+      if(local.signal.aborted || steps[index]!=='chrome')return;
+      await detectDirect();
+      if(steps[index]!=='chrome' || local.signal.aborted)return;
+      if(directSetup)void chromeReady();else updateTimer=setTimeout(poll,3000);
+    };
+    clearTimeout(updateTimer);updateTimer=setTimeout(poll,3000);
+    return {kicker:'Chrome',title:'Update Orbit for Chrome',description:'Your version can’t save setup answers from this page. Update once and Orbit continues here by itself.',
+      content:[guide],nextLabel:'Check again',busyLabel:'Checking…',onNext:async()=>{await chromeReady();if(steps[index]==='chrome')throw Error('Orbit still sees the earlier version. Choose Reload on Orbit in chrome://extensions, then check again.');}};
   }
 
   function questionStep(question){
     const controls=question.keys.map(key=>{
+      if(key==='graduationMonth'){
+        const control=el('select',{name:key,required:true,'aria-label':'Graduation month'},el('option',{value:''},'Choose a month'),...MONTHS.map((name,i)=>el('option',{value:String(i+1)},name)));
+        control.value=answers[key] || '';
+        control.addEventListener('input',()=>{answers[key]=control.value;fromResume.delete(key);});
+        const answer=field('Month',control);answer.classList.add('first-answer');
+        return {key,control,answer};
+      }
       const control=input(answers[key] || '',{name:key,maxlength:200,type:question.type?.[key] || 'text',
         autocomplete:question.autocomplete?.[key] || 'off',placeholder:question.placeholder?.[key] || '',
         ...(question.inputmode?.[key]?{inputmode:question.inputmode[key]}:{}),
@@ -183,16 +269,18 @@ export function applyTutorialModal(ctx){
       canSubmit:()=>controls.every(({key,control})=>(question.optional || []).includes(key) || control.value.trim()),
       onNext:()=>{
         for(const {key,control} of controls){
+          if(key==='graduationMonth')continue;
           try{validateAutofillProfile({[key]:control.value});}
           catch(error){control.setCustomValidity(error.message);control.reportValidity();return;}
         }
-        go(index+1);
+        advance();
       },
-      onSkip:(question.optional || []).length===question.keys.length?()=>go(index+1):undefined};
+      onSkip:(question.optional || []).length===question.keys.length?()=>advance():undefined};
   }
 
   function render(){
-    const id=steps[index], question=QUESTIONS.find(q=>q.id===id);
+    clearTimeout(updateTimer);
+    const id=steps[index], question=QUESTIONS.find(q=>q.id===id), privateQuestion=PRIVATE.find(q=>q.id===id);
     const total=steps.length-1, number=Math.min(index+1,total);
     const later=()=>modal.dismiss();
     let options;
@@ -201,48 +289,44 @@ export function applyTutorialModal(ctx){
       const chosen=el('span',{class:'apply-file-name'},resume?resume.filename:'No résumé on file yet');
       picker.addEventListener('change',()=>{chosenFile=picker.files?.[0] || null;chosen.textContent=chosenFile?chosenFile.name:resume?.filename || 'No résumé on file yet';});
       options={kicker:'Your résumé',title:resume?'We’ll use your résumé':'Add your résumé',
-        description:resume?'Orbit attaches it to applications and fills what it can from it.':'Orbit attaches it to applications and fills what it can from it.',
+        description:'Orbit attaches it to applications and fills what it can from it.',
         content:[el('div',{class:'apply-file'},el('span',{class:'apply-file-icon','aria-hidden':'true'},'📄'),chosen,
           el('label',{class:'text-button apply-file-change'},resume?'Use a different file':'Choose file',picker))],
-        nextLabel:resume || chosenFile?'Continue':'Continue without a résumé',busyLabel:'Reading your résumé…',
+        canSubmit:()=>Boolean(resume || chosenFile),busyLabel:'Reading your résumé…',
         onNext:async()=>{
           if(chosenFile)await uploadChosen();
+          if(connected())await detectDirect();
           await readResume();
           plan();go(1);
         }};
-      picker.addEventListener('change',()=>{const submit=host.querySelector('button[type=submit]');if(submit)submit.firstChild.textContent=chosenFile || resume?'Continue':'Continue without a résumé';});
     }else if(question){
       options={kicker:'About you',title:question.title,description:question.description,singleAnswer:question.keys.length===1,...questionStep(question)};
     }else if(id==='review'){
-      const rows=QUESTIONS.flatMap(q=>q.keys.filter(key=>answers[key]).map(key=>el('div',{},el('dt',{},label(key)),
-        el('dd',{},el('span',{},answers[key],fromResume.has(key)?el('small',{class:'from-resume'},' · from your résumé'):''),
-          el('button',{type:'button','aria-label':'Edit '+label(key),onclick:()=>{if(!steps.includes(q.id)){steps.splice(stepOf('review'),0,q.id);}go(stepOf(q.id));}},'Edit')))));
-      options={kicker:'Review',title:'Does this look right?',description:'Orbit saves these to your account and uses them in Orbit for Chrome to fill applications.',
-        content:[el('dl',{class:'alumni-summary apply-summary','aria-label':'Your application details'},...rows),resume?el('p',{class:'muted'},'Résumé · '+resume.filename):null],
-        nextLabel:'Save and continue',busyLabel:'Saving…',onNext:async()=>{await save();go(index+1);}};
+      const line=(name,value,onEdit,note)=>el('div',{},el('dt',{},name),el('dd',{},el('span',{},value,note?el('small',{class:'from-resume'},' · '+note):''),
+        el('button',{type:'button','aria-label':'Edit '+name,onclick:onEdit},'Edit')));
+      const shown=key=>key==='graduationMonth'?MONTHS[answers[key]-1]:answers[key];
+      const rows=QUESTIONS.flatMap(q=>q.keys.filter(key=>key!=='graduationMonth' && answers[key]).map(key=>
+        line(label(key),key==='graduationYear' && answers.graduationMonth?shown('graduationMonth')+' '+answers[key]:answers[key],()=>edit([q.id]),fromResume.has(key)?'from your résumé':'')));
+      const text=q=>q.choices?q.choices.find(([value])=>value===secret[q.id])?.[1]:q.id==='availableFrom'?new Date(secret[q.id]+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):secret[q.id].split(/\n+/).join(', ');
+      const own=PRIVATE.filter(q=>!q.self || !held('selfIdentification') || secret[q.id]).map(q=>secret[q.id]?line(q.name,text(q),()=>edit([q.id])):
+        answeredInChrome(q) && !q.self?line(q.name,'Saved in Chrome',()=>edit([q.id])):q.self?null:line(q.name,'Ask me each time',()=>edit([q.id])));
+      const selfIds=PRIVATE.filter(q=>q.self).map(q=>q.id);
+      if(!selfIds.some(key=>secret[key]))own.push(line('Voluntary questions',held('selfIdentification')?'Saved in Chrome':'Left for you',()=>edit(selfIds)));
+      const jobs=experience.map(job=>el('div',{class:'apply-job'},el('dt',{},job.title),el('dd',{},el('span',{},job.employer,
+        el('small',{class:'from-resume'},' · '+[job.startDate,job.current?'now':job.endDate].filter(Boolean).join(' to '))),
+        el('button',{type:'button','aria-label':'Remove '+job.title+' at '+job.employer,onclick:event=>{experience=experience.filter(x=>x!==job);event.currentTarget.closest('.apply-job').remove();}},'Remove'))));
+      const list=(title,note,items)=>items.length?el('section',{class:'apply-review-group'},el('h2',{},title),el('p',{class:'muted'},note),el('dl',{class:'alumni-summary apply-summary','aria-label':title},...items.filter(Boolean))):null;
+      options={kicker:'Review',title:'Does this look right?',description:'Check it once. Orbit reuses these answers on every application.',
+        content:[list('Your details','Saved to your Orbit account and used in Chrome.',rows),
+          list('Work experience','From your résumé. Stays in Chrome. Remove anything that’s wrong.',jobs),
+          list('Private answers','Stays in Chrome on this computer. Never saved to your Orbit account.',own),
+          resumeFile?el('p',{class:'muted'},'Résumé · '+resumeFile.name):null],
+        nextLabel:'Save and finish',busyLabel:'Saving…',onNext:async()=>{await save();await finish();}};
     }else if(id==='chrome'){
-      options={kicker:'Chrome',title:'Connect Orbit for Chrome',description:'Orbit fills applications in your own browser. Connect once.',
-        content:[getConnection()],canSubmit:connected,onNext:async()=>{await detectDirect();go(index+1);}};
-    }else if(id==='private'){
-      if(directSetup){
-        const groups=ELIGIBILITY.map(({key,title})=>el('fieldset',{class:'apply-yesno'},el('legend',{},title),
-          ...['yes','no'].map(value=>el('button',{type:'button','aria-pressed':String(eligibility[key]===value),onclick:event=>{
-            eligibility[key]=value;
-            for(const b of event.target.parentElement.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===event.target));
-            event.target.closest('form')?.dispatchEvent(new Event('input'));
-          }},value==='yes'?'Yes':'No'))));
-        options={kicker:'Private',title:'Two questions about work eligibility',
-          description:'These answers stay in Chrome on this computer. They are never saved to your Orbit account.',
-          content:groups,canSubmit:()=>ELIGIBILITY.every(({key})=>eligibility[key]),nextLabel:'Finish setup',busyLabel:'Saving in Chrome…',onNext:finishPrivate};
-      }else{
-        const status=el('p',{class:'muted',role:'status'});
-        const open=el('button',{type:'button',class:'secondary apply-open-chrome'},'Open the questions in Chrome');
-        open.addEventListener('click',async()=>{open.disabled=true;try{await openChromeQuestions(status);}catch(error){status.textContent=error.message;}finally{open.disabled=false;}});
-        options={kicker:'Private',title:'A few private questions in Chrome',
-          description:'Work eligibility and voluntary disclosures stay in Chrome on this computer. Answer them in the Chrome tab, then come back.',
-          content:[open,status],nextLabel:'I’ve finished',busyLabel:'Checking…',onNext:finishPrivate};
-        queueMicrotask(()=>{if(steps[index]==='private' && !directSetup)open.click();});
-      }
+      options=connected() && !directSetup?updateStep():{kicker:'Chrome',title:'Connect Orbit for Chrome',description:'Orbit fills applications in your own browser. Connect once.',
+        content:[getConnection()],canSubmit:connected,onNext:chromeReady};
+    }else if(privateQuestion){
+      options=privateStep(privateQuestion);
     }else{
       options={kicker:'All set',title:'You’re ready to apply',description:'Open a job application in Chrome, then choose Orbit in your toolbar. Orbit fills the form; you review and submit.',
         content:[el('ol',{class:'apply-how'},
@@ -252,15 +336,14 @@ export function applyTutorialModal(ctx){
           el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application')],
         nextLabel:'Done',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();}};
     }
-    const section=firstRunStep({product:'Auto Apply',step:number,total,onBack:index>0 && id!=='done'?()=>go(index-1):undefined,
-      onSkip:options.onSkip || (id==='done'?undefined:later),skipLabel:options.onSkip?'Skip':'Set up later',...options,content:options.content.filter(Boolean)});
+    const section=firstRunStep({product:'Auto Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
+      ...options,onSkip:options.onSkip || (id==='done'?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});
     host.replaceChildren(section);
   }
 
   load().then(()=>go(0)).catch(error=>{
     if(local.signal.aborted)return;
-    loadError=error.message;
-    host.replaceChildren(el('p',{role:'alert'},'Orbit couldn’t load your details. '+loadError),
+    host.replaceChildren(el('p',{role:'alert'},'Orbit couldn’t load your details. '+error.message),
       el('div',{class:'first-run-actions'},laterButton(),link('Open your profile','#profile/application','secondary')));
   });
   return modal;

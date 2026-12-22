@@ -16,7 +16,7 @@ export function extensionMessage(extensionId,type,extra={}) {
     throw Object.assign(Error('Open Orbit in desktop Chrome to use the extension.'),{missing:true});
   }
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-outreach-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup'].includes(type)?25000:4500);
+    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-outreach-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup','orbit-application-setup-status'].includes(type)?25000:4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
@@ -34,6 +34,8 @@ export function extensionMessage(extensionId,type,extra={}) {
         if(type==='orbit-apply-readiness' && response?.error) return reject(Error(response.error));
         if(type==='orbit-application-profile-sync' && response?.prepared===true) return resolve(response);
         if(type==='orbit-application-setup' && response?.saved===true) return resolve(response);
+        if(type==='orbit-application-setup-status' && response?.checked===true && Array.isArray(response.answered)) return resolve(response);
+        if(type==='orbit-application-setup-status' && response?.error) return reject(Error(response.error));
         if(type==='orbit-application-setup' && response?.error) return reject(Error(response.message || response.error));
         if(type==='orbit-application-profile-sync' && response?.error) return reject(Error(response.message || response.error));
         if(response?.error==='Orbit connection request failed (409).')return reject(Error('Update Orbit for Chrome and reconnect.'));

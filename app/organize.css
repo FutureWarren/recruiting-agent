@@ -14,22 +14,8 @@
   font:400 14px/1.45 var(--font-sans);
 }
 #workspace :is(.network-page,.settings-page,.billing-page) [hidden]{display:none}
-#workspace .contacts-list{max-width:940px}
-#workspace .contacts-list .network-search{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin:0;max-width:none}
-#workspace .contacts-list .network-search select{max-width:195px}
-#workspace .contacts-list .network-search button{min-height:41px}
-#workspace .contacts-list .network-feedback{font-size:13px;color:var(--ink-2);min-height:32px;margin:8px 0}
-#workspace .contacts-list .network-feedback:empty{display:none}
 #workspace .network-feedback .secondary{min-height:32px;color:var(--accent-ink);border:none;padding:3px 6px;background:transparent}
 #workspace .network-feedback .secondary:hover{text-decoration:underline}
-#workspace .contacts-list :is(.ux-people-columns,.ux-people-list){
-  background:none;border:0;box-shadow:none;padding:0;border-radius:0;margin:0;overflow:visible;
-}
-#workspace .contacts-list .ux-people-columns{color:var(--ink-2);padding:9px 0;font-size:12px;font-weight:530}
-#workspace .contacts-list .ux-person-row{min-height:74px;padding:15px 0}
-#workspace .contacts-list .ux-person-row:hover{background:var(--rail-bg);box-shadow:8px 0 var(--rail-bg),-8px 0 var(--rail-bg)}
-#workspace .contacts-list .ux-person-row:last-child{border-bottom:1px solid var(--border)}
-#workspace .contacts-list .settings-back{margin:24px 0 0}
 #workspace .network-page .ux-avatar{background:var(--rail-bg);color:var(--ink-2);font-weight:560;box-shadow:none;border:1px solid var(--border)}
 #workspace .network-page :is(.ux-person-identity small,.ux-person-origin,.ux-person-status){color:var(--ink-2);font-size:13px}
 #workspace .network-page .ux-person-identity small{margin-top:2px}
@@ -122,14 +108,7 @@
   #workspace .balance-ledger dl>div:first-child{padding-left:0;border-left:none}
 }
 @media(max-width:650px){
-  #workspace .contacts-list .network-search{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  #workspace .contacts-list .network-search input{grid-column:1/-1}
-  #workspace .contacts-list .network-search select{max-width:none}
-  #workspace .contacts-list .network-search button{padding:9px 22px}
-  #workspace .contacts-list .ux-person-identity{gap:8px}
-  #workspace .contacts-list .ux-person-identity .ux-avatar{width:32px;height:32px;font-size:11px}
   #workspace .contacts-list .ux-person-status{font-size:12px;max-width:110px}
-  #workspace .contacts-list .ux-person-identity small{font-size:12px}
   #workspace .network-contact-page .contact-heading .ux-avatar{width:42px;height:42px}
   #workspace .network-contact-page .contact-meta,#workspace .network-contact-page .contact-meta+.muted{margin-left:0}
   #workspace .contact-entry{grid-template-columns:1fr}

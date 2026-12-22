@@ -49,14 +49,14 @@ export function group(title,rows,note) {
     note?el('p',{class:'list-note'},note):null);
 }
 
-function prepareInChrome(extensionId, expectedAccountId, expectedVersion, setup=false) {
+function prepareInChrome(extensionId, expectedAccountId, expectedVersion) {
   if (!/^[a-p]{32}$/.test(extensionId || '') || !window.chrome?.runtime?.sendMessage) {
     throw Error('Open this page in desktop Chrome with the current Orbit extension installed.');
   }
   return new Promise((resolve,reject) => {
     const timer=setTimeout(()=>reject(Error('Orbit did not respond. Check the extension and retry.')),15000);
     chrome.runtime.sendMessage(extensionId,{
-      type:'orbit-application-profile-sync', expectedAccountId, expectedVersion, ...(setup?{setup:true}:{})
+      type:'orbit-application-profile-sync', expectedAccountId, expectedVersion
     },result=>{
       clearTimeout(timer);
       if(chrome.runtime.lastError)return reject(Error('Orbit could not be reached. Reconnect Chrome in Settings.'));
@@ -235,20 +235,19 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     try{await load();}
     finally{mutating=false;reload.disabled=false;update();}
   });
-  async function openInChrome(setup){
-    if(mutating || (setup?guided:sync).disabled || !ctx.config.extensionId)return;
+  async function openInChrome(){
+    if(mutating || sync.disabled || !ctx.config.extensionId)return;
     mutating=true;update();say('Opening your saved details in Chrome…');
     try{
-      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version,setup);
+      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
       if(ctx.signal.aborted)return;
       if(result.version!==snapshot.version || !releaseAccepted(ctx.config,result.releaseId))
         throw Error('Orbit has different saved details or needs an update. Reload and reconnect Chrome.');
-      say(setup?'Continue setup in the Chrome tab. You can come back here anytime.':
-        'Ready in Chrome. Open Orbit → Profile to review and save.');
+      say('Ready in Chrome. Open Orbit → Profile to review and save.');
     }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
     finally{mutating=false;update();}
   }
-  sync.addEventListener('click',()=>openInChrome(false));
+  sync.addEventListener('click',()=>openInChrome());
   // The same short question flow as the Auto Apply page, not a separate Chrome form.
   guided.addEventListener('click',async()=>{
     if(guided.disabled)return;

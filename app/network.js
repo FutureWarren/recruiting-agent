@@ -1,6 +1,8 @@
-import { api } from './api.js';
+import { api, session } from './api.js';
+import { contactInsights } from './contact-insights.js';
+import { followupEntry } from './contact-followups.js';
 import { followupPlanner } from './followups.js';
-import { h, el, card, field, area, input, link, action, muted, personLink } from './ui.js';
+import { announce, h, el, card, field, area, input, link, action, muted, personLink } from './ui.js';
 
 function date(value) {
   if(!value)return '';
@@ -22,6 +24,7 @@ function status(contact) {
   if(p.reply)return 'Replied';
   if(contact.following_up)return 'Following up';
   if(p.sent)return 'Sent';
+  if(p.actionContacted)return 'LinkedIn outreach';
   return p.drafted?'Draft':'Saved';
 }
 
@@ -30,89 +33,201 @@ function taskOrigins(origins) {
     .sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0));
 }
 
-function contactRow(c) {
-  const origins=taskOrigins(c.task_origins), current=status(c);
-  const identity=el('span',{class:'ux-person-identity'},avatar(c.name),el('span',{},
-    el('strong',{},c.name),el('small',{},[c.title,c.company,c.email].filter(Boolean).join(' · ')),
-    c.next_action?.title?el('small',{class:'contact-next'},[date(c.next_action.due_at)||'Next step',c.next_action.title].join(' · ')):null));
-  const origin=el('span',{class:'ux-person-origin'},origins.length?el('span',{title:origins[0].name},origins[0].name):el('span',{'aria-label':'No recorded task'},'—'),
-    origins.length>1?el('b',{'aria-label':(origins.length-1)+' earlier tasks'},'+'+(origins.length-1)):null);
-  return el('a',{class:'ux-person-row network-contact',href:'#contact/'+encodeURIComponent(c.id)},identity,origin,
-    el('span',{class:'ux-person-status'+(current==='Replied'?' replied':''),'data-value':current},el('i',{'aria-hidden':'true'}),current),
+// Views, order and wording follow Desktop's Contacts screen.
+const VIEWS=[['engaged','Conversations'],['replied','Replied'],['drafts','Drafts'],['following_up','Following up'],['unconfirmed','Check Gmail']];
+const MORE_VIEWS=[['all','All found people'],['uncontacted','Not contacted'],['contacted','Contacted'],['following_up','Following up'],
+  ['due','Follow-up reminders due'],['suppressed','Do not contact'],['chatted','Had a chat'],['referrals','Referrals submitted']];
+const SORTS=[['recent','Latest interaction'],['oldest','Oldest interaction'],['name','Name A–Z'],['company','Company A–Z']];
+const EMPTY={term:'',filter:'engaged',taskId:'',company:'',sort:'recent',layout:'list',advanced:false,archived:false};
+
+function originBits(contact){
+  const origins=taskOrigins(contact.task_origins);
+  return origins.length?[el('span',{title:origins[0].name},origins[0].name),
+    origins.length>1?el('b',{'aria-label':(origins.length-1)+' earlier tasks'},'+'+(origins.length-1)):null]:null;
+}
+
+function contactRow(c,cards) {
+  const current=status(c),origin=originBits(c),href='#contact/'+encodeURIComponent(c.id),company=c.company || 'Company not recorded';
+  const state=el('span',{class:'ux-person-status'+(current==='Replied'?' replied':''),'data-value':current},el('i',{'aria-hidden':'true'}),current);
+  if(cards)return el('a',{class:'network-person-card network-contact',href},el('span',{class:'network-card-top'},el('strong',{},c.name),state),
+    el('small',{title:company},company),origin?el('span',{class:'ux-person-origin'},...origin):null);
+  return el('a',{class:'ux-person-row network-contact',href},
+    el('span',{class:'ux-person-identity'},avatar(c.name),el('span',{},el('strong',{},c.name),el('small',{},[c.title,company].filter(Boolean).join(' · ')))),
+    el('span',{class:'ux-person-origin'},...(origin || [el('span',{'aria-label':'No recorded task'},'—')])),state,
     el('span',{class:'ux-person-open','aria-hidden':'true'},'›'));
+}
+
+function sorted(contacts,sort){
+  const at=c=>Date.parse(c.progress?.lastInteraction??'')||0, names=(a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id);
+  return [...contacts].sort((a,b)=>sort==='name'?names(a,b):sort==='company'?(a.company||'').localeCompare(b.company||'')||names(a,b)
+    :sort==='oldest'?(at(a)||Infinity)-(at(b)||Infinity)||names(a,b):at(b)-at(a)||names(a,b));
+}
+
+function options(select,items,value){
+  select.replaceChildren(...items.map(([key,label])=>el('option',{value:key},label)));
+  select.value=value;
+}
+
+function glyph(cards){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
+  path.setAttribute('d',cards?'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z':'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01');
+  svg.append(path);
+  return svg;
+}
+
+async function exportContacts(ctx){
+  const token=session();
+  const response=await fetch('/api/tracker/export.xlsx',{signal:ctx.signal,credentials:'same-origin',cache:'no-store',redirect:'error',
+    headers:token?{Authorization:'Bearer '+token}:{}});
+  if(!response.ok)throw Error(response.status===402?'Excel export is included with paid plans.':'Could not export contacts. Try again.');
+  const file=await response.blob();
+  if(session()!==token)throw Error('Your account has changed.');
+  const url=URL.createObjectURL(file),download=el('a',{href:url,download:'Orbit Contacts.xlsx'});
+  document.body.append(download);download.click();download.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
 // Keep the last search for a trip into a contact and back, without writing
 // names or email addresses into the URL or persistent browser storage.
 const searches=new WeakMap();
 export async function network(ctx) {
-  const saved=searches.get(ctx.account);
-  const listing=el('div',{class:'ux-people-list'}), next=el('div',{class:'network-next'}), empty=el('div',{});
-  const columns=el('div',{class:'ux-people-columns','aria-hidden':'true',hidden:true},
-    el('span',{},'Person'),el('span',{},'Latest task'),el('span',{},'Status'));
-  const query=input(saved?.term,{type:'search',maxlength:160,placeholder:'Name, company or email','aria-label':'Search your network'});
-  const view=el('select',{'aria-label':'Filter contacts'});
-  for(const [key,label] of [['all','All contacts'],['drafts','Drafts'],['replied','Replies'],['following_up','Following up'],
-    ['unconfirmed','Unconfirmed sends'],['uncontacted','Not contacted'],['contacted','Contacted'],['suppressed','Do not contact']])
-    view.append(el('option',{value:key},label));
-  view.value=saved?.filter || 'all';
-  const form=el('form',{class:'network-search',role:'search'},query,view,el('button',{class:'secondary'},'Search'));
-  const feedback=el('div',{role:'status',class:'network-feedback'});
+  const premium=ctx.account?.features?.networkPremium!==false;
+  const state={...EMPTY,...(ctx.account && searches.get(ctx.account))};
+  const remember=()=>{if(ctx.account)searches.set(ctx.account,{...state});};
   const rows=new Map();
-  function reset(){view.value='all';query.value='';query.focus();return fetchPage();}
-  let pending;
-  const fetchPage=async(cursor='',term=query.value.trim(),filter=view.value)=>{
+  let summary=null,cursor='',pending,typing;
+
+  const listing=el('div',{class:'ux-people-list'}),next=el('div',{class:'network-next'}),empty=el('div',{}),feedback=el('div',{role:'status',class:'network-feedback'});
+  const columns=el('div',{class:'ux-people-columns','aria-hidden':'true',hidden:true},el('span',{},'Person'),el('span',{},'Latest task'),el('span',{},'Status'));
+  const query=input(state.term,{type:'search',class:'network-search-input',maxlength:160,placeholder:'Search people or companies','aria-label':'Search your network'});
+  const task=el('select',{'aria-label':'Filter by task'}),company=el('select',{'aria-label':'Filter by company'});
+  const sort=el('select',{'aria-label':'Sort contacts'}),more=el('select',{'aria-label':'More contact views'});
+  const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter people'});
+  const found=el('button',{type:'button',class:'network-browse-found',hidden:true,onclick:()=>choose('all')});
+  const active=el('div',{class:'ux-active-filters',hidden:true});
+  const layouts=[false,true].map(cards=>el('button',{type:'button','aria-label':cards?'Card view':'List view',onclick:()=>{state.layout=cards?'cards':'list';remember();render();}},glyph(cards)));
+  const archived=el('button',{type:'button',class:'followup-quiet',onclick:()=>{state.archived=!state.archived;void fetchPage();}});
+  const advanced=el('div',{class:'network-filter-controls'},el('label',{},'Company',company),el('label',{},'Sort',sort),el('label',{},'More views',more),archived);
+  const controls=el('div',{class:'network-contact-controls'},pills,task,query,
+    el('div',{class:'ux-view-toggle',role:'group','aria-label':'Contact layout'},...layouts),found);
+  const toolbar=el('div',{class:'network-people-toolbar'},controls,active,advanced);
+  const exportButton=premium?action('Export',async button=>{
+    button.textContent='Preparing Excel…';
+    try{await exportContacts(ctx);button.textContent='Export ✓';}
+    catch(error){button.textContent='Export';if(!ctx.signal.aborted)announce(error.message,true);}
+  },true):null;
+  const advancedButton=el('button',{type:'button',class:'followup-quiet',onclick:()=>{
+    state.advanced=!state.advanced;
+    if(!state.advanced && state.archived){state.archived=false;void fetchPage();}
+    remember();render();
+  }});
+  const insights=el('div',{},contactInsights(ctx)),workspace=el('div',{},followupEntry(ctx));
+
+  const filtered=()=>Boolean(state.term || state.taskId || state.company || state.filter!=='engaged');
+  function choose(filter){state.filter=filter;void fetchPage();}
+  function clear(){
+    clearTimeout(typing);query.value='';
+    Object.assign(state,{term:'',taskId:'',company:'',filter:'engaged'});
+    query.focus();void fetchPage();
+  }
+
+  function render(){
+    const counts=summary?.viewCounts || {},total=counts.all??summary?.contacts??0,cards=state.layout==='cards';
+    const focused=pills.contains(document.activeElement)?document.activeElement.dataset.view:null;
+    pills.replaceChildren(...VIEWS.filter(([id])=>!['following_up','unconfirmed'].includes(id) || counts[id]>0 || state.filter===id).map(([id,label])=>
+      el('button',{type:'button','data-view':id,'aria-pressed':String(state.filter===id),onclick:()=>choose(id)},label+' ',el('span',{},counts[id]===undefined?'—':counts[id].toLocaleString()))));
+    if(focused)pills.querySelector('[data-view="'+focused+'"]')?.focus();
+    found.hidden=state.filter==='all' || !total;
+    found.replaceChildren('All found ',el('span',{},total.toLocaleString()+' ↗'));
+    layouts[0].setAttribute('aria-pressed',String(!cards));layouts[1].setAttribute('aria-pressed',String(cards));
+    active.hidden=!filtered();
+    active.replaceChildren(el('span',{},'Filtered view'+(state.term?' · “'+state.term+'”':'')+(state.taskId?' · '+(task.selectedOptions[0]?.textContent || 'Task'):'')),
+      el('button',{type:'button',onclick:clear},'Clear filters ×'));
+    options(more,[['','Choose a view'],...MORE_VIEWS.map(([id,label])=>[id,label+(counts[id]===undefined?'':' ('+counts[id].toLocaleString()+')')])],
+      MORE_VIEWS.some(([id])=>id===state.filter)?state.filter:'');
+    const companies=[...new Set([...(state.company?[state.company]:[]),...[...rows.values()].map(c=>(c.company||'').trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
+    options(company,[['','All companies'],...companies.map(value=>[value,value])],state.company);
+    advanced.hidden=!state.advanced;
+    advancedButton.textContent=state.advanced?'Hide advanced':'Advanced';advancedButton.setAttribute('aria-expanded',String(state.advanced));
+    archived.textContent=state.archived?'← Back to active people':'Archived contacts';
+    controls.hidden=state.archived;if(state.archived)active.hidden=true;
+    listing.className=cards?'network-people-grid':'ux-people-list';
+    listing.replaceChildren(...sorted(rows.values(),state.sort).map(c=>contactRow(c,cards)));
+    listing.hidden=!rows.size;columns.hidden=!rows.size || cards;
+  }
+
+  function fresh(){return summary?.contacts===0 && !filtered() && !state.archived && !rows.size;}
+  function renderEmpty(){
+    empty.replaceChildren();
+    // Before the first contact, one clear next step replaces a page of zeroes.
+    const first=fresh();
+    for(const node of [toolbar,insights,workspace,advancedButton,...(exportButton?[exportButton]:[])])node.hidden=first;
+    if(rows.size)return;
+    const orb=()=>el('orbit-native-orb',{size:first?56:42,'aria-hidden':'true'});
+    if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Save your first contact'),
+      muted('Start a networking task, then choose Save to My Network on a person you want to follow up with.'),
+      el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
+    const people=summary?.viewCounts?.all??summary?.contacts??0,plain=!state.term && !state.taskId && !state.company;
+    empty.append(el('section',{class:'network-empty'},orb(),
+      el('h2',{},state.archived?'No archived contacts.':state.filter==='engaged' && plain?'No conversations yet.':'No people match this view.'),
+      // A saved person who has not been written to is outside Conversations.
+      state.archived?null:el('div',{class:'actions'},people && state.filter!=='all'?action('See all '+people.toLocaleString()+' people found',()=>choose('all'),true):null,
+        filtered()?action('Clear filters',clear,true):null)));
+  }
+
+  const scope=()=>({...(state.term?{q:state.term}:{}),...(state.taskId?{taskId:state.taskId}:{}),...(state.company?{company:state.company}:{})});
+  async function fetchPage(from=''){
     pending?.abort();
-    const request=pending=new AbortController();
-    const signal=AbortSignal.any([ctx.signal,request.signal]);
-    listing.setAttribute('aria-busy','true');
-    next.hidden=true;empty.replaceChildren();
-    if(!cursor){rows.clear();listing.replaceChildren();columns.hidden=listing.hidden=true;}
-    feedback.textContent=cursor?'Loading more contacts…':'Looking up contacts…';
-    const params=new URLSearchParams({limit:'30',q:term});
-    if(cursor)params.set('cursor',cursor);
-    if(filter!=='all')params.set('view',filter);
-    let reply;
+    const request=pending=new AbortController(),signal=AbortSignal.any([ctx.signal,request.signal]);
+    listing.setAttribute('aria-busy','true');next.hidden=true;feedback.textContent=from?'Loading more contacts…':'Updating contacts…';
+    remember();
+    if(!from){rows.clear();empty.replaceChildren();render();}
+    const params=new URLSearchParams({limit:'30',...(state.archived?{archived:'true'}:{...scope(),...(state.filter==='all'?{}:{view:state.filter})}),...(from?{cursor:from}:{})});
     try{
-      reply=await api('/api/tracker/contacts?'+params,{signal});
+      const [reply,totals]=await Promise.all([api('/api/tracker/contacts?'+params,{signal}),
+        from || state.archived?summary:api('/api/tracker/summary?'+new URLSearchParams(scope()),{signal})]);
       if(signal.aborted)return;
       if(!Array.isArray(reply.contacts))throw Error('Could not read the contact list.');
+      summary=totals;cursor=reply.nextCursor && reply.nextCursor!==from?reply.nextCursor:'';
+      for(const c of reply.contacts)rows.set(c.id,c);
+      if(Array.isArray(reply.taskOrigins))options(task,[['','All tasks'],...reply.taskOrigins.map(origin=>[origin.id,origin.name+' · '+(date(origin.createdAt)||'Date not recorded')]),
+        ['unassigned','Task not recorded']],state.taskId);
     }catch(error){
       if(signal.aborted)return;
-      feedback.replaceChildren(muted(error.message),error.status===402
-        ?link('View membership','#billing','secondary')
-        :action('Retry search',()=>fetchPage(cursor,term,filter),true));
+      feedback.replaceChildren(muted(error.message),error.status===402?link('View membership','#billing','secondary'):action('Retry search',()=>fetchPage(from),true));
       return;
     }finally{
       if(!signal.aborted)listing.removeAttribute('aria-busy');
     }
-    if(ctx.account)searches.set(ctx.account,{term,filter});
-    let firstNew;
-    for(const c of reply.contacts){
-      const row=contactRow(c);
-      if(rows.has(c.id))rows.get(c.id).replaceWith(row);
-      else{listing.append(row);firstNew??=row;}
-      rows.set(c.id,row);
-    }
-    const filtered=Boolean(term || filter!=='all');
-    const more=reply.nextCursor && reply.nextCursor!==cursor;
-    feedback.textContent=rows.size?rows.size+(more?'+':'')+(rows.size===1&&!more?' contact':' contacts')+(term?' for “'+term+'”':''):'';
-    if(filtered && rows.size)feedback.append(action('Clear search',reset,true));
-    const hasRows=Boolean(listing.childElementCount);
-    listing.hidden=columns.hidden=!hasRows;form.hidden=!hasRows&&!filtered;
-    if(!hasRows && filtered)empty.append(el('section',{class:'network-empty'},el('h2',{},'No contacts match your search'),action('Clear search',reset,true)));
-    if(!hasRows && !filtered)empty.append(el('section',{class:'network-empty'},el('orbit-native-orb',{size:56,'aria-hidden':'true'}),
-      el('h2',{},'Save your first contact'),muted('Start a networking task, then choose Save to My Network on a person you want to follow up with.'),
-      el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
-    next.hidden=!more;
-    next.replaceChildren(...(more?[action('Load more',()=>fetchPage(reply.nextCursor,term,filter),true)]:[]));
-    if(cursor && document.activeElement===document.body)firstNew?.focus();
+    feedback.textContent='';
+    const known=new Set([...listing.querySelectorAll('a')].map(node=>node.hash));
+    render();renderEmpty();
+    next.hidden=!cursor;
+    const count=state.archived?undefined:summary?.viewCounts?.[state.filter];
+    next.replaceChildren(...(cursor?[muted('Showing '+rows.size+(count===undefined?'':' of '+count.toLocaleString())),action('Load more',()=>fetchPage(cursor),true)]:[]));
+    if(from && document.activeElement===document.body)[...listing.querySelectorAll('a')].find(node=>!known.has(node.hash))?.focus();
+  }
+
+  options(task,[['','All tasks'],...(state.taskId?[[state.taskId,'Selected task']]:[])],state.taskId);
+  options(sort,SORTS,state.sort);
+  task.addEventListener('change',()=>{state.taskId=task.value;void fetchPage();});
+  company.addEventListener('change',()=>{state.company=company.value;void fetchPage();});
+  more.addEventListener('change',()=>{if(more.value)choose(more.value);});
+  sort.addEventListener('change',()=>{state.sort=sort.value;remember();render();});
+  const search=()=>{
+    clearTimeout(typing);
+    const term=query.value.trim();
+    if(ctx.signal.aborted || term===state.term)return;
+    state.term=term;void fetchPage();
   };
-  view.addEventListener('change',()=>void fetchPage());
-  query.addEventListener('search',()=>{if(!query.value && searches.get(ctx.account)?.term && !listing.hasAttribute('aria-busy'))void fetchPage();});
-  form.addEventListener('submit',event=>{event.preventDefault();void fetchPage();});
+  query.addEventListener('input',()=>{clearTimeout(typing);typing=setTimeout(search,250);});
+  query.addEventListener('keydown',event=>{if(event.key==='Enter' && !event.isComposing)search();});
   void fetchPage();
-  return el('div',{class:'network-page contacts-list'},h('Contacts'),form,feedback,empty,columns,listing,next,link('‹ Workspace','#home','settings-back'));
+  return el('div',{class:'network-page contacts-list'},link('‹ Home','#home','settings-back'),
+    el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{},'Contacts'),el('p',{},'Your people, conversations and the progress Orbit makes for you.')),
+      el('div',{class:'network-top-actions'},exportButton,advancedButton)),
+    insights,workspace,el('section',{'aria-label':'Contacts'},toolbar,feedback,empty,columns,listing,next));
 }
 
 export async function contactView(ctx,id) {

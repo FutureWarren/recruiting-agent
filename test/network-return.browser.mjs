@@ -136,7 +136,10 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/workspace/tasks/'+taskId)return respond({task:{id:taskId,goal:'Find research managers',status:'completed',stage:'results',people:[{name:'Jordan Example',profileUrl:'https://www.linkedin.com/in/example',title:'Research Manager',company:'Sample Studio'}]}});
       if(path==='/api/tracker/gmail-agent/capability')return respond({available:connected,email:connected?'member@example.test':null});
       if(path.endsWith('/outreach'))return respond({drafts:[]});
-      if(path==='/api/tracker/contacts')return respond({contacts:showContacts&&['','Jordan'].includes(url.searchParams.get('q'))?[contact]:[]});
+      if(path==='/api/tracker/contacts')return respond({contacts:showContacts&&['','Jordan'].includes(url.searchParams.get('q')||'')?[contact]:[]});
+      if(path==='/api/tracker/summary')return respond({contacts:showContacts?1:0,viewCounts:{all:showContacts?1:0,engaged:showContacts?1:0,replied:0,drafts:0,unconfirmed:showContacts?1:0}});
+      if(path==='/api/tracker/analytics')return respond(analytics);
+      if(path==='/api/tracker/catch-up')return respond({items:[],nextCursor:null});
       if(path==='/api/tracker/contacts/'+contactId)return respond({contact,events:[{kind:'drafted',source:'orbit',occurred_at:'2026-09-08'}],notes,tasks,progress:contact.progress});
       if(path.endsWith('/notes')){const {body}=req.postDataJSON();notes.push({body,visibility:'private',created_at:'2026-09-09'});return respond({ok:true});}
       if(path.endsWith('/tasks')&&req.method()==='POST'){const {title,requestId:id}=req.postDataJSON();tasks.push({id,title,status:'open',version:1});return respond({id});}
@@ -186,9 +189,9 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await click('link','Contact');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
-    showContacts=true;await click('link','Contact');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');await click('button','Search');
-    await click('button','Clear search');
-    await page.getByText('Check Gmail',{exact:true}).waitFor();
+    showContacts=true;await click('link','Contact');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
+    await page.getByRole('heading',{name:'No people match this view.'}).waitFor();await click('button','Clear filters');
+    await page.locator('.ux-person-status').getByText('Check Gmail',{exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
     await capture('network-people');
     await page.getByText('Jordan Example',{exact:true}).click();
@@ -414,6 +417,11 @@ test('Auto Apply checks local installation separately from the account and prese
 });
 
 // Browser fault tests. Every service, including billing and Gmail, is intercepted.
+const analytics={range:'30d',timezone:'UTC',totals:{contacts:40,researched:36,contacted:8,peopleReached:9,replied:2,drafts:12,replyRate:.25,replyRateContacts:8,replyRateReplies:2,completedGoals:0},
+  activity:[1,2,3,4,5,6,7].map(day=>({date:'2026-09-0'+day,researched:day*2,contacted:day,peopleReached:day,replied:day>5?1:0})),
+  channels:[{id:'email',label:'Email',contacted:8,replied:2,sentMessages:9,invitationsSent:0}],
+  coverage:{drafts:'recorded',replyTracking:'active',activityBucket:'day',notes:['Gmail is checked while connected.']},definitions:{}};
+
 async function organizePage(t,dispatch){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
@@ -445,6 +453,9 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
       views.push(url.searchParams.get('view'));
       return json({contacts:[contact,contact]});
     }
+    if(path.endsWith('/summary'))return json({contacts:1,viewCounts:{all:1,engaged:1,replied:1,drafts:0}});
+    if(path.endsWith('/analytics'))return json(analytics);
+    if(path.endsWith('/catch-up'))return json({items:[],nextCursor:null});
     if(path.endsWith('/'+contactId))return json({contact,tasks,events:[],notes:[]});
     if(path.endsWith('/followups'))return json({followups:[job]});
     if(path.endsWith('/gmail/status'))return json({status:'connected',email:job.mailbox,send_authorized:true,read_authorized:true});
@@ -464,8 +475,9 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   },{detail,contactId});
   await mount(false);
   await page.getByText('Jordan Example').waitFor();
-  await page.getByLabel('Filter contacts').selectOption('replied');
-  await page.getByRole('button',{name:'Clear search'}).waitFor();
+  await page.getByRole('button',{name:'Replied 1'}).click();
+  await page.getByRole('button',{name:/Clear filters/}).waitFor();
+  await page.getByText('Jordan Example').waitFor();
   assert.equal(await page.locator('.network-contact').count(),1);
   await mount(true);
   await page.getByRole('button',{name:'View follow-up history'}).click();
@@ -489,8 +501,76 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   assert.deepEqual(writes,['/api/tracker/contacts/'+contactId+'/tasks','/api/tracker/followups/'+taskId+'/approve']);
   await mount(false);
   await page.getByText('Jordan Example').waitFor();
-  assert.equal(await page.getByLabel('Filter contacts').inputValue(),'replied');
-  assert.deepEqual(views,[null,'replied','replied']);
+  assert.equal(await page.getByRole('button',{name:'Replied 1'}).getAttribute('aria-pressed'),'true');
+  assert.deepEqual(views,['engaged','replied','replied']);
+});
+
+test('Contacts matches Desktop: results, follow-up panel, scoped filters, cards, archived people and paging',async t=>{
+  const people=Array.from({length:3},(_,i)=>({id:contactId.slice(0,-1)+i,name:['Zoe Park','Adam Lee','Mina Cho'][i],title:'Analyst',company:['Beta','Acme','Acme'][i],
+    task_origins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}],progress:{sent:true,lastInteraction:'2026-09-0'+(3-i)}}));
+  const asked=[],ranges=[];let analyticsFails=true,exported=null;
+  const page=await organizePage(t,async(route,url,request)=>{
+    const path=url.pathname,q=Object.fromEntries(url.searchParams),json=data=>route.fulfill({json:data});
+    assert.equal(request.method(),'GET');
+    if(path.endsWith('/contacts')){
+      asked.push(q);
+      if(q.archived)return json({contacts:[{...people[0],name:'Old Friend',archived_at:'2026-01-01'}],nextCursor:null,taskOrigins:[]});
+      return json({contacts:q.cursor?people.slice(2):people.slice(0,2),nextCursor:q.cursor?null:people[1].id,taskOrigins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}]});
+    }
+    if(path.endsWith('/summary'))return json({contacts:829,viewCounts:{all:829,engaged:3,replied:0,drafts:386,following_up:0,unconfirmed:2}});
+    if(path.endsWith('/analytics')){ranges.push(q.range);if(analyticsFails){analyticsFails=false;return route.fulfill({status:500,json:{}});}return json(analytics);}
+    if(path.endsWith('/catch-up'))return json(q.cursor?{items:[{contactId:people[1].id,name:'Adam Lee',company:'Acme',title:'Analyst',stage:'reply',reason:'Replied to you'}],nextCursor:null}
+      :{items:[{contactId:people[0].id,name:'Zoe Park',company:'Beta',title:'Analyst',stage:'due',reason:'No reply for 7 days'}],nextCursor:people[0].id});
+    if(path.endsWith('/catch-up/activity'))return json({items:[{contactId:people[2].id,name:'Mina Cho',company:'Acme',state:'scheduled',sendAt:'2026-10-01T10:00:00Z'}]});
+    if(path.endsWith('/export.xlsx')){exported=request.headers().authorization||'';return route.fulfill({status:200,body:'xlsx',contentType:'application/octet-stream'});}
+    return route.abort();
+  });
+  await page.setViewportSize({width:1100,height:900});
+  await page.evaluate(async()=>{const {network}=await import('/app/network.js');document.querySelector('main').append(await network(window.ctx));});
+  await page.getByText('Results are temporarily unavailable').waitFor();
+  await page.getByRole('button',{name:'Try again'}).click();
+  await page.locator('.insight-metric').first().getByText('36').waitFor();
+  await page.getByRole('button',{name:'7 days'}).click();
+  await page.getByText('View data table').click();
+  assert.equal(await page.locator('.insight-data-table tbody tr').count(),7);
+  assert.deepEqual(ranges,['30d','30d','7d']);
+  assert.deepEqual(await page.locator('.network-filters button').allInnerTexts(),['Conversations 3','Replied 0','Drafts 386','Check Gmail 2']);
+  await page.getByText('1 conversation ready. Choose people, then review their emails.').waitFor();
+  await page.getByRole('button',{name:'1 reply to read'}).waitFor();
+  if(process.env.ORBIT_SCREENSHOT_DIR)await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'contacts.png'),fullPage:true});
+  await page.getByRole('button',{name:/Open follow-ups/}).click();
+  const panel=page.getByRole('dialog');
+  await panel.getByText('Ready for a follow-up · 1').waitFor();
+  assert.equal(await panel.getByRole('link',{name:/Zoe Park/}).getAttribute('href'),'#contact/'+people[0].id);
+  if(process.env.ORBIT_SCREENSHOT_DIR)await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'contacts-panel.png')});
+  await panel.getByRole('button',{name:'Close'}).click();
+  await page.getByRole('button',{name:'Sent & scheduled'}).click();
+  await panel.getByText(/Scheduled ·/).waitFor();await page.keyboard.press('Escape');
+  await panel.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Load more'}).click();
+  await page.getByText('Mina Cho').waitFor();
+  assert.equal(await page.locator('.network-contact').count(),3);
+  await page.getByRole('button',{name:'Advanced'}).click();
+  await page.getByLabel('Sort contacts').selectOption('name');
+  assert.deepEqual(await page.locator('.ux-person-identity strong').allInnerTexts(),['Adam Lee','Mina Cho','Zoe Park']);
+  await page.getByRole('button',{name:'Card view'}).click();
+  assert.equal(await page.locator('.network-person-card').count(),3);
+  await page.getByLabel('Filter by task').selectOption('task-a');
+  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===2);
+  assert.equal(asked.at(-1).taskId,'task-a');
+  await page.getByRole('button',{name:/All found 829/}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===2);
+  assert.equal(asked.at(-1).view,undefined);
+  await page.getByRole('button',{name:'Archived contacts'}).click();
+  await page.getByText('Old Friend').waitFor();
+  assert.equal(asked.at(-1).archived,'true');
+  await page.getByRole('button',{name:/Back to active people/}).click();
+  await page.getByText('Zoe Park').waitFor();
+  const [file]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Export',exact:true}).click()]);
+  assert.equal(file.suggestedFilename(),'Orbit Contacts.xlsx');assert.notEqual(exported,null);
+  await page.setViewportSize({width:320,height:800});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  if(process.env.ORBIT_SCREENSHOT_DIR)await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'contacts-mobile.png'),fullPage:true});
 });
 
 test('billing shows stale reads, keeps plan selection across balance updates, and switches to portal only on account evidence',async t=>{

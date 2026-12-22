@@ -367,13 +367,13 @@ test('guided Outreach cannot create first research before the compatible extensi
   assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);
 });
 
-async function openApplySetup(f,{capable=false,ready=()=>false,profile={firstName:'Alex',lastName:'Kim',email:'alex@example.test'}}={}){
+async function openApplySetup(f,{capable=()=>true,status={answered:[],hasResume:false},result={saved:true,ready:true,missing:[]}}={}){
   const messages=[];
   await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);
-    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1,...(capable?{applicationSetup:1}:{})}};
-    if(message.type==='orbit-apply-readiness')return {checked:true,ready:ready()};
-    if(message.type==='orbit-application-setup')return {saved:true};
-    if(message.type==='orbit-application-profile-sync')return {prepared:true,previewId:'p',version:2,releaseId};
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1,...(capable()?{applicationSetup:1}:{})}};
+    if(message.type==='orbit-apply-readiness')return {checked:true,ready:false};
+    if(message.type==='orbit-application-setup-status')return {checked:true,...status};
+    if(message.type==='orbit-application-setup')return result;
     return {};});
   await f.page.evaluate(async()=>{
     window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.applySetupBridge(message).then(done);}}});
@@ -387,20 +387,28 @@ const applyFixture=(t,profile)=>fixture(t,call=>{
   if(call.path==='/api/workspace/application-profile')return call.method==='PUT'?
     {json:{accountId:'owner',version:2,profileSyncEnabled:true,profile:call.body.profile}}:{json:{accountId:'owner',version:1,profile}};
   if(call.path==='/api/profile/resume')return {json:{resume:{filename:'alex-resume.pdf'}}};
-  if(call.path==='/api/profile/resume/content')return {status:404,json:{}};
+  if(call.path==='/api/profile/resume/content')return {json:{file:'résumé'}};
   if(call.path==='/api/extension-beta/state')return {json:{status:'Connected',releaseId}};
   return {json:{}};
 });
 async function answer(d,title,values){
   await d.getByRole('heading',{name:title}).waitFor();
-  for(const [name,value] of Object.entries(values))await d.getByRole('textbox',{name,exact:true}).fill(value);
+  for(const [name,value] of Object.entries(values)){
+    const control=d.getByLabel(name,{exact:true});
+    if(await control.evaluate(x=>x.tagName)==='SELECT')await control.selectOption({label:value});else await control.fill(value);
+  }
   await d.getByRole('button',{name:/^Continue/}).click();
 }
+async function choose(d,title,option){
+  await d.getByRole('heading',{name:title}).waitFor();
+  await d.getByRole('group',{name:title}).getByRole('button',{name:option,exact:true}).click();
+}
+const fullProfile={firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',school:'NYU',degree:'BS',major:'Economics',
+  graduationYear:'2027',city:'New York',country:'United States',linkedin:'https://www.linkedin.com/in/alex'};
 
-test('Auto Apply setup starts with the résumé on file, asks only for missing details and saves them once',async t=>{
+test('Auto Apply setup asks everything in one dialog, reviews it once and never opens another page',async t=>{
   const f=await applyFixture(t,{firstName:'Alex',lastName:'Kim',email:'alex@example.test'});
-  let ready=false;
-  const {messages,d}=await openApplySetup(f,{ready:()=>ready});
+  const {messages,d}=await openApplySetup(f);
   await d.getByRole('heading',{name:'We’ll use your résumé'}).waitFor();
   await d.getByText('alex-resume.pdf').first().waitFor();
   await d.getByRole('button',{name:/^Continue/}).click();
@@ -408,53 +416,78 @@ test('Auto Apply setup starts with the résumé on file, asks only for missing d
   await answer(d,'What’s your phone number?',{'Phone':'2125550100'});
   await answer(d,'Where do you go to school?',{'School':'New York University'});
   await answer(d,'What are you studying?',{'Degree':'BS','Major':'Economics'});
-  await answer(d,'When do you graduate?',{'Graduation year':'2027'});
+  await answer(d,'When do you graduate?',{'Graduation month':'May','Graduation year':'2027'});
   await answer(d,'Where are you based?',{'City':'New York','Country':'United States'});
   await d.getByRole('heading',{name:'Add your LinkedIn'}).waitFor();
   await d.getByRole('button',{name:'Skip',exact:true}).click();
+  await choose(d,'Are you authorized to work in the United States?','Yes');
+  await choose(d,'Will you now or in the future need visa sponsorship?','No');
+  await d.getByRole('heading',{name:'Where would you like to work?'}).waitFor();
+  assert.equal(await d.getByLabel('Preferred cities').inputValue(),'New York','Starts from the city just given');
+  await answer(d,'Where would you like to work?',{'Preferred cities':'New York\nBoston'});
+  await choose(d,'Are you willing to relocate?','Yes');
+  await answer(d,'When can you start?',{'Earliest start date':'2027-06-01'});
+  await choose(d,'Should AI help with unusual questions?','Yes, draft answers for me');
+  await choose(d,'What is your gender?','I prefer not to answer');
+  await d.getByRole('heading',{name:'Are you Hispanic or Latino?'}).waitFor();
+  await d.getByRole('button',{name:'Skip these questions'}).click();
   await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
   assert.equal(f.requests.filter(r=>r.method==='PUT').length,0,'Nothing is saved before Review');
-  await d.getByRole('button',{name:/Save and continue/}).click();
-  await d.getByRole('heading',{name:'A few private questions in Chrome'}).waitFor();
+  assert.equal(messages.some(x=>x.type==='orbit-application-setup'),false);
+  // Edit one answer and come straight back.
+  await d.getByRole('button',{name:'Edit Willing to relocate'}).click();
+  await choose(d,'Are you willing to relocate?','No');
+  await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
+  await d.getByRole('button',{name:/Save and finish/}).click();
+  await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
   const put=f.requests.find(r=>r.method==='PUT');
   assert.deepEqual(put.body,{expectedVersion:1,consent:true,profile:{firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',
     city:'New York',school:'New York University',major:'Economics',graduationYear:'2027',degree:'BS',country:'United States'}});
-  await d.getByText(/Answer the questions in the new Chrome tab/).waitFor();
-  await d.getByRole('button',{name:/I’ve finished/}).click();
-  await d.getByText(/Finish and save the questions in the Chrome tab/).waitFor();
-  ready=true;
-  await d.getByRole('button',{name:/I’ve finished/}).click();
-  await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
+  const setup=messages.filter(x=>x.type==='orbit-application-setup');
+  assert.equal(setup.length,1);
+  assert.equal(setup[0].expectedAccountId,'owner');assert.equal(setup[0].expectedVersion,2);
+  assert.ok(setup[0].resume.data);
+  assert.deepEqual(setup[0].answers,{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:'New York\nBoston',willingToRelocate:'no',
+    availableFrom:'2027-06-01',gender:'decline',aiControls:true,aiEssay:true,graduationMonth:'5'});
+  assert.equal(messages.some(x=>/profile-sync|open-autofill/.test(x.type)),false,'No extension page opens');
   assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
-  assert.deepEqual(messages.filter(x=>!['orbit-installed-ping'].includes(x.type)).map(x=>x.type),
-    ['orbit-application-profile-sync','orbit-apply-readiness','orbit-apply-readiness']);
-  assert.equal(messages.find(x=>x.type==='orbit-application-profile-sync').setup,true);
   await d.getByRole('button',{name:/^Done/}).click();
   assert.equal(await f.page.locator('dialog[open]').count(),0);
   assert.equal(f.requests.filter(r=>r.method==='POST').length,0,'Setup never starts an application');
 });
 
-test('A current extension receives eligibility answers directly and they never reach the account',async t=>{
-  const full={firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',school:'NYU',degree:'BS',major:'Economics',
-    graduationYear:'2027',city:'New York',country:'United States',linkedin:'https://www.linkedin.com/in/alex'};
-  const f=await applyFixture(t,full);
-  const {messages,d}=await openApplySetup(f,{capable:true,ready:()=>true,profile:full});
+test('Setup skips everything the account and Chrome already know',async t=>{
+  const f=await applyFixture(t,fullProfile);
+  const {messages,d}=await openApplySetup(f,{status:{hasResume:true,answered:['workAuthorizedUS','needsSponsorship','workLocations','willingToRelocate','availableFrom','graduationMonth','aiControls','aiEssay','selfIdentification']}});
   await d.getByRole('heading',{name:'We’ll use your résumé'}).waitFor();
   await d.getByRole('button',{name:/^Continue/}).click();
   await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
-  await d.getByRole('button',{name:/Save and continue/}).click();
-  await d.getByRole('heading',{name:'Two questions about work eligibility'}).waitFor();
-  const finish=d.getByRole('button',{name:/Finish setup/});
-  assert.ok(await finish.isDisabled());
-  await d.getByRole('group',{name:/authorized to work/}).getByRole('button',{name:'Yes'}).click();
-  await d.getByRole('group',{name:/visa sponsorship/}).getByRole('button',{name:'No'}).click();
-  await finish.click();
+  await d.getByText('Saved in Chrome').first().waitFor();
+  await d.getByRole('button',{name:/Save and finish/}).click();
   await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
-  const setup=messages.find(x=>x.type==='orbit-application-setup');
-  assert.deepEqual(setup,{type:'orbit-application-setup',expectedAccountId:'owner',expectedVersion:2,answers:{workAuthorizedUS:'yes',needsSponsorship:'no'}});
-  assert.equal(messages.some(x=>x.type==='orbit-application-profile-sync'),false,'No extra Chrome tab');
-  const put=f.requests.find(r=>r.method==='PUT');
-  assert.equal(JSON.stringify(put.body).includes('workAuthorizedUS'),false);
+  assert.deepEqual(messages.find(x=>x.type==='orbit-application-setup').answers,{},'Answers kept in Chrome are not resent');
+});
+
+test('An older extension is updated inside the dialog, which then continues by itself',async t=>{
+  let current=false;
+  const f=await applyFixture(t,fullProfile);
+  const {messages,d}=await openApplySetup(f,{capable:()=>current});
+  await d.getByRole('heading',{name:'We’ll use your résumé'}).waitFor();
+  await d.getByRole('button',{name:/^Continue/}).click();
+  await d.getByRole('heading',{name:'Update Orbit for Chrome'}).waitFor();
+  await d.getByRole('link',{name:/Download Orbit for Chrome/}).waitFor();
+  current=true;
+  await d.getByRole('heading',{name:'When do you graduate?'}).waitFor({timeout:8000});
+  assert.equal(messages.some(x=>x.type==='orbit-application-profile-sync'),false);
+});
+
+test('A detail Chrome still needs is named in the dialog',async t=>{
+  const f=await applyFixture(t,fullProfile);
+  const {d}=await openApplySetup(f,{status:{hasResume:false,answered:['workAuthorizedUS','needsSponsorship','workLocations','willingToRelocate','availableFrom','graduationMonth','aiControls','selfIdentification']},
+    result:{saved:true,ready:false,missing:['Preferred work cities']}});
+  await d.getByRole('button',{name:/^Continue/}).click();
+  await d.getByRole('button',{name:/Save and finish/}).click();
+  await d.getByText('Still needed: Preferred work cities.').waitFor();
 });
 
 for(const [label,hash] of [['Fill a job application','#auto-apply'],['Find people to email','#details/outreach']]){
@@ -527,7 +560,8 @@ test('built Script Copilot can register the actual audio processor without a mic
 
 test('contact pagination keeps its original search and offers a recoverable read failure',async t=>{
   let page=0;
-  const f=await fixture(t,()=>{
+  const f=await fixture(t,call=>{
+    if(!call.path.endsWith('/contacts'))return {json:call.path.endsWith('/summary')?{contacts:3}:{}};
     page++;
     if(page===3)return {status:503,json:{message:'Try later.'}};
     return {json:{contacts:[{id:'c'+page,name:'Contact '+page}],nextCursor:page===2?'more':null}};
@@ -543,12 +577,11 @@ test('contact pagination keeps its original search and offers a recoverable read
   await search.press('Enter');
   const next=f.page.getByRole('button',{name:'Load more'});
   await next.waitFor();
-  await search.fill('Not submitted');
   await next.click();
   await f.page.getByRole('button',{name:'Retry search'}).click();
   await f.page.getByText('Contact 4').waitFor();
   assert.equal(await f.page.getByText('Contact 2').count(),1);
-  assert.deepEqual(queries.slice(2),Array(2).fill({limit:'30',q:'Original',cursor:'more'}));
+  assert.deepEqual(queries.slice(2),Array(2).fill({limit:'30',q:'Original',view:'engaged',cursor:'more'}));
 });
 
 test('a saved note survives a read failure without another write',async t=>{

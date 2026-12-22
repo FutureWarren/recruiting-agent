@@ -47,9 +47,8 @@ export async function verifyArchivedContactInNetwork(page,{
       const contactsLink=page.getByRole('link',{name:'Contact',exact:true});
       if(await contactsLink.count()) await contactsLink.click();
       else await page.getByRole('link',{name:'My Network',exact:true}).click();
-      await page.getByRole('searchbox').fill(name);
       const results=page.waitForResponse(r=>endpoint(r,'/api/tracker/contacts','GET') && new URL(r.url()).searchParams.get('q')===name);
-      await page.getByRole('button',{name:'Search',exact:true}).click();
+      await page.getByRole('searchbox').fill(name);
       const result=await results;
       assert.equal(result.status(),200);
       const matches=(await result.json()).contacts.filter(contact=>contact.name===name);

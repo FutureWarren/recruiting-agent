@@ -106,6 +106,9 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
         return respond({synced:1,skipped:[],invalidRows:[]});
       }
       if(path.endsWith('/contacts')){if(method==='POST'){contacts=[body];return respond({id:'contact'});}return respond({contacts});}
+      if(path==='/api/tracker/summary')return respond({contacts:contacts.length,viewCounts:{all:contacts.length,engaged:contacts.length}});
+      if(path==='/api/tracker/analytics')return respond({timezone:'UTC',totals:{contacts:contacts.length,replyRate:null},activity:[],channels:[],coverage:{}});
+      if(path==='/api/tracker/catch-up')return respond({items:[],nextCursor:null});
       if(path.endsWith('/gmail/status'))return respond({status:'connected',email:account.email});
       if(path.endsWith('/extension-beta/state'))return respond({browserReady:true,authorizedTabs:{linkedin:1}});
       return respond({error:'Unknown fixture route'},404);

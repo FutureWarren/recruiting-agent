@@ -490,6 +490,11 @@ async function route() {
     if(!modal && self===top && product==='auto-apply' && !isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
     const tutorial=content.querySelector('[data-apply-tutorial]');
     if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
+    // Orbit for Chrome sends people here for setup, even if they postponed it before.
+    if(self===top && product==='auto-apply' && url.searchParams.get('applySetup')==='1'){
+      url.searchParams.delete('applySetup');history.replaceState(history.state,'',url);
+      modal??=applyTutorialModal(ctx);
+    }
     if(modal){main.append(modal.dialog);modal.show();}
     // Existing Outreach/Apply first-run flows remain the primary onboarding.
     // Contextual help is independent of task state and never opens over a setup modal.
