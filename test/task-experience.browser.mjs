@@ -495,7 +495,7 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
   const task={kind:'web_goal',status:'paused_attention',goalContract:{emailDelivery:{mode:'draft',targetCount:25}},
     agentState:{emailOutcomes:[{reason:'EMAIL_LOOKUP_UNCONFIRMED'}]}};
   for(const [errorCode,match] of Object.entries({
-    LINKEDIN_ATTENTION:/couldn’t read the selected LinkedIn page/,
+    LINKEDIN_ATTENTION:/search results didn’t load after two tries/,
     LINKEDIN_PAGE_CHANGED:/Return to the page/,
     LINKEDIN_PAGE_NOT_READY:/Wait for it to finish loading/,
     LINKEDIN_VERIFICATION_REQUIRED:/sign in or complete verification/,
@@ -523,7 +523,7 @@ test('Paused outreach shows Gmail progress and remaining costs without exposing 
   const page=await open('task/'+id);
   const progress=page.getByRole('region',{name:'Task progress'});
   const bar=progress.getByRole('progressbar',{name:'Gmail drafts confirmed'});
-  await progress.getByText(/couldn’t read the selected LinkedIn page/).waitFor();
+  await progress.getByText(/search results didn’t load after two tries/).waitFor();
   assert.equal(await bar.getAttribute('max'),'25');
   assert.equal(await bar.getAttribute('value'),'0');
   await progress.getByText('0 people found').waitFor();

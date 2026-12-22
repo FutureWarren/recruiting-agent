@@ -39,7 +39,7 @@ export function preparationEmailMessage(preparation) {
 }
 
 export function lookupRequestMessage(error){
-  if(error.status===402)return 'Orbit could not authorize credits for this lookup. '+manual;
+  if(error.status===402)return 'You don’t have enough credits for this lookup. A found address uses 3 credits; a lookup that finds nothing is free. Add credits in Settings. '+manual;
   if(error.status===401 || error.status===403)return 'This account could not access email discovery. '+manual;
   if(error.status===429)return 'Email discovery reached a request limit. '+manual;
   if(error.status===409 && /pending confirmation|already in progress/i.test(error.message))return 'Orbit is waiting for confirmation of the earlier lookup. '+manual;

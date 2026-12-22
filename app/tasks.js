@@ -770,6 +770,9 @@ export async function historyView(ctx) {
     link('New outreach','#outreach')),controls,count,status,list,next,el('h2',{},'Saved goals'),savedList);
 }
 const criterionLabels={current_role:'Current role',current_employer:'Current employer',education:'Education',location:'Location',unsupported:'Other requirement'};
+// Why Orbit could not verify a requirement, as reported by the profile check.
+const criterionMissing={profile_not_read:'Orbit could not read this profile in time',no_school_on_profile:'No school was found on the profile',
+  no_current_job_on_profile:'No current job was found on the profile',not_on_profile:'Not shown on the profile',does_not_match:'The profile shows something different'};
 
 function qualificationView(person,profileUrl) {
   const checks=person.qualification?.criteria || [],observations=person.evidence || [];
@@ -785,7 +788,7 @@ function qualificationView(person,profileUrl) {
     const item=observations[check.evidenceIndex];
     const verified=check.status==='met' && item?.field===check.field && item.sourceUrl===profileUrl;
     const entry=el('div',{class:'criterion-entry'},el('strong',{},(criterionLabels[check.field] || 'Requirement')+' · '+check.value),
-      el('span',{},verified?'Verified at last check':'Evidence missing'));
+      el('span',{},verified?'Verified at last check':criterionMissing[check.reason] || 'Evidence missing'));
     if(item?.quote && item.field===check.field && item.sourceUrl===profileUrl){entry.append(citation(item));used.add(item);}
     section.append(entry);
   }
@@ -802,7 +805,9 @@ async function resultView(person, draft, task, ctx) {
   let withheld=task.withheldProfiles?.includes(profileUrl) ||
     (task.outreachPreparation?.profileUrl===profileUrl && task.outreachPreparation.emailOutcome==='provider_opt_out');
   const automated=Boolean(task.outreachPreparation && ['requested','preparing'].includes(task.outreachPreparation.status));
-  const company = input(person.company,{maxlength:200});
+  // Search cards often carry the employer only in the headline ("Analyst at Evercore").
+  const headlineEmployer=(person.title||'').split(/\s+(?:at|@)\s+/i).slice(1).join(' at ').split(/\s*[|·,]\s*/)[0]?.trim()||'';
+  const company = input(person.company?.trim() || headlineEmployer,{maxlength:200});
   const recipient = input(draft?.recipient, {type:'email', maxlength:320, required:true,readonly:prepared});
   const subject = input(draft?.subject,{maxlength:500, required:true});
   const body = area(draft?.body,{rows:6, maxlength:6000, required:true});

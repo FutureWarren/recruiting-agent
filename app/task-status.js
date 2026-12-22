@@ -113,7 +113,7 @@ export function activeSummary(tasks){
 }
 
 const linkedInRecovery={
-  LINKEDIN_ATTENTION:'Orbit couldn’t read the selected LinkedIn page. Check that the right tab is open in Chrome, then resume.',
+  LINKEDIN_ATTENTION:'LinkedIn search results didn’t load after two tries. Make sure you’re signed in to LinkedIn in Chrome, then resume.',
   LINKEDIN_PAGE_CHANGED:'The selected LinkedIn page changed. Return to the page you want Orbit to use in Chrome, then resume.',
   LINKEDIN_PAGE_NOT_READY:'The LinkedIn page wasn’t ready. Wait for it to finish loading in Chrome, then resume.',
   LINKEDIN_VERIFICATION_REQUIRED:'LinkedIn needs you to sign in or complete verification. Finish that step in Chrome, then resume.',
@@ -129,7 +129,7 @@ const recovery={
   AGENT_DISABLED:'Browser tasks are unavailable in this workspace. Try again when access is restored.',
   AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
-  OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t verify these results. Check your LinkedIn tab before resuming.',
+  OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t start the LinkedIn search this time. Resume to run the search you approved.',
   GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
   GOAL_BUDGET_REACHED:'This task reached its limit. Review the results before starting another task.',
   GOAL_CAPABILITY_DISABLED:'This action is unavailable in your workspace.',
