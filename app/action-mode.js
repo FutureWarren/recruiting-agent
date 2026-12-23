@@ -218,7 +218,9 @@ export function actionResults(task,path,signal){
       const item=el('article',{class:'person-row'+(seen && !seen.has(key)?' row-new':''),'data-tone':tone},
         el('span',{class:'person-initials','aria-hidden':'true'},initials(person.name)),
         el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{class:'person-status'},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null);
+        el('strong',{class:'person-status'},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null,
+        // The address was worked out from the company's format, not confirmed.
+        result?.status==='draft_saved' && result.emailStatus==='guessed'?muted('Email address not verified. Check it before you send.'):null);
       try{
         const url=new URL(person.sourceUrl);
         if(url.protocol==='https:' && !url.username && !url.password)item.append(link('Research source',url.href));

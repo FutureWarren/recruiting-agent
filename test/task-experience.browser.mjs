@@ -560,7 +560,7 @@ test('Paused outreach shows Gmail progress and remaining costs without exposing 
 
 test('Action results keep the search caret and selected receipt filter when the task refreshes',async t=>{
   const people=['Alex','Lee','Taylor'].map(name=>({name,company:'Delta',profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase()}));
-  const receipts=[{profileUrl:people[0].profileUrl,status:'draft_saved',messageId:'msg',threadId:'thread',draftId:'draft'},
+  const receipts=[{profileUrl:people[0].profileUrl,status:'draft_saved',emailStatus:'guessed',messageId:'msg',threadId:'thread',draftId:'draft'},
     {profileUrl:people[1].profileUrl,status:'draft_saved',messageId:'incomplete',draftId:'draft2'},
     {profileUrl:people[2].profileUrl,status:'uncertain'}];
   const task={id,kind:'web_goal',goal:'Prepare outreach',status:'running',people,
@@ -578,6 +578,7 @@ test('Action results keep the search caret and selected receipt filter when the 
   await drafts.click();
   assert.equal(await panel.getByRole('article').count(),1,'Incomplete receipts stay out of confirmed drafts');
   await panel.getByText('1 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
+  await panel.getByText('Email address not verified. Check it before you send.',{exact:true}).waitFor();
   await input.fill('Delta');
   await input.evaluate(node=>node.setSelectionRange(1,3));
   receipts[1].threadId='thread2';
