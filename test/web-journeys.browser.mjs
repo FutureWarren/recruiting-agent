@@ -1267,6 +1267,31 @@ test('A legacy blank Gmail count cannot lock an upgraded research draft to the o
   assert.deepEqual(writes.map(w=>w.body),[{goal:'Find alumni',targetCount:10,requestedAction:'people_research',preferGoalCount:true}]);
 });
 
+test('A draft saved with the old default count is read again, and a count the person chose is kept',async t=>{
+  const {open,writes}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  await prompt(page).waitFor();
+  const restore=async(targetCount,explicitCount)=>{
+    await page.evaluate(old=>{
+      for(const store of [sessionStorage,localStorage])store.setItem('orbit.web.cold-email-editor.journey',JSON.stringify(old));
+    },{...signed({targetCount,requestedAction:'people_research'},'b'),goal:'Draft emails to alumni',outcome:'gmail',plannedCount:true,
+      goalOptions:{targetCount:String(targetCount),customCount:false,explicitCount}});
+    await page.reload();
+    await button(page,'Review task').click();
+    await reviewHeading(page).waitFor();
+    await startDrafts(page).and(page.locator(':enabled')).waitFor();
+    return presetFor(page).inputValue();
+  };
+  assert.equal(await restore(25,false),'10');
+  assert.deepEqual(writes.map(w=>w.body),
+    [{goal:'Draft emails to alumni',targetCount:10,requestedAction:'people_research',preferGoalCount:true}]);
+  assert.equal(await restore(50,true),'50');
+  assert.equal(writes.length,1,'The plan for a chosen count is still current');
+});
+
 test('An email goal opens on Draft until the person picks a mode, and never opens on Send',async t=>{
   const {open}=await workspace(t,desktopFlags,({path,body,reply})=>{
     if(path===defaultsPath)return reply(defaults);

@@ -522,6 +522,12 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   // with its name and count in place. Returns false when there is no plan.
   async function readTask(){
     openGoal();
+    // Read again each time, as the desktop does: a saved draft can hold a plan
+    // and a default count from an older version. Keep what the person chose, and
+    // the exact plan of a start whose answer never came back.
+    if(needsSignedPlan() && !count.explicit && !customQuery && !receipt && !delivery?.snapshot().pending){
+      count.reset();basePlan=null;plannedCount=false;invalidatePlan();
+    }
     if(!needsSignedPlan() || currentPlan() || !count.ready)return true;
     reading=true;
     try{await suggestSearch(true);}
