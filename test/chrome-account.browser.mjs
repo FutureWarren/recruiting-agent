@@ -289,7 +289,9 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   await resume.waitFor();
   await resume.click();
   await page.waitForFunction(id=>location.hash==='#task/'+id,id);
-  assert.deepEqual(requests.filter(r=>r.method!=='GET').map(r=>r.path),['/api/workspace/tasks/'+id+'/resume']);
+  // Reporting the installed release is the only other write; nothing else may start.
+  assert.deepEqual([...new Set(requests.filter(r=>r.method!=='GET').map(r=>r.path))],['/api/workspace/draft-route','/api/workspace/tasks/'+id+'/resume']);
+  assert.equal(requests.filter(r=>r.path.endsWith('/resume')).length,1);
 });
 
 test('A claimed profile waits for the relay and connects without a second click or grant',async t=>{
