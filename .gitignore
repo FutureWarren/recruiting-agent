@@ -3,3 +3,4 @@ artifacts/3d-review/
 artifacts/
 dist/
 .orbit-publish-*/
+dist-web/

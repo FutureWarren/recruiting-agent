@@ -17,6 +17,12 @@ test('Production ships the approved design, not the old prototype or disabled pr
   }
   assert.match(html,/\/assets\/orbit\/continuum.js\?v=[0-9a-f]{12}/);
 });
+test('Production keeps the original Get Orbit download entry and excludes the staging workspace', async () => {
+  assert.match(html, /id="nav-download" data-orbit-download href="https:\/\/github\.com\/FutureWarren\/recruiting-agent\/releases\/latest"[^>]*>Get Orbit /);
+  assert.doesNotMatch(html, /data-orbit-workspace|href="\/app\/|web-first-preview-staging|Try Orbit/);
+  const manifest = JSON.parse(await read('dist/site-release.json'));
+  assert.ok(manifest.files.every(file => !file.path.startsWith('app/')));
+});
 test('Production Resume Score uses Orbit brand master assets after the shared-page renderer', async()=>{
   const resume = await read('dist/resume-score/index.html');
   assert.match(resume,/rel="icon" type="image\/svg\+xml" href="\/resume-score\/orbit-mark\.svg"/);

@@ -1,0 +1,27 @@
+.alumni-progress { display: flex; gap: 5px; width: min(66%, 210px); margin: 0 auto 20px; }
+.alumni-progress span { height: 3px; border-radius: 8px; background: var(--border); flex: 1; }
+.alumni-progress span[data-complete=true] { background: var(--accent, #7058b6); }
+.alumni-industries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.alumni-industries button {
+  color: var(--ink, #282630);
+  background: var(--surface, white);
+  border: 1px solid var(--line, #dad7e3);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.alumni-industries button:hover, .alumni-industries button[aria-pressed=true] {
+  border-color: var(--accent, #7058b6);
+}
+.alumni-summary { margin: 0; }
+.alumni-summary > div { display: grid; grid-template-columns: minmax(68px, .6fr) minmax(0, 1.4fr) auto; gap: 10px; padding: 10px 0; align-items: center; border-bottom: 1px solid var(--line, #dad7e3); }
+.alumni-summary dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.alumni-summary button, .alumni-custom button { font: inherit; color: var(--accent, #7058b6); border: 0; background: transparent; cursor: pointer; }
+.alumni-custom { margin-top: 18px; text-align: center; font-size: .86rem; }
+.alumni-custom p { margin: 0 0 5px; }

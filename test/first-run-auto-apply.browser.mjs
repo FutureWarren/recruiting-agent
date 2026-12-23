@@ -1,0 +1,405 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+process.env.SITE_TEST_ROOT = 'dist-web';
+const { serve } = await import('./static-server.mjs');
+const jobId = '934d7e51-6adc-4fc1-ad8c-090a2deaa92e';
+const posting = { title: 'Climate policy fellow', company: 'Fixture', url: 'https://jobs.lever.co/fixture/' + jobId };
+const emptyProfile = () => ({name:'',goal:'',preferences:'',savedGoals:[]});
+const token = id => 'fixture.' + Buffer.from(JSON.stringify({sub:id})).toString('base64url') + '.fixture';
+
+async function fixture(initial = {}) {
+  const server = await serve(), browser = await chromium.launch();
+  const context = await browser.newContext({ viewport:{width:360,height:760} });
+  const open = async () => {
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    return page;
+  };
+  const page = await open();
+  const data = { profile:emptyProfile(), account:{}, firstRunEligible:true, applicationEmail:'', resume:null, ...initial };
+  const writes = [];
+  await context.addInitScript(() => {
+    window.google = { accounts:{ id:{
+      initialize(options) { this.signIn = options.callback; },
+      renderButton(node) {
+        const button = document.createElement('button');
+        button.textContent = 'Use test account';button.onclick = () => this.signIn({credential:'fixture'});node.append(button);
+      }
+    } } };
+  });
+  await context.route('**/api/**', async route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    const body = request.postDataJSON(), method = request.method();
+    const reply = (json, status = 200) => route.fulfill({status,json});
+    if (path === '/api/workspace/config') return reply({enabled:true,capabilities:{job_search:{status:'Integrated'},auto_fill:{status:'Integrated'}}});
+    if (path === '/api/auth/config') return reply({accountsEnabled:true,googleClientId:'fixture'});
+    if (path === '/api/auth/google') return reply({token:token('student')});
+    if (method !== 'GET') writes.push({path,body});
+    if (path === '/api/me') return reply({account:data.account});
+    if (path === '/api/workspace/profile') {
+      if (method === 'PUT') {
+        if (!data.firstRunEligibleByProduct && 'onboardingProduct' in body) {
+          return reply({error:'Unknown profile field.'},400);
+        }
+        if (JSON.stringify(body.expectedProfile) !== JSON.stringify(data.profile)) return reply({error:'Your profile changed in another session.'},409);
+        if ('expectedApplicationEmail' in body && body.expectedApplicationEmail !== data.applicationEmail) {
+          return reply({error:'Your profile changed in another session. Reload to review the latest details.'},409);
+        }
+        if ('applicationEmail' in body) data.applicationEmail = body.applicationEmail;
+        Object.assign(data.profile, {name:body.name,goal:body.goal,preferences:body.preferences});
+        data.firstRunEligible = false;
+        if (data.firstRunEligibleByProduct && body.onboardingProduct) {
+          data.firstRunEligibleByProduct[body.onboardingProduct] = false;
+        }
+      }
+      return reply({profile:data.profile,firstRunEligible:data.firstRunEligible,
+        firstRunEligibleByProduct:data.firstRunEligibleByProduct,applicationEmail:data.applicationEmail});
+    }
+    if (path === '/api/profile/resume') {
+      if (method === 'PUT') {
+        assert.equal(body.attachToOutreach,'preserve');
+        data.resume = { filename:body.filename, attachToOutreach:data.resume?.attachToOutreach ?? false };
+      }
+      return reply({resume:data.resume});
+    }
+    if (path === '/api/workspace/tasks') return reply({tasks:[]});
+    if (path === '/api/extension-beta/state') return reply({browserReady:false});
+    if (path === '/api/workspace/tasks/'+jobId) {
+      if (data.task === null) return reply({error:'Task not found'},404);
+      return reply({task:data.task || {
+        id:jobId,searchId:jobId,kind:'web_application',stage:'needs_input',status:'paused_attention',goal:'Apply to the fixture role',job:posting
+      }});
+    }
+    return reply({error:'Unexpected route'},404);
+  });
+  const signIn = async (hash, tab = page) => {
+    await tab.goto(server.base+'/app/'+hash);
+    await tab.getByRole('button',{name:'Use test account'}).click();
+  };
+  const button = name => page.getByRole('button',{name,exact:true});
+  const close = async () => { await browser.close(); await server.close(); };
+  return { page, open, data, writes, signIn, button, close, base:server.base };
+}
+
+test('new applicant without provider email reviews their own address, job target and resume before reaching the composer', async () => {
+  const f = await fixture({firstRunEligibleByProduct:{'auto-apply':true,outreach:true}});
+  const { page, button } = f;
+  const email = 'applicant@example.test';
+  try {
+    await f.signIn('');
+    const main = page.getByRole('main');
+    await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+    const chooseApply = main.getByRole('link',{name:/Auto Apply/});
+    const chooseOutreach = main.getByRole('link',{name:/Outreach/});
+    const viewport = page.viewportSize();
+    for (const option of [chooseApply,chooseOutreach]) {
+      await option.waitFor();
+      const box = await option.boundingBox();
+      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=viewport.width && box.y+box.height<=viewport.height,
+        'Both product choices are on screen before scrolling');
+    }
+    await chooseApply.click();
+    await page.waitForURL('**/#setup/auto-apply');
+    const name = page.getByLabel('Your name'), contact = page.getByLabel('Application email');
+    await name.fill('Alex Applicant');
+    await button('Continue').click();
+    assert.equal(await contact.evaluate(node => node.validity.valueMissing),true);
+    await contact.fill(email);
+    await button('Continue').click();
+    await page.getByLabel('Job title').fill('Climate policy fellow');
+    await page.getByLabel('Location (optional)').fill('Montréal');
+    await button('Back').click();
+    assert.equal(await contact.inputValue(),email);
+    await button('Continue').click();
+    await page.reload();
+    assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(email));
+    await button('Back').click();
+    assert.equal(await name.inputValue(),'Alex Applicant');
+    assert.equal(await contact.inputValue(),email);
+    await button('Continue').click();
+    assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
+    await button('Continue').click();
+    await page.getByLabel('PDF or Word document').setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-fixture')});
+    await button('Upload and continue').click();
+    await page.getByText('resume.pdf',{exact:true}).waitFor();
+    assert.equal(await page.getByText(email,{exact:true}).count(),1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('link',{name:'Connect Chrome',exact:true}).click();
+    await page.getByRole('link',{name:'Return to setup'}).click();
+    await page.getByRole('heading',{name:'Review your application details'}).waitFor();
+    await page.getByText('resume.pdf',{exact:true}).waitFor();
+    assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume']);
+    await button('Save and open Auto Apply').click();
+    await page.waitForURL('**/#auto-apply');
+    assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
+    assert.equal(await page.getByLabel('Location',{exact:true}).inputValue(),'Montréal');
+    assert.equal(await page.getByLabel('Autofill applications').isChecked(),true);
+    assert.equal(f.data.applicationEmail,email);
+    assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume','/api/workspace/profile']);
+    assert.equal(f.writes[1].body.onboardingProduct,'auto-apply');
+    await page.evaluate(() => sessionStorage.removeItem('orbit.web.auto-apply-editor.student'));
+    await page.reload();
+    assert.equal(await page.getByLabel('Job title').inputValue(),'Climate policy fellow');
+    assert.equal(await page.getByLabel('Location',{exact:true}).inputValue(),'Montréal');
+    const tools = page.getByRole('navigation',{name:'Workspace tools'});
+    await tools.getByRole('link',{name:'Outreach',exact:true}).click();
+    await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
+    await button('Back').click();
+    assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Alex Applicant');
+    await button('Continue').click();
+    assert.equal(await page.getByLabel('Your university').inputValue(),'');
+    assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume','/api/workspace/profile']);
+  } finally { await f.close(); }
+});
+
+test('skip searches immediately, resumes only the current account, and preserves existing preferences and file', async () => {
+  const f = await fixture({account:{email:'provider@example.test'},resume:{filename:'existing.pdf',attachToOutreach:true}});
+  const { page, button } = f;
+  try {
+    await f.signIn('#jobs');
+    await page.getByLabel('Your name').fill('Sam');
+    await button('Search roles without setup').click();
+    await page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+    assert.equal(await page.getByLabel('Autofill applications').isChecked(),false);
+    await page.reload();
+    await page.getByRole('link',{name:'Application setup',exact:true}).click();
+    assert.equal(await page.getByLabel('Your name').inputValue(),'Sam');
+    await page.evaluate(other => sessionStorage.setItem('orbit.web.session.v1',other),token('other'));
+    await page.reload();
+    assert.equal(await page.getByLabel('Your name').inputValue(),'');
+    await page.evaluate(previous => sessionStorage.setItem('orbit.web.session.v1',previous),token('student'));
+    f.data.profile = {name:'Sam',goal:'Talk with product leaders',preferences:'Prefer a short note',savedGoals:['Previous search']};
+    f.data.firstRunEligible = false;
+    await page.reload();
+    assert.equal(await page.getByLabel('Application email').inputValue(),'provider@example.test');
+    await button('Continue').click();
+    await page.getByLabel('Job title').fill('Business designer');
+    await button('Continue').click();
+    await page.getByText('On file · existing.pdf',{exact:true}).waitFor();
+    await button('Skip resume').click();
+    await button('Save and open Auto Apply').click();
+    await page.waitForURL('**/#auto-apply');
+    assert.deepEqual(f.data.profile,{name:'Sam',goal:'Talk with product leaders',preferences:'Prefer a short note',savedGoals:['Previous search']});
+    assert.equal(f.data.applicationEmail,'');
+    assert.deepEqual(f.writes.map(item => item.path),['/api/workspace/profile']);
+  } finally { await f.close(); }
+});
+
+test('an existing profile can reopen setup and switch between both unfinished guides from the product tabs', async t => {
+  const f = await fixture({account:{email:'alex@example.test',onboardingCompleted:true},firstRunEligible:false,
+    profile:{...emptyProfile(),name:'Alex',goal:'Meet designers'}});
+  t.after(f.close);
+  const {page, button} = f;
+  const main = page.getByRole('main');
+  const products = page.getByRole('navigation',{name:'Workspace tools'});
+  const applyTab = products.getByRole('link',{name:'Auto Apply',exact:true});
+  const outreachTab = products.getByRole('link',{name:'Outreach',exact:true});
+  await f.signIn('#auto-apply');
+  await main.getByRole('link',{name:'Application setup',exact:true}).click();
+  await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
+  await button('Continue').click();
+  const role = page.getByLabel('Job title',{exact:true});
+  await role.fill('Service designer');
+
+  await outreachTab.click();
+  await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
+  assert.equal(await outreachTab.getAttribute('aria-current'),'page');
+  const university = page.getByLabel('Your university');
+  await university.fill('Example University');
+  await applyTab.click();
+  assert.equal(await role.inputValue(),'Service designer');
+  assert.equal(await applyTab.getAttribute('aria-current'),'page');
+  await outreachTab.click();
+  assert.equal(await university.inputValue(),'Example University');
+  assert.deepEqual(f.writes,[]);
+
+  await page.goto(f.base+'/app/');
+  await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+  const chooseApply = main.locator('a[href="#setup/auto-apply"]');
+  await chooseApply.waitFor();
+  await main.locator('a[href="#setup/outreach"]').click();
+  assert.equal(await university.inputValue(),'Example University');
+  await button('Skip for now').click();
+  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await main.getByRole('link',{name:'Continue your first alumni search'}).click();
+  assert.equal(await university.inputValue(),'Example University');
+  assert.deepEqual(f.writes,[]);
+});
+
+test('an applicant can add a missing email from an existing task and return without a recruiting goal', async () => {
+  const f = await fixture({profile:{...emptyProfile(),name:'Sam'},firstRunEligible:false});
+  try {
+    await f.signIn('#task/'+jobId);
+    await f.page.getByRole('link',{name:'Add your profile'}).click();
+    await f.page.getByLabel('Application email').fill('jobs@example.test');
+    await f.button('Save profile').click();
+    await f.page.waitForURL('**/#task/'+jobId);
+    await f.page.getByRole('heading',{name:'Prepare your application'}).waitFor();
+    assert.equal(await f.page.getByRole('link',{name:'Add your profile'}).count(),0);
+    assert.equal(f.data.applicationEmail,'jobs@example.test');
+    assert.equal(f.data.profile.goal,'');
+    assert.deepEqual(f.writes.map(item => item.path),['/api/workspace/profile']);
+  } finally { await f.close(); }
+});
+
+
+test('a custom employer email survives Chrome setup reload and requires confirmation in a reopened browser tab', async () => {
+  const f = await fixture({account:{email:'login@example.test'}});
+  try {
+    await f.signIn('#auto-apply');
+    await f.page.getByLabel('Your name').fill('Alex');
+    await f.page.getByLabel('Application email').fill('applications@example.test');
+    await f.button('Continue').click();
+    await f.page.getByLabel('Job title').fill('Product researcher');
+    await f.button('Continue').click();
+    await f.button('Skip resume').click();
+    await f.page.getByRole('link',{name:'Connect Chrome',exact:true}).click();
+    await f.page.reload();
+    await f.page.getByRole('link',{name:'Return to setup'}).click();
+    await f.page.getByText('applications@example.test',{exact:true}).waitFor();
+    assert.equal(await f.page.locator('#content').getByText('login@example.test',{exact:true}).count(),0);
+    assert.ok(!(await f.page.evaluate(() => JSON.stringify(localStorage))).includes('applications@example.test'));
+    await f.page.close();
+    const tab = await f.open();
+    await f.signIn('',tab);
+    await tab.waitForURL('**/#setup/auto-apply');
+    assert.equal(await tab.getByLabel('Your name').inputValue(),'Alex');
+    assert.equal(await tab.getByLabel('Application email').inputValue(),'');
+    assert.equal(await tab.getByRole('button',{name:'Save and open Auto Apply'}).count(),0);
+    await tab.getByLabel('Application email').fill('confirmed@example.test');
+    await tab.getByRole('button',{name:'Continue'}).click();
+    await tab.getByText('confirmed@example.test',{exact:true}).waitFor();
+    await tab.getByRole('button',{name:'Save and open Auto Apply'}).click();
+    await tab.waitForURL('**/#auto-apply');
+    assert.equal(f.data.applicationEmail,'confirmed@example.test');
+    assert.ok(!(await tab.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).includes('confirmed@example.test'));
+    assert.deepEqual(f.writes.map(item => item.path),['/api/workspace/profile']);
+  } finally { await f.close(); }
+});
+
+
+test('returning without a deep link reopens the last actionable application or research after checking server state', async () => {
+  const f = await fixture({profile:{...emptyProfile(),name:'Sam'},firstRunEligible:false});
+  try {
+    const application = {id:jobId,searchId:jobId,kind:'web_application',stage:'ready',status:'completed',
+      goal:'Apply for this role',job:posting,review:'b'.repeat(64)};
+    f.data.task = application;
+    await f.signIn('#task/'+jobId);
+    await f.page.getByRole('heading',{name:'Review your application'}).waitFor();
+    assert.equal(await f.page.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),jobId);
+    await f.page.close();
+    let tab = await f.open();
+    await f.signIn('',tab);
+    await tab.getByRole('heading',{name:'Review your application'}).waitFor();
+    assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
+    await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
+    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
+    f.data.task = {id:jobId,kind:'web_people_search',stage:'authorization',status:'paused_browser',goal:'Find an alum',people:[]};
+    await tab.goto(f.base+'/app/#task/'+jobId);
+    await tab.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+    await tab.getByRole('link',{name:'Review your browser connection'}).click();
+    await tab.getByRole('heading',{name:'Chrome setup for your task'}).waitFor();
+    await tab.close();
+    tab = await f.open();
+    await f.signIn('',tab);
+    await tab.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
+    await tab.close();
+    // An explicit product always wins, even when a different tab has a pending task.
+    tab = await f.open();
+    await f.signIn('#auto-apply',tab);
+    await tab.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+    await tab.close();
+    for (const finalTask of [{...f.data.task,status:'stopped'}, {...application,stage:'submitted'}, null]) {
+      tab = await f.open();
+      f.data.task = application;
+      await f.signIn('#task/'+jobId,tab);
+      await tab.getByRole('heading',{name:'Review your application'}).waitFor();
+      await tab.close();
+      f.data.task = finalTask;
+      tab = await f.open();
+      await f.signIn('',tab);
+      await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+      assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
+      await tab.close();
+    }
+    assert.deepEqual(f.writes,[]);
+  } finally { await f.close(); }
+});
+
+test('task continuation honors the account and the outstanding Gmail review count', async () => {
+  const f = await fixture({profile:{...emptyProfile(),name:'Sam'},firstRunEligible:false,task:{
+    id:jobId,kind:'web_people_search',status:'completed',goal:'Find an alum',people:[],
+    outreachPreparation:{status:'awaiting_approval'},approvedDraftCount:0,confirmedDraftCount:0
+  }});
+  try {
+    await f.signIn('#task/'+jobId);
+    await f.page.getByText('Outreach is ready for your review.').waitFor();
+    await f.page.close();
+    let tab = await f.open();
+    // A previous user's origin-local pointer must never redirect a different account.
+    await tab.goto(f.base+'/app/');
+    await tab.evaluate(value => sessionStorage.setItem('orbit.web.session.v1',value),token('other'));
+    await tab.reload();
+    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    await tab.close();
+    tab = await f.open();
+    await f.signIn('',tab);
+    await tab.getByText('Outreach is ready for your review.').waitFor();
+    assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
+    f.data.task.confirmedDraftCount = 1;
+    await tab.close();
+    tab = await f.open();
+    await f.signIn('',tab);
+    await tab.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+    assert.deepEqual(f.writes,[]);
+  } finally { await f.close(); }
+});
+
+test('applicant is asked to review a concurrent contact change before saving their profile', async () => {
+  const f = await fixture({account:{email:'login@example.test'},applicationEmail:'current@example.test'});
+  try {
+    await f.signIn('#auto-apply');
+    await f.page.getByLabel('Your name').fill('Sam');
+    await f.button('Continue').click();
+    await f.page.getByLabel('Job title').fill('Designer');
+    await f.button('Continue').click();
+    await f.button('Skip resume').click();
+    f.data.applicationEmail = 'changed@example.test';
+    await f.button('Save and open Auto Apply').click();
+    await f.page.getByText(/Your profile changed in another session/).waitFor();
+    assert.equal(new URL(f.page.url()).hash,'#setup/auto-apply');
+    assert.equal(f.data.profile.name,'');
+    await f.page.reload();
+    await f.page.getByText('changed@example.test',{exact:true}).waitFor();
+    await f.button('Save and open Auto Apply').click();
+    await f.page.getByRole('heading',{name:'Which role would you like to apply to?'}).waitFor();
+    assert.equal(f.data.applicationEmail,'changed@example.test');
+  } finally { await f.close(); }
+});
+
+
+test('a fresh Resume Score or Face Match goal takes precedence over first-run setup and task return', async () => {
+  for (const [source,details,goal,hash] of [
+    ['resume_evaluation',{company:'Contoso'},'Find relevant alumni at Contoso','#outreach'],
+    ['face_match',{industry:'Energy'},'Find alumni in Energy and prepare a networking introduction','']
+  ]) {
+    const f = await fixture();
+    try {
+      await f.page.goto(f.base+'/app/'+hash);
+      await f.page.getByRole('button',{name:'Use test account'}).waitFor();
+      await f.page.evaluate(({source,details,id}) => {
+        localStorage.setItem('orbit.web.last-task.student',id);
+        window.OrbitNetworkingBridge.prepare({source,...details});
+      },{source,details,id:jobId});
+      await f.button('Use test account').click();
+      assert.equal(await f.page.getByLabel('Who do you want to reach?').inputValue(),goal);
+      await f.page.reload();
+      assert.equal(await f.page.getByLabel('Who do you want to reach?').inputValue(),goal);
+      assert.equal(new URL(f.page.url()).hash,'#outreach');
+      assert.deepEqual(f.writes,[]);
+    } finally { await f.close(); }
+  }
+});

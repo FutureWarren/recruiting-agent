@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+process.env.SITE_TEST_ROOT = 'dist-web';
+const { serve } = await import('./static-server.mjs');
+const id='c498deab-361a-4c7b-aba2-35003cc3de52';
+const profileUrl='https://www.linkedin.com/in/example-alum';
+
+test('Outreach onboarding resumes, lets the user edit or defer, and requires a final click before a single research-only task',async t=>{
+  const server=await serve();
+  t.after(()=>server.close());
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  context.setDefaultTimeout(6500);
+  const token='header.'+Buffer.from(JSON.stringify({sub:'first-user'})).toString('base64url')+'.fixture';
+  await context.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+  let page=await context.newPage();
+  const calls=[], planRequests=[], taskRequests=[], unexpected=[];
+  const firstRunEligibleByProduct={'auto-apply':true,outreach:true};
+  let profile={name:'',goal:'',preferences:'',savedGoals:[]},task;
+  await context.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method();
+    if(url.origin!==server.base)return route.abort();
+    if(!path.startsWith('/api/'))return route.continue();
+    const send=(json,status=200)=>route.fulfill({json,status});
+    if(method!=='GET')calls.push(path);
+    if(path==='/api/workspace/config')return send({enabled:true,plannerEnabled:true,outreachPreparationEnabled:true});
+    if(path==='/api/auth/config')return send({accountsEnabled:true});
+    if(path==='/api/me')return send({account:{onboardingCompleted:false}});
+    if(path==='/api/workspace/outreach-preparation/pending')return send({id:null});
+    if(path==='/api/workspace/profile'){
+      if(method==='PUT'){
+        const {expectedProfile,onboardingProduct,...values}=req.postDataJSON();
+        if(Object.keys(profile).some(key=>JSON.stringify(expectedProfile[key])!==JSON.stringify(profile[key]))) {
+          return send({error:'The profile has changed.'},409);
+        }
+        assert.equal(onboardingProduct,'outreach');
+        firstRunEligibleByProduct[onboardingProduct]=false;
+        Object.assign(profile,values);
+      }
+      return send({profile,firstRunEligible:!profile.name,firstRunEligibleByProduct});
+    }
+    if(path==='/api/workspace/tasks' && method==='GET')return send({tasks:task?[task]:[]});
+    if(path==='/api/workspace/plan'){
+      const {firstResearch}=req.postDataJSON();
+      planRequests.push(firstResearch);
+      return send({query:firstResearch.school+' '+firstResearch.industry,qualificationCriteria:[{field:'education',value:firstResearch.school}],
+        goal:'Find one alum of '+firstResearch.school,planSignature:'f'.repeat(64)});
+    }
+    if(path==='/api/workspace/tasks' && method==='POST'){
+      const body=req.postDataJSON();
+      taskRequests.push(body);
+      task={id,kind:'web_people_search',status:'completed',stage:'results',goal:body.goal,firstResearch:body.firstResearch,people:[{
+        name:'Alex Example',title:'Designer',profileUrl,evidence:[{field:'education',quote:body.firstResearch.school,sourceUrl:profileUrl}],
+        qualification:{status:'matched',criteria:[{field:'education',value:body.firstResearch.school,status:'met',evidenceIndex:0}]}
+      }]};
+      // A committed task whose first HTTP receipt is lost.
+      if(taskRequests.length===1)return route.abort();
+      return send({task});
+    }
+    if(path==='/api/workspace/tasks/'+id)return send({task});
+    if(path==='/api/workspace/tasks/'+id+'/outreach')return send({drafts:[]});
+    unexpected.push([path,method]);return send({},404);
+  });
+  await page.goto(server.base+'/app/#home');
+  const main=page.getByRole('main');
+  await main.getByRole('heading',{name:'What would you like to do first?'}).waitFor();
+  await main.getByRole('link',{name:/Auto Apply/}).waitFor();
+  await main.getByRole('link',{name:/Outreach/}).click();
+  await page.getByRole('heading',{name:'What’s your name?'}).waitFor();
+  await page.getByLabel('Your name',{exact:true}).fill('Sam Example');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByLabel('Your university').fill('First University');
+  await page.getByRole('button',{name:'I have something specific in mind'}).click();
+  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await page.getByRole('link',{name:'Continue your first alumni search'}).click();
+  assert.equal(await page.getByLabel('Your university').inputValue(),'First University');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('heading',{name:'Which industry interests you?'}).waitFor();
+  await page.close();
+  page=await context.newPage();
+  await page.goto(server.base+'/app/');
+  await page.getByRole('heading',{name:'Which industry interests you?',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Consulting',exact:true}).click();
+  await page.getByRole('button',{name:'Change School'}).click();
+  await page.getByLabel('Your university').fill('Example University');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByLabel('Or type your own').fill('Industrial design');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('heading',{name:'Ready to meet your first connection?'}).waitFor();
+  assert.deepEqual(calls,[]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  // A second tab can already be reviewing the same saved answers.
+  const other=await context.newPage();
+  await other.goto(server.base+'/app/#setup/outreach');
+  await other.getByRole('heading',{name:'Ready to meet your first connection?'}).waitFor();
+  await page.getByRole('button',{name:'Yes, start research'}).click();
+  await page.locator('#notice.error').waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:'Yes, start research'}).click();
+  await page.getByRole('heading',{name:'You found your first connection.'}).waitFor();
+  await page.getByText('School verified',{exact:true}).waitFor();
+  assert.deepEqual(planRequests,[{school:'Example University',industry:'Industrial design'}]);
+  assert.equal(taskRequests.length,2);
+  assert.deepEqual(taskRequests[0],taskRequests[1]);
+  assert.equal(taskRequests[0].prepareOutreach,undefined);
+  assert.deepEqual(calls,['/api/workspace/profile','/api/workspace/plan','/api/workspace/tasks','/api/workspace/tasks']);
+  assert.deepEqual(unexpected,[]);
+  assert.equal(profile.name,'Sam Example');
+  assert.equal(profile.goal,'Industrial design');
+  assert.match(profile.preferences,/Example University/);
+  await other.getByRole('button',{name:'Yes, start research'}).click();
+  await other.getByRole('heading',{name:'You found your first connection.'}).waitFor();
+  assert.equal(taskRequests.length,3);
+  assert.deepEqual(taskRequests[2],taskRequests[0]);
+  assert.deepEqual(unexpected,[]);
+  const writesAfterResearch=[...calls];
+  await page.getByRole('link',{name:'Finish for now'}).click();
+  await page.getByRole('heading',{name:'Who would you like to email?'}).waitFor();
+  await page.reload();
+  const repeat=page.getByRole('main').locator('a[href="#setup/outreach"]');
+  await repeat.waitFor();
+  const products=page.getByRole('navigation',{name:'Workspace tools'});
+  await products.getByRole('link',{name:'Auto Apply',exact:true}).click();
+  await page.getByRole('heading',{name:'What name goes on your applications?'}).waitFor();
+  assert.equal(await page.getByLabel('Your name').inputValue(),'Sam Example');
+  await page.goto(server.base+'/app/#outreach');
+  await repeat.click();
+  await page.getByRole('heading',{name:'Where do you go to school?'}).waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  assert.equal(await page.getByLabel('Your name',{exact:true}).inputValue(),'Sam Example');
+  assert.deepEqual(calls,writesAfterResearch);
+  assert.deepEqual(unexpected,[]);
+});
