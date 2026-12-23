@@ -5,7 +5,7 @@ import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, actionReview, actionResults, hasReview } from './action-mode.js';
 import { releaseAccepted } from './release-compat.js';
-import { outreachConnection, connectChromeForOutreach } from './browser-connection.js';
+import { outreachConnection, connectChromeForOutreach, extensionMessage } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
@@ -29,8 +29,8 @@ const NO_EMAIL=/^\s*(?:please\s+)?(?:do not|don't|dont|never|no|without|avoid|no
 export function goalAsksForEmail(text){
   return String(text||'').normalize('NFKC').replace(/[‘’]/g,"'").split(/[,.;!?\n，。；！？]+|\s+(?:but|instead|rather than)\s+/iu)
     .some(clause=>!NO_EMAIL.test(clause) &&
-      (/\b(?:cold[- ]?e-?mails?|e-?mail (?:them|him|her|each|every|all)|draft\b[^.;!?]{0,40}\be-?mails?|send\b[^.;!?]{0,40}\be-?mails?|write\b[^.;!?]{0,40}\be-?mails?|reach out\b[^.;!?]{0,40}\b(?:by|via|over) e-?mail)\b/iu.test(clause) ||
-       /(?:发|写|起草|草拟|撰写|发送).{0,12}(?:邮件|冷邮件)|冷邮件/u.test(clause)));
+      (/\b(?:cold[- ]?e-?mails?|e-?mail (?:them|him|her|each|every|all)|draft\b[^.;!?]{0,40}\be-?mails?|send\b[^.;!?]{0,40}\be-?mails?|write\b[^.;!?]{0,40}\be-?mails?|reach out\b[^.;!?]{0,40}\b(?:by|via|over) e-?mail|(?:gmail|e-?mail) drafts?|drafts?\b[^.;!?]{0,20}\b(?:in|to|into) (?:my )?gmail)\b/iu.test(clause) ||
+       /(?:发|写|起草|草拟|撰写|发送).{0,12}(?:邮件|冷邮件)|冷邮件|(?:存|写|保存).{0,12}草稿/u.test(clause)));
 }
 function taskDate(value,short=false){
   const date=new Date(value);
@@ -441,7 +441,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     const run=++readinessCheck;
     if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();return;}
     let mailbox=null;
-    const route=await api('/api/workspace/draft-route',{signal}).catch(()=>null);
+    // An updated extension keeps its connection, so tell the server which
+    // release is installed instead of waiting for the next pairing.
+    let releaseId;
+    if(config.extensionId)try{releaseId=(await extensionMessage(config.extensionId,'orbit-installed-ping'))?.releaseId;}catch{}
+    const route=await api('/api/workspace/draft-route',{signal,...(releaseId && {method:'POST',body:{releaseId}})}).catch(()=>null);
     if(!route?.page)try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
     if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
     const missing=[];

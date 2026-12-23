@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 // Exercise the built workspace and its real routing, DOM and browser storage.
 // All API requests stop here. These checks cannot establish provider delivery,
 // credit debits or the behaviour of the live task runner.
@@ -393,6 +394,36 @@ test('A finished run closes like the desktop, by confirmed results against its t
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.close();
   }
+});
+
+test('A goal that saves Gmail drafts asks for email, and one that forbids it does not',async()=>{
+  const source=await readFile(new URL('../app/tasks.js',import.meta.url),'utf8');
+  const asks=new Function(source.match(/const NO_EMAIL=.*;/)[0]+source.match(/export (function goalAsksForEmail[\s\S]*?\n})/)[1]+';return goalAsksForEmail')();
+  for(const goal of ['Find 3 alumni and save personalized Gmail drafts. Do not send anything.','Save them as drafts in Gmail','找10个校友，存草稿'])assert.equal(asks(goal),true,goal);
+  for(const goal of ['Find NYU alumni in banking','Find people, do not save Gmail drafts','找10个校友，不要写草稿'])assert.equal(asks(goal),false,goal);
+});
+
+test('A drafts goal opens on Draft and tells the server which Orbit for Chrome is installed',async t=>{
+  const extensionId='a'.repeat(32),asked=[];
+  const {open}=await workspace(t,{...flags,extensionId},({path,method,body,reply})=>{
+    if(path==='/api/workspace/draft-route'){asked.push({method,body});return reply({page:body?.releaseId==='0.11.2'});}
+    if(path==='/api/tracker/gmail/status')return reply({status:'not_connected'});
+  });
+  const page=await open('settings');
+  await page.addInitScript(id=>{
+    window.chrome??={};
+    Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(to,message,done){
+      if(to===id && message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.2',capabilities:{}});
+    }}});
+  },extensionId);
+  await page.goto(page.url().split('#')[0]+'#outreach');await page.reload();
+  await prompt(page).fill('Find 3 alumni and save personalized Gmail drafts. Do not send anything.');
+  await review(page);
+  assert.ok(await outcome(page,'Draft').isChecked());
+  await page.waitForFunction(()=>!document.body.innerText.includes('connect the latest Orbit for Chrome'));
+  assert.ok(asked.length);
+  assert.ok(asked.every(call=>call.method==='POST' && call.body.releaseId==='0.11.2'),JSON.stringify(asked));
+  assert.equal(await page.getByText(/connect the latest Orbit for Chrome/).count(),0);
 });
 
 test('The email Orbit is writing appears live, then stays findable in Gmail drafts',async t=>{

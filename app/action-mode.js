@@ -137,7 +137,7 @@ const reasonText={
   email_not_verified:'No verified email address was found.',no_verified_address:'No verified email address was found.',
   employer_domain_mismatch:'The email found does not belong to their current employer.',
   prior_contact_or_exclusion:'Skipped: you have contacted this person before or excluded them.',
-  recipient_excluded:'Skipped: this person is on your exclusion list.',duplicate_recipient:'Skipped: already in this task.',
+  recipient_excluded:'Skipped: this person is on your exclusion list.',duplicate_recipient:'Skipped: you already have an email or draft for this person.',
   invalid_recipient_evidence:'Skipped: Orbit could not confirm who this person is.',
   email_target_reached:'Skipped: the task already reached its email count.',
   email_receipt_missing:'Gmail did not confirm this email yet.',
