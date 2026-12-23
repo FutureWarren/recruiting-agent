@@ -146,6 +146,7 @@ const recovery={
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
   OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t start the LinkedIn search this time. Resume to run the search you approved.',
   GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
+  GOAL_MODEL_FAILED:'Orbit had a temporary problem and paused. Your results are saved. Resume to continue.',
   GOAL_BUDGET_REACHED:'This task reached its limit. Review the results before starting another task.',
   GOAL_CAPABILITY_DISABLED:'This action is unavailable in your workspace.',
   GOAL_RUNTIME_UNAVAILABLE:'The browser agent is unavailable right now. Check your connection and try later.',
