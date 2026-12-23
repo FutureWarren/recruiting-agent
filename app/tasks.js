@@ -11,6 +11,7 @@ import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
 import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
+import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
@@ -1241,6 +1242,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const path=taskBase+'/'+id;
   const container=el('div',{class:'outreach-task'});
   const chrome=taskControls(ctx,id,render);
+  const feedback=taskFeedback(ctx,id);
   const sync=el('div',{class:'task-sync',role:'status'});
   const problem=el('div',{class:'task-control-error',role:'alert'});
   const main=el('div',{class:'native-run-main'});
@@ -1547,7 +1549,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
       container.replaceChildren(chrome.toolbar,sync,view,chrome.consolePanel,chrome.footer);
       if(task.stage==='needs_input' && ctx.config.extensionId)view.querySelector('.job-card')?.prepend(browserStatus);
     }else{
-      if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer);
+      if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer,feedback.element);
+      feedback.update(task);
       // Email outreach and desktop research use the desktop dashboard layout:
       // progress on the left, people on the right, during and after a run.
       const emailGoal=task.kind==='web_goal' && Boolean(task.goalContract?.emailDelivery);

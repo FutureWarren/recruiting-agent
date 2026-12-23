@@ -108,3 +108,37 @@
 #workspace .outreach-task[data-product="outreach"] .task-end-footer .secondary:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
 #workspace .outreach-task[data-product="outreach"] .task-end-footer :is(.primary,.secondary){min-height:36px;padding:0 14px}
 @media(max-width:720px){#workspace .outreach-task[data-product="outreach"] .task-end-footer :is(.primary,.secondary){min-height:44px}}
+
+/* How did Orbit do? */
+.task-feedback{width:min(560px,calc(100% - 48px));margin:4px auto 32px;padding:18px;border:1px solid var(--border);border-radius:16px;
+  background:var(--surface);color:var(--ink);font-size:12.5px;line-height:1.5}
+.task-feedback[hidden]{display:none}
+.outreach-task.email-goal>.task-feedback{grid-area:rest;align-self:start;justify-self:center}
+.task-feedback h2{margin:0 0 4px;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.task-feedback p{margin:0;color:var(--ink-3)}
+.feedback-ratings,.feedback-topics{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.feedback-topics{gap:6px;margin-top:7px}
+#workspace .task-feedback :is(.feedback-ratings,.feedback-topics) button{display:inline-flex;align-items:center;gap:5px;min-height:36px;
+  padding:0 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:650;cursor:pointer}
+#workspace .task-feedback .feedback-topics button{min-height:30px;padding:0 9px;border-radius:8px;background:transparent;font-size:11.5px;font-weight:400}
+#workspace .task-feedback .feedback-ratings button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+#workspace .task-feedback .feedback-topics button[aria-pressed=true]{border-color:var(--ink-2);background:var(--ink);color:var(--ink-contrast)}
+.feedback-details{display:grid;gap:0;margin-top:11px}
+.feedback-details[hidden]{display:none}
+.feedback-details .feedback-status{font-size:11.5px}
+.feedback-details .feedback-status:not(:empty){margin-bottom:12px}
+#workspace .task-feedback textarea{width:100%;margin-top:12px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;
+  background:var(--surface);color:var(--ink);font-size:13px;line-height:1.45;resize:vertical}
+.feedback-share{display:flex;align-items:flex-start;gap:8px;margin-top:11px;color:var(--ink-3);font-size:11.5px;cursor:pointer}
+.feedback-share input{flex:none;margin-top:2px}
+.feedback-share strong{color:var(--ink-2)}
+#workspace .task-feedback .feedback-details .primary{justify-self:end;margin-top:11px;min-height:36px;padding:0 16px;font-size:12.5px}
+#workspace .task-feedback .feedback-problem:not(:empty){margin-top:10px;color:var(--danger)}
+@media(max-width:720px){
+  .task-feedback{width:calc(100% - 32px)}
+  #workspace .task-feedback :is(.feedback-ratings,.feedback-topics) button,#workspace .task-feedback .feedback-details .primary{min-height:44px}
+}
+
+/* An empty list keeps its text off the card's edge. */
+#workspace :is(.native-recent .native-task-list,.outreach-history .list):has(>.muted:first-child){padding:14px 20px}
+#workspace :is(.native-recent .native-task-list,.outreach-history .list)>.muted:first-child{margin:0;padding:0}

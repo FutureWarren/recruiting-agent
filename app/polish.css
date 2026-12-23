@@ -24,25 +24,25 @@
 #workspace .orbit-shell .body:has(.outreach-history){background:var(--p-bg)}
 #workspace .orbit-shell{color:var(--p-ink);-webkit-font-smoothing:antialiased}
 
-/* ---------- Buttons: one primary, one secondary, both pills ---------- */
+/* ---------- Buttons: the desktop's solid ink primary, 8px corners ---------- */
 #workspace .orbit-shell button.primary,#workspace .orbit-shell a.primary{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  min-height:40px;padding:0 20px;border:0;border-radius:999px;
-  background:var(--p-accent);color:#fff;font-size:14px;font-weight:600;letter-spacing:-.01em;
+  min-height:40px;padding:0 20px;border:0;border-radius:8px;
+  background:var(--ink);color:var(--ink-contrast);font-size:14px;font-weight:600;letter-spacing:-.01em;
   box-shadow:none;text-decoration:none;cursor:pointer;transition:background .15s,opacity .15s,transform .1s}
-#workspace .orbit-shell button.primary:hover:not(:disabled){background:var(--accent-hover,#4a4ad9)}
+#workspace .orbit-shell :is(button,a).primary:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 90%,var(--p-bg))}
 #workspace .orbit-shell button.primary:active:not(:disabled){transform:scale(.98)}
 #workspace .orbit-shell button.primary:disabled,#workspace .orbit-shell button.primary[aria-disabled="true"],
 #workspace .orbit-shell .native-task-actions button.primary:disabled{border:0;
-  background:var(--p-accent);color:#fff;opacity:.38;cursor:default}
+  background:var(--surface-2);color:var(--ink-3);opacity:.65;cursor:default}
 #workspace .orbit-shell button.secondary,#workspace .orbit-shell a.secondary{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  min-height:40px;padding:0 18px;border-radius:999px;
+  min-height:40px;padding:0 18px;border-radius:8px;
   border:1px solid var(--p-line);background:var(--p-card);color:var(--p-ink);
   font-size:14px;font-weight:500;box-shadow:none;text-decoration:none;cursor:pointer;transition:background .15s}
 #workspace .orbit-shell button.secondary:hover:not(:disabled){background:color-mix(in srgb,var(--p-ink) 4%,var(--p-card))}
 #workspace .orbit-shell button.secondary.task-stop-button{color:#d70015}
-#workspace .orbit-shell button.primary.task-end-destructive{background:#d70015}
+#workspace .orbit-shell button.primary.task-end-destructive{background:#d70015;color:#fff}
 
 /* Inline text links: accent colour, underline only on hover. Row links keep their own look. */
 #workspace .orbit-shell main :is(.task-settings-link,.task-history-link,.native-recent>header a,.document-options a,

@@ -395,6 +395,42 @@ test('A finished run closes like the desktop, by confirmed results against its t
   }
 });
 
+test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{
+  let fail=true;
+  const task={id,kind:'web_goal',name:'NYU coffee chats',goal:'Draft emails to alumni',status:'completed',people:[],
+    goalContract:{emailDelivery:{mode:'draft',targetCount:2}},agentState:{emailOutcomes:[]}};
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply})=>{
+    if(path===tasks+'/'+id)return reply({task});
+    if(path==='/api/feedback')return fail?reply({message:'Unavailable'},503):reply({id:'41'});
+  });
+  const page=await open('task/'+id);
+  const card=page.getByRole('region',{name:'Feedback'});
+  const rate=name=>card.getByRole('button',{name,exact:true});
+  await card.getByRole('heading',{name:'How did Orbit do?'}).waitFor();
+  assert.equal(await card.getByRole('textbox').count(),0);
+  await rate('Needs work').click();
+  await card.getByText(/Could not send feedback/).waitFor();
+  assert.equal(await card.getByText(/Rating received/).count(),0,'A failed rating is never shown as saved');
+  fail=false;writes.length=0;
+  await rate('Needs work').click();
+  await card.getByText(/Rating received/).waitFor();
+  await rate('Email quality').click();
+  await card.getByRole('textbox').fill('Shorter, please');
+  await rate('Save details').click();
+  await card.getByText(/goes straight to the Orbit team/).waitFor();
+  const brief={campaignName:'NYU coffee chats',targetCount:2,capability:'email_outreach',sendingMode:'draft'};
+  const base={campaignId:null,runId:id,rating:2,source:'completion',appVersion:'web',taskBrief:brief,userInstructions:'',instructionsConsent:false};
+  assert.deepEqual(writes.map(w=>w.body),[{...base,category:'',message:''},
+    {...base,category:'Email quality',message:'Shorter, please',feedbackId:'41'}]);
+  await page.reload();
+  await card.getByText(/goes straight to the Orbit team/).waitFor();
+  assert.equal(await rate('Great').count(),0,'A task is rated once');
+  task.status='running';
+  await page.reload();
+  await page.getByRole('region',{name:'Task progress'}).waitFor();
+  assert.equal(await card.count(),0,'A running task asks for nothing');
+});
+
 test('Desktop task names, reference files, templates and résumé selections survive retries and stay out of the mission',async t=>{
   const {open,writes}=await workspace(t,desktopFlags,({path,reply,body})=>{
     if(path===defaultsPath)return reply(defaults);
