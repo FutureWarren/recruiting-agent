@@ -312,6 +312,8 @@ test('Review distinguishes the minimum cost from new-address costs without silen
   const budget=page.locator('.review-screen .goal-budget');
   assert.equal(await budget.isVisible(),false);
   await outcome(page,'Draft').check();
+  assert.equal(await presetFor(page).inputValue(),'10','The same default as the desktop');
+  await presetFor(page).selectOption('25');
   await budget.filter({hasText:/25 confirmed drafts cost at least 125 credits, or 200.*81 credits available/}).waitFor();
   assert.equal(await presetFor(page).inputValue(),'25');
   await startDrafts(page).and(page.locator(':enabled')).waitFor();
@@ -324,6 +326,73 @@ test('Review distinguishes the minimum cost from new-address costs without silen
   await outcome(page,'Research').check();
   assert.equal(await budget.isVisible(),false);
   assert.ok(writes.every(w=>w.path===planPath));
+});
+
+test('Review task reads the goal on the start screen, then opens with its name and count',async t=>{
+  let release,fail=false;
+  const {open,writes}=await workspace(t,{...desktopFlags,goalAgentEnabled:false},async({path,reply,body})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path!==planPath)return;
+    await new Promise(resolve=>{release=resolve;});
+    return fail?reply({message:'Orbit could not read this task. Try again.'},502):reply(signed({...body,targetCount:3}));
+  });
+  const page=await open('outreach');
+  const goal='Find 3 NYU alumni in banking';
+  await prompt(page).fill(goal);
+  const reading=button(page,'Reading…');
+  fail=true;
+  await button(page,'Review task').click();
+  await reading.waitFor();
+  assert.equal(await page.locator('.review-screen').count(),0,'The start screen stays until the task is read');
+  assert.ok(await reading.isDisabled());
+  assert.ok(await button(page,'Save as quick pick').isDisabled());
+  assert.ok(await button(page,'Build my network').isDisabled());
+  assert.equal(await prompt(page).isEditable(),false);
+  await prompt(page).press('Control+Enter');
+  release();
+  await page.getByText('Orbit could not read this task. Try again.').waitFor();
+  assert.equal(await page.locator('.review-screen').count(),0);
+  assert.equal(await prompt(page).inputValue(),goal);
+  assert.ok(await prompt(page).isEditable());
+  assert.equal(writes.length,1,'Reading cannot be submitted twice');
+  fail=false;
+  await button(page,'Review task').click();
+  await reading.waitFor();
+  assert.equal(await page.getByText('Orbit could not read this task. Try again.').count(),0);
+  release();
+  await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
+  assert.equal(await customFor(page).inputValue(),'3');
+  await startResearch(page).and(page.locator(':enabled')).waitFor();
+  assert.deepEqual(writes.map(w=>w.path),[planPath,planPath],'Opening the review does not plan again');
+});
+
+test('A finished run closes like the desktop, by confirmed results against its target',async t=>{
+  const people=['Alex','Lee','Taylor'].map(name=>({name,company:'Delta',profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase()}));
+  const receipt=(p,i)=>({profileUrl:p.profileUrl,status:'draft_saved',messageId:'m'+i,threadId:'t'+i,draftId:'d'+i});
+  let task;
+  const {open}=await workspace(t,desktopFlags,({path,reply})=>path===tasks+'/'+id?reply({task}):undefined);
+  const email=n=>({id,kind:'web_goal',goal:'Draft emails',status:'completed',people,
+    goalContract:{emailDelivery:{mode:'draft',targetCount:2}},agentState:{emailOutcomes:people.slice(0,n).map(receipt)}});
+  const research=matched=>({id,kind:'web_people_search',goal:'Find alumni',query:'alumni',status:'completed',desktopResearch:true,
+    people:people.slice(0,matched),targetCount:2,researchProgress:{page:1,examined:9,matched,targetCount:2}});
+  for(const [next,heading,state,figures] of [
+    [email(2),'Target reached','success',['2Gmail drafts','3People found']],
+    [email(1),'Run ended — target not reached','idle',['1Gmail drafts','3People found']],
+    [email(0),'No target results yet','idle',['0Gmail drafts','3People found']],
+    [research(2),'Target reached','success',['2People found','9People reviewed']],
+    [research(1),'Run ended — target not reached','idle',['1People found','9People reviewed']]
+  ]){
+    task=next;
+    const page=await open('task/'+id);
+    await page.getByRole('heading',{level:1,name:heading,exact:true}).waitFor();
+    const progress=page.getByRole('region',{name:'Task progress'});
+    const orb=progress.locator('orbit-native-orb');
+    assert.deepEqual([await orb.getAttribute('state'),await orb.getAttribute('size')],[state,'92']);
+    assert.deepEqual(await progress.locator('.result-metric').allTextContents(),figures);
+    assert.equal(await progress.getByRole('progressbar').count(),0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.close();
+  }
 });
 
 test('Desktop task names, reference files, templates and résumé selections survive retries and stay out of the mission',async t=>{
@@ -367,7 +436,7 @@ test('Desktop task names, reference files, templates and résumé selections sur
   await page.getByText('No receipt Check task history',{exact:true}).waitFor();
   assert.deepEqual(writes.map(w=>w.path),[planPath,tasks,goals]);
   assert.deepEqual(writes[2].body,{goal,name:'New York alumni',outreach:{emailTemplate,attachResume:true},documentIds:[id],
-    resumeVersion:resume.version,requestId:writes[2].body.requestId,emailDelivery:{mode:'draft',targetCount:25}});
+    resumeVersion:resume.version,requestId:writes[2].body.requestId,emailDelivery:{mode:'draft',targetCount:10}});
   await page.reload();
   await review(page);
   await startDrafts(page).click();
@@ -408,7 +477,7 @@ test('Review re-signs committed counts and edited terms, keeps the goal count hi
   await prompt(page).fill(goal);
   await review(page);
   await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();
-  assert.deepEqual(writes[0].body,{goal,requestedAction:'people_research',targetCount:25,preferGoalCount:true});
+  assert.deepEqual(writes[0].body,{goal,requestedAction:'people_research',targetCount:10,preferGoalCount:true});
   const preset=presetFor(page),custom=customFor(page);
   assert.deepEqual(await preset.locator('option').allTextContents(),['10 people','25 people','50 people','Custom number']);
   assert.equal(await custom.inputValue(),'12');
@@ -610,7 +679,7 @@ test('Draft retry after a lost response reuses one request across tabs and never
   assert.equal(await restored.getByLabel('Maximum recipients',{exact:true}).inputValue(),'2');
   await startDrafts(restored).click();
   await restored.waitForURL(url=>url.hash==='#task/'+id);
-  await restored.getByRole('heading',{level:1,name:'No drafts saved'}).waitFor();
+  await restored.getByRole('heading',{level:1,name:'No target results yet'}).waitFor();
   assert.deepEqual(writes.map(w=>[w.method,w.path]),[['POST',goals],['POST',goals]]);
   const {requestId}=writes[0].body;
   assert.match(requestId,/^[a-f\d-]{36}$/i);
@@ -652,7 +721,7 @@ test('Action results count unique, complete receipts only for the selected deliv
   for(const mode of ['draft','send']){
     const sending=mode==='send';
     if(sending){task.goalContract.emailDelivery.mode=mode;await page.reload();}
-    await page.getByRole('heading',{level:1,name:sending?'Some emails sent':'Some drafts saved'}).waitFor();
+    await page.getByRole('heading',{level:1,name:'Run ended — target not reached'}).waitFor();
     await results.getByText(sending?'1 / 3 emails sent':'1 / 3 Gmail drafts confirmed',{exact:true}).waitFor();
     await recipient('Alex').getByText(sending?'Draft saved, not sent':'Draft saved',{exact:true}).waitFor();
     await recipient('Lee').getByText(sending?'Sent':'Sent, not counted as a draft',{exact:true}).waitFor();
@@ -662,7 +731,7 @@ test('Action results count unique, complete receipts only for the selected deliv
   }
   task.agentState.emailOutcomes=[{...sent,threadId:null},draft];
   await page.reload();
-  await page.getByRole('heading',{level:1,name:'No emails sent'}).waitFor();
+  await page.getByRole('heading',{level:1,name:'No target results yet'}).waitFor();
   await results.getByText('0 / 3 emails sent',{exact:true}).waitFor();
   assert.deepEqual(writes,[]);
 });
@@ -1194,8 +1263,8 @@ test('A legacy blank Gmail count cannot lock an upgraded research draft to the o
   await page.reload();
   await review(page);
   await startResearch(page).waitFor();
-  assert.equal(await presetFor(page).inputValue(),'25');
-  assert.deepEqual(writes.map(w=>w.body),[{goal:'Find alumni',targetCount:25,requestedAction:'people_research',preferGoalCount:true}]);
+  assert.equal(await presetFor(page).inputValue(),'10');
+  assert.deepEqual(writes.map(w=>w.body),[{goal:'Find alumni',targetCount:10,requestedAction:'people_research',preferGoalCount:true}]);
 });
 
 test('An email goal opens on Draft until the person picks a mode, and never opens on Send',async t=>{

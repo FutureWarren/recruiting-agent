@@ -97,12 +97,7 @@
 #workspace .review-screen .review-mission{font-size:17px;line-height:1.5}
 #workspace .review-screen .action-editor .review-options{background:transparent;border-top:1px solid var(--p-line);border-bottom:1px solid var(--p-line)}
 #workspace .review-screen .action-editor .review-options>summary{background:transparent;color:var(--p-ink-2)}
-#workspace .review-screen .review-result:has(.action-kind){display:none}
 #workspace .review-screen .review-mode .review-section-head{font-weight:600}
-/* Segmented control, iOS style: grey track, white thumb. */
-#workspace .review-screen .review-mode .outreach-outcomes{background:color-mix(in srgb,var(--p-ink) 6%,var(--p-card));border:0;border-radius:11px;padding:3px}
-#workspace .review-screen .review-mode .outreach-outcomes label span{border:0;border-radius:8px;min-height:36px;font-weight:500;color:var(--p-ink-2)}
-#workspace .review-screen .review-mode .outreach-outcomes input:checked+span{background:var(--p-card);color:var(--p-ink);font-weight:600;border:0;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
 #workspace .review-screen .task-limits{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--p-ink-3);border-top:1px solid var(--p-line);padding-top:14px}
 #workspace .review-screen .task-limits strong{color:var(--p-ink);font-weight:600}
 #workspace .review-screen .goal-extension{font-size:13px;color:var(--p-ink-2);background:color-mix(in srgb,var(--p-accent) 6%,var(--p-card));border-radius:12px;padding:10px 14px}
@@ -186,9 +181,6 @@
 #workspace .outreach-history>.list:has(>p.muted:only-child){padding:16px 20px}
 #workspace .outreach-history>.list>p.muted{margin:0;color:var(--p-ink-3)}
 
-/* Review: the enabled start button uses the accent like every other primary action. */
-#workspace .review-screen .review-bar .native-task-actions button.primary:not(:disabled){background:var(--p-accent);color:#fff}
-#workspace .review-screen .review-bar .native-task-actions button.primary:hover:not(:disabled){background:var(--accent-hover,#4a4ad9)}
 /* Credit warning: one quiet line instead of a yellow box. */
 #workspace .orbit-shell .goal-cost-warning{background:none;border:0;padding:0 0 0 14px;position:relative;color:var(--p-ink-2);font-size:13px;line-height:1.55}
 #workspace .orbit-shell .goal-cost-warning::before{content:"";position:absolute;left:0;top:.5em;width:7px;height:7px;border-radius:50%;background:#ff9f0a}

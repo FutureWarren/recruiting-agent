@@ -357,6 +357,6 @@ test('Desktop research requires a current goal grant on LinkedIn and shows the r
   await submit.click();
   await page.waitForURL(url=>url.hash==='#task/'+id);
   assert.equal(attempts().length,1);
-  assert.equal(attempts()[0].body.targetCount,25);
+  assert.equal(attempts()[0].body.targetCount,10);
   assert.equal(attempts()[0].body.name,'Studio leads');
 });

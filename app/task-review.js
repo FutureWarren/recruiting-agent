@@ -123,7 +123,7 @@ export function emailBudget(ctx){
 // their own scope, and the one-match Orbit preview remains a separate product.
 export function reviewCount(ctx,draft,onChange){
   const {config,signal}=ctx,desktop=config.desktopOutreachEnabled===true;
-  const initial=desktop?'25':config.outreachDraftsEnabled?'':'1';
+  const initial=desktop?'10':config.outreachDraftsEnabled?'':'1';
   const target=input(String(draft?.targetCount ?? draft?.pending?.emailDelivery?.targetCount ?? initial),
     {type:'number',min:1,step:1,required:true,autocomplete:'off','aria-label':desktop?'Custom number of people':'Maximum recipients'});
   const preset=el('select',{class:'review-count-select','aria-label':'How many people',autocomplete:'off'});

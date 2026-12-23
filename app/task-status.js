@@ -83,6 +83,21 @@ export function statusText(task) {
   return personCount(task)===0?'No profiles found':'Search finished';
 }
 
+// The desktop's result for a finished run: confirmed outcomes against the
+// reviewed target. Null for tasks without a target, or still under way.
+export function runResult(task) {
+  if(task.status!=='completed' || task.firstResearch || task.outreachPreparation)return null;
+  const email=task.kind==='web_goal'?task.goalContract?.emailDelivery:null;
+  const research=task.kind==='web_people_search' && task.desktopResearch?task.researchProgress:null;
+  const target=Number((email ?? research)?.targetCount);
+  if(!Number.isSafeInteger(target) || target<1)return null;
+  const count=email?confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode):research.matched;
+  if(!Number.isSafeInteger(count) || count<0)return null;
+  return {count,target,reached:count>=target,
+    heading:count>=target?'Target reached':count?'Run ended — target not reached':'No target results yet',
+    detail:count?'Here’s what Orbit produced.':'No target outcome was confirmed. You can retry or change your goal.'};
+}
+
 export function progressText(task) {
   if(task.kind==='web_goal' && task.goalContract?.emailDelivery){
     const {mode,targetCount}=task.goalContract.emailDelivery;

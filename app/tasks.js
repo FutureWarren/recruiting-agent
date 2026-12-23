@@ -9,7 +9,7 @@ import { outreachConnection, connectChromeForOutreach } from './browser-connecti
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
-import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
@@ -225,14 +225,17 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const keywordNotice=el('p',{class:'muted',role:'status'});
   const submitLabel=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'button'},submitLabel);
-  const reviewButton=el('button',{class:'primary',type:'submit'},'Review task',el('span',{'aria-hidden':'true'},'→'));
+  const reviewButton=el('button',{class:'primary',type:'submit'});
+  const reviewLabel=[document.createTextNode('Review task'),el('span',{'aria-hidden':'true'},'→')];
+  const readingLabel=el('span',{class:'reading-label'},el('orbit-native-orb',{size:13,state:'thinking','aria-hidden':'true'}),'Reading…');
+  reviewButton.append(...reviewLabel);
   const saveGoal=action('Save as quick pick',async()=>{
     const value=goal.value.trim();
     if(!value || tooLong() || !goal.reportValidity())return;
     await saveWorkspaceGoal(ctx,value);
     if(!signal.aborted)refreshPicks();
   },true);
-  let submitting=false, suggesting=false, revision=0, reminderOpen=false;
+  let submitting=false, suggesting=false, reading=false, revision=0, reminderOpen=false;
   // A handoff or reused goal must never silently inherit another task’s files.
   let selected=sameGoal?.documentIds || [];
   const files=taskDocuments({signal,initialIds:selected,onChange(){
@@ -247,9 +250,9 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     renderForm();
   }});
   function renderForm(){
-    const reviewing=reviewedGoal!==null;
+    const reviewing=reviewedGoal!==null && !reading;
     const usingGoal=isDelivery();
-    const locked=submitting || reminderOpen || files.busy;
+    const locked=submitting || reading || reminderOpen || files.busy;
     count.render(outcome,locked || editing);
     const waitingForPreferences=reviewing && preferences.render(outcome,locked || editing);
     const awaitingPlan=needsSignedPlan() && !currentPlan();
@@ -276,7 +279,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     form.setAttribute('aria-busy',String(submitting || suggesting));
     submitLabel.textContent=submitting?'Starting task…':suggesting?'Updating plan…':current?.label || (willPrepare()?'Start with drafts':'Start research');
     queryHint.textContent=suggesting?'Checking…':needsPlan?'Review needed':customQuery?'Custom':plan?'Suggested':keywords.value.trim()?'Custom':'Automatic';
-    files.setDisabled(submitting || reminderOpen || editing);
+    files.setDisabled(submitting || reading || reminderOpen || editing);
+    if(reviewButton.contains(readingLabel)!==reading)reviewButton.replaceChildren(...(reading?[readingLabel]:reviewLabel));
     for(const control of [useJob,...choices.querySelectorAll('button'),...picks.querySelectorAll('button')]){
       if(control)control.disabled=locked;
     }
@@ -508,12 +512,25 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     renderForm();
     if(returning){intro.scrollIntoView({block:'start'});goal.focus({preventScroll:true});}
   }
-  function showReview(){
-    resetReview();
+  function openGoal(){
     reviewedGoal=goal.value.trim();
     if(searchTooLong() && delivery)outcome='gmail';
     // Until the person picks a mode for this goal, an email goal opens on Draft.
     else if(outcome==='people' && pickedGoal!==reviewedGoal && goalAsksForEmail(reviewedGoal))outcome=emailDefault();
+  }
+  // Like the desktop, read the task on this screen first, so the review opens
+  // with its name and count in place. Returns false when there is no plan.
+  async function readTask(){
+    openGoal();
+    if(!needsSignedPlan() || currentPlan() || !count.ready)return true;
+    reading=true;
+    try{await suggestSearch(true);}
+    finally{reading=false;}
+    return currentPlan();
+  }
+  function showReview(){
+    resetReview();
+    openGoal();
     mission.textContent=reviewedGoal;
     edit.hidden=false;mission.hidden=false;editingArea.hidden=true;
     page.classList.add('review-screen');
@@ -545,9 +562,18 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   }
   // Submission and shortcuts only enter review. Starting requires a separate
   // click on the review screen, never implicit Enter in an input field.
-  form.addEventListener('submit',event=>{
+  form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(reviewedGoal!==null || reviewButton.disabled || signal.aborted || !goal.value.trim())return;
+    problem.replaceChildren();
+    const ready=await readTask();
+    if(signal.aborted)return;
+    // A browser task needs no search plan, so its review stays reachable.
+    if(!ready && !browserChoice){
+      reviewedGoal=null;needsPlan=false;queryDetails.open=false;
+      rememberEditor();renderForm();goal.focus({preventScroll:true});
+      return;
+    }
     showReview();
     const reviewed=reviewedGoal;
     reminderOpen=true;renderForm();
@@ -1187,6 +1213,13 @@ function runCounts(task,matches){
   return progressCounts(value,target,label,facts);
 }
 
+// Finished runs trade the progress bar for the desktop's row of results. The
+// first figure always shows; the others only when there is something to show.
+function resultMetrics(figures){
+  return el('div',{class:'result-metrics'},...figures.filter(([n],i)=>i===0 || n>0).map(([n,label])=>
+    el('div',{class:'result-metric'},el('strong',{},String(n)),el('span',{},label))));
+}
+
 function progressCounts(value,target,label,facts){
   return el('div',{class:'run-counts'},
     el('div',{class:'run-figure'},String(value),target?el('small',{},' / '+target):null),
@@ -1206,7 +1239,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const problem=el('div',{class:'task-control-error',role:'alert'});
   const main=el('div',{class:'native-run-main'});
   const results=searchResults(ctx,path);
-  const orb=el('orbit-native-orb',{size:116,state:'waiting','aria-hidden':'true'});
+  const orb=el('orbit-native-orb',{size:112,state:'waiting','aria-hidden':'true'});
   // A task reopened after leaving Orbit starts with its context visible.
   const goal=el('details',{class:'run-goal',open:Boolean(verifiedTask)});
   const title=el('span',{class:'task-context'});
@@ -1324,8 +1357,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
     results.live.hidden=!running;
     const state=running?'working':current.status==='failed'?'error':
       fresh && (current.status==='queued' || preparingOutreach(current))?'thinking':
-      // A finished email task rests on the same mark the desktop app shows.
-      current.status==='completed' && current.goalContract?.emailDelivery?'idle':
+      // The desktop closes its ring in green once the target is reached.
+      runResult(current)?(runResult(current).reached?'success':'idle'):
       current.confirmedDraftCount>0?'success':'waiting';
     if(orb.getAttribute('state')!==state)orb.setAttribute('state',state);
   }
@@ -1509,14 +1542,15 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(task.stage==='needs_input' && ctx.config.extensionId)view.querySelector('.job-card')?.prepend(browserStatus);
     }else{
       if(!container.contains(main))container.append(chrome.toolbar,sync,main,results.panel,chrome.consolePanel,chrome.footer);
-      // Email outreach uses the desktop dashboard layout: progress on the
-      // left and a compact people list on the right, during and after a run.
+      // Email outreach and desktop research use the desktop dashboard layout:
+      // progress on the left, people on the right, during and after a run.
       const emailGoal=task.kind==='web_goal' && Boolean(task.goalContract?.emailDelivery);
-      container.classList.toggle('email-goal',emailGoal);
+      container.classList.toggle('email-goal',emailGoal || Boolean(task.desktopResearch && !task.firstResearch));
       const firstResult=Boolean(task.firstResearch && task.status==='completed');
       const emptyFirstSearch=firstResult && !task.people?.length;
       container.classList.toggle('empty-first-search',emptyFirstSearch);
-      const archived=!emailGoal && !firstResult && ['completed','failed','stopped'].includes(task.status) && !preparingOutreach(task) && !hasReview(task);
+      const result=runResult(task);
+      const archived=!emailGoal && !firstResult && !result && ['completed','failed','stopped'].includes(task.status) && !preparingOutreach(task) && !hasReview(task);
       if(archived && !container.classList.contains('saved-work'))goal.open=true;
       // Like the desktop, the goal stays folded, unless a finished email task
       // attached a résumé: which file went out should be visible at a glance.
@@ -1525,9 +1559,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
       }
       container.classList.toggle('saved-work',archived);
       const matches=(task.people || []).filter(p=>verifiedProfile(p,task.firstResearch)).length;
-      const heading=firstResult?(matches?'You found your first connection.':'No matching alumni verified yet.'):statusText(task);
+      const heading=firstResult?(matches?'You found your first connection.':'No matching alumni verified yet.'):result?.heading || statusText(task);
       const detail=hasReview(task)?'Orbit is waiting for your decision.':statusDetail(task) || (task.status==='running'?'Orbit is working on your task…':
-        emailGoal && task.status==='completed'?'Here’s what Orbit produced.':'');
+        result?.detail || '');
+      orb.setAttribute('size',hasReview(task)?64:result?92:112);
       const focused=document.activeElement===goal.firstChild;
       goal.replaceChildren(el('summary',{},'Goal'),el('p',{class:'native-run-goal'},task.goal));
       if(task.outreach){
@@ -1549,14 +1584,16 @@ export async function taskView(ctx, id, verifiedTask=null) {
           const count=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
           const found=personCount(task);
           const facts=found===null?[]:[found+(found===1?' person found':' people found')];
-          info.append(progressCounts(count,email.targetCount,email.mode==='send'?'Emails sent':'Gmail drafts confirmed',facts));
+          info.append(result?resultMetrics([[count,email.mode==='send'?'Emails sent':'Gmail drafts'],[found,'People found']]):
+            progressCounts(count,email.targetCount,email.mode==='send'?'Emails sent':'Gmail drafts confirmed',facts));
           if(task.status.startsWith('paused_')){
             budget.render(email.mode,email.targetCount-count);
             info.append(budget.element);
           }
         }else if(task.agentState?.summary)info.append(muted(task.agentState.summary));
         if(hasReview(task))info.append(actionReview(task,(body,row)=>change('decide',row,body)));
-      }else if(!emptyFirstSearch)info.append(runCounts(task,matches));
+      }else if(result)info.append(resultMetrics([[result.count,'People found'],[task.researchProgress.examined,'People reviewed']]));
+      else if(!emptyFirstSearch)info.append(runCounts(task,matches));
       const controls=el('div',{class:'actions'});
       if(task.kind==='web_people_search' && task.status==='paused_attention' && task.errorCode?.startsWith('RESEARCH_')){
         const revise=link('Edit search criteria',task.firstResearch?'#setup/outreach':'#outreach','secondary');
