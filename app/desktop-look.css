@@ -142,3 +142,4 @@
 /* An empty list keeps its text off the card's edge. */
 #workspace :is(.native-recent .native-task-list,.outreach-history .list):has(>.muted:first-child){padding:14px 20px}
 #workspace :is(.native-recent .native-task-list,.outreach-history .list)>.muted:first-child{margin:0;padding:0}
+#workspace .native-recent .native-task-list .task-row:not(.recent-work-row){padding-inline:20px}

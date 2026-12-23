@@ -516,8 +516,10 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   function openGoal(){
     reviewedGoal=goal.value.trim();
     if(searchTooLong() && delivery)outcome='gmail';
-    // Until the person picks a mode for this goal, an email goal opens on Draft.
-    else if(outcome==='people' && pickedGoal!==reviewedGoal && goalAsksForEmail(reviewedGoal))outcome=emailDefault();
+    // Until the person picks a mode for this goal, its own words decide: an
+    // email goal opens on Draft, any other on Research, whatever ran before.
+    else if(['people','gmail'].includes(outcome) && pickedGoal!==reviewedGoal && !fromBookmark)
+      outcome=goalAsksForEmail(reviewedGoal)?emailDefault():'people';
   }
   // Like the desktop, read the task on this screen first, so the review opens
   // with its name and count in place. Returns false when there is no plan.

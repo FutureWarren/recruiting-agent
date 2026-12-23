@@ -1343,3 +1343,25 @@ test('An email goal opens on Draft until the person picks a mode, and never open
   await page.locator('input[type=radio][name=outcome][value=people]').check({force:true});
   assert.equal(await page.locator('input[type=radio][name=outcome]:checked').getAttribute('value'),'people');
 });
+
+test('A new goal that asks for no email opens on Research, whatever mode the last goal used',async t=>{
+  const {open}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  const mode=()=>page.locator('input[type=radio][name=outcome]:checked').getAttribute('value');
+  await prompt(page).fill('Draft an email to partners in New York');
+  await review(page);
+  assert.equal(await mode(),'gmail');
+  await button(page,'Adjust task').click();
+  await prompt(page).fill('Find 5 NYU alumni in banking');
+  await review(page);
+  await startResearch(page).waitFor();
+  assert.equal(await mode(),'people');
+  await page.locator('input[type=radio][name=outcome][value=gmail]').check({force:true});
+  await button(page,'Adjust task').click();
+  await review(page);
+  await startDrafts(page).waitFor();
+  assert.equal(await mode(),'gmail','A mode picked for this goal stays');
+});
