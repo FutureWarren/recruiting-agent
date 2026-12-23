@@ -35,3 +35,37 @@ test('saved draft is local, and another tab cannot overwrite it silently',async 
 test('mobile layout exposes the transfer action without horizontal overflow',async t=>{
   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true});t.after(()=>ctx.close());const page=await ctx.newPage();await page.goto(origin+'/apply/profile/');assert.ok(await page.locator('#use-in-orbit').isVisible());assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
 })
+
+test('Auto Apply opens from the production site and preserves the job when Chrome is unavailable', async t => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  t.after(() => ctx.close())
+  const page = await ctx.newPage()
+  await page.goto(origin + '/')
+  assert.ok(await page.locator('a[href="/apply/"]').count())
+  const job = 'https://jobs.lever.co/sample/00000000-0000-4000-8000-000000000001'
+  await page.goto(origin + '/apply/?job=' + encodeURIComponent(job))
+  assert.equal(await page.locator('#brief').inputValue(), job)
+  await page.locator('#orbit-start').click()
+  assert.match(await page.locator('#apply-status').innerText(), /desktop Chrome/)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+})
+
+test('Store outreach carries the approved employer and role into the actual handoff request', async t => {
+  const ctx = await browser.newContext()
+  t.after(() => ctx.close())
+  const page = await ctx.newPage()
+  const bodies = []
+  await ctx.route('https://backend-production-2b40.up.railway.app/**', route => {
+    if (route.request().method() === 'POST') bodies.push([new URL(route.request().url()).pathname,route.request().postDataJSON()])
+    return route.fulfill({json:{continueUrl:origin+'/continue/',emailStatus:'accepted'}})
+  })
+  await page.goto(origin + '/start/?source=auto_apply#company=Example+Capital&role=Summer+Analyst')
+  assert.match(await page.locator('#networking-prep-goal').innerText(), /Example Capital.*Summer Analyst/)
+  assert.ok(!bodies.some(([path,body])=>path.endsWith('/start') || JSON.stringify(body).includes('Example Capital')))
+  await page.locator('#email').fill('fixture@example.com')
+  await page.locator('#submit').click()
+  await page.locator('#success:visible').waitFor()
+  const handoff=bodies.find(([path])=>path==='/api/handoff/start')
+  assert.match(handoff[1].goal,/Example Capital.*Summer Analyst/)
+  assert.match(handoff[1].detail,/draft for my review/)
+})
