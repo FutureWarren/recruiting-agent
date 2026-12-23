@@ -273,7 +273,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     gmailHint.textContent=connected
       ?(data.compose_authorized?'Your approved drafts will appear in Gmail.':'To create drafts in this mailbox, select “Create drafts I approve” and connect Gmail again.')
       :needsAttention?'Choose Connect Gmail and confirm the intended mailbox with Google.':ctx.config.goalEmailEnabled
-        ?'Choose the mailbox and permissions below. Outreach can save drafts for the recipients Orbit selects.'
+        ?'Orbit for Chrome writes Outreach drafts on Gmail’s page, so they need no connection. Connect a mailbox for reply tracking and reviewed sending.'
         :'Choose the mailbox and permissions below. Each outreach draft requires your approval.';
     if(connected && data.read_authorized)gmailActions.append(action('Check for replies',async()=>{
       await api('/api/tracker/gmail/sync',{method:'POST',body:{}});

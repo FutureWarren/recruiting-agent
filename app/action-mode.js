@@ -1,4 +1,5 @@
 import { draftConnection, emailIssue } from './task-status.js';
+import { draftWriting } from './draft-writing.js';
 import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
 import { api } from './api.js';
@@ -158,6 +159,10 @@ const activeStates=['queued','running','paused_browser','paused_user','paused_at
 
 const initials=name=>String(name||'?').trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase();
 const gmailUrl=(thread,mailbox)=>'https://mail.google.com/mail/'+(mailbox?'?authuser='+encodeURIComponent(mailbox):'')+'#all/'+encodeURIComponent(thread);
+// A draft written on Gmail's page has no address of its own; its recipient finds it.
+const writtenOnPage=receipt=>String(receipt.messageId).startsWith('msg-a:');
+const pageDraftUrl=draft=>'https://mail.google.com/mail/'+(draft?.approvedMailbox?'?authuser='+encodeURIComponent(draft.approvedMailbox):'')+
+  (draft?.recipient?'#search/'+encodeURIComponent('in:drafts to:'+draft.recipient):'#drafts');
 
 function peopleHeader(task){
   const state=['running','queued'].includes(task.status)?'Live':task.status?.startsWith('paused_')?'Paused':
@@ -180,6 +185,8 @@ export function actionResults(task,path,signal){
     const active=activeStates.includes(task.status);
     panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+(Number(email.targetCount)>0?' / '+email.targetCount:'')+
       (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
+    const writing=draftWriting(task,path,signal);
+    if(writing)panel.append(writing);
     // A finished task short of its count says why and what to do next.
     if(!active && confirmed<email.targetCount){
       const counts={};
@@ -196,7 +203,7 @@ export function actionResults(task,path,signal){
         ' You can start a new task with a broader goal to reach more people.'));
     }
     const people=Array.isArray(task.people)?task.people:[];
-    const filter=peopleFilter({signal,key:path}),items=[],gmailLinks=[];
+    const filter=peopleFilter({signal,key:path}),items=[],gmailLinks=[],pageLinks=[];
     filter.mount(panel);
     const nextRows=new Map();
     for(const person of people){
@@ -229,9 +236,10 @@ export function actionResults(task,path,signal){
       // Gmail confirmed this message, so it can be opened directly.
       const receipt=matches.find(r=>confirmedGoalEmailCount([r],email.mode)>0);
       if(receipt){
-        const open=link('Open in Gmail ↗',gmailUrl(receipt.threadId));
+        const onPage=writtenOnPage(receipt);
+        const open=link('Open in Gmail ↗',onPage?pageDraftUrl():gmailUrl(receipt.threadId));
         open.className='person-gmail';open.target='_blank';open.rel='noopener noreferrer';
-        gmailLinks.push([open,receipt.threadId]);
+        if(onPage)pageLinks.push([open,person.profileUrl]);else gmailLinks.push([open,receipt.threadId]);
         item.append(open);
       }
       // Only offer the email when one may have been written for this person.
@@ -267,6 +275,9 @@ export function actionResults(task,path,signal){
     // Point the Gmail links at the connected mailbox when several are signed in.
     if(gmailLinks.length)void api('/api/tracker/gmail-agent/capability',{signal}).then(capability=>{
       if(capability?.email)for(const [open,thread] of gmailLinks)open.href=gmailUrl(thread,capability.email);
+    }).catch(()=>{});
+    if(pageLinks.length)void api(path+'/outreach',{signal}).then(({drafts})=>{
+      for(const [open,profile] of pageLinks)open.href=pageDraftUrl(drafts.find(row=>row.profileUrl===profile));
     }).catch(()=>{});
     if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':
       active?'People will appear here as Orbit finds them.':'No people were saved for this task.'));

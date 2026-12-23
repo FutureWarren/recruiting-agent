@@ -395,6 +395,31 @@ test('A finished run closes like the desktop, by confirmed results against its t
   }
 });
 
+test('The email Orbit is writing appears live, then stays findable in Gmail drafts',async t=>{
+  const person={name:'Alex Lee',company:'Delta',title:'Analyst',profileUrl:'https://www.linkedin.com/in/alex'};
+  let stage='lookup',tick=0,drafts=[];
+  const task=()=>({id,kind:'web_goal',goal:'Draft emails',status:stage==='done'?'completed':'running',people:[person],updatedAt:new Date(1767225600000+ ++tick*1000).toISOString(),
+    ...(stage==='done'?{}:{emailWriting:{profileUrl:person.profileUrl,stage,at:new Date(1767225600000).toISOString()}}),
+    goalContract:{emailDelivery:{mode:'draft',targetCount:1}},agentState:{emailOutcomes:stage==='done'?[{profileUrl:person.profileUrl,status:'draft_saved',messageId:'msg-a:r-12345',threadId:'thread-a:r-1',draftId:'r-12345'}]:[]}});
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply})=>path===tasks+'/'+id?reply({task:task()}):path===tasks+'/'+id+'/outreach'?reply({drafts}):undefined);
+  const page=await open('task/'+id),card=page.getByRole('region',{name:'Email in progress'});
+  await card.getByRole('heading',{name:'Alex Lee'}).waitFor();
+  await card.getByText('Finding the email address').waitFor();
+  stage='writing';await card.getByText('Writing the email',{exact:true}).waitFor();
+  assert.equal(await card.getByText('Hello from NYU').count(),0);
+  drafts=[{requestId:'r',profileUrl:person.profileUrl,recipient:'alex@delta.example',subject:'Hello from NYU',body:'Hi Alex,\n\nI read about your work.',approvedMailbox:'sam@example.com'}];
+  stage='gmail';await card.getByText('Writing it in Gmail, in Orbit’s own window').waitFor();
+  for(const words of ['alex@delta.example','Hello from NYU','I read about your work.'])await card.getByText(words).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.CARD_SHOT){await page.waitForTimeout(900);await page.screenshot({path:process.env.CARD_SHOT});}
+  stage='saved';await card.getByText('Draft saved in Gmail. Nothing sent.').waitFor();
+  stage='done';await card.waitFor({state:'detached'});
+  const gmail=page.getByRole('link',{name:/Open in Gmail/});
+  await page.waitForFunction(()=>[...document.querySelectorAll('.person-gmail')].some(a=>a.href.includes('#search')));
+  assert.equal(await gmail.getAttribute('href'),'https://mail.google.com/mail/?authuser=sam%40example.com#search/in%3Adrafts%20to%3Aalex%40delta.example');
+  assert.deepEqual(writes,[]);
+});
+
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{
   let fail=true;
   const task={id,kind:'web_goal',name:'NYU coffee chats',goal:'Draft emails to alumni',status:'completed',people:[],

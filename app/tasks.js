@@ -432,19 +432,21 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   if(needsPlan)queryDetails.open=true;
 
   const problem=el('div',{class:'task-inline-error',role:'alert'});
-  // Say up front what Start would reject: the server needs a sender name and a
-  // connected Gmail with compose permission before a Save-in-Gmail task.
+  // Say up front what Start would reject: a Save-in-Gmail task needs a sender
+  // name, and Orbit for Chrome that writes drafts on Gmail's page. Workspaces
+  // that connected Gmail before can go on using that connection.
   const readiness=el('div',{class:'task-inline-error',role:'status',hidden:true});
   let readinessCheck=0;
   async function checkReadiness(){
     const run=++readinessCheck;
     if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();return;}
     let mailbox=null;
-    try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
+    const route=await api('/api/workspace/draft-route',{signal}).catch(()=>null);
+    if(!route?.page)try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
     if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
     const missing=[];
     if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
-    if(mailbox?.status!=='connected' || !mailbox.compose_authorized)missing.push(['connect Gmail with draft permission',link('Open Gmail settings','#settings/gmail')]);
+    if(!route?.page && (mailbox?.status!=='connected' || !mailbox.compose_authorized))missing.push(['connect the latest Orbit for Chrome',link('Open Chrome settings','#settings')]);
     readiness.hidden=!missing.length;
     readiness.replaceChildren(...(missing.length?['Before Save in Gmail can start, '+missing.map(m=>m[0]).join(' and ')+'. ',...missing.flatMap(m=>[m[1],' ']),
       'Or choose “Review one match in Orbit”.']:[]));
@@ -1342,7 +1344,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
     task.name,task.targetCount,task.researchProgress,task.outreach,task.draftConnection,
     task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
-    task.confirmedDraftCount,personCount(task),task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState]);
+    task.confirmedDraftCount,personCount(task),task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState,task.emailWriting]);
   const checked=el('time',{});
   const freshnessMs=15000;
   let lastCheck=0,freshnessTimer,revision=0,manualRefreshPending=false;

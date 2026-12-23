@@ -41,7 +41,18 @@ export function draftConnection(task) {
 const emailIssues={
   DRAFT_WRITING_UNCONFIRMED:'Orbit couldn’t confirm the email text.',
   EMAIL_LOOKUP_UNCONFIRMED:'Orbit couldn’t confirm the recipient’s email address.',
-  DRAFT_RECORD_UNCONFIRMED:'Orbit couldn’t confirm that the draft was saved in Orbit.'
+  DRAFT_RECORD_UNCONFIRMED:'Orbit couldn’t confirm that the draft was saved in Orbit.',
+  GMAIL_SIGN_IN_REQUIRED:'Sign in to Gmail in Orbit’s Chrome window, then resume.',
+  GMAIL_ACCOUNT_MISMATCH:'This task saves drafts in another Gmail account. Sign in to it in Orbit’s Chrome window, then resume.',
+  GMAIL_PAGE_UNREADABLE:'Gmail didn’t open properly, so nothing was written. Resume to try again.',
+  GMAIL_STOPPED:'Orbit was stopped while writing this email. Resume to check it.',
+  GMAIL_ATTACHMENT_FAILED:'Orbit couldn’t attach your résumé, so the draft wasn’t finished. Check the file, then resume.',
+  GMAIL_RECIPIENT_REJECTED:'Gmail didn’t accept this address.',
+  GMAIL_DRAFT_NEEDS_CHECK:'Look for this email in your Gmail drafts. Orbit couldn’t confirm it was saved.',
+  GMAIL_PAGE_UNSUPPORTED:'Update Orbit for Chrome, then resume to save drafts in Gmail.',
+  GMAIL_PAGE_TIMEOUT:'Gmail took too long to open, so nothing was written. Resume to try again.',
+  GMAIL_TAB_CLOSED:'The Gmail tab was closed before anything was written. Resume to try again.',
+  GMAIL_BUSY:'Orbit was still finishing another email. Resume to try again.'
 };
 export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
 
