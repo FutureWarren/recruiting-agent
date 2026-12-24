@@ -467,6 +467,24 @@ test('An expired sign-in says so and returns to the same page after signing in',
   assert.equal(await page.locator('#notice').textContent(),'');
 });
 
+test('Desktop data appears in Settings only where the server offers the import, and names a wrong file',async t=>{
+  let enabled=false;
+  const {open}=await workspace(t,{...flags},({path,reply})=>{
+    if(path==='/api/workspace/migration')return reply({enabled,imports:[]});
+  });
+  const page=await open('settings');
+  const section=page.locator('summary',{hasText:'Desktop data'});
+  const answered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/workspace/migration');
+  await page.reload();await answered;
+  await page.getByRole('heading',{name:'Account & app'}).waitFor();
+  assert.equal(await section.isVisible(),false);
+  enabled=true;
+  await page.reload();
+  await section.click();
+  await page.getByLabel('Preview your desktop export').setInputFiles({name:'notes.json',mimeType:'application/json',buffer:Buffer.from('hello')});
+  await page.getByText('This file isn’t an Orbit export.',{exact:false}).waitFor();
+});
+
 test('A tracked conversation that needs its mailbox says so next to the button and links to Gmail settings',async t=>{
   let connected=false;
   const contact={id,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',email_tracking:true,progress:{stage:'Replied',sent:true},task_origins:[]};
