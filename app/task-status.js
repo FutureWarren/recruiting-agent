@@ -59,6 +59,9 @@ const emailIssues={
 export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
 export const outOfCredits=task=>task.status==='paused_attention' && Array.isArray(task.agentState?.emailOutcomes) &&
   task.agentState.emailOutcomes.at(-1)?.reason==='CREDITS_REQUIRED';
+// Permission to send belongs to one Gmail connection and never moves to a new one.
+export const sendingLostGmail=task=>task.status==='paused_attention' && task.goalContract?.emailDelivery?.mode==='send' &&
+  Array.isArray(task.agentState?.emailOutcomes) && task.agentState.emailOutcomes.at(-1)?.reason==='GMAIL_RECONNECT_REQUIRED';
 
 export function statusText(task) {
   const state=task.status;
@@ -72,6 +75,7 @@ export function statusText(task) {
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode==='RESEARCH_PARTIAL')return 'Partial results';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
   if(outOfCredits(task))return 'Out of credits';
+  if(sendingLostGmail(task))return 'Reconnect Gmail';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
   if(task.kind==='web_application') {
@@ -180,6 +184,7 @@ export function statusDetail(task){
   if(connection)return 'Check Gmail for an existing draft. Orbit can’t safely resume or switch accounts until the previous request is resolved.';
   // The current browser blocker takes precedence over a previous recipient's issue.
   if(Object.hasOwn(linkedInRecovery,task.errorCode))return linkedInRecovery[task.errorCode];
+  if(sendingLostGmail(task))return 'Gmail is no longer connected, so sending stopped. Reconnect Gmail, then start a new task for the rest.';
   if(task.goalContract?.emailDelivery){
     const outcomes=task.agentState?.emailOutcomes;
     const issue=emailIssue(task.errorCode) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason));

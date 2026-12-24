@@ -661,6 +661,27 @@ test('An outreach task that ran out of credits offers credits first and keeps ea
   assert.equal(await row.locator('.person-status').textContent(),'Out of credits');
 });
 
+test('A sending task that lost its Gmail connection offers to reconnect and says what comes next',async t=>{
+  const person={name:'Person 1',title:'Analyst',company:'Fixture Bank',profileUrl:'https://www.linkedin.com/in/person-1',goalEmailCandidate:true};
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Send coffee chat emails',status:'paused_attention',stage:'profile_read',errorCode:'GOAL_UNCONFIRMED',
+    people:[person],goalContract:{desktopOutreach:true,emailDelivery:{mode:'send',targetCount:10}},
+    agentState:{plan:[],history:[],emailOutcomes:[{name:'Person 1',company:'Fixture Bank',profileUrl:person.profileUrl,status:'uncertain',reason:'GMAIL_RECONNECT_REQUIRED'}]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  const progress=page.getByRole('region',{name:'Task progress'});
+  await progress.getByRole('heading',{name:'Reconnect Gmail'}).waitFor();
+  const reconnect=progress.getByRole('link',{name:'Reconnect Gmail'});
+  assert.equal(await reconnect.getAttribute('href'),'#settings/gmail');
+  assert.match(await reconnect.getAttribute('class'),/primary/);
+  assert.doesNotMatch(await progress.getByRole('button',{name:'Resume'}).getAttribute('class') || '',/primary/);
+  assert.equal(await progress.getByRole('link',{name:'Review your browser connection'}).count(),0);
+  await progress.getByText('Reconnect Gmail, then start a new task for the rest.').waitFor();
+  await page.locator('.person-row').getByText('Gmail is no longer connected, so this email isn’t finished.').waitFor();
+});
+
 test('Action results keep the search caret and selected receipt filter when the task refreshes',async t=>{
   const people=['Alex','Lee','Taylor'].map(name=>({name,company:'Delta',profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase()}));
   const receipts=[{profileUrl:people[0].profileUrl,status:'draft_saved',emailStatus:'guessed',messageId:'msg',threadId:'thread',draftId:'draft'},

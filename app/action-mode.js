@@ -145,7 +145,8 @@ const reasonText={
   recipient_excluded:'Skipped: this person is on your exclusion list.',duplicate_recipient:'Skipped: you already have an email or draft for this person.',
   invalid_recipient_evidence:'Skipped: Orbit could not confirm who this person is.',
   email_target_reached:'Skipped: the task already reached its email count.',
-  email_receipt_missing:'Gmail did not confirm this email yet.',
+  email_receipt_missing:'Gmail did not confirm this email yet.',send_receipt_pending:'Gmail did not confirm this email yet.',
+  gmail_reconnect_required:'Gmail is no longer connected, so this email isn’t finished.',
   email_operation_in_progress:'Still working on this email.',recipient_operation_in_progress:'Still working on this email.',
   missing_consent:'Missing consent.'
 };

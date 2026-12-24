@@ -9,7 +9,7 @@ import { outreachConnection, connectChromeForOutreach, extensionMessage } from '
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
-import { draftConnection, submitted, statusText, statusDetail, outOfCredits, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, outOfCredits, sendingLostGmail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
@@ -1691,8 +1691,9 @@ export async function taskView(ctx, id, verifiedTask=null) {
           location.hash='outreach';
         },true));
       }
-      const connection=draftConnection(task),unpaid=outOfCredits(task);
+      const connection=draftConnection(task),unpaid=outOfCredits(task),lostGmail=sendingLostGmail(task);
       if(unpaid)controls.append(link('Review credits','#billing','primary'));
+      if(lostGmail)controls.append(link('Reconnect Gmail','#settings/gmail','primary'));
       if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
       for(const [verb,label,states] of [
         // While waiting for Chrome, Resume and Stop are the useful choices;
@@ -1701,12 +1702,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
         const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
-        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser' || unpaid);
+        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser' || unpaid || lostGmail);
         if(verb==='resume')button.dataset.resume='';
         controls.append(button);
       }
       controls.append(chrome.stopButton);
-      const showChrome=!unpaid && (!connection || connection.status==='confirm' && task.status==='paused_browser');
+      const showChrome=!unpaid && !lostGmail && (!connection || connection.status==='confirm' && task.status==='paused_browser');
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
       if(showChrome && task.status==='paused_browser' && needsOutreachGrant(task)){
         const connectButton=oneClickChrome(controls);
