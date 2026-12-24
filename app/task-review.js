@@ -110,7 +110,7 @@ export function emailBudget(ctx){
     if(known && remaining<withLookups){
       const cached=Math.max(0,Math.floor(remaining/5)),fresh=Math.max(0,Math.floor(remaining/8));
       const balance=remaining.toLocaleString()+' credits available. ';
-      element.append(' '+balance+(remaining<minimum?
+      element.append(' '+balance+(!fresh?'That isn’t enough to write to one new person.':remaining<minimum?
         'That covers at most '+cached+' with saved addresses or '+fresh+' with new addresses.':
         'You may need more for new addresses.'));
     }

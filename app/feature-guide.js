@@ -6,7 +6,7 @@ export const featureGuides=Object.freeze({
     {target:'.native-task-actions',title:'Ready when you are',body:'Review your task before starting.'}]},
   contacts:{label:'Contacts',steps:[
     {target:'.network-contact, .network-empty, .contact-heading',title:'Meet your network',body:'Open a person to see their activity.'},
-    {target:'.network-search input, .contact-heading, .network-page .page-title',title:'Find anyone',body:'Search by name, company or email.'},
+    {target:'.network-search-input, .contact-heading, .network-page .page-title',title:'Find anyone',body:'Search by name, company or email.'},
     {target:'.network-next, .network-page .page-title',title:'Keep in touch',body:'Review notes and suggested next steps.'}]},
   history:{label:'Task history',steps:[
     {target:'.outreach-history .task-row, .outreach-history .page-title',title:'Pick up where you left off',body:'Open a task to see its saved work.'},
@@ -20,13 +20,13 @@ export const featureGuides=Object.freeze({
     {target:'.profile-page input[type="file"], .profile-page form',title:'Add your background',body:'Add a résumé for more personal results.'}]},
   settings:{label:'Settings',steps:[
     {target:'.connection-page .service-sheet',title:'Connect your tools',body:'Manage Chrome and Gmail permissions.'},
-    {target:'.connection-page .settings-card',title:'Your account, your way',body:'Manage account and appearance.'}]},
+    {target:'.connection-page .settings-card:not(.service-sheet)',title:'Your account, your way',body:'Manage account and appearance.'}]},
   connections:{label:'Chrome connection',steps:[
     {target:'.connection-page .service-sheet',title:'Connect Orbit',body:'Install or open Orbit for Chrome.'},
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
   apply:{label:'Auto Apply',steps:[
     {target:'.chrome-start-card',title:'Get ready to apply',body:'Set up your application profile in Chrome.'},
-    {target:'[data-apply-tutorial], .chrome-start-card',title:'Try it first',body:'Practice autofill before a real application.'}]}
+    {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'Practice autofill before a real application.'}]}
 });
 
 export function featureGuidePage(name,product,section){
@@ -48,15 +48,24 @@ export function rememberFeatureGuide(storage,owner,page){
   try{storage.setItem(featureGuideKey(owner,page),'1');}catch{/* local help only */}
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-function visibleTarget(selector){
-  for(const node of document.querySelectorAll(selector)){
+// A step lists its targets in order of preference; the first one shown on this page is used.
+function findTarget(selector){
+  for(const part of selector.split(', '))for(const node of document.querySelectorAll(part)){
     const r=node.getBoundingClientRect(),style=getComputedStyle(node);
-    if(r.width>0&&r.height>0&&r.bottom>8&&r.top<innerHeight-8&&r.right>8&&r.left<innerWidth-8&&style.visibility!=='hidden'&&style.display!=='none'){
-      const x=Math.max(4,r.left-5),y=Math.max(4,r.top-5);
-      return {x,y,w:Math.min(innerWidth-4,r.right+5)-x,h:Math.min(innerHeight-4,r.bottom+5)-y};
-    }
+    if(r.width>0&&r.height>0&&style.visibility!=='hidden'&&style.display!=='none')return node;
   }
   return null;
+}
+function visibleTarget(selector){
+  const r=findTarget(selector)?.getBoundingClientRect();
+  if(!r||r.bottom<=8||r.top>=innerHeight-8||r.right<=8||r.left>=innerWidth-8)return null;
+  const x=Math.max(4,r.left-5),y=Math.max(4,r.top-5);
+  return {x,y,w:Math.min(innerWidth-4,r.right+5)-x,h:Math.min(innerHeight-4,r.bottom+5)-y};
+}
+function bringIntoView(selector){
+  const node=findTarget(selector),r=node?.getBoundingClientRect();
+  if(!r||(r.top<innerHeight-80&&r.bottom>80))return;
+  node.scrollIntoView({block:r.height<innerHeight*.7?'center':'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
 export function featureGuide(ctx,page,{autoOpen=true}={}){
   const info=featureGuides[page],signal=ctx.signal;
@@ -90,7 +99,7 @@ export function featureGuide(ctx,page,{autoOpen=true}={}){
     copy.replaceChildren(el('h2',{},step.title),el('p',{},step.body));
     copy.classList.remove('step-enter');void copy.offsetWidth;copy.classList.add('step-enter');
     dots.replaceChildren(...info.steps.map((_,i)=>el('i',{class:i===index?'current':''})));
-    back.hidden=index===0;next.textContent=index===info.steps.length-1?'Done':'Next →';schedule();
+    back.hidden=index===0;next.textContent=index===info.steps.length-1?'Done':'Next →';bringIntoView(step.target);schedule();
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);

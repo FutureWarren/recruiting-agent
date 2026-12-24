@@ -31,7 +31,10 @@ export function resumeFields(text) {
       .filter(x=>/\b(university|college|institute of technology)\b/i.test(x));
     if(schools.length===1){
       if(/^[\p{L} .’'&-]{3,120}$/u.test(schools[0]))data.school=schools[0];
-      const degrees=rows.map(x=>x.match(/^((?:Bachelor|Master) of [\p{L} ]{2,32}?|[BM]\.?(?:A|S)\.?)(?: in |, )([\p{L} &’'-]{2,80}?)(?=$|\s*[|•,;(]|\s+[–—-]\s)/iu)).filter(Boolean);
+      // A degree can start its line, or follow the school on the same line ("…, B.S. in Economics"). There it
+      // needs the word "in": "Boston, MA, USA" is a place.
+      const degrees=rows.map(x=>x.match(/^((?:Bachelor|Master) of [\p{L} ]{2,32}?|[BM]\.?(?:A|S)\.?)(?: in |, )([\p{L} &’'-]{2,80}?)(?=$|\s*[|•,;(]|\s+[–—-]\s)/iu) ||
+        x.match(/[,|•]\s*((?:Bachelor|Master) of [\p{L} ]{2,32}?|[BM]\.?(?:A|S)\.?) in ([\p{L} &’'-]{2,80}?)(?=$|\s*[|•,;(]|\s+[–—-]\s)/iu)).filter(Boolean);
       if(degrees.length===1 && !/\b(?:gpa|graduation|expected|minor|honors)\b/i.test(degrees[0][2])){data.degree=degrees[0][1].trim();data.major=degrees[0][2].trim();}
       const year=unique([...rows.join('\n').matchAll(/\b(?:graduation(?: year| date)?|expected)\s*:?\s*(?:[A-Za-z]+\.?\s+)?(20\d\d)\b/ig)].map(m=>m[1]));
       if(year)data.graduationYear=year;

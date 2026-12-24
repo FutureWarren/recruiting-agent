@@ -75,11 +75,11 @@ export async function mountMigration(container, api) {
               finally {for(const child of actions.children)child.disabled=false}
             }
           }
-          if(item.counts.prospects)operation('Add contacts to My Network',async()=>{
+          if(item.counts.prospects)operation('Add to Contacts',async()=>{
             result.textContent='Checking archived exclusions and contact identities…'
             await syncContacts(archivePage,api,currentReceipt,({processed,reasons})=>{
               if(!currentReceipt())return
-              result.replaceChildren(el('p',processed+(processed===1?' record synced with My Network.':' records synced with My Network.')))
+              result.replaceChildren(el('p',processed+(processed===1?' record synced with Contacts.':' records synced with Contacts.')))
               for(const [reason,count] of reasons)result.append(el('p',count+' · '+reason))
             })
           })

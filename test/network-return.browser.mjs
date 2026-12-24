@@ -184,12 +184,12 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','Contact');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await click('link','Contacts');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
-    await click('link','Contact');await click('link','Review existing tasks');
+    await click('link','Contacts');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
-    showContacts=true;await click('link','Contact');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
+    showContacts=true;await click('link','Contacts');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
     await page.getByRole('heading',{name:'No people match this view.'}).waitFor();await click('button','Clear filters');
     await page.locator('.ux-person-status').getByText('Check Gmail',{exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
@@ -205,7 +205,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('button','Mark done');await page.getByText('Done',{exact:true}).waitFor();
     await click('button','View follow-up history');await page.getByText('No follow-ups recorded.').waitFor();
     await click('button','Read tracked conversation');await page.getByText('Happy to meet next week.').waitFor();
-    await click('link','← My Network');await page.getByRole('searchbox').waitFor();
+    await click('link','← Contacts');await page.getByRole('searchbox').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel(/^Account /).click();
     await click('link','Profile');

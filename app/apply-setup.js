@@ -69,17 +69,17 @@ const base64=file=>new Promise((resolve,reject)=>{
 
 export function applyTutorialModal(ctx){
   const modal=dialogShell(ctx,'Auto Apply',()=>deferFirstRun(ctx,KEY));
-  modal.dialog.classList.add('apply-guide','apply-conversation');
+  modal.dialog.classList.add('outreach-onboarding-modal','apply-conversation');
   modal.dialog.addEventListener('close',()=>window.dispatchEvent(new Event('orbit:apply-guide')),{once:true});
   modal.heading.hidden=true;modal.sub.hidden=true;
-  const local=modal.ctx, host=el('div',{class:'apply-setup'});
+  const local=modal.ctx, host=el('div',{class:'apply-setup desktop-intake'});
   modal.content.append(host);
 
   let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false;
   let inChrome={answered:[],hasResume:false},experience=[],returnToReview=false,updateTimer;
   let firstState;const known=new Promise(resolve=>{firstState=resolve;});
   const answers={},fromResume=new Set(),secret={};
-  let steps=[],index=0;
+  let steps=[],index=0,counted=false;
   local.signal.addEventListener('abort',()=>clearTimeout(updateTimer),{once:true});
 
   const connected=()=>chromeSetupReady(chrome) && chrome.online;
@@ -192,6 +192,8 @@ export function applyTutorialModal(ctx){
     if(result.accountId!==ctx.owner || result.profileSyncEnabled!==true || !Number.isSafeInteger(result.version))
       throw Error('Orbit could not confirm your details were saved. Try again.');
     account=result;
+    // The server names the account after these details.
+    if(ctx.profile)ctx.profile.name=[profile.firstName,profile.lastName].filter(Boolean).join(' ') || ctx.profile.name;
     notifyStoreExtension(ctx);
   }
   async function finish(){
@@ -282,23 +284,29 @@ export function applyTutorialModal(ctx){
   function render(){
     clearTimeout(updateTimer);
     const id=steps[index], question=QUESTIONS.find(q=>q.id===id), privateQuestion=PRIVATE.find(q=>q.id===id);
-    const total=steps.length-1, number=Math.min(index+1,total);
+    const last=steps.length-1, number=Math.min(index+1,last), total=index || counted?last:0;
     const later=()=>modal.dismiss();
     let options;
     if(id==='resume'){
       const picker=input('',{type:'file',accept:'.pdf,.doc,.docx','aria-label':'Choose a résumé'});
-      const chosen=el('span',{class:'apply-file-name'},resume?resume.filename:'No résumé on file yet');
-      picker.addEventListener('change',()=>{chosenFile=picker.files?.[0] || null;chosen.textContent=chosenFile?chosenFile.name:resume?.filename || 'No résumé on file yet';});
+      const chosen=el('span',{class:'apply-file-name'});
+      const pick=el('span',{});
+      const show=()=>{
+        chosen.textContent=chosenFile?.name || resume?.filename || 'No résumé on file yet';
+        pick.textContent=chosenFile || resume?'Use a different file':'Choose file';
+      };
+      picker.addEventListener('change',()=>{chosenFile=picker.files?.[0] || null;show();});
+      show();
       options={kicker:'Your résumé',title:resume?'We’ll use your résumé':'Add your résumé',
         description:'Orbit attaches it to applications and fills what it can from it.',
-        content:[el('div',{class:'apply-file'},el('span',{class:'apply-file-icon','aria-hidden':'true'},'📄'),chosen,
-          el('label',{class:'text-button apply-file-change'},resume?'Use a different file':'Choose file',picker))],
+        content:[el('div',{class:'apply-file'},chosen,
+          el('label',{class:'text-button apply-file-change'},pick,picker))],
         canSubmit:()=>Boolean(resume || chosenFile),busyLabel:'Reading your résumé…',
         onNext:async()=>{
           if(chosenFile)await uploadChosen();
           if(connected())await detectDirect();
           await readResume();
-          plan();go(1);
+          plan();counted=true;go(1);
         }};
     }else if(question){
       options={kicker:'About you',title:question.title,description:question.description,singleAnswer:question.keys.length===1,...questionStep(question)};
@@ -329,10 +337,10 @@ export function applyTutorialModal(ctx){
     }else if(privateQuestion){
       options=privateStep(privateQuestion);
     }else{
-      options={kicker:'All set',title:'You’re ready to apply',description:'Open a job application in Chrome, then choose Orbit in your toolbar. Orbit fills the form; you review and submit.',
+      options={kicker:'All set',title:'You’re ready to apply',description:'Orbit fills in the form. You check it and submit.',
         content:[el('ol',{class:'apply-how'},
           el('li',{},'Open the employer’s application in Chrome.'),
-          el('li',{},'Click Orbit in the toolbar and choose Apply.'),
+          el('li',{},'Click Orbit in the toolbar. Choose Start Autopilot, or Copilot to fill just that page.'),
           el('li',{},'Check the filled answers, then submit yourself.')),
           el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application')],
         nextLabel:'Done',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();}};

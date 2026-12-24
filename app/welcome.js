@@ -72,18 +72,23 @@ function applicationSample(key,back) {
   const company='Northline Energy',role='Equity Research Intern';
   const goal='Apply to one equity research internship in New York.';
   const title=key==='jobs'?'Auto Apply':key==='form'?'Review your application':key==='application'?'Application submitted':'Review your referral email';
-  const panel=el('section',{class:'sample-read-card'},el('h2',{},key==='jobs'?role:key==='form'?'Application details':key==='application'?'Employer confirmation':'To Jordan Lee · jordan@example.com'));
-  if(key==='jobs')panel.append(el('p',{},company+' · New York'),el('p',{},'The employer lists an internship on its equity research team in New York.'),
-    nextStep('Review the sample application →','#preview/form'));
-  else if(key==='form')panel.append(el('p',{},role+' · '+company),el('dl',{},
+  const part=(name,detail,body,next,href)=>el('section',{class:'sample-read-card'},
+    el('div',{class:'sample-card-header'},el('h2',{},name),el('span',{},detail)),...body,
+    el('div',{class:'sample-actions'},nextStep(next,href)));
+  const text=(...lines)=>el('div',{class:'example-mail'},...lines.map(line=>typeof line==='string'?el('p',{},line):line));
+  let panel;
+  if(key==='jobs')panel=part(role,company+' · New York',[text('The employer lists an internship on its equity research team in New York.')],
+    'Review the sample application →','#preview/form');
+  else if(key==='form')panel=part('Application details',role+' · '+company,[el('dl',{},
     evidenceRow('Applicant','Alex Morgan','alex@example.com'),evidenceRow('Résumé','Alex-Morgan.pdf','Attached to the employer form')),
-    el('p',{},'In a live task, you review the answers and submit on the employer’s website. Orbit reads the employer confirmation before marking the application submitted.'),
-    nextStep('View sample employer confirmation →','#preview/application'));
-  else if(key==='application')panel.append(el('p',{},company+' confirmed receipt of the '+role+' application.'),el('h3',{},'Ask someone on the team'),
-    el('p',{},'Jordan Lee works in research at Northline. Orbit has prepared a referral request for your review.'),nextStep('Read the referral email →','#preview/referral'));
-  else panel.append(el('p',{},'A question about Northline’s research internship'),el('p',{},'Hi Jordan,'),
-    el('p',{},'I applied for the Equity Research Intern role in New York. I saw that you cover energy at Northline. My class project looked at how electricity demand affects utilities. Would you be open to a quick chat about the team? If the background fits, I’d appreciate a referral.'),
-    el('p',{},'Thanks, Alex'),nextStep(back+' →','#home'));
+    text('In a live task, you review the answers and submit on the employer’s website. Orbit reads the employer confirmation before marking the application submitted.')],
+    'View sample employer confirmation →','#preview/application');
+  else if(key==='application')panel=part('Employer confirmation',company,[text(company+' confirmed receipt of the '+role+' application.',
+    el('strong',{},'Ask someone on the team'),'Jordan Lee works in research at Northline. Orbit has prepared a referral request for your review.')],
+    'Read the referral email →','#preview/referral');
+  else panel=part('Referral email','To Jordan Lee · jordan@example.com',[text(el('strong',{},'A question about Northline’s research internship'),'Hi Jordan,',
+    'I applied for the Equity Research Intern role in New York. I saw that you cover energy at Northline. My class project looked at how electricity demand affects utilities. Would you be open to a quick chat about the team? If the background fits, I’d appreciate a referral.',
+    'Thanks, Alex')],back+' →','#home');
   return el('section',{class:'sample-composer'},sampleOrb(96,key==='application'?'success':'idle'),el('h1',{},title),
     el('p',{class:'sample-subtitle'},goal),panel);
 }

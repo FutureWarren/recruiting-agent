@@ -22,7 +22,7 @@ const canceled=()=>Error('The workspace changed. Reopen Desktop data to continue
 // including for exports whose exclusion records occur after the contact pages.
 export async function syncContacts(readPage,api,active,progress) {
   const gates=await api('/api/tracker/config');
-  if(!gates.enabled || !gates.partialHistorySyncAvailable)throw Error('My Network must support partial desktop history sync before adding contacts.');
+  if(!gates.enabled || !gates.partialHistorySyncAvailable)throw Error('Contacts must support partial desktop history sync before adding people.');
   const emails=new Set(), suppressedIds=new Set(), campaigns=new Map(), prospectPages=[];
   const reasons=new Map();
   let pages=1, installId='', processed=0;

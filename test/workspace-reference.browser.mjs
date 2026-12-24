@@ -126,7 +126,7 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
   assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Outreach' ? '30px' : '29px');
   assert.equal(await nav.getByRole('link', { name: search ? 'Auto Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
-  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Outreach','Auto Apply','Script Copilot','Contact']);
+  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Outreach','Auto Apply','Script Copilot','Contacts']);
   assert.equal(await page.getByRole('banner').getByText(/^(Go to|Recruiting tools|Activity|Interview & more)$/).count(), 0);
   for (const tab of await nav.getByRole('link').all()) {
     const box = await rect(tab);

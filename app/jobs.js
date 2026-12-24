@@ -129,8 +129,8 @@ export function jobTask(ctx,task,refresh){
       const selectedPosting=leverPostingUrl(job.url);
       if(selectedPosting && readFirstRun(ctx,'opportunity').taskId===task.id){
         row.append(el('a',{href:selectedPosting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'btn btn-primary'},'Open employer form ↗'),
-          muted('On the employer page, open Orbit Apply in the Chrome toolbar and choose Apply.'),
-          link('Set up Orbit Apply','#settings/auto-apply/chrome'));
+          muted('On the employer page, click Orbit in the toolbar and choose Apply.'),
+          link('Set up Auto Apply','#settings/auto-apply/chrome'));
       }
       if(app)row.append(link(app.stage==='submitted'?'View application details →':'Continue application →','#task/'+app.id,'btn btn-primary'));
       else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));

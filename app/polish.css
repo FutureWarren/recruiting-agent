@@ -41,7 +41,7 @@
   border:1px solid var(--p-line);background:var(--p-card);color:var(--p-ink);
   font-size:14px;font-weight:500;box-shadow:none;text-decoration:none;cursor:pointer;transition:background .15s}
 #workspace .orbit-shell button.secondary:hover:not(:disabled){background:color-mix(in srgb,var(--p-ink) 4%,var(--p-card))}
-#workspace .orbit-shell button.secondary.task-stop-button{color:#d70015}
+#workspace .orbit-shell button.secondary.task-stop-button{color:var(--danger)}
 #workspace .orbit-shell button.primary.task-end-destructive{background:#d70015;color:#fff}
 
 /* Inline text links: accent colour, underline only on hover. Row links keep their own look. */
@@ -52,7 +52,7 @@
   .apply-setup-links a,.outreach-history>header a,.review-options nav a,.goal-extension a,.composer-foot a):hover{text-decoration:underline}
 
 /* Inputs */
-#workspace .orbit-shell main :is(input[type=text],input[type=search],input[type=number],input:not([type]),select){
+#workspace .orbit-shell main :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],:where(.list-row input)),select){
   border:1px solid var(--p-line);border-radius:10px;background:var(--p-card);color:var(--p-ink);min-height:38px}
 #workspace .orbit-shell main :is(input,select,textarea):focus-visible{outline:none;border-color:var(--p-accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--p-accent) 18%,transparent)}
 
@@ -135,7 +135,9 @@
 #workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .action-results > p.muted{display:none}
 #workspace .outreach-task:not(.email-goal):has(.action-results > p.muted) .people-filter{display:none}
 #workspace .outreach-task:not(.email-goal) .native-people:not(:has(> p.muted)){background:var(--p-card);border-radius:var(--p-radius);box-shadow:0 0 0 1px var(--p-line);padding:18px 22px}
-#workspace .outreach-task .task-end-footer{border:0;justify-content:center}
+#workspace .outreach-task .task-end-footer{border:0;background:none;justify-content:center}
+#workspace .job-work>:is(.native-people,.job-card){margin-top:20px;border:0;border-radius:var(--p-radius);background:var(--p-card);box-shadow:0 0 0 1px var(--p-line);padding:18px 22px}
+#workspace .job-work .native-people>.job-card{margin:14px 0 0;border:0;border-top:1px solid var(--p-line);border-radius:0;background:none;box-shadow:none;padding:16px 0 0}
 
 /* ---------- History ---------- */
 #workspace .outreach-history h1{font-size:32px;font-weight:700;letter-spacing:-.035em}
@@ -148,6 +150,7 @@
 #workspace .outreach-history .list>.row strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 #workspace .outreach-history .list>.row small{color:var(--p-ink-3)}
 #workspace .outreach-history .task-status{flex:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--p-ink) 6%,var(--p-card));color:var(--p-ink-2);white-space:nowrap}
+@media(max-width:560px){#workspace .outreach-history .task-status{justify-self:start}}
 #workspace .outreach-history .task-status::before{display:none}
 #workspace .outreach-history .history-group{color:var(--p-ink-3);font-size:12px}
 

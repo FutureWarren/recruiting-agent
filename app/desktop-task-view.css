@@ -65,6 +65,6 @@
 
 @media(max-width:1010px){
   #workspace .outreach-task.email-goal{display:flex;flex-direction:column;align-items:stretch;min-height:0}
-  #workspace .outreach-task.email-goal>.native-run-main{padding:12px 18px 0}
+  #workspace .outreach-task.email-goal>.native-run-main{padding:12px 18px 24px}
   #workspace .outreach-task.email-goal>.native-people{border-left:0;border-top:1px solid var(--border);box-shadow:none}
 }

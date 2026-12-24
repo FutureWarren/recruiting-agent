@@ -426,6 +426,95 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
   assert.equal(await page.getByText(/connect the latest Orbit for Chrome/).count(),0);
 });
 
+test('An older Orbit for Chrome is asked to update in words the review screen shows',async t=>{
+  const extensionId='a'.repeat(32);
+  const {open}=await workspace(t,{...flags,extensionId},({path,reply})=>{
+    if(path==='/api/workspace/draft-route')return reply({page:false});
+    if(path==='/api/tracker/gmail/status')return reply({status:'not_connected'});
+  });
+  const page=await open();
+  await prompt(page).fill('Find 3 alumni and save personalized Gmail drafts. Do not send anything.');
+  await review(page);
+  const notice=page.getByText(/^To save Gmail drafts, connect the latest Orbit for Chrome\./);
+  await notice.waitFor();
+  assert.match(await notice.textContent(),/Or choose Research to find people first\.$/);
+  assert.equal(await notice.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings');
+  await outcome(page,'Research').waitFor({state:'attached'});
+});
+
+test('An expired sign-in says so and returns to the same page after signing in',async t=>{
+  const server=await serve();
+  let browser;
+  t.after(async()=>{try{await browser?.close();}finally{await server.close();}});
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(()=>{if(!localStorage.getItem('opened')){localStorage.setItem('opened','1');sessionStorage.setItem('orbit.web.session.v1','fixture.'+btoa(JSON.stringify({sub:'late'}))+'.test');}});
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==server.base)return route.abort();
+    if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/workspace/config')return route.fulfill({json:{enabled:true}});
+    if(url.pathname==='/api/auth/config')return route.fulfill({json:{accountsEnabled:true,linkedinEnabled:true}});
+    return route.fulfill({status:401,json:{error:'Orbit sign-in expired',code:'signin_required'}});
+  });
+  await page.goto(server.base+'/app/#history');
+  await page.locator('#notice.error').getByText('Your sign-in expired. Sign in to pick up where you left off.').waitFor();
+  assert.equal(new URL(page.url()).hash,'#history');
+  assert.equal(await button(page,'Continue with LinkedIn').isEnabled(),true);
+  await page.reload();
+  await button(page,'Continue with LinkedIn').waitFor();
+  assert.equal(await page.locator('#notice').textContent(),'');
+});
+
+test('A tracked conversation that needs its mailbox says so next to the button and links to Gmail settings',async t=>{
+  let connected=false;
+  const contact={id,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',email_tracking:true,progress:{stage:'Replied',sent:true},task_origins:[]};
+  const {open}=await workspace(t,{...flags},({path,reply})=>{
+    if(path==='/api/tracker/config')return reply({enabled:true});
+    if(path==='/api/tracker/contacts/'+id)return reply({contact,events:[{kind:'sent',source:'gmail',occurred_at:'2026-12-20'}],notes:[],tasks:[],progress:contact.progress});
+    if(path.endsWith('/conversation'))return connected?reply({messages:[{direction:'incoming',body:'Happy to meet next week.',at:'2026-12-21'}]})
+      :reply({error:'Connect the Gmail account that owns this conversation.'},409);
+  });
+  const page=await open('contact/'+id);
+  await button(page,'Read tracked conversation').click();
+  await page.getByText(/^Connect the Gmail account that owns this conversation\./).waitFor();
+  const settings=page.getByRole('link',{name:'Open Gmail settings'});
+  assert.equal(await settings.getAttribute('href'),'#settings/gmail');
+  connected=true;
+  await button(page,'Read tracked conversation').click();
+  await page.getByText('Happy to meet next week.').waitFor();
+  assert.equal(await settings.count(),0);
+});
+
+test('The page guide scrolls to and marks the thing each step talks about',async t=>{
+  const contact={id,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',progress:{stage:'Replied',sent:true},task_origins:[]};
+  const {open}=await workspace(t,{...flags},({path,reply})=>{
+    if(path==='/api/tracker/config')return reply({enabled:true});
+    if(path==='/api/tracker/contacts')return reply({contacts:[contact]});
+    if(path==='/api/tracker/summary')return reply({contacts:1,viewCounts:{all:1,engaged:1,replied:1,drafts:0}});
+    if(path==='/api/tracker/analytics')return reply({timezone:'UTC',totals:{contacts:1,replyRate:null},activity:[],channels:[],coverage:{}});
+    if(path==='/api/profile/resume')return reply({resume:null});
+  });
+  for(const [hash,title,target] of [['network','Find anyone','.network-search-input'],['auto-apply','Try it first','[href="#demo-application"]'],
+    ['settings','Your account, your way','.connection-page .settings-card:not(.service-sheet)']]){
+    const page=await open(hash);
+    await page.locator(target).first().waitFor({state:'attached'});
+    if(hash==='auto-apply')await button(page,'Set up later').click();
+    const panel=page.locator('.workspace-feature-panel');
+    if(!await panel.isVisible())await page.getByRole('button',{name:/^How to use /}).click();
+    await panel.getByRole('button',{name:/^Next/}).click();
+    await panel.getByRole('heading',{name:title}).waitFor();
+    await page.waitForFunction(selector=>{
+      const at=el=>el.getBoundingClientRect(),ring=document.querySelector('.workspace-feature-ring'),card=at(document.querySelector('.workspace-feature-panel'));
+      const mark=at(ring),thing=at(document.querySelector(selector));
+      return !ring.hidden && thing.top>=0 && thing.top<innerHeight && Math.abs(mark.left-Math.max(4,thing.left-5))<2 && Math.abs(mark.top-Math.max(4,thing.top-5))<2 &&
+        card.top>=0 && card.bottom<=innerHeight && card.left>=0 && card.right<=innerWidth;
+    },target);
+    await page.close();
+  }
+});
+
 test('The email Orbit is writing appears live, then stays findable in Gmail drafts',async t=>{
   const person={name:'Alex Lee',company:'Delta',title:'Analyst',profileUrl:'https://www.linkedin.com/in/alex'};
   let stage='lookup',tick=0,drafts=[];

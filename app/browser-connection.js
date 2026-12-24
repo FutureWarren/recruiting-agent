@@ -101,6 +101,7 @@ export async function outreachConnection(ctx,goalTask=false) {
     state.authorized=state.online && !needsOutreachUpdate(ping) && device.goalBrowserReady===true && device.authorizedTabs?.browser>0;
     state.ready=state.authorized && device.agentReady!==false;
   }
+  const ownWindow=ping?.outreachWindow>=1;
   const message=!state.installed?'Install or enable Orbit for Chrome in this profile.':
     !state.compatible?'Update Orbit for Chrome and reconnect.':
     state.local==='mismatch'?'This Chrome profile uses a different Orbit account. Switch profiles before continuing.':
@@ -110,6 +111,7 @@ export async function outreachConnection(ctx,goalTask=false) {
     state.waiting?'Chrome is reconnecting. Keep Chrome open and check again.':
     !state.online?'Connect this Chrome profile to your Orbit account.':
     device.agentReady===false?'Chrome is connected, but the browser agent is unavailable. Check again later.':
+    goalTask && ownWindow?(state.ready?'Chrome is ready.':'Orbit needs its LinkedIn window in Chrome.'):
     goalTask==='research'?(state.ready?'Browser tab authorized. Check that the selected tab is https://www.linkedin.com.':goalAccess):
     goalTask?(state.ready?'Browser tab authorized. Check the selected tab before resuming.':
       'In Orbit for Chrome, choose “Authorize this page for goal tasks”. LinkedIn search access alone is insufficient.'):
@@ -274,7 +276,12 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     el('div',{class:'actions'},cancel,confirm));
   closeWarning();
   disconnect.hidden=true;
-  const refreshButton=action('Refresh connection',()=>refresh(true),true);
+  const refreshButton=action('Refresh connection',()=>{
+    if(signInNeeded)autoOutreachTried=false;
+    return refresh(true);
+  },true);
+  const advanced=compact?el('details',{class:'connection-options compact-connection-details'},
+    el('summary',{},'Connection details'),installation,versionNote,disconnect,warning):null;
 
   async function changeConnection(kind,change) {
     if(changePending || ctx.signal.aborted)return;
@@ -301,14 +308,14 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
 
   // With an Outreach-capable extension, open and authorize LinkedIn on our own:
   // installing Orbit for Chrome should be the only step the user takes.
-  let autoOutreachTried=false;
+  let autoOutreachTried=false,signInNeeded=false;
   function maybeOpenOutreach(snapshot,ping){
     if(autoOutreachTried || !goalTask || ctx.signal.aborted || document.hidden || changePending)return;
     if(!(ping?.outreachWindow>=1) || !snapshot.installed || !snapshot.compatible || snapshot.authorized)return;
     autoOutreachTried=true;
     connectChromeForOutreach(ctx).then(outcome=>{
       if(ctx.signal.aborted)return;
-      if(outcome==='sign_in')hint.textContent='Sign in to LinkedIn in the window Orbit opened. Orbit continues after you sign in.';
+      signInNeeded=outcome==='sign_in';
       void refresh(true);
     },error=>{
       if(ctx.signal.aborted)return;
@@ -382,6 +389,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     } else if(updateOutreach){
       message='Outreach extension update required';
       help='Your task is saved. Reload Orbit before resuming.';
+    } else if(goalTask && online && ping?.outreachWindow>=1){
+      message=ready?'Chrome is ready':authorized?'Waiting for the browser agent':signInNeeded?'Sign in to LinkedIn':'Opening LinkedIn…';
+      help=ready?'Orbit works in its own LinkedIn window. Keep that window open.':authorized?'Keep Orbit’s LinkedIn window open. This usually takes a moment.':
+        signInNeeded?'Sign in to LinkedIn in the window Orbit opened, then choose Continue.':'Orbit opens its own LinkedIn window. This takes a few seconds.';
     } else if(goalTask && online){
       message=embeddedSetup?(ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Authorize your LinkedIn tab'):ready?'Browser tab authorized':authorized?'Waiting for the browser agent':'Outreach needs a browser tab';
       help=desktopResearch && !authorized?goalAccess:embeddedSetup?(ready?'Keep the authorized LinkedIn tab open.':'After authorizing LinkedIn, choose Check again.'):authorized?'Keep the selected tab open and check the task before resuming.':
@@ -408,6 +419,11 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     }
     if(accountState.textContent!==message)accountState.textContent=message;
     toolbar.hidden=compact || apply || goalTask || !online || authorized;
+    const signingIn=signInNeeded && online && !authorized;
+    refreshButton.textContent=signingIn?'Continue':compact?'Check again':'Refresh connection';
+    refreshButton.className=signingIn?'primary':'secondary';
+    // In a setup step there is nothing to check once Chrome is ready, or on a phone.
+    if(embeddedSetup)refreshButton.hidden=advanced.hidden=ready || mobile;
     if(hint.textContent!==help)hint.textContent=help;
     if(failedAction==='connect' && accountVerified)failure.hidden=true;
     accountState.dataset.phase=ready || (apply && online)?'ready':active || !compatible || guidance[local]?'waiting':'idle';
@@ -461,7 +477,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     });
     return checking;
   }
-  if(scoped && !compact)section.append(muted(goalTask?'This task needs the browser tab you authorize for Outreach. Return here after checking the extension.':apply
+  if(scoped && !compact)section.append(muted(goalTask?'Your task stays open here while you connect.':apply
     ? 'Orbit uses Chrome to prepare the employer form you select. Your application stays open here while you connect.'
     : 'Orbit uses the LinkedIn tab you select to verify people for this search. Your search stays open here while you connect.'));
   if(compact){
@@ -473,7 +489,6 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   if(!compact && !manage)section.append(warning);
   if(compact){
     refreshButton.textContent='Check again';
-    const advanced=el('details',{class:'connection-options compact-connection-details'},el('summary',{},'Connection details'),installation,versionNote,disconnect,warning);
     section.append(advanced);
   }
   if(manage){manage.hidden=true;manage.append(disconnect,warning);section.append(manage);}

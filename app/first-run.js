@@ -89,6 +89,8 @@ export function applicationContact(ctx, required) {
 
 export function firstRunProgress(product,step,total) {
   const number=value=>String(value).padStart(2,'0');
+  // The first answer can decide how many questions follow. Say no number until then.
+  if(!total)return el('div',{class:'first-progress'},el('div',{class:'first-meter'},el('span',{class:'first-eyebrow'},product)));
   return el('div',{class:'first-progress'},
       el('div', { class:'first-meter' },el('span', {class:'first-eyebrow'},product),
         el('span',{class:'first-count','aria-hidden':'true'},number(step),el('span',{},' / '+number(total)))),
@@ -112,7 +114,9 @@ export function firstRunStep({ product, step, total, title, description, content
     singleAnswer ? el('div', {class:'first-enter','aria-hidden':'true'},'Press Enter to continue ↵') : null);
   let busy=false;
   function update() { submit.disabled=busy || Boolean(canSubmit && !canSubmit()); }
+  // A file picker reports its choice with change, after input.
   form.addEventListener('input',update);
+  form.addEventListener('change',update);
   update();
   form.addEventListener('submit', async event => {
     event.preventDefault();

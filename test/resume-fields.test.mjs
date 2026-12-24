@@ -18,6 +18,12 @@ test('suggest only explicit header details and a single education record',()=>{
   });
 });
 
+test('a degree on the same line as its school is read, a state abbreviation is not',()=>{
+  assert.deepEqual(resumeFields('Education\nExample University, B.S. in Economics, GPA 3.7, Expected May 2028\nExperience'),
+    {school:'Example University',degree:'B.S.',major:'Economics',graduationYear:'2028'});
+  assert.deepEqual(resumeFields('Education\nExample College, Boston, MA, USA\nSkills'),{school:'Example College'});
+});
+
 test('do not choose between competing schools or infer graduation from employment',()=>{
   assert.deepEqual(resumeFields('Education\nOne College\nTwo University\nBS in Physics\nGraduation 2026'),{});
   assert.deepEqual(resumeFields('Education\nOne College\n2017 – 2021\nExperience\n2025'),{school:'One College'});

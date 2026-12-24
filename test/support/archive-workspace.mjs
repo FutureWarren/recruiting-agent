@@ -28,7 +28,7 @@ export async function verifyArchivedContactInNetwork(page,{
       assert.equal(await summary.count(),1,'select the specific completed archive when multiple receipts exist');
       await summary.click();
       const responsePromise=page.waitForResponse(response=>endpoint(response,'/api/tracker/sync/orbit','POST'));
-      await page.getByRole('button',{name:'Add contacts to My Network',exact:true}).click();
+      await page.getByRole('button',{name:'Add to Contacts',exact:true}).click();
       const response=await responsePromise, body=response.request().postDataJSON();
       assert.equal(response.status(),200,await response.text());
       const sync=await response.json();
@@ -42,11 +42,8 @@ export async function verifyArchivedContactInNetwork(page,{
       assert.doesNotMatch(JSON.stringify(row),/"(?:email_subject|email_body|resume_text|mission_text)"/);
       if(pass)assert.deepEqual(body,operation,'both clicks reuse the same desktop identity and payload');
       operation=body;
-      await page.getByText('1 record synced with My Network.',{exact:true}).waitFor();
-      // The canonical workspace labels the same network route Contacts.
-      const contactsLink=page.getByRole('link',{name:'Contact',exact:true});
-      if(await contactsLink.count()) await contactsLink.click();
-      else await page.getByRole('link',{name:'My Network',exact:true}).click();
+      await page.getByText('1 record synced with Contacts.',{exact:true}).waitFor();
+      await page.getByRole('link',{name:'Contacts',exact:true}).click();
       const results=page.waitForResponse(r=>endpoint(r,'/api/tracker/contacts','GET') && new URL(r.url()).searchParams.get('q')===name);
       await page.getByRole('searchbox').fill(name);
       const result=await results;

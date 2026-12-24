@@ -39,6 +39,7 @@ export function draftConnection(task) {
 }
 
 const emailIssues={
+  CREDITS_REQUIRED:'You’re out of Orbit credits, so this email isn’t finished. Everything found so far is saved. Resume once you have more credits.',
   DRAFT_WRITING_UNCONFIRMED:'Orbit couldn’t confirm the email text.',
   EMAIL_LOOKUP_UNCONFIRMED:'Orbit couldn’t confirm the recipient’s email address.',
   DRAFT_RECORD_UNCONFIRMED:'Orbit couldn’t confirm that the draft was saved in Orbit.',
@@ -55,6 +56,8 @@ const emailIssues={
   GMAIL_BUSY:'Orbit was still finishing another email. Resume to try again.'
 };
 export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
+export const outOfCredits=task=>task.status==='paused_attention' && Array.isArray(task.agentState?.emailOutcomes) &&
+  task.agentState.emailOutcomes.at(-1)?.reason==='CREDITS_REQUIRED';
 
 export function statusText(task) {
   const state=task.status;
@@ -67,6 +70,7 @@ export function statusText(task) {
   if(state==='paused_browser')return 'Waiting for Chrome';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode==='RESEARCH_PARTIAL')return 'Partial results';
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
+  if(outOfCredits(task))return 'Out of credits';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
   if(task.kind==='web_application') {
@@ -156,12 +160,13 @@ const recovery={
   AUTH_REVOKED:'Access expired. Reconnect Chrome before resuming.',
   LEASE_LOST:'Orbit lost contact with the active browser. Reconnect before resuming.',
   OPENCLAW_SEARCH_UNCONFIRMED:'Orbit couldn’t start the LinkedIn search this time. Resume to run the search you approved.',
+  GOAL_UNCONFIRMED:'Orbit couldn’t confirm the last step and paused. Your results are saved. Resume to continue.',
   GOAL_ACTION_UNCERTAIN:'Check the original page before taking another action. Orbit couldn’t confirm the last step.',
   GOAL_MODEL_FAILED:'Orbit had a temporary problem and paused. Your results are saved. Resume to continue.',
   GOAL_BUDGET_REACHED:'Orbit found nobody new for a long while and paused. Your results are saved. Resume to keep looking, or start a task with a wider goal.',
   GOAL_CAPABILITY_DISABLED:'This action is unavailable in your workspace.',
   GOAL_RUNTIME_UNAVAILABLE:'The browser agent is unavailable right now. Check your connection and try later.',
-  GOAL_BROWSER_AUTHORIZATION_REQUIRED:'Select the tab you want Orbit to use in Chrome, then resume.'
+  GOAL_BROWSER_AUTHORIZATION_REQUIRED:'Orbit needs its LinkedIn window in Chrome to continue.'
 };
 export function statusDetail(task){
   if(task.status==='completed')return '';
@@ -181,14 +186,12 @@ export function statusDetail(task){
   }
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
     return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
-  if(task.desktopResearch && task.errorCode==='GOAL_BROWSER_AUTHORIZATION_REQUIRED')
-    return 'On https://www.linkedin.com, open Orbit for Chrome and choose “Authorize this page for goal tasks”.';
   if(task.researchProgress?.reason==='unsupported_criteria')return 'Orbit cannot verify one or more criteria. Review the search before trying again.';
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';
   if(task.status==='queued')return 'Waiting for a browser session to start.';
-  if(task.status==='failed')return 'Review the agent console for details before starting a new task.';
+  if(task.status==='failed')return 'Something went wrong and this task ended. Everything it found is saved. Start a new task to try again.';
   if(task.status!=='running')return '';
   return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
     openclaw:'Preparing the search.',linkedin_search:'Searching LinkedIn for people matching your goal.',

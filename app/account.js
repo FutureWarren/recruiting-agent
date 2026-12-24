@@ -167,7 +167,7 @@ export async function profileView(ctx,applicationId=null,section=null) {
   goals.id='profile-goals';
   const saving=el('div',{class:'profile-save'},status,
     editor?el('span',{},'Save to share reviewed details with Orbit for Chrome.'):null,save);
-  const resumeGroup=el('section',{class:'list-group',id:'profile-resume'},el('h2',{class:'list-title'},'Resume'),
+  const resumeGroup=el('section',{class:'list-group',id:'profile-resume'},el('h2',{class:'list-title'},'Résumé'),
     el('div',{class:'list-rows'},el('div',{class:'list-row'},resumeState,picker)),
     el('p',{class:'list-note'},'PDF or Word, up to 5 MB. Uploading saves this file to your account. '+(editor?'Orbit suggests missing details from text-based PDFs and DOCX files for your review.':'Orbit uses it for writing.')),review);
   return el('div',{class:'connection-page profile-page'},
@@ -315,7 +315,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
     group('About you',[
       settingsLink('Personal details','Name, contact details, education and links','#profile'),
       settingsLink('Interests & goals','Roles, locations and industries','#profile/goals'),
-      settingsLink('Writing preferences','Tone and context for outreach','#profile/goals'),
+      settingsLink('Writing preferences','Tone and context for outreach','#profile/outreach'),
       settingsLink('Résumé & sharing','Manage your résumé and sharing preferences','#profile/resume'),
       settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile/application')
     ]),

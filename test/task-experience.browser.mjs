@@ -84,11 +84,11 @@ for(const empty of [true,false])test('first-search recovery with '+(empty?'no pr
   await page.getByRole('menuitem',{name:'Agent console'}).click();
   const consolePanel=page.getByRole('region',{name:'Agent console'});
   await consolePanel.waitFor();
-  const footer=page.locator('.task-end-footer');
-  assert.equal(await footer.isVisible(),!empty);
+  // The result has its own next step; a second "New task" would compete with it.
+  assert.equal(await page.locator('.task-end-footer').isVisible(),false);
   for(const [width,height] of [[1280,840],[800,820],[390,844]]){
     await page.setViewportSize({width,height});
-    await (empty?consolePanel:footer).evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+    await consolePanel.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
     const bottom=await next.evaluate(el=>el.getBoundingClientRect().bottom);
     assert.ok(bottom<=(await consolePanel.boundingBox()).y,`Recovery controls overlap the console at ${width}px`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -556,6 +556,31 @@ test('Paused outreach shows Gmail progress and remaining costs without exposing 
   assert.doesNotMatch(await budget.textContent(),/81 credits/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.deepEqual(writes,[]);
+});
+
+test('An outreach task that ran out of credits offers credits first and keeps each status short',async t=>{
+  const person=n=>({name:'Person '+n,title:'Analyst',company:'Fixture Bank',profileUrl:'https://www.linkedin.com/in/person-'+n,goalEmailCandidate:true});
+  const outcome=(n,extra)=>({name:'Person '+n,company:'Fixture Bank',profileUrl:person(n).profileUrl,...extra});
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'paused_attention',stage:'profile_read',errorCode:'GOAL_UNCONFIRMED',
+    people:[person(1),person(2)],goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:10}},
+    agentState:{plan:[],history:[],emailOutcomes:[outcome(1,{status:'draft_saved',messageId:'1',threadId:'2',draftId:'3'}),
+      outcome(2,{status:'uncertain',reason:'CREDITS_REQUIRED'})]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  },()=>({remaining:0}));
+  const page=await open('task/'+id);
+  const progress=page.getByRole('region',{name:'Task progress'});
+  await progress.getByRole('heading',{name:'Out of credits'}).waitFor();
+  const credits=progress.getByRole('link',{name:'Review credits'}),resume=progress.getByRole('button',{name:'Resume'});
+  assert.equal(await credits.getAttribute('href'),'#billing');
+  assert.match(await credits.getAttribute('class'),/primary/);
+  assert.doesNotMatch(await resume.getAttribute('class') || '',/primary/);
+  assert.equal(await progress.getByRole('link',{name:'Review your browser connection'}).count(),0);
+  // The chip names the problem; the sentence below it says what to do.
+  const row=page.locator('.person-row[data-tone="attention"]');
+  await row.getByText(/^You’re out of Orbit credits, so this email isn’t finished/).waitFor();
+  assert.equal(await row.locator('.person-status').textContent(),'Out of credits');
 });
 
 test('Action results keep the search caret and selected receipt filter when the task refreshes',async t=>{

@@ -101,6 +101,8 @@
   .followup-entry-actions{align-items:flex-start}
   #workspace .contacts-list .network-contact-controls>select{width:100%}
   .network-browse-found{margin-left:auto}
+  /* The search text stays readable and the three filters stay on one line. */
+  #workspace .contacts-list .network-search-input{flex:1 0 240px}
 }
 @media(max-width:550px){.network-people-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.network-person-card{transition:none}}
@@ -116,4 +118,10 @@
 .contacts-list .network-filters button[aria-pressed=true]>span{color:inherit;opacity:.65}
 .contacts-list .network-filters button+button::before{content:"·";margin-right:12px;color:var(--ink-3);font-weight:400}
 .contacts-list .network-filters button[aria-pressed=true]::before{display:none}
+@media(max-width:560px){
+  .contacts-list .network-filters{gap:0}
+  .contacts-list .network-filters button{padding-inline:8px}
+  .contacts-list .network-filters button[aria-pressed=true]{padding-inline:11px}
+  .contacts-list .network-filters button+button::before{margin-right:8px}
+}
 .contacts-list .ux-person-open{display:grid;opacity:.4}

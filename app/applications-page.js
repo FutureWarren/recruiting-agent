@@ -14,15 +14,15 @@ export function chromeApplicationsPage(ctx) {
     matches:task=>task.kind==='web_application',empty:'No applications yet. Find saved jobs in the Chrome Tracker.'});
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
   const resume=el('span',{class:'muted',role:'status'},saved?'Checking your résumé…':'Review your application details');
-  if(saved){
+  async function checkResume(){
+    if(!saved)return;
     // A file on the account says nothing about Chrome readiness or submission.
-    api('/api/profile/resume',{signal:ctx.signal}).then(result=>{
-      if(ctx.signal.aborted)return;
-      if(result.resume?.filename)resume.textContent='On file · '+result.resume.filename;
-      else resume.textContent='Add a résumé or enter your details';
-    }).catch(()=>{
+    try{
+      const {resume:file}=await api('/api/profile/resume',{signal:ctx.signal});
+      resume.textContent=file?.filename?'On file · '+file.filename:'Add a résumé or enter your details';
+    }catch{
       if(!ctx.signal.aborted)resume.textContent='Couldn’t check your résumé. Open your profile to try again.';
-    });
+    }
   }
   const setup=el('button',{type:'button','data-apply-tutorial':''});
   const practice=el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer'},'Try practice application');
@@ -63,7 +63,8 @@ export function chromeApplicationsPage(ctx) {
     options.replaceChildren(main,profileOption,option(secondary,alternative,'apply-alternative'));
   }
   updateGuide();
-  window.addEventListener('orbit:apply-guide',updateGuide,{signal:ctx.signal});
+  void checkResume();
+  window.addEventListener('orbit:apply-guide',()=>{updateGuide();void checkResume();},{signal:ctx.signal});
   return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
     el('header',{class:'native-task-intro'},
       el('orbit-native-orb',{size:116,state:'idle','aria-hidden':'true'}),

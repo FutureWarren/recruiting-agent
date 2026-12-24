@@ -167,7 +167,7 @@ export async function network(ctx) {
     if(rows.size)return;
     const orb=()=>el('orbit-native-orb',{size:first?56:42,'aria-hidden':'true'});
     if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Save your first contact'),
-      muted('Start a networking task, then choose Save to My Network on a person you want to follow up with.'),
+      muted('Start a networking task, then choose Save to Contacts on a person you want to follow up with.'),
       el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
     const people=summary?.viewCounts?.all??summary?.contacts??0,plain=!state.term && !state.taskId && !state.company;
     empty.append(el('section',{class:'network-empty'},orb(),
@@ -252,7 +252,7 @@ export async function contactView(ctx,id) {
     if(ctx.signal.aborted || requested!==revision)return;
     if(contact?.id!==id || ![events,notes,tasks].every(Array.isArray))throw Error('Orbit could not verify this contact. Try again.');
     const meta=[contact.title,contact.company,contact.email].filter(Boolean).join(' · ');
-    const details=el('header',{class:'page-title'},link('← My Network','#network','settings-back'),
+    const details=el('header',{class:'page-title'},link('← Contacts','#network','settings-back'),
       el('div',{class:'contact-heading'},avatar(contact.name),el('div',{},el('h1',{},contact.name),meta?muted(meta):null)));
     const source=personLink(contact.linkedin_url);
     const state=status({...contact,progress:progress || contact.progress});
@@ -343,8 +343,12 @@ export async function contactView(ctx,id) {
       if(contact.email_tracking){
         const conversation=el('div',{});
         timeline.append(action('Read tracked conversation',async()=>{
-          const {messages}=await api(endpoint+'/conversation',{signal:ctx.signal});
-          if(ctx.signal.aborted)return;
+          let messages;
+          try{({messages}=await api(endpoint+'/conversation',{signal:ctx.signal}));}
+          catch(error){
+            if(!ctx.signal.aborted)conversation.replaceChildren(el('p',{role:'alert'},error.message+' ',link('Open Gmail settings','#settings/gmail')));
+            return;
+          }
           conversation.replaceChildren(...messages.map(message=>el('p',{class:'contact-note'},el('strong',{},friendly(message.direction)+' · '+date(message.at)),el('span',{class:'event-detail'},message.body))));
           if(!messages.length)conversation.append(muted('No messages in this conversation.'));
         },true),conversation);
@@ -356,11 +360,11 @@ export async function contactView(ctx,id) {
     else returnTo?.querySelector('input,textarea')?.focus({preventScroll:true});
   };
   async function open(){
-    content.replaceChildren(link('← My Network','#network','settings-back'),el('p',{role:'status'},'Opening contact…'));
+    content.replaceChildren(link('← Contacts','#network','settings-back'),el('p',{role:'status'},'Opening contact…'));
     try{await refresh();}
     catch(error){
       if(ctx.signal.aborted)return;
-      content.replaceChildren(link('← My Network','#network','settings-back'),h('Contact unavailable',error.message),action('Retry contact',open,true));
+      content.replaceChildren(link('← Contacts','#network','settings-back'),h('Contact unavailable',error.message),action('Retry contact',open,true));
     }
   }
   void open();return content;

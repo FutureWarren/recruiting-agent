@@ -79,7 +79,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   const imported=new Map(), touched=new Set();
   const groups=GROUPS.map(([title,keys])=>group(title,keys.map(key=>{
     const control=el('input',{maxlength:AUTOFILL_FIELD_LIMITS[key],type:TYPES[key] || 'text',autocomplete:AUTOCOMPLETE[key] || 'off',
-      placeholder:PLACEHOLDERS[key] || '',name:key,'aria-label':AUTOFILL_FIELD_LABELS[key],...(key==='graduationYear'?{inputmode:'numeric'}:{})});
+      placeholder:PLACEHOLDERS[key] || 'Add',name:key,'aria-label':AUTOFILL_FIELD_LABELS[key],...(key==='graduationYear'?{inputmode:'numeric'}:{})});
     controls.set(key,control);
     control.addEventListener('input',()=>{
       control.setCustomValidity('');

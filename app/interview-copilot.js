@@ -200,7 +200,7 @@ export function interviewCopilot(ctx) {
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
     }
     detectedText.textContent=result.question;detected.open=false;detected.hidden=false;
-    say(result.resumeStatus==='used'?'Based on your saved resume.':'Based on your saved profile.');
+    say(result.resumeStatus==='used'?'Based on your saved résumé.':'Based on your saved profile.');
   }
   function snapshot(){
     const w=video.videoWidth,h=video.videoHeight;

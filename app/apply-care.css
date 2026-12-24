@@ -1,8 +1,8 @@
 /* Keep Apply, practice and profile review in the same visual hierarchy. */
-#workspace :is(.chrome-applications-primary,.apply-guide,.job-search-page,.profile-page) .primary:not(:disabled) {
+#workspace :is(.chrome-applications-primary,.job-search-page,.profile-page) .primary:not(:disabled) {
   background:var(--ink);color:var(--surface);border-color:transparent;
 }
-#workspace :is(.chrome-applications-primary,.apply-guide,.job-search-page,.profile-page) .primary:hover:not(:disabled) {
+#workspace :is(.chrome-applications-primary,.job-search-page,.profile-page) .primary:hover:not(:disabled) {
   background:color-mix(in srgb,var(--ink) 90%,var(--surface));
 }
 /* One working surface for the next step, with the same scale as Outreach. */
@@ -68,8 +68,9 @@
 #workspace :is(.chrome-applications-primary,.job-search-page) .native-task-list>.muted {
   margin:0;line-height:1.5;font-size:13px;
 }
-#workspace .chrome-applications-primary .saved-chrome-jobs {margin-top:20px}
-#workspace .saved-chrome-jobs>summary {font-size:14px;font-weight:550;cursor:pointer}
+#workspace .chrome-applications-primary .saved-chrome-jobs {margin-top:20px;padding:0}
+#workspace .saved-chrome-jobs>summary {padding:16px 20px;font-size:14px;font-weight:550;cursor:pointer}
+#workspace .saved-chrome-jobs>:not(summary) {margin:0 20px 16px}
 #workspace .job-search-page .apply-back {font-size:13px;color:var(--ink-2);text-decoration:none}
 #workspace .job-search-page .apply-back:hover {color:var(--ink);text-decoration:underline}
 #workspace .job-search-page .job-method {
@@ -115,15 +116,6 @@
   #workspace .job-search-page .native-task-actions {flex-direction:column;align-items:stretch;text-align:center;gap:10px}
   #workspace .job-search-page .native-task-actions .primary {width:100%}
 }
-#workspace .apply-guide .setup-modal-header orbit-native-orb {
-  display:block;float:right;margin:0 12px 2px 10px;zoom:.8;
-}
-#workspace .apply-guide .setup-modal-description {margin-bottom:18px}
-.apply-guide .setup-modal-content {line-height:1.5}
-.apply-guide .apply-review-links {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.apply-guide .setup-modal-content a:not(.primary,.secondary) {color:var(--accent-ink)}
-.apply-guide .onboard-reconnect {padding-top:12px;border-top:1px solid var(--border)}
-.apply-guide .setup-modal-content>.primary {justify-self:stretch;min-height:42px}
 #workspace .profile-page .application-setup-intro {margin:18px 0 8px;padding-top:20px}
 #workspace .profile-page .application-setup-intro .muted {margin:3px 0 10px}
 #workspace .profile-page .application-setup-intro .list-status {margin:5px 0;text-align:left}
@@ -160,15 +152,10 @@
 @media(max-width:679px) {
   #workspace .profile-page .application-profile .list-form {grid-template-columns:minmax(0,1fr)}
   #workspace .profile-page .application-profile .list-row input {font-size:16px}
-  #workspace .apply-guide .setup-modal-header orbit-native-orb {display:none}
-  #workspace .apply-guide .setup-modal-footer .text-button {font-size:13px}
 }
 /* Auto Apply setup: one question per screen, same rhythm as Getting to know you. */
-#workspace .apply-conversation .setup-modal-header{display:none}
-#workspace .apply-conversation .setup-modal-content{padding-top:4px}
 .apply-setup-loading{padding:48px 0;text-align:center;color:var(--ink-2)}
 .apply-file{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)}
-.apply-file-icon{font-size:20px}
 .apply-file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:560}
 .apply-file-change{cursor:pointer;white-space:nowrap;color:var(--accent-ink)}
 .apply-file-change input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -177,15 +164,17 @@
 .apply-choices.two{grid-template-columns:1fr 1fr}
 .apply-choices button{min-height:50px;padding:10px 16px;border-radius:14px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);font-weight:540;text-align:left;transition:border-color .16s,background .16s,transform .16s}
 .apply-choices.two button{text-align:center}
-.apply-choices button:hover{border-color:var(--accent)}
+@media(hover:hover){.apply-choices button:hover{border-color:var(--accent)}}
 .apply-choices button:active{transform:scale(.985)}
 .apply-choices button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
 @media(prefers-reduced-motion:reduce){.apply-choices button{transition:none}}
+
+/* The practice form looks like any other Orbit form. */
+.practice-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 16px;margin:20px 0 6px}
 .apply-review-group{margin-top:22px}
 .apply-review-group h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
 .apply-review-group .muted{margin:4px 0 8px;font-size:13px}
 .apply-summary small.from-resume{color:var(--ink-3);font-weight:400}
-#workspace .apply-conversation .setup-modal-footer:empty{display:none}
 #workspace .apply-conversation .first-answer{display:grid;gap:6px;margin-top:18px!important;font-size:13px;color:var(--ink-2)}
 #workspace .apply-conversation .first-answer:first-of-type{margin-top:28px!important}
 #workspace .apply-conversation .first-answer :is(select,textarea){min-height:60px;width:100%;box-sizing:border-box;padding:14px 18px;font:500 17px/1.45 var(--font-sans);border:1px solid var(--border-strong);border-radius:13px;background:var(--surface);color:var(--ink)}

@@ -154,9 +154,9 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     assert.equal(await page.getByRole('button',{name:'Approve Gmail draft'}).isDisabled(),true);
     assert.equal(await page.getByLabel('Message',{exact:true}).isDisabled(),true);
     assert.equal(draft.body,'My approved message');
-    await page.getByRole('button',{name:'Save to My Network'}).click();
-    await page.getByText('Saved to My Network.').waitFor();
-    await page.getByRole('link',{name:'Contact',exact:true}).click();
+    await page.getByRole('button',{name:'Save to Contacts'}).click();
+    await page.getByText('Saved to Contacts.').waitFor();
+    await page.getByRole('link',{name:'Contacts',exact:true}).click();
     await page.getByText(result.name,{exact:true}).waitFor();
     if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();

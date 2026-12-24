@@ -199,7 +199,7 @@ test('sending requires exact review and reconciles a lost response without issui
   assert.match(writes[0].body.requestId,/^[\da-f-]{36}$/);
 });
 
-test('My Network prepares a draft, saves an edit, schedules only with separate consent, and cancels it',async t=>{
+test('Contacts prepares a draft, saves an edit, schedules only with separate consent, and cancels it',async t=>{
   const followupId='d5252400-ab44-4011-a8bf-c4bbad7ca612';let job;
   const f=await fixture(t,call=>{
     if(call.path==='/api/tracker/gmail/status')return {json:{status:'connected',email:'alex@example.test',send_authorized:true,read_authorized:true}};

@@ -3,7 +3,7 @@ import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
 import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewBrowserSession, restoreBrowserSession } from './browser-session.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
-import { h, el, card, link, action, announce, muted } from './ui.js';
+import { h, el, card, field, link, action, announce, muted } from './ui.js';
 import { outreachPage, historyView, taskView } from './tasks.js';
 import { watchActiveTasks } from './task-controls.js';
 import { chromeApplicationsPage, jobSearchPage } from './applications-page.js';
@@ -23,9 +23,9 @@ import { brand, welcome, sampleTask } from './welcome.js';
 const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['outreach','auto-apply'];
-const pages={history:['Task history',historyView],network:['My Network',network],profile:['Profile',profileView],
+const pages={history:['Task history',historyView],network:['Contacts',network],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
-let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false;
+let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false, sessionExpired=false;
 let interviewDrawer=null;
 
 function monitorOutreach(signal) {
@@ -419,9 +419,9 @@ async function route() {
     }
     else if(name==='demo-application'){
       const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
-      const form=el('form',{class:'list-form',autocomplete:'off'},...fields.map(([label,auto,type])=>el('label',{class:'list-row'},el('span',{class:'list-label'},label),el('input',{name:auto,autocomplete:auto,type}))));
+      const form=el('form',{class:'practice-form',autocomplete:'off'},...fields.map(([label,auto,type])=>field(label,el('input',{name:auto,autocomplete:auto,type}))));
       form.addEventListener('submit',event=>event.preventDefault());
-      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Open Orbit in Chrome. Choose “Autofill anyway” if prompted, then “Autofill this page”. Nothing is submitted. Chrome keeps the practice result in Tracker.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
+      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Click Orbit in the toolbar and choose Apply. Choose “Autofill anyway”, then “Copilot: fill this page”. Nothing is submitted.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
     }
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
@@ -519,7 +519,8 @@ async function route() {
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
-    main.replaceChildren(card(h('This page could not load'),muted(error.message),action('Try again',route,true)));
+    const back=name==='task'?link('Open task history','#history'):name==='contact'?link('Open Contacts','#network'):null;
+    main.replaceChildren(card(h('This page could not load'),muted(error.message),el('div',{class:'actions'},action('Try again',route,true),back)));
     if(!watchingTasks)watchActiveTasks(signal,routeState);
   }
 }
@@ -544,12 +545,14 @@ async function boot(providerSignIn=false) {
     if(!session()) {
       controller?.abort();prepController?.abort();state=null;
       await route();
-      if(loginIssue)announce(loginIssue,true);
+      const issue=loginIssue || (sessionExpired?'Your sign-in expired. Sign in to pick up where you left off.':'');
+      if(issue)announce(issue,true);
       return;
     }
     const me=await api('/api/me');
     if(revision!==bootVersion)return;
     if(!me.account){setSession('');return signedOut();}
+    sessionExpired=false;
     if(me.token){
       if(config.browserSessionEnabled)await renewBrowserSession(me.token);
       else setSession(me.token);
@@ -601,7 +604,7 @@ window.addEventListener('hashchange',event=>{
   // current route may consume a pending review or another one-time handoff.
   if(!event.newURL || event.newURL===location.href)void route();
 });
-window.addEventListener('orbit:signed-out',signedOut);
+window.addEventListener('orbit:signed-out',()=>{sessionExpired=true;signedOut();});
 observeBrowserSession(()=>{setSession('');signedOut();});
 window.addEventListener('orbit:profile-updated',async()=>{
   const ownerState=state;

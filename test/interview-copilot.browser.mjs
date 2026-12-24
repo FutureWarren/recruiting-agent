@@ -131,7 +131,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await panel.getByRole('button',{name:'Detect question',exact:true}).click();
     await panel.locator('.script-outline li').first().waitFor();
     assert.equal(await panel.locator('.script-outline li').count(),3);
-    await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved resume.'));
+    await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Based on your saved résumé.'));
     await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
     assert.equal(await panel.count(),0);
     await page.keyboard.press('d');

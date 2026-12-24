@@ -7,17 +7,17 @@ const types = {
 };
 
 export function resumeEditor(ctx, { application = false } = {}) {
-  const state = muted('Reading your resume status…');
+  const state = muted('Reading your résumé status…');
   state.setAttribute('role', 'status');
   const file = input('', { type: 'file', accept: '.pdf,.doc,.docx', 'aria-describedby': 'resume-writing-help' });
   const help = el('p', { id: 'resume-writing-help', class: 'muted' }, application
-    ? 'Orbit can attach the resume on file to an employer form you authorize.'
+    ? 'Orbit can attach the résumé on file to an employer form you authorize.'
     : ctx.config.desktopOutreachEnabled===true?'Review “Attach my current résumé” in email preferences before starting outreach.'
     : 'For personalized drafts, choose a PDF with selectable text or a DOCX with typed text. Orbit keeps image-only scans and older DOC files on file and writes from your profile. Orbit can attach it on an authorized employer form. Web outreach drafts use it for writing, with no email attachment.');
   async function load() {
     const { resume } = await api('/api/profile/resume', { signal: ctx.signal });
     if (ctx.signal.aborted) return;
-    state.textContent = resume ? 'On file · ' + resume.filename : 'No resume on file.';
+    state.textContent = resume ? 'On file · ' + resume.filename : 'No résumé on file.';
   }
   const loaded = load().catch(error => {
     if (!ctx.signal.aborted) state.textContent = error.message;
@@ -53,8 +53,8 @@ export function resumeEditor(ctx, { application = false } = {}) {
   }
 
   const fields = [state, field('PDF or Word document · up to 5 MB', file), help];
-  if (!application) fields.push(action('Upload resume', async () => {
-    if (await uploadSelected()) announce('Resume uploaded.');
+  if (!application) fields.push(action('Upload résumé', async () => {
+    if (await uploadSelected()) announce('Résumé uploaded.');
   }, true));
   return { fields, file, uploadSelected };
 }

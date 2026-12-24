@@ -154,6 +154,32 @@ test('Apply shows one next step, preserves setup progress and never treats it as
   assert.deepEqual(writes,[]);
 });
 
+test('a first résumé starts the setup, which counts its questions only once it has read the file',async t=>{
+  const {page,base}=await fixture(t);
+  await page.goto(base+'/app/#auto-apply');
+  const dialog=page.getByRole('dialog'),next=dialog.getByRole('button',{name:'Continue'}),count=dialog.locator('.first-count');
+  await dialog.getByRole('heading',{name:'Add your résumé'}).waitFor();
+  assert.ok(await next.isDisabled());
+  assert.equal(await count.count(),0);
+  await dialog.locator('input[type=file]').setInputFiles(resumeFile('lee@example.test'));
+  await dialog.getByText('Use a different file').waitFor();
+  assert.ok(await next.isEnabled());
+  await next.click();
+  await count.waitFor();
+});
+
+test('the Apply page shows a résumé added during setup without a reload',async t=>{
+  const {page,base}=await fixture(t);
+  let saved=null;
+  await page.route('**/api/profile/resume',route=>route.fulfill({json:{resume:saved}}));
+  await page.goto(base+'/app/#auto-apply');
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  await page.getByText('Add a résumé or enter your details').waitFor();
+  saved={filename:'Lee Park.pdf'};
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:apply-guide')));
+  await page.getByText('On file · Lee Park.pdf').waitFor();
+});
+
 test('setup reads the résumé on file with the signed-in account, and a failed read can be retried',async t=>{
   const {page,base}=await fixture(t),saved=resumeFile('lee@example.test'),seen=[];
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'care'})).toString('base64url')+'.test';

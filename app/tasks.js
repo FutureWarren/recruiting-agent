@@ -9,7 +9,7 @@ import { outreachConnection, connectChromeForOutreach, extensionMessage } from '
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
-import { draftConnection, submitted, statusText, statusDetail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, outOfCredits, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
@@ -452,8 +452,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
     if(!route?.page && (mailbox?.status!=='connected' || !mailbox.compose_authorized))missing.push(['connect the latest Orbit for Chrome',link('Open Chrome settings','#settings')]);
     readiness.hidden=!missing.length;
-    readiness.replaceChildren(...(missing.length?['Before Save in Gmail can start, '+missing.map(m=>m[0]).join(' and ')+'. ',...missing.flatMap(m=>[m[1],' ']),
-      'Or choose “Review one match in Orbit”.']:[]));
+    readiness.replaceChildren(...(missing.length?['To save Gmail drafts, '+missing.map(m=>m[0]).join(' and ')+'. ',...missing.flatMap(m=>[m[1],' ']),
+      'Or choose Research to find people first.']:[]));
   }
   const pendingNotice=el('div',{class:'task-pending-note',role:'status'});
   const preflight=el('div',{class:'task-pending-note',role:'status'});
@@ -892,16 +892,16 @@ async function resultView(person, draft, task, ctx) {
     result.append(el('a',{class:'native-profile-link',href:careers.href,target:'_blank',rel:'noopener noreferrer'},'Search for openings at '+person.company.trim()+' ↗'));
   }
   result.append(section);
-  const networkAction=el('div',{class:'person-actions'},action('Save to My Network',async()=>{
+  const networkAction=el('div',{class:'person-actions'},action('Save to Contacts',async()=>{
     const requestId=await resultKey('tracker',task.id,profileUrl);
     const saved=await api('/api/tracker/contacts',{method:'POST',body:{requestId,name:person.name,company:company.value.trim(),title:person.title || '',email:withheld?'':recipient.value.trim(),linkedinUrl:profileUrl}});
     if(ctx.signal.aborted)return;
     if(!saved.id)throw Error('Could not confirm this contact. Check Contacts before retrying.');
-    const open=link('View in My Network →',validTaskId(saved.id)?'#contact/'+encodeURIComponent(saved.id):'#network');
+    const open=link('View in Contacts →',validTaskId(saved.id)?'#contact/'+encodeURIComponent(saved.id):'#network');
     const focused=networkAction.contains(document.activeElement);
     networkAction.replaceChildren(open);
     if(focused)open.focus({preventScroll:true});
-    announce('Saved to My Network.');
+    announce('Saved to Contacts.');
   },true));
   const withheldNotice=()=>{
     const notice=el('div',{class:'review',tabindex:'-1'},muted(withheldMessage));
@@ -968,8 +968,8 @@ async function resultView(person, draft, task, ctx) {
   if(prepared) {
     const {emailStatus,resumeStatus}=task.outreachPreparation;
     address.append(muted(emailStatus==='guessed'?'The provider guessed this address. Verify it before approving a Gmail draft.':'Email discovery · '+emailStatus));
-    if(resumeStatus==='on_file_unreadable')writing.append(muted('Orbit used your saved profile for this message. It could not read your uploaded resume.'));
-    else if(resumeStatus==='used')writing.append(muted('Orbit used your saved profile and resume for this message.'));
+    if(resumeStatus==='on_file_unreadable')writing.append(muted('Orbit used your saved profile for this message. It could not read your uploaded résumé.'));
+    else if(resumeStatus==='used')writing.append(muted('Orbit used your saved profile and résumé for this message.'));
     else if(resumeStatus==='none')writing.append(muted('Orbit used your saved profile for this message.'));
   }
   else address.append(action('Find professional email',()=>findEmail(company.value.trim()),true),lookupStatus);
@@ -989,7 +989,7 @@ async function resultView(person, draft, task, ctx) {
     subject.value=data.draft.subject;
     body.value=data.draft.body;
     await save();
-    announce(data.resumeStatus==='on_file_unreadable'?'Outreach saved using your profile. Orbit could not read the uploaded resume.':'Outreach saved for review.');
+    announce(data.resumeStatus==='on_file_unreadable'?'Outreach saved using your profile. Orbit could not read the uploaded résumé.':'Outreach saved for review.');
   };
   if(matched && !prepared) {
     writing.append(action('Generate personalized message',generate,true));
@@ -1562,7 +1562,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       // Email outreach and desktop research use the desktop dashboard layout:
       // progress on the left, people on the right, during and after a run.
       const emailGoal=task.kind==='web_goal' && Boolean(task.goalContract?.emailDelivery);
-      container.classList.toggle('email-goal',emailGoal || Boolean(task.desktopResearch && !task.firstResearch));
+      container.classList.toggle('email-goal',emailGoal || Boolean(task.desktopResearch));
       const firstResult=Boolean(task.firstResearch && task.status==='completed');
       const emptyFirstSearch=firstResult && !task.people?.length;
       container.classList.toggle('empty-first-search',emptyFirstSearch);
@@ -1643,7 +1643,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
         else if(preparation.reason)info.append(muted(preparation.reason));
         if(preparation.status==='awaiting_approval'){
           if(preparation.emailStatus)info.append(muted('Discovered email · '+preparation.emailStatus));
-          if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded resume.'));
+          if(preparation.resumeStatus==='on_file_unreadable')info.append(muted('Orbit used your saved profile. It could not read the uploaded résumé.'));
         }
         if(ctx.config.outreachPreparationEnabled && !emailFailure && ['failed','uncertain'].includes(preparation.status))controls.append(action(preparation.status==='uncertain'?'Check provider receipt':'Retry preparation',async()=>{
           await api(path+'/prepare-outreach',{method:'POST',body:{retry:true}});
@@ -1659,13 +1659,14 @@ export async function taskView(ctx, id, verifiedTask=null) {
       if(task.kind==='web_people_search' && task.status==='completed' && task.people?.length &&
           Array.isArray(task.qualificationCriteria) && !task.qualificationCriteria.length && !task.firstResearch){
         info.append(muted('No criteria were set. Review these profiles on LinkedIn before using them.'));
-        if(ctx.config.plannerEnabled && task.goal)info.append(action('Review search goal',()=>{
+        if(ctx.config.plannerEnabled && task.goal)controls.append(action('Review search goal',()=>{
           sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,task.goal);
           deferFirstRun(ctx,'outreach');
           location.hash='outreach';
         },true));
       }
-      const connection=draftConnection(task);
+      const connection=draftConnection(task),unpaid=outOfCredits(task);
+      if(unpaid)controls.append(link('Review credits','#billing','primary'));
       if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
       for(const [verb,label,states] of [
         // While waiting for Chrome, Resume and Stop are the useful choices;
@@ -1674,12 +1675,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
         const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
-        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser');
+        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser' || unpaid);
         if(verb==='resume')button.dataset.resume='';
         controls.append(button);
       }
       controls.append(chrome.stopButton);
-      const showChrome=!connection || connection.status==='confirm' && task.status==='paused_browser';
+      const showChrome=!unpaid && (!connection || connection.status==='confirm' && task.status==='paused_browser');
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
       if(showChrome && task.status==='paused_browser' && needsOutreachGrant(task)){
         const connectButton=oneClickChrome(controls);
@@ -1704,7 +1705,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
       }else{
         results.panel.hidden=emptyFirstSearch;
         chrome.update(task,payload,emptyFirstSearch?main:results.panel);
-        if(emptyFirstSearch)chrome.footer.hidden=true;
+        if(firstResult)chrome.footer.hidden=true;
         results.update(task);
       }
       if(task.status==='completed' && preparation?.status==='requested')window.dispatchEvent(new Event('orbit:outreach-pending'));

@@ -134,6 +134,11 @@ export function actionReview(task,decide){
 }
 
 const reasonText={
+  not_found:'', // The status already says it.
+  inconclusive:'No verified email address was found.',employer_mismatch:'The email found does not belong to their current employer.',
+  provider_error:'The email lookup didn’t respond this time.',provider_opt_out:'This person asked not to share their work email.',
+  no_current_employer_on_profile:'Their profile doesn’t show a current employer.',
+  person_limit_reached:'Skipped: other Orbit users contacted this person recently.',
   email_not_verified:'No verified email address was found.',no_verified_address:'No verified email address was found.',
   employer_domain_mismatch:'The email found does not belong to their current employer.',
   prior_contact_or_exclusion:'Skipped: you have contacted this person before or excluded them.',
@@ -210,22 +215,25 @@ export function actionResults(task,path,signal){
       const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
       const result=matches.at(-1);
       const verified=confirmedGoalEmailCount(matches,email.mode)>0;
-      const issue=emailIssue(result?.reason) || (connection && (!result || result.status==='uncertain') &&
-        ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status]);
+      const why=verified?'':emailIssue(result?.reason);
+      const issue=why?({CREDITS_REQUIRED:'Out of credits',GMAIL_DRAFT_NEEDS_CHECK:'Check Gmail'})[result.reason] || 'Needs attention':
+        connection && (!result || result.status==='uncertain') &&
+        ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status];
       const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
-        ({not_found:'Email not found',review_required:'Review needed',blocked:'Blocked',
-          uncertain:'Check Gmail for confirmation',failed:'Failed',withheld:'Withheld',
+        ({not_found:'Email not found',review_required:'Review needed',blocked:'Skipped',
+          uncertain:'Check Gmail',failed:'Failed',withheld:'Withheld',
           draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
           sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
           (active?(result?'Working on it':'Not started yet'):'Not reached');
       const tone=verified?'done':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
         active && result?'progress':'muted';
+      const note=why || (!verified && !issue && result?.reason?friendlyReason(result.reason,'Review this recipient before continuing.'):'');
       const seen=shownRows.get(path),key=person.profileUrl || person.name || '';
       nextRows.set(key,status);
       const item=el('article',{class:'person-row'+(seen && !seen.has(key)?' row-new':''),'data-tone':tone},
         el('span',{class:'person-initials','aria-hidden':'true'},initials(person.name)),
         el('h3',{},person.name || 'Recipient'),muted([person.title,person.company].filter(Boolean).join(' · ')),
-        el('strong',{class:'person-status'},status),!verified && !issue && result?.reason?muted(friendlyReason(result.reason,'Review this recipient before continuing.')):null,
+        el('strong',{class:'person-status'},status),note?muted(note):null,
         // The address was worked out from the company's format, not confirmed.
         result?.status==='draft_saved' && result.emailStatus==='guessed'?muted('Email address not verified. Check it before you send.'):null);
       try{

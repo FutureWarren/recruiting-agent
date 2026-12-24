@@ -40,6 +40,7 @@
 #workspace .first-count span {color:var(--ink-2);font-weight:460}
 #workspace .desktop-question .alumni-progress {margin:17px 0 clamp(32px,6vh,68px);width:100%;gap:6px}
 #workspace .desktop-question .alumni-progress span {height:3px}
+#workspace .desktop-question .first-meter:only-child {margin-bottom:clamp(32px,6vh,68px)}
 #workspace .first-review .alumni-progress {margin-bottom:30px}
 #workspace .first-review > header > orbit-native-orb {float:right;margin:0 0 8px 16px}
 #workspace .first-review .first-kicker {margin-bottom:8px}
@@ -62,6 +63,7 @@
   font-size:15px;color:var(--ink-2);margin:17px 0 24px;line-height:1.55;
   max-width:610px;overflow-wrap:anywhere;
 }
+#workspace .desktop-question > header > h1:last-child {margin-bottom:24px}
 #workspace .desktop-question .first-run-form {margin:0;background:none;box-shadow:none;border:0}
 #workspace .desktop-question .first-run-fields {padding:0;min-width:0}
 #workspace .desktop-question .first-answer {position:relative;display:block;margin:0}
@@ -91,7 +93,7 @@
 #workspace .desktop-question .alumni-summary > div {grid-template-columns:minmax(80px,20%) minmax(0,1fr);min-height:48px;border-color:var(--border)}
 #workspace .alumni-summary dt {color:var(--ink-2);font-size:13px}
 #workspace .alumni-summary dd {font-size:14px}
-#workspace .alumni-summary button {font-size:13px;padding:5px;color:var(--accent-ink)}
+#workspace .alumni-summary button {flex:none;font-size:13px;padding:5px;color:var(--accent-ink);white-space:nowrap}
 #workspace :is(.desktop-question,.first-welcome) .first-run-actions {
   margin:26px 0 0;display:flex;align-items:center;justify-content:flex-end;gap:18px;
   padding:0;border:0;
@@ -154,7 +156,7 @@
   #workspace .desktop-question .first-back {grid-area:2/2}
   #workspace .desktop-question .first-enter {display:none}
   #workspace .first-review > header > orbit-native-orb {display:none}
-  #workspace .desktop-question .alumni-progress {margin-bottom:24px}
+  #workspace .desktop-question :is(.alumni-progress,.first-meter:only-child) {margin-bottom:24px}
   #workspace .desktop-question .alumni-custom {margin-top:16px}
   #workspace .desktop-question .alumni-custom {display:grid;gap:0}
   #workspace .first-tour .demo-stage {padding:10px}
@@ -164,31 +166,8 @@
   @keyframes first-answer-in {from{opacity:0;transform:translateY(10px)}}
 }
 
-/* The extension verifies the application profile. The meter only tracks the guide. */
-#workspace .apply-guide.desktop-apply-guide {
-  width:min(660px,calc(100vw - 36px));padding:38px 42px 28px;
-  background:var(--surface);overflow:auto;overscroll-behavior:contain;
-}
-#workspace .apply-guide.desktop-apply-guide::backdrop {
-  background:color-mix(in srgb,var(--surface-2) 80%,transparent);
-  backdrop-filter:blur(9px);
-}
-#workspace .desktop-apply-guide .setup-modal-header {margin:0}
-#workspace .desktop-apply-guide .setup-modal-header > orbit-native-orb {display:none}
-#workspace .desktop-apply-guide .first-meter {margin-right:30px}
-#workspace .desktop-apply-guide .alumni-progress {margin:16px 0 30px;width:100%}
-#workspace .desktop-apply-guide h2 {font-size:clamp(30px,3.75vw,39px);letter-spacing:-.05em;line-height:1.08}
-#workspace .desktop-apply-guide .setup-modal-content {overflow-wrap:anywhere}
-#workspace .desktop-apply-guide .setup-modal-footer {align-items:center}
-#workspace .desktop-apply-guide .setup-modal-footer .text-button {color:var(--ink-2)}
-#workspace .desktop-apply-guide .setup-modal-footer :is(button,a) {min-height:42px}
-#workspace .desktop-apply-guide .setup-modal-footer .primary {min-width:138px}
 #workspace .opportunity .first-run-form {border:0;background:none;box-shadow:none}
 #workspace .opportunity .first-run-fields {padding:0}
 #workspace .opportunity .first-run-actions {border:none;padding:8px 0}
 #workspace .opportunity .first-run-actions .primary {background:var(--ink);color:var(--surface);min-height:44px}
 #workspace .opportunity .first-run-fields .field input {min-height:54px;padding:12px 16px;font-size:17px}
-@media(max-width:600px) {
-  #workspace .apply-guide.desktop-apply-guide {padding:34px 20px 20px}
-  #workspace .desktop-apply-guide .setup-modal-footer .primary {min-width:0}
-}

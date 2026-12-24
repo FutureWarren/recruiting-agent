@@ -89,7 +89,7 @@ export function navigation(state,toggleInterviewDrawer) {
   const nav=el('nav',{'aria-label':'Workspace tools',class:'workspace-nav product-nav'},
     item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
     item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
-    script,item('Contact','#network','network'));
+    script,item('Contacts','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':String(state.account.credits?.remaining ?? '—')+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';

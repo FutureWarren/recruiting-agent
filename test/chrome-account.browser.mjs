@@ -294,6 +294,38 @@ test('Same-version Outreach upgrade checks the active worker without inheriting 
   assert.equal(requests.filter(r=>r.path.endsWith('/resume')).length,1);
 });
 
+test('Setup continues once the person has signed in to LinkedIn in Orbit’s own window',async t=>{
+  const releaseId='0.10.1';
+  let signedIn=false,grant=false;
+  const {page,messages}=await fixture(t,{
+    dispatch:({path})=>path==='/api/extension-beta/state'
+      ?{json:{status:'Connected',releaseId,agentReady:true,browserReady:true,goalBrowserReady:grant,authorizedTabs:{linkedin:0,browser:grant?1:0}}}
+      :{json:{accountId:'owner',version:1,profile:{},profileSyncEnabled:true}},
+    extension:message=>{
+      if(message.type==='orbit-installed-ping')return {installed:true,extensionId:storeExtensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,
+        capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+      if(message.type!=='orbit-outreach-window')return {checked:true,ready:true};
+      grant=signedIn;
+      return signedIn?{authorized:true}:{opened:true,needsSignIn:true};
+    }
+  });
+  await page.evaluate(async releaseId=>{
+    const {browserConnection}=await import('/app/browser-connection.js');
+    const ctx=window.testContext;
+    Object.assign(ctx.config,{extensionId:ctx.config.storeExtensionId,releaseId});
+    document.getElementById('root').append(browserConnection(ctx,{product:'outreach',goalTask:true,compact:true,embeddedSetup:true}));
+  },releaseId);
+  await page.getByText('Sign in to LinkedIn',{exact:true}).waitFor();
+  const opened=()=>messages.filter(entry=>entry.message.type==='orbit-outreach-window').length;
+  assert.equal(opened(),1);
+  assert.equal(await page.getByText(/Authorize this page/).count(),0);
+  signedIn=true;
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByText('Chrome is ready',{exact:true}).waitFor();
+  assert.equal(opened(),2);
+  assert.equal(await page.getByRole('button',{name:/Continue|Check again/}).count(),0);
+});
+
 test('A claimed profile waits for the relay and connects without a second click or grant',async t=>{
   const releaseId='0.10.1';
   let claimed=false, relayOnline=false;
