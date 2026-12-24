@@ -166,6 +166,50 @@ test('draft outage leaves task controls intact and a progress change keeps an op
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 
+test('without a Gmail connection one message opens on Gmail’s own page, filled in, and the review is saved',async t=>{
+  const profileUrl='https://www.linkedin.com/in/alex-example';
+  const task={id,kind:'web_people_search',goal:'Meet alumni',status:'completed',outreach:{attachResume:true},
+    people:[{name:'Alex Example',company:'Test Co',profileUrl}]};
+  const saved=[];
+  const open=await workspace(t,({path,request,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/outreach'){
+      if(request.method()!=='PUT')return reply({drafts:[]});
+      saved.push(request.postDataJSON());return reply({draft:{requestId:'one',...saved.at(-1)}});
+    }
+  });
+  const page=await open('task/'+id);
+  await page.context().route('https://mail.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Gmail'}));
+  await page.getByText('Prepare outreach',{exact:true}).click();
+  await page.getByText('Opens in Gmail with everything filled in. Gmail keeps it as a draft until you send it. Add your résumé there.').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Approve Gmail draft'}).isVisible(),false);
+  assert.equal(await page.getByText(/once Gmail confirms a new draft/).count(),0);
+  const gmail=page.getByRole('link',{name:'Open in Gmail ↗'});
+  // Nothing opens while a field is missing.
+  await gmail.click();
+  assert.equal(page.context().pages().length,1);
+  const write=async body=>{
+    await page.getByLabel('Recipient email').fill('alex@example.test');
+    await page.getByLabel('Subject',{exact:true}).fill('Hello & thanks');
+    await page.getByLabel('Message',{exact:true}).fill(body);
+    const [tab]=await Promise.all([page.context().waitForEvent('page'),gmail.click()]);
+    await tab.waitForURL('https://mail.google.com/**');
+    return Object.fromEntries(new URL(tab.url()).searchParams);
+  };
+  assert.deepEqual(await write('Hi Alex,\n\nCould we talk + 15 min?'),
+    {view:'cm',fs:'1',tf:'1',to:'alex@example.test',su:'Hello & thanks',body:'Hi Alex,\n\nCould we talk + 15 min?'});
+  await page.getByText('Opened in Gmail. Review saved.').waitFor();
+  assert.deepEqual(saved,[{profileUrl,recipient:'alex@example.test',subject:'Hello & thanks',body:'Hi Alex,\n\nCould we talk + 15 min?'}]);
+  // Gmail refuses very long addresses, so that message is copied instead.
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  const long='你好 '.repeat(900).trim();
+  assert.equal('body' in await write(long),false);
+  await page.getByText('This message is too long to fill in. It is copied, so paste it in Gmail.').waitFor();
+  await page.bringToFront();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),long);
+});
+
 test('Resume keeps reconciling the open task behind LinkedIn and stops after the confirmed result',async t=>{
   const task={id,kind:'web_people_search',goal:'Find NYC alumni',status:'paused_browser',people:[]};
   let resume,releaseOldRead,reads=0;

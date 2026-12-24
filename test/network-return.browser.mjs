@@ -99,7 +99,8 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
   const context=await browser.newContext({viewport:{width:1150,height:850}}),page=await context.newPage();
   const errors=[],writes=[],clicks=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  // The Gmail check fails on purpose until the mailbox is connected.
+  page.on('console',m=>{if(m.type()==='error' && !m.location().url.endsWith('/gmail-agent/capability'))errors.push(m.text());});
   page.setDefaultTimeout(6000);
   const contact={id:contactId,name:'Jordan Example',title:'Research Manager',company:'Sample Studio',email_tracking:true,
     progress:{stage:'Send unconfirmed',sent:false,drafted:true},task_origins:[
@@ -134,7 +135,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/tracker/gmail/status')return respond(connected?{status:'connected',email:'member@example.test',compose_authorized:true}:{status:'not_connected'});
       if(path==='/api/workspace/tasks')return respond({tasks:[]});
       if(path==='/api/workspace/tasks/'+taskId)return respond({task:{id:taskId,goal:'Find research managers',status:'completed',stage:'results',people:[{name:'Jordan Example',profileUrl:'https://www.linkedin.com/in/example',title:'Research Manager',company:'Sample Studio'}]}});
-      if(path==='/api/tracker/gmail-agent/capability')return respond({available:connected,email:connected?'member@example.test':null});
+      if(path==='/api/tracker/gmail-agent/capability')return connected?respond({available:true,email:'member@example.test'}):respond({error:'Gmail could not be checked.'},503);
       if(path.endsWith('/outreach'))return respond({drafts:[]});
       if(path==='/api/tracker/contacts')return respond({contacts:showContacts&&['','Jordan'].includes(url.searchParams.get('q')||'')?[contact]:[]});
       if(path==='/api/tracker/summary')return respond({contacts:showContacts?1:0,viewCounts:{all:showContacts?1:0,engaged:showContacts?1:0,replied:0,drafts:0,unconfirmed:showContacts?1:0}});
@@ -152,7 +153,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await page.goto(server.base+'/app/#task/'+taskId);
     await page.getByText('Prepare outreach',{exact:true}).click();
     await page.getByLabel('Message',{exact:true}).fill('Draft in progress');
-    await click('button','Connect Gmail for this task');
+    await click('button','Review Gmail connection');
     await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'task',taskId});
     await click('link','Complete fixture consent');
     await page.getByRole('heading',{name:'Gmail connection cancelled'}).waitFor();

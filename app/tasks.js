@@ -927,9 +927,9 @@ async function resultView(person, draft, task, ctx) {
     return result;
   }
   const review = el('details',{class:'review result-review',open:Boolean(task.firstResearch && matched)});
+  const charges=muted('Orbit charges 3 credits for a newly obtained usable email.');
   const address=el('div',{class:'review-address'},
-    el('div',{class:'review-fields'},field('Company',company),field('Recipient email',recipient)),
-    muted('Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.'));
+    el('div',{class:'review-fields'},field('Company',company),field('Recipient email',recipient)),charges);
   const writing=el('div',{class:'review-writing'});
   review.append(el('summary',{},draft ? 'Review saved outreach' : task.firstResearch ? 'Prepare one personalized draft' : 'Prepare outreach'),
     el('div',{class:'native-message-to'},el('strong',{},'To '+person.name),person.company?' at '+person.company:''),
@@ -967,7 +967,7 @@ async function resultView(person, draft, task, ctx) {
   };
   if(prepared) {
     const {emailStatus,resumeStatus}=task.outreachPreparation;
-    address.append(muted(emailStatus==='guessed'?'The provider guessed this address. Verify it before approving a Gmail draft.':'Email discovery · '+emailStatus));
+    address.append(muted(emailStatus==='guessed'?'The provider guessed this address. Check it before you send.':'Email discovery · '+emailStatus));
     if(resumeStatus==='on_file_unreadable')writing.append(muted('Orbit used your saved profile for this message. It could not read your uploaded résumé.'));
     else if(resumeStatus==='used')writing.append(muted('Orbit used your saved profile and résumé for this message.'));
     else if(resumeStatus==='none')writing.append(muted('Orbit used your saved profile for this message.'));
@@ -1049,6 +1049,24 @@ async function resultView(person, draft, task, ctx) {
     lockConfirmed(created.draftId,saved.requestId);
   });
   approveButton.disabled=true;
+  // Without a Gmail connection the message opens on Gmail's own page, filled in.
+  // Orbit does not send it and does not claim it was saved.
+  const openInGmail=el('a',{class:'primary',href:'https://mail.google.com/mail/',target:'_blank',rel:'noopener noreferrer',hidden:true,onclick:event=>{
+    if(withheld || ![recipient,subject,body].every(control=>control.reportValidity())){event.preventDefault();return;}
+    const url=new URL('https://mail.google.com/mail/');
+    for(const [key,value] of [['view','cm'],['fs','1'],['tf','1'],['to',recipient],['su',subject],['body',body]])
+      url.searchParams.set(key,typeof value==='string'?value:value.value.trim());
+    // Gmail refuses longer addresses, so a very long message travels by clipboard.
+    const long=url.href.length>8000;
+    if(long){url.searchParams.delete('body');void navigator.clipboard.writeText(body.value.trim());}
+    openInGmail.href=url.href;
+    void save().then(()=>announce(long?'This message is too long to fill in. It is copied, so paste it in Gmail.':'Opened in Gmail. Review saved.'))
+      .catch(error=>{if(!ctx.signal.aborted)announce(error.message,true);});
+  }},'Open in Gmail ↗');
+  const offerGmailPage=()=>{
+    if(draft?.approvedMailbox || confirmed || automated)return;
+    approveButton.hidden=true;openInGmail.hidden=false;
+  };
   async function checkGmail(){
     if(confirmed || loading || automated) return;
     loading=true;
@@ -1064,8 +1082,15 @@ async function resultView(person, draft, task, ctx) {
         approveButton.textContent='Reconcile approved Gmail draft';
         receipt.textContent='Approved for '+expectedMailbox+'. Checking Gmail confirmation…';
       }
-      if(expectedMailbox)mailboxLabel.textContent='Gmail draft mailbox · '+expectedMailbox;
-      else mailboxLabel.replaceChildren(action('Connect Gmail for this task',connectForTask,true));
+      if(expectedMailbox){
+        mailboxLabel.textContent='Gmail draft mailbox · '+expectedMailbox;
+        charges.textContent='Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.';
+        approveButton.hidden=false;openInGmail.hidden=true;
+      }else{
+        mailboxLabel.textContent='Opens in Gmail with everything filled in. Gmail keeps it as a draft until you send it.'+
+          (task.outreach?.attachResume?' Add your résumé there.':'');
+        offerGmailPage();
+      }
       if(expectedMailbox && draft?.requestId) {
         try {
           const remote=await api('/api/tracker/gmail-agent/drafts/'+draft.requestId+'?expectedMailbox='+encodeURIComponent(expectedMailbox),{signal:ctx.signal});
@@ -1080,6 +1105,7 @@ async function resultView(person, draft, task, ctx) {
       mailboxLabel.replaceChildren('Couldn’t verify Gmail. ',action('Check again',checkGmail,true),
         ' ',action('Review Gmail connection',connectForTask,true));
       approveButton.disabled=true;
+      offerGmailPage();
     }
     finally {loading=false;}
   }
@@ -1087,7 +1113,7 @@ async function resultView(person, draft, task, ctx) {
   review.addEventListener('toggle',()=>{if(review.open)void checkGmail();});
   if(returning)review.open=true;
   receipt.setAttribute('role','status');
-  review.append(el('div',{class:'review-approval'},mailboxLabel,el('div',{class:'actions'},saveButton,approveButton),receipt));
+  review.append(el('div',{class:'review-approval'},mailboxLabel,el('div',{class:'actions'},saveButton,approveButton,openInGmail),receipt));
   result.append(review,networkAction);
   return result;
 }

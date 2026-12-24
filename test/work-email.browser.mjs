@@ -84,6 +84,7 @@ test('provider errors preserve a manually entered recipient and never trigger wr
     assert.equal(await card.getByRole('button',{name:'Find professional email'}).count(),0);
     assert.equal(await card.getByLabel('Recipient email').count(),0);
     assert.equal(await card.getByRole('button',{name:'Approve Gmail draft'}).count(),0);
+    assert.equal(await card.getByRole('link',{name:/Open in Gmail/}).count(),0);
     await card.getByRole('button',{name:'Save to Contacts'}).waitFor();
     const stopAt=calls.length;
     withheldProfiles=[profileUrl];
@@ -103,7 +104,7 @@ test('provider errors preserve a manually entered recipient and never trigger wr
     withheldProfiles=[];delete drafts[0].approvedMailbox;
     preparation={status:'awaiting_approval',requestId:'test-receipt',profileUrl,emailStatus:'guessed',resumeStatus:'on_file_unreadable'};
     await page.reload();await card.getByText('Review saved outreach').click();
-    await card.getByText(/provider guessed this address. Verify it before approving/i).waitFor();
+    await card.getByText(/provider guessed this address. Check it before you send/i).waitFor();
     await card.getByText(/used your saved profile for this message.*could not read your uploaded résumé/i).waitFor();
     await capture('suggested-address-review');
     assert.equal(calls.length,stopAt);
