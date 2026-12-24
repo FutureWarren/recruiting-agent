@@ -593,7 +593,13 @@ async function boot(providerSignIn=false) {
     if(state?.applicationHandoffNotice)announce(state.applicationHandoffNotice);
   } catch(error) {
     if(revision!==bootVersion)return;
-    root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(h('Workspace unavailable'),muted(error.message),action('Try again',()=>boot(),true))));
+    // Everyone on a campus network can share one address. That passes within a minute.
+    const wait=error.retryAfter && Math.min(60,error.retryAfter);
+    if(wait)setTimeout(()=>{if(revision===bootVersion)void boot();},wait*1000);
+    root.replaceChildren(el('main',{class:'login',id:'content'},brand(),card(
+      h(wait?'Orbit is busy right now':'Workspace unavailable'),
+      muted(wait?'Orbit is getting many requests from your network. This page tries again on its own in '+(wait===1?'a second.':wait+' seconds.'):error.message),
+      action('Try again',()=>boot(),true))));
   }
 }
 document.querySelector('.skip').addEventListener('click',event=>{

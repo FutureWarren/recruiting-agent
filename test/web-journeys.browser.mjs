@@ -467,6 +467,20 @@ test('An expired sign-in says so and returns to the same page after signing in',
   assert.equal(await page.locator('#notice').textContent(),'');
 });
 
+test('A busy campus network gets a plain explanation, and the page opens on its own a moment later',async t=>{
+  const {open}=await workspace(t,{...flags});
+  const page=await open('settings');
+  await page.getByRole('heading',{name:'Account & app'}).waitFor();
+  let refusals=1;
+  await page.route('**/api/auth/config',route=>refusals-->0?route.fulfill({status:429,headers:{'Retry-After':'1'},
+    json:{error:'rate limit exceeded, try again shortly'}}):route.fallback());
+  await page.reload();
+  await page.getByRole('heading',{name:'Orbit is busy right now'}).waitFor();
+  await page.getByText('This page tries again on its own in a second.',{exact:false}).waitFor();
+  await page.getByRole('heading',{name:'Account & app'}).waitFor();
+  assert.equal(new URL(page.url()).hash,'#settings');
+});
+
 test('Desktop data appears in Settings only where the server offers the import, and names a wrong file',async t=>{
   let enabled=false;
   const {open}=await workspace(t,{...flags},({path,reply})=>{

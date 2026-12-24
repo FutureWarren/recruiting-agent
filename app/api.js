@@ -53,8 +53,11 @@ export async function api(path, { method = 'GET', body, signal, authenticated = 
     const fallback={401:'Your session needs attention. Sign in again.',402:'Check your available credits.',
       429:'Too many requests. Wait a moment before trying again.'}[response.status] ||
       (response.status>=500?'Orbit is temporarily unavailable. '+(read?'Try again in a moment.':unknown):'The request could not be completed ('+response.status+').');
-    const error=Error(json?.code==='signin_required'?fallback:detail || fallback);
+    // Two server messages are written for programs. Everything else explains itself.
+    const technical=json?.code==='signin_required' || detail.startsWith('rate limit exceeded');
+    const error=Error(technical?fallback:detail || fallback);
     error.status = response.status;
+    if(response.status===429)error.retryAfter=Number(response.headers.get('Retry-After'))||20;
     throw error;
   }
   return json;

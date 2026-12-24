@@ -190,7 +190,7 @@ export function statusDetail(task){
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';
-  if(task.status==='queued')return 'Waiting for a browser session to start.';
+  if(task.status==='queued')return 'Waiting its turn. Orbit starts it on its own.';
   if(task.status==='failed')return 'Something went wrong and this task ended. Everything it found is saved. Start a new task to try again.';
   if(task.status!=='running')return '';
   return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
