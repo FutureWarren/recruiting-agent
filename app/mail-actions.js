@@ -40,6 +40,8 @@ export function reviewedSend(ctx,{taskId,draftRequestId,draftId,mailbox,recipien
       if(!ctx.signal.aborted)show(result);
     }catch(error){
       if(ctx.signal.aborted)return;
+      // Refused before anything was sent, so the same email may be tried again.
+      if([403,429].includes(error.status)){blockedAfterRequest=false;update();status.textContent=error.message;return;}
       status.textContent='The sending response was interrupted. Check delivery status; no automatic resend will occur.';
       try{await refresh();}catch{ /* Keep the ambiguous send blocked. */ }
     }

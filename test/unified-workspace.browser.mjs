@@ -199,6 +199,26 @@ test('sending requires exact review and reconciles a lost response without issui
   assert.match(writes[0].body.requestId,/^[\da-f-]{36}$/);
 });
 
+test('an email that Gmail refused can be sent again from the same page',async t=>{
+  let refused=0;
+  const f=await fixture(t,call=>{
+    if(call.method!=='POST')return {json:{state:'ready'}};
+    return refused++?{json:{state:'sent',messageId:'isolated-message'}}:
+      {status:429,json:{error:'gmail_refused',message:'Gmail did not accept this email, so nothing was sent. Your draft is still there. Try again later.'}};
+  });
+  await f.page.evaluate(async draft=>{
+    const {reviewedSend}=await import('/app/mail-actions.js');document.getElementById('root').append(reviewedSend(window.testContext,draft));
+  },{taskId,draftRequestId,draftId:'isolated-draft',mailbox:'alex@example.test',recipient:'jordan@example.test',subject:'Reviewed subject',body:'Reviewed message'});
+  const send=f.page.getByRole('button',{name:'Send this reviewed email'});
+  await f.page.getByLabel('Send this exact recipient, subject and message.').check();
+  await send.click();
+  await f.page.getByText(/nothing was sent\. Your draft is still there/).waitFor();
+  assert.equal(await send.isDisabled(),false);
+  await send.click();
+  await f.page.getByText(/Gmail confirmed this email was sent/).waitFor();
+  assert.equal(f.requests.filter(call=>call.method==='POST').length,2);
+});
+
 test('Contacts prepares a draft, saves an edit, schedules only with separate consent, and cancels it',async t=>{
   const followupId='d5252400-ab44-4011-a8bf-c4bbad7ca612';let job;
   const f=await fixture(t,call=>{

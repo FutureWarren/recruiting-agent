@@ -53,7 +53,8 @@ const emailIssues={
   GMAIL_PAGE_UNSUPPORTED:'Update Orbit for Chrome, then resume to save drafts in Gmail.',
   GMAIL_PAGE_TIMEOUT:'Gmail took too long to open, so nothing was written. Resume to try again.',
   GMAIL_TAB_CLOSED:'The Gmail tab was closed before anything was written. Resume to try again.',
-  GMAIL_BUSY:'Orbit was still finishing another email. Resume to try again.'
+  GMAIL_BUSY:'Orbit was still finishing another email. Resume to try again.',
+  GMAIL_LIMIT_REACHED:'Gmail isn’t accepting more from your account right now, so this email isn’t finished. Resume later to try again.'
 };
 export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
 export const outOfCredits=task=>task.status==='paused_attention' && Array.isArray(task.agentState?.emailOutcomes) &&

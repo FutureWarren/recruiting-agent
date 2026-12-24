@@ -579,6 +579,12 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
   }
 });
 
+test('A sending task that Gmail holds back says so and offers to resume later',()=>{
+  const task={kind:'web_goal',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',goalContract:{emailDelivery:{mode:'send',targetCount:25}},
+    agentState:{emailOutcomes:[{status:'uncertain',reason:'GMAIL_LIMIT_REACHED'}]}};
+  assert.match(statusDetail(task),/^Gmail isn’t accepting more from your account right now.*Resume later to try again\.$/);
+});
+
 test('Paused outreach shows Gmail progress and remaining costs without exposing agent instructions',async t=>{
   const raw='orbit_cold_email';
   const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'paused_attention',
