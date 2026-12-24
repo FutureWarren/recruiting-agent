@@ -184,6 +184,7 @@ export function statusDetail(task){
   if(connection)return 'Check Gmail for an existing draft. Orbit can’t safely resume or switch accounts until the previous request is resolved.';
   // The current browser blocker takes precedence over a previous recipient's issue.
   if(Object.hasOwn(linkedInRecovery,task.errorCode))return linkedInRecovery[task.errorCode];
+  if(task.status==='paused_browser')return Object.hasOwn(recovery,task.errorCode)?recovery[task.errorCode]:'';
   if(sendingLostGmail(task))return 'Gmail is no longer connected, so sending stopped. Reconnect Gmail, then start a new task for the rest.';
   if(task.goalContract?.emailDelivery){
     const outcomes=task.agentState?.emailOutcomes;

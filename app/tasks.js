@@ -1269,7 +1269,7 @@ function progressCounts(value,target,label,facts){
     facts.length?el('div',{class:'run-facts'},facts.join(' · ')):null);
 }
 
-// Tasks whose Chrome connection was already attempted automatically in this page load.
+// Tasks whose Chrome connection was already attempted automatically, since this page loaded or their last Resume.
 const autoChromeTried=new Set();
 
 export async function taskView(ctx, id, verifiedTask=null) {
@@ -1702,7 +1702,11 @@ export async function taskView(ctx, id, verifiedTask=null) {
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
         const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
-        const button=action(text,()=>change(verb,controls),verb!=='resume' || task.status==='paused_browser' || unpaid || lostGmail);
+        const button=action(text,()=>{
+          // Whoever resumes wants Orbit's window back too, if that is what's missing.
+          if(verb==='resume')autoChromeTried.delete(task.id);
+          return change(verb,controls);
+        },verb!=='resume' || task.status==='paused_browser' || unpaid || lostGmail);
         if(verb==='resume')button.dataset.resume='';
         controls.append(button);
       }

@@ -30,7 +30,7 @@ test('application receipts and outreach preparation remain distinct from search 
   assert.equal(statusText({...search,approvedDraftCount:1,confirmedDraftCount:1}),'Gmail draft saved');
 });
 
-async function workspace(t,handle,credits=()=>({remaining:8})){
+async function workspace(t,handle,credits=()=>({remaining:8}),config={}){
   const server=await serve(),browser=await chromium.launch();
   const errors=[];
   t.after(async()=>{await browser.close();await server.close();assert.deepEqual(errors,[]);});
@@ -48,7 +48,7 @@ async function workspace(t,handle,credits=()=>({remaining:8})){
     const path=url.pathname;
     if(!path.startsWith('/api/'))return route.continue();
     const reply=(json,status=200)=>route.fulfill({json,status});
-    if(path==='/api/workspace/config')return reply({enabled:true});
+    if(path==='/api/workspace/config')return reply({enabled:true,...config});
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
     if(path==='/api/me')return reply({account:{email:'qa@example.test',credits:credits()}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'QA member',savedGoals:[]}});
@@ -577,12 +577,72 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
     assert.match(detail,match);
     if(errorCode!=='LINKEDIN_VERIFICATION_REQUIRED')assert.doesNotMatch(detail,/sign in|verification/i);
   }
+  const waiting={...task,status:'paused_browser',agentState:{emailOutcomes:[{status:'uncertain',reason:'GMAIL_PAGE_UNSUPPORTED'}]}};
+  assert.equal(statusDetail({...waiting,errorCode:'GOAL_BROWSER_AUTHORIZATION_REQUIRED'}),'Orbit needs its LinkedIn window in Chrome to continue.');
+  assert.doesNotMatch(statusDetail({...waiting,errorCode:'BROWSER_DISCONNECTED'}),/Update Orbit/);
 });
 
 test('A sending task that Gmail holds back says so and offers to resume later',()=>{
   const task={kind:'web_goal',status:'paused_attention',errorCode:'GOAL_UNCONFIRMED',goalContract:{emailDelivery:{mode:'send',targetCount:25}},
     agentState:{emailOutcomes:[{status:'uncertain',reason:'GMAIL_LIMIT_REACHED'}]}};
   assert.match(statusDetail(task),/^Gmail isn’t accepting more from your account right now.*Resume later to try again\.$/);
+});
+
+test('A task stopped in Chrome stays stopped, and one Resume opens Orbit’s window and goes on',async t=>{
+  const extensionId='e'.repeat(32),releaseId='0.10.1',noWindow={status:'paused_browser',errorCode:'GOAL_BROWSER_AUTHORIZATION_REQUIRED'};
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',stage:'relay',people:[],...noWindow,
+    goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:2}},agentState:{plan:[],history:[],emailOutcomes:[]}};
+  let windowOpen=false,opened=0,resumed=0;
+  const open=await workspace(t,({path,reply,request})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path===base+'/'+id+'/resume'){
+      resumed++;
+      // The run asks for the window before it does anything else.
+      Object.assign(task,windowOpen?{status:'running',errorCode:null}:noWindow);
+      return reply({task:{...task,status:'queued',errorCode:null}});
+    }
+    if(path==='/api/extension-beta/state')return reply({status:'Connected',releaseId,agentReady:true,browserReady:windowOpen,goalBrowserReady:windowOpen,
+      authorizedTabs:{linkedin:0,browser:windowOpen?1:0}});
+    if(path==='/api/workspace/application-profile')return reply({accountId:'detail',version:1,profile:{},profileSyncEnabled:true});
+  },undefined,{extensionId,storeExtensionId:extensionId,releaseId,outreachDraftsEnabled:true});
+  const page=await open('');
+  await page.exposeFunction('extensionBridge',message=>{
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,
+      capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+    if(message.type==='orbit-outreach-window'){windowOpen=true;opened++;return {authorized:true};}
+    return {checked:true,ready:true};
+  });
+  await page.evaluate(()=>{
+    window.chrome??={};
+    Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
+  });
+  await page.evaluate(id=>{location.hash='task/'+id;},id);
+  const heading=name=>page.getByRole('heading',{name,exact:true}).waitFor({timeout:12000});
+  const refresh=()=>page.getByRole('button',{name:'Refresh status'}).click();
+  // A new task opens the window by itself.
+  await heading('Working');
+  assert.deepEqual([opened,resumed],[1,1]);
+  // Stop in Orbit's window: the task waits, and nothing comes back by itself.
+  windowOpen=false;Object.assign(task,{status:'paused_user',errorCode:'USER_PAUSED'});
+  await refresh();
+  await heading('Paused');
+  await page.getByText('Resume when you’re ready to continue.').waitFor();
+  await page.waitForTimeout(1500);
+  assert.deepEqual([opened,resumed],[1,1]);
+  // One click is enough to go on.
+  await page.getByRole('button',{name:'Resume',exact:true}).click();
+  await heading('Working');
+  assert.deepEqual([opened,resumed],[2,3]);
+  // Lost again without a click: it is offered, not forced open over and over.
+  windowOpen=false;Object.assign(task,noWindow);
+  await refresh();
+  await heading('Waiting for Chrome');
+  await page.waitForTimeout(1500);
+  assert.deepEqual([opened,resumed],[2,3]);
+  await page.getByRole('button',{name:'Connect Chrome and continue'}).click();
+  await heading('Working');
+  assert.deepEqual([opened,resumed],[3,4]);
 });
 
 test('Paused outreach shows Gmail progress and remaining costs without exposing agent instructions',async t=>{
