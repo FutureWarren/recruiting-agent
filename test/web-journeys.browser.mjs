@@ -550,13 +550,15 @@ test('The page guide scrolls to and marks the thing each step talks about',async
 test('The email Orbit is writing appears live, then stays findable in Gmail drafts',async t=>{
   const person={name:'Alex Lee',company:'Delta',title:'Analyst',profileUrl:'https://www.linkedin.com/in/alex'};
   let stage='lookup',tick=0,drafts=[];
-  const task=()=>({id,kind:'web_goal',goal:'Draft emails',status:stage==='done'?'completed':'running',people:[person],updatedAt:new Date(1767225600000+ ++tick*1000).toISOString(),
+  const task=()=>({id,kind:'web_goal',goal:'Draft emails',status:stage==='done'?'completed':'running',stage:'profile_read',people:[person],updatedAt:new Date(1767225600000+ ++tick*1000).toISOString(),
     ...(stage==='done'?{}:{emailWriting:{profileUrl:person.profileUrl,stage,at:new Date(1767225600000).toISOString()}}),
     goalContract:{emailDelivery:{mode:'draft',targetCount:1}},agentState:{emailOutcomes:stage==='done'?[{profileUrl:person.profileUrl,status:'draft_saved',messageId:'msg-a:r-12345',threadId:'thread-a:r-1',draftId:'r-12345'}]:[]}});
   const {open,writes}=await workspace(t,desktopFlags,({path,reply})=>path===tasks+'/'+id?reply({task:task()}):path===tasks+'/'+id+'/outreach'?reply({drafts}):undefined);
   const page=await open('task/'+id),card=page.getByRole('region',{name:'Email in progress'});
   await card.getByRole('heading',{name:'Alex Lee'}).waitFor();
   await card.getByText('Finding the email address').waitFor();
+  // The line under the orb is about the same person, not about the profile read before.
+  await page.getByText('Now working on the email to Alex Lee.',{exact:true}).waitFor();
   stage='writing';await card.getByText('Writing the email',{exact:true}).waitFor();
   assert.equal(await card.getByText('Hello from NYU').count(),0);
   drafts=[{requestId:'r',profileUrl:person.profileUrl,recipient:'alex@delta.example',subject:'Hello from NYU',body:'Hi Alex,\n\nI read about your work.',approvedMailbox:'sam@example.com'}];
@@ -564,7 +566,9 @@ test('The email Orbit is writing appears live, then stays findable in Gmail draf
   for(const words of ['alex@delta.example','Hello from NYU','I read about your work.'])await card.getByText(words).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CARD_SHOT){await page.waitForTimeout(900);await page.screenshot({path:process.env.CARD_SHOT});}
+  await page.getByText('Now working on the email to Alex Lee.',{exact:true}).waitFor();
   stage='saved';await card.getByText('Draft saved in Gmail. Nothing sent.').waitFor();
+  await page.getByText('Checking the current profile against your criteria.',{exact:true}).waitFor();
   stage='done';await card.waitFor({state:'detached'});
   const gmail=page.getByRole('link',{name:/Open in Gmail/});
   await page.waitForFunction(()=>[...document.querySelectorAll('.person-gmail')].some(a=>a.href.includes('#search')));

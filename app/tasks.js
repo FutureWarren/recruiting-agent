@@ -9,6 +9,7 @@ import { outreachConnection, connectChromeForOutreach, extensionMessage } from '
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
+import { writingNow } from './draft-writing.js';
 import { draftConnection, submitted, statusText, statusDetail, outOfCredits, sendingLostGmail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
@@ -1603,8 +1604,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
       container.classList.toggle('saved-work',archived);
       const matches=(task.people || []).filter(p=>verifiedProfile(p,task.firstResearch)).length;
       const heading=firstResult?(matches?'You found your first connection.':'No matching alumni verified yet.'):result?.heading || statusText(task);
-      const detail=hasReview(task)?'Orbit is waiting for your decision.':statusDetail(task) || (task.status==='running'?'Orbit is working on your task…':
-        result?.detail || '');
+      const writing=writingNow(task);
+      const detail=hasReview(task)?'Orbit is waiting for your decision.':
+        writing && writing.stage!=='saved'?'Now working on the email to '+(writing.person.name || 'this person')+'.':
+        statusDetail(task) || (task.status==='running'?'Orbit is working on your task…':result?.detail || '');
       orb.setAttribute('size',hasReview(task)?64:result?92:112);
       const focused=document.activeElement===goal.firstChild;
       goal.replaceChildren(el('summary',{},'Goal'),el('p',{class:'native-run-goal'},task.goal));
