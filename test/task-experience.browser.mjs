@@ -259,6 +259,34 @@ test('a delayed read cannot keep the live indicator on indefinitely',async t=>{
   await live.waitFor();
 });
 
+test('the task list is read every few seconds only while something is in progress',async t=>{
+  const task={id,kind:'web_goal',goal:'Draft coffee chat emails',status:'paused_user',people:[]};
+  let reads=0;
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base){reads++;return reply({tasks:[task]});}
+  });
+  const page=await open('settings');
+  const activity=page.getByRole('link',{name:/paused|running/});
+  await activity.waitFor();
+  await page.clock.install();
+  // The refresh that was already waiting used the real clock. Ask for one now.
+  const refresh=async()=>{const answer=page.waitForResponse(response=>new URL(response.url()).pathname===base);
+    await page.evaluate(()=>window.dispatchEvent(new Event('orbit:task-progress')));await answer;await page.waitForTimeout(50);};
+  await refresh();
+  const paused=reads;
+  await page.clock.runFor(20000);
+  assert.equal(reads,paused);
+  await page.clock.runFor(11000);
+  await page.waitForTimeout(50);
+  assert.equal(reads,paused+1);
+  task.status='running';
+  await refresh();
+  const running=reads;
+  await page.clock.runFor(5500);
+  await page.waitForTimeout(50);
+  assert.equal(reads,running+1);
+});
+
 test('the status check time follows successful reads, survives clock skew and never advances on an outage',async t=>{
   const task={id,kind:'web_people_search',goal:'Check freshness',status:'running',people:[],
     updatedAt:new Date(Date.now()-6*60*1000).toISOString()};
@@ -336,7 +364,7 @@ test('history filters loaded pages and retains a single row on overlapping curso
   assert.equal(await page.getByRole('button',{name:'Older tasks'}).count(),0);
   await page.getByLabel('Filter tasks').selectOption('paused');
   assert.equal(await page.locator('.task-row').count(),1);
-  await page.getByLabel('Search loaded tasks').fill('nonexistent');
+  await page.getByLabel('Search tasks').fill('nonexistent');
   await page.getByRole('button',{name:'Clear filters'}).click();
   assert.equal(await page.locator('.task-row').count(),2);
   assert.deepEqual(calls,[null,id]);

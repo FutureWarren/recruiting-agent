@@ -1,22 +1,23 @@
 /* Final visual layer for the web workspace. Loaded last so every screen
    shares one set of buttons, cards, links and spacing instead of the
-   per-screen variants that grew in the earlier stylesheets. */
+   per-screen variants that grew in the earlier stylesheets. The colours are
+   the desktop's own, as in desktop-look.css. */
 :root{
   --p-bg:#f5f5f7;
   --p-card:#fff;
   --p-ink:#1d1d1f;
-  --p-ink-2:#6e6e73;
-  --p-ink-3:#86868b;
-  --p-line:#e8e8ed;
+  --p-ink-2:#55555d;
+  --p-ink-3:#66666f;
+  --p-line:#e5e5e9;
   --p-accent:var(--accent,#5c5cf2);
   --p-accent-ink:var(--accent-ink,#4646c8);
   --p-radius:18px;
   --p-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--p-bg:#111113;--p-card:#1c1c1f;--p-ink:#f5f5f7;--p-ink-2:#a1a1a6;--p-ink-3:#8e8e93;--p-line:#2c2c30;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
+  :root:not([data-theme="light"]){--p-bg:#18181b;--p-card:#212126;--p-ink:#f1f1f3;--p-ink-2:#bdbdc6;--p-ink-3:#9c9ca7;--p-line:#333338;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
 }
-:root[data-theme="dark"]{--p-bg:#111113;--p-card:#1c1c1f;--p-ink:#f5f5f7;--p-ink-2:#a1a1a6;--p-ink-3:#8e8e93;--p-line:#2c2c30;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
+:root[data-theme="dark"]{--p-bg:#18181b;--p-card:#212126;--p-ink:#f1f1f3;--p-ink-2:#bdbdc6;--p-ink-3:#9c9ca7;--p-line:#333338;--p-shadow:0 1px 2px rgba(0,0,0,.3)}
 
 /* ---------- Canvas ---------- */
 #workspace .orbit-shell,#workspace .orbit-shell .body,

@@ -33,9 +33,8 @@ function checkBackgroundTasks(nav,tasks){
 }
 
 export function watchActiveTasks(signal,nav) {
-  let timer,inFlight=false,again=false,lastSignature,activeCount=0,lastTasks=[],lastPage;
+  let timer,inFlight=false,again=false,lastSignature,lastTasks=[],lastPage;
   function show(tasks,stale){
-    activeCount=tasks.length;
     const summary=activeSummary(tasks);
     const signature=JSON.stringify([stale,summary,tasks[0]?.id]);
     if(signature===lastSignature)return;
@@ -77,7 +76,8 @@ export function watchActiveTasks(signal,nav) {
       inFlight=false;
       if(!signal.aborted && !document.hidden){
         if(again){again=false;void refresh();}
-        else timer=setTimeout(refresh,activeCount?5000:30000);
+        // Only work in progress moves on its own. A paused task waits for its owner.
+        else timer=setTimeout(refresh,lastTasks.some(task=>['running','queued'].includes(task.status) || preparingOutreach(task))?5000:30000);
       }else again=false;
     }
   }

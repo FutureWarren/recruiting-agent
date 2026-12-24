@@ -761,7 +761,7 @@ export async function historyView(ctx) {
     if(!savedList.childElementCount)savedList.append(muted('Save a recruiting goal in the workspace to reuse it here.'));
   };
   showSaved();
-  const search=input('',{type:'search',placeholder:'Search loaded tasks', 'aria-label':'Search loaded tasks'});
+  const search=input('',{type:'search',placeholder:'Search tasks','aria-label':'Search tasks'});
   const filter=el('select',{'aria-label':'Filter tasks'},
     ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Outreach and people'],
       ['apply','Auto Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
@@ -797,8 +797,8 @@ export async function historyView(ctx) {
     historyFilters.set(ctx.profile,{query:search.value,filter:filter.value});
     controls.hidden=!known.size;
     count.hidden=!known.size || (!query && filter.value==='all');
-    count.textContent=tasks.length+' of '+known.size+' loaded '+(known.size===1?'task':'tasks');
-    updateList(list,tasks,known.size?'No loaded tasks match these filters.':'You haven’t started a task yet.');
+    count.textContent=tasks.length+' of '+known.size+(known.size===1?' task':' tasks');
+    updateList(list,tasks,!known.size?'You haven’t started a task yet.':'No tasks match.'+(older.hidden?'':' Choose Older tasks to look further back.'));
     if(!known.size)list.append(link('Start an outreach task','#outreach'),link('Set up Auto Apply','#auto-apply'));
     if(known.size && !tasks.length)list.append(action('Clear filters',()=>{search.value='';filter.value='all';draw();search.focus();},true));
   }

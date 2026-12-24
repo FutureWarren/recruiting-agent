@@ -194,7 +194,7 @@ async function refreshAccount(event){
     Object.assign(current.account,account);
     current.balanceStale=false;current.balanceRetries=0;
     const count=root.querySelector('[data-credits]');
-    if(count)count.textContent=String(account.credits.remaining ?? '—')+' credits';
+    if(count)count.textContent=account.credits.remaining.toLocaleString()+' credits';
     window.dispatchEvent(new Event('orbit:balance-updated'));
   }).catch(error=>{
     if(state!==current || !session())return;
@@ -236,7 +236,7 @@ function renderGuest() {
   const auth=publicAuth, buttons=el('div',{class:'login-actions'}), google=el('div',{class:'google-action'});
   if(auth.linkedinEnabled)buttons.append(action('Continue with LinkedIn',()=>startLinkedIn(auth)));
   if(auth.googleClientId)buttons.append(google);
-  if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable in this environment.'));
+  if(!buttons.childElementCount)buttons.append(muted('Sign-in is unavailable right now. Try again in a few minutes.'));
   const [entry,product]=location.hash.slice(1).split('/');
   root.replaceChildren(welcome(buttons,['start','setup','details'].includes(entry)?product:entry));
   document.title='Log in · Orbit';

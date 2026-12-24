@@ -1077,11 +1077,11 @@ test('Go to uses last loaded tasks, supports keyboard selection and retains hist
   const other={...task,id:'55555555-5555-4555-8555-555555555555',goal:'Find recruiters',status:'completed'};
   const {open,writes}=await workspace(t,{},({path,reply})=>path===tasks+'/'+id?reply({task}):undefined,[task,other]);
   const page=await open('history');
-  const search=page.getByLabel('Search loaded tasks');
+  const search=page.getByLabel('Search tasks');
   await page.locator('.task-row').first().waitFor();
   await page.getByLabel('Filter tasks').selectOption('attention');
   await search.fill('climate');
-  await page.getByText('1 of 2 loaded tasks').waitFor();
+  await page.getByText('1 of 2 tasks').waitFor();
   await page.keyboard.press('Control+k');
   const dialog=page.getByRole('dialog',{name:'Go to'});
   await dialog.getByRole('searchbox').fill('alumni');
@@ -1090,7 +1090,7 @@ test('Go to uses last loaded tasks, supports keyboard selection and retains hist
   await page.keyboard.press('Enter');
   await page.getByRole('heading',{name:'Waiting for Chrome'}).waitFor();
   await page.locator('.task-history-link').click();
-  await page.getByText('1 of 2 loaded tasks').waitFor();
+  await page.getByText('1 of 2 tasks').waitFor();
   assert.equal(await search.inputValue(),'climate');
   assert.equal(await page.getByLabel('Filter tasks').inputValue(),'attention');
   await search.fill('definitely absent');

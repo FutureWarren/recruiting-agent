@@ -91,7 +91,7 @@ export function navigation(state,toggleInterviewDrawer) {
     item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
     script,item('Contacts','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
-  credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':String(state.account.credits?.remaining ?? '—')+' credits'));
+  credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':accountLabel(identity),title:identity},
     el('span',{class:'rail-avatar','aria-hidden':'true'},initialsFor(identity)),' ',el('span',{class:'rail-name','aria-hidden':'true'},identity));
