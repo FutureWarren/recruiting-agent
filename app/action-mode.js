@@ -135,6 +135,7 @@ export function actionReview(task,decide){
 
 const reasonText={
   not_found:'', // The status already says it.
+  address_undecided:'The company’s mail server hasn’t confirmed this address yet.',
   inconclusive:'No verified email address was found.',employer_mismatch:'The email found does not belong to their current employer.',
   provider_error:'The email lookup didn’t respond this time.',provider_opt_out:'This person asked not to share their work email.',
   no_current_employer_on_profile:'Their profile doesn’t show a current employer.',
@@ -220,13 +221,15 @@ export function actionResults(task,path,signal){
       const issue=why?({CREDITS_REQUIRED:'Out of credits',GMAIL_DRAFT_NEEDS_CHECK:'Check Gmail'})[result.reason] || 'Needs attention':
         connection && (!result || result.status==='uncertain') &&
         ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status];
-      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue ||
+      // Orbit asks the mail server again between two people.
+      const asking=active && result?.askAgainAt>0;
+      const status=verified?(email.mode==='send'?'Sent':'Draft saved'):issue || asking && 'Checking again soon' ||
         ({not_found:'Email not found',review_required:'Review needed',blocked:'Skipped',
           uncertain:'Check Gmail',failed:'Failed',withheld:'Withheld',
           draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
           sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
           (active?(result?'Working on it':'Not started yet'):'Not reached');
-      const tone=verified?'done':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
+      const tone=verified?'done':asking?'progress':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
         active && result?'progress':'muted';
       const note=why || (!verified && !issue && result?.reason?friendlyReason(result.reason,'Review this recipient before continuing.'):'');
       const seen=shownRows.get(path),key=person.profileUrl || person.name || '';
@@ -271,7 +274,7 @@ export function actionResults(task,path,signal){
         item.append(view);
       }
       const label=verified?(email.mode==='send'?'Email sent':'Gmail drafts'):
-        ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
+        !asking && ['blocked','uncertain','failed','review_required','not_found','withheld'].includes(result?.status)?'Needs attention':'Unconfirmed';
       if(seen?.has(key) && seen.get(key)!==status)item.querySelector('.person-status')?.classList.add('status-changed');
       items.push({node:item,person,tags:[label],rank:verified?0:tone==='progress'?1:tone==='attention'?2:3});
     }

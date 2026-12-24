@@ -721,6 +721,25 @@ test('An outreach task that ran out of credits offers credits first and keeps ea
   assert.equal(await row.locator('.person-status').textContent(),'Out of credits');
 });
 
+test('An address its mail server has not confirmed yet reads as work in progress until the task ends',async t=>{
+  const person={name:'Person 1',title:'Analyst',company:'Fixture Bank',profileUrl:'https://www.linkedin.com/in/person-1',goalEmailCandidate:true};
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'running',stage:'profile_read',
+    people:[person],goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:2}},
+    agentState:{plan:[],history:[],emailOutcomes:[{name:'Person 1',company:'Fixture Bank',profileUrl:person.profileUrl,
+      status:'not_found',reason:'address_undecided',asked:1,askAgainAt:Date.now()+60_000}]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  for(const [status,tone,text] of [['running','progress','Checking again soon'],['stopped','attention','Email not found']]){
+    task.status=status;
+    const page=await open('task/'+id);
+    const row=page.locator('.person-row[data-tone="'+tone+'"]');
+    await row.getByText('The company’s mail server hasn’t confirmed this address yet.',{exact:true}).waitFor();
+    assert.equal(await row.locator('.person-status').textContent(),text);
+  }
+});
+
 test('A sending task that lost its Gmail connection offers to reconnect and says what comes next',async t=>{
   const person={name:'Person 1',title:'Analyst',company:'Fixture Bank',profileUrl:'https://www.linkedin.com/in/person-1',goalEmailCandidate:true};
   const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Send coffee chat emails',status:'paused_attention',stage:'profile_read',errorCode:'GOAL_UNCONFIRMED',
