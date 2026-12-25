@@ -148,6 +148,11 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     el('span',{'aria-hidden':'true'},'↗'),'Chrome toolbar → Extensions → Orbit for Chrome');
   const versionNote=el('p',{class:'connection-error',role:'status',hidden:true});
   const storeUrl=ctx.config.storeExtensionId===extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '') ? 'https://chromewebstore.google.com/detail/'+ctx.config.storeExtensionId : null;
+  // The downloaded copy never updates itself. Once Orbit is in the Chrome Web Store, say how to move over.
+  const storeId=ctx.config.storeListed===true && ctx.config.storeExtensionId!==extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '')?ctx.config.storeExtensionId:null;
+  const move=storeId && !compact?el('p',{class:'muted',hidden:true},'Orbit is now in the Chrome Web Store and updates itself there. ',
+    el('a',{href:'https://chromewebstore.google.com/detail/'+storeId,target:'_blank',rel:'noopener noreferrer'},'Add it to Chrome'),
+    ', return here and connect it. Then remove this copy in chrome://extensions and set up Auto Apply again.'):null;
   const guide=storeUrl || packaged ? chromeInstallGuide({storeUrl,downloadUrl:packaged&&!storeUrl?'/app/assets/orbit-apply-preview.zip':null}) : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
   const mark=()=>{autoPairAttempted=false;const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});void refresh(true);};
@@ -358,6 +363,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       : mobile?'Open Orbit in Chrome on a computer to use browser tasks.'
       : probeError || 'Extension not detected in this browser. Check the Extensions menu in this Chrome profile.';
     versionNote.hidden=compatible && !updateOutreach;
+    if(move)move.hidden=!installed;
     const required=ctx.config.minimumReleaseId?ctx.config.minimumReleaseId+' or newer':ctx.config.releaseId;
     versionNote.textContent=compatible?'':(required?'This workspace needs Orbit '+required+'. ':'')+'Your saved tasks will stay here.';
     if(updateOutreach)versionNote.replaceChildren(outreachDownload(ctx.config),' ',outreachUpdateSteps);
@@ -484,6 +490,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     section.classList.add('compact-browser-connection');
     section.append(accountState,hint,failure);
   }else section.append(accountState,installation,versionNote,toolbar,hint,failure);
+  if(move)section.append(move);
   if(guide)section.append(guide);
   section.append(el('div',{class:'actions'},resume,target,connect,compact?null:next,refreshButton,manage||compact?null:disconnect));
   if(!compact && !manage)section.append(warning);

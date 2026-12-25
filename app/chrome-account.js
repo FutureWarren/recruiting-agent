@@ -26,17 +26,20 @@ export function storeMessage(extensionId,type,extra={},timeout=4000) {
 }
 
 /**
- * The Chrome Web Store edition is the full agent too. When it, and not the
- * internal connector, is installed in this Chrome, the workspace's browser
- * features (connect, Outreach tabs, Stop) talk to it.
+ * The Chrome Web Store edition is the full agent too. Once its store page is
+ * public (storeListed) it is the one Orbit offers, and it wins over a
+ * downloaded copy that is still installed next to it. Until then only a Chrome
+ * that already has it uses it (a reviewer, a tester); everybody else keeps the
+ * download, because the store page does not open for them yet.
  */
 export async function chooseBrowserExtension(config) {
-  const store=config?.storeExtensionId;
-  if(!validId(store) || store===config.extensionId)return config;
+  const store=config?.storeExtensionId, downloaded=config?.extensionId;
+  if(!validId(store) || store===downloaded)return config;
   const installed=id=>storeMessage(id,'orbit-installed-ping',{},1500).then(reply=>reply?.installed===true && reply.extensionId===id,()=>false);
-  if(validId(config.extensionId) && await installed(config.extensionId))return config;
-  // New users get the configured store edition even before installing it.
-  config.extensionId=store;
+  const [hasStore,hasDownload]=await Promise.all([installed(store),validId(downloaded) && installed(downloaded)]);
+  config.extensionId=config.storeListed===true
+    ?hasDownload && !hasStore?downloaded:store
+    :hasStore && !hasDownload?store:downloaded;
   return config;
 }
 
@@ -96,8 +99,9 @@ export async function chromeView(ctx) {
       el('ul',{class:'chrome-points'},
         el('li',{},'Connecting turns on sharing for name, contact details, education and links.'),
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
-        el('li',{},'Outreach works only in tabs you authorize, with Chrome’s banner showing. Stop any time.'),
-        el('li',{},'Orbit never sends an email or submits an application without your approval.')),
+        el('li',{},'Outreach works in Orbit’s own window, with Chrome’s banner showing. Stop any time.'),
+        el('li',{},'Orbit never sends an email or submits an application without your approval.'),
+        el('li',{},link('How Orbit for Chrome handles your data','/chrome/privacy/'))),
       actions,status,done),
     editorSlot);
   // A signed-in receipt confirms local sign-in only. The store bridge does

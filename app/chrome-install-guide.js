@@ -9,7 +9,9 @@ export function chromeInstallGuide({storeUrl=null,downloadUrl=null}={}) {
   const manual=el('details',{class:'extension-guide chrome-manual-install',open:true});
   const instructions=el('ol');
   manual.append(el('summary',{},'Install in this Chrome profile'),instructions);
-  root.append(primary,manual,status);
+  const data=el('p',{class:'chrome-install-status chrome-install-data'},'Orbit works on the applications and tasks you start. ',
+    el('a',{href:'/chrome/privacy/',target:'_blank',rel:'noopener'},'What it reads and where it goes'));
+  root.append(primary,manual,status,data);
   function update({installed=false,compatible=true,online=false,checking=false,started=false}={}){
     const phase=checking?'checking':installed&&!compatible?'update':installed&&online?'connected':installed?'connect':started?'installing':'install';
     if(root.dataset.phase===phase)return;
@@ -17,6 +19,7 @@ export function chromeInstallGuide({storeUrl=null,downloadUrl=null}={}) {
     const updating=phase==='update';
     primary.hidden=checking || (installed && compatible);
     manual.hidden=Boolean(storeUrl) || primary.hidden;
+    data.hidden=primary.hidden;
     const menu=el('code',{},'chrome://extensions');
     instructions.replaceChildren(...(updating?[
       el('li',{},'Unzip the update. Replace the files in the folder Chrome already uses for Orbit.'),

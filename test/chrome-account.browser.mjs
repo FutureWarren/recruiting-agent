@@ -70,17 +70,36 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
   assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).isHidden(),true,'no review step for the store edition');
 });
 
-test('The workspace uses the store extension for browser features when the internal connector is not installed',async t=>{
-  const connectorId='cccccccccccccccccccccccccccccccc';
-  for(const [installed,expected] of [[[storeExtensionId],storeExtensionId],[[connectorId,storeExtensionId],connectorId],[[],storeExtensionId]]){
-    const f=await fixture(t,{dispatch:()=>({json:{}}),extension:()=>null});
-    const chosen=await f.page.evaluate(async([connectorId,installed])=>{
+test('The store extension is offered once its page is public; before that only a Chrome that already has it uses it',async t=>{
+  const downloaded='cccccccccccccccccccccccccccccccc', store=storeExtensionId;
+  const f=await fixture(t,{dispatch:()=>({json:{}}),extension:()=>null});
+  for(const [storeListed,installed,expected] of [
+    [false,[],downloaded],[false,[store],store],[false,[downloaded],downloaded],[false,[downloaded,store],downloaded],
+    [true,[],store],[true,[store],store],[true,[downloaded],downloaded],[true,[downloaded,store],store]]){
+    const chosen=await f.page.evaluate(async([downloaded,installed,storeListed])=>{
       window.extensionBridge=async(id,message)=>installed.includes(id) && message.type==='orbit-installed-ping'?{installed:true,extensionId:id}:null;
       const {chooseBrowserExtension}=await import('/app/chrome-account.js');
-      return (await chooseBrowserExtension({...window.testContext.config,extensionId:connectorId})).extensionId;
-    },[connectorId,installed]);
-    assert.equal(chosen,expected,installed.join(',') || 'none installed');
+      return (await chooseBrowserExtension({...window.testContext.config,extensionId:downloaded,storeListed})).extensionId;
+    },[downloaded,installed,storeListed]);
+    assert.equal(chosen,expected,(storeListed?'public: ':'in review: ')+(installed.join(',') || 'none installed'));
   }
+});
+
+test('Someone with the downloaded copy is told how to move to the store version, once that is public',async t=>{
+  const downloaded='cccccccccccccccccccccccccccccccc';
+  const f=await fixture(t,{dispatch:call=>({json:call.path==='/api/extension-beta/state'?{status:'Connected',releaseId:'0.10.1',agentReady:true,authorizedTabs:{linkedin:0}}:{}}),
+    extension:message=>message.type==='orbit-installed-ping'?{installed:true,extensionId:downloaded,releaseId:'0.10.1',orbitApplyPanel:true,outreachWindow:1,outreachTabVersion:1,
+      capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}:{checked:true,ready:true}});
+  const link=f.page.getByRole('link',{name:'Add it to Chrome'});
+  for(const storeListed of [false,true]){
+    await f.page.evaluate(async([downloaded,storeListed])=>{
+      const {browserConnection}=await import('/app/browser-connection.js');
+      document.getElementById('root').replaceChildren(browserConnection({...window.testContext,config:{...window.testContext.config,releaseId:'0.10.1',extensionId:downloaded,storeListed}}));
+    },[downloaded,storeListed]);
+    await f.page.getByText('Installed in this profile · Orbit 0.10.1.').waitFor();
+    assert.equal(await link.isVisible().catch(()=>false),storeListed);
+  }
+  assert.equal(await link.getAttribute('href'),'https://chromewebstore.google.com/detail/'+storeExtensionId);
 });
 
 test('Without the extension, Connect Chrome offers Add to Chrome; already signed in skips the button',async t=>{
