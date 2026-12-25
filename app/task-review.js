@@ -8,7 +8,7 @@ export function taskCriteria(criteria){
   return criteria.map(({field,value})=>el('li',{},el('span',{},labels[field] || 'Other'),value));
 }
 
-function shortName(goal,plan){
+export function shortName(goal,plan){
   if(plan?.campaignName?.trim())return plan.campaignName.trim();
   const school=plan?.qualificationCriteria?.find(item=>item.field==='education')?.value;
   if(school && /\balumn(i|us|ae|a)\b/i.test(goal)){
@@ -17,7 +17,12 @@ function shortName(goal,plan){
       ?words.filter(word=>!/^(of|the|and)$/i.test(word)).map(word=>word[0]).join('').toUpperCase():school;
     return name+' Alumni '+(/\bcoffee\s+chats?\b/i.test(goal)?'Coffee Chat':'Outreach');
   }
-  const summary=(plan?.query || goal).split(/[.?!\n:]/)[0].trim().replace(/^(find|identify|research|look for|search for)\s+/i,'');
+  // The colon of a pasted address would cut the name off. A profile stands for
+  // its person, unless the address only follows the name in brackets.
+  const summary=(plan?.query || goal).replace(/(\s*[([（])?(?:https?:\/\/|www\.|linkedin\.com\/)[^\s)\]）,，。；]+[)\]）]?/gi,(address,bracket)=>{
+    const person=!bracket && /linkedin\.com\/in\/([\w-]+)/i.exec(address)?.[1] || '';
+    return person.split('-').filter(word=>/^[a-z]+$/i.test(word)).map(word=>word[0].toUpperCase()+word.slice(1)).join(' ') || person;
+  }).replace(/ {2,}/g,' ').split(/[.?!\n:]/)[0].trim().replace(/^(find|identify|research|look for|search for)\s+/i,'');
   if(!summary)return 'Outreach';
   const words=summary.split(/\s+/).slice(0,7).join(' ').slice(0,60);
   return words[0].toUpperCase()+words.slice(1)+(words.length<summary.length?'…':'');

@@ -62,3 +62,14 @@ test('Desktop email selection is structured and binds name, attachment version a
   assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'bad\nsubject',body:''},attachResume:false}}),/subject/)
   assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'',body:'a'.repeat(2001)},attachResume:false}}),/2,000/)
 })
+
+test('a pasted address does not cut the short title of a goal off',async()=>{
+  const {shortName}=await import('../app/task-review.js');
+  assert.equal(shortName('Invite Noor Haddad (https://www.linkedin.com/in/noor-haddad-7a1) to connect with a short note.'),'Invite Noor Haddad to connect with a…');
+  assert.equal(shortName('Message https://www.linkedin.com/in/noor-haddad-7a1/ and ask how the team hires.'),'Message Noor Haddad and ask how the…');
+  assert.equal(shortName('Comment on this post: https://www.linkedin.com/feed/update/urn:li:activity:75/'),'Comment on this post');
+  assert.equal(shortName('https://www.linkedin.com/feed/update/urn:li:activity:75/'),'Outreach');
+  assert.equal(shortName('Write to www.linkedin.com/in/robinlee42 about the club'),'Write to robinlee42 about the club');
+  assert.equal(shortName('给 https://www.linkedin.com/in/lin-wei-83b，请教入行经验'),'给 Lin Wei，请教入行经验');
+  assert.equal(shortName('Find 5 NYU alumni at Evercore: write to them'),'5 NYU alumni at Evercore');
+});
