@@ -1,4 +1,5 @@
-/* Email outreach task, laid out like the desktop dashboard. */
+/* Email outreach task, laid out like the desktop dashboard. Action mode shares
+   its header and controls; action-mode.css has the rest of that view. */
 #workspace .outreach-task.email-goal{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,400px);
   grid-template-areas:"bar bar" "sync sync" "main people" "console people" "footer people" "rest people";
   grid-template-rows:auto auto auto auto auto 1fr;align-content:stretch;align-items:start;column-gap:0;row-gap:0;
@@ -9,26 +10,26 @@
 #workspace .outreach-task.email-goal>.task-agent-console{grid-area:console;justify-self:center;width:min(560px,calc(100% - 64px));border:0}
 #workspace .outreach-task.email-goal>.task-end-footer{grid-area:footer;justify-self:center;justify-content:center;border:0;background:none;box-shadow:none;padding:16px 24px 32px}
 
-#workspace .outreach-task.email-goal .task-history-link{display:inline-block;margin:0}
-#workspace .outreach-task.email-goal .task-progress{display:flex;flex-direction:column;align-items:center;max-width:560px;
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-history-link{display:inline-block;margin:0}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress{display:flex;flex-direction:column;align-items:center;max-width:560px;
   margin:20px auto 0;padding:0;text-align:center;background:none;border:0;border-radius:0;box-shadow:none}
-#workspace .outreach-task.email-goal .task-progress>*{max-width:100%}
-#workspace .outreach-task.email-goal .task-progress orbit-native-orb{display:block;margin:0 auto}
-#workspace .outreach-task.email-goal .run-name{order:0;margin:14px 0 0;font-size:13px}
-#workspace .outreach-task.email-goal .task-progress h1{margin:14px 0 0;font-size:32px;font-weight:650;line-height:1.12;letter-spacing:-.04em}
-#workspace .outreach-task.email-goal .task-progress .task-stage{margin:8px 0 0;max-width:460px;font-size:15px}
-#workspace .outreach-task.email-goal .run-goal{margin:12px 0 0;width:100%}
-#workspace .outreach-task.email-goal .run-goal summary{justify-content:center;text-align:center;cursor:pointer;font-size:13px;color:var(--ink-2)}
-#workspace .outreach-task.email-goal .run-goal[open]{text-align:left}
-#workspace .outreach-task.email-goal .task-progress .native-run-goal{font-size:14px;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress>*{max-width:100%}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress orbit-native-orb{display:block;margin:0 auto}
+#workspace .outreach-task:is(.email-goal,.action-goal) .run-name{order:0;margin:14px 0 0;font-size:13px}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress h1{margin:14px 0 0;font-size:32px;font-weight:650;line-height:1.12;letter-spacing:-.04em}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress .task-stage{margin:8px 0 0;max-width:460px;font-size:15px}
+#workspace .outreach-task:is(.email-goal,.action-goal) .run-goal{margin:12px 0 0;width:100%}
+#workspace .outreach-task:is(.email-goal,.action-goal) .run-goal summary{justify-content:center;text-align:center;cursor:pointer;font-size:13px;color:var(--ink-2)}
+#workspace .outreach-task:is(.email-goal,.action-goal) .run-goal[open]{text-align:left}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress .native-run-goal{font-size:14px;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #workspace .outreach-task.email-goal .run-counts{width:100%;margin:28px 0 0;padding:24px 0 20px;border-block:1px solid var(--border);text-align:center}
 #workspace .outreach-task.email-goal .run-figure{font-size:44px;font-weight:640;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 #workspace .outreach-task.email-goal .run-figure small{font-size:18px;font-weight:520;color:var(--ink-3);letter-spacing:-.02em}
 #workspace .outreach-task.email-goal .run-counts progress{display:block;width:100%;height:4px;margin:16px 0 0}
 #workspace .outreach-task.email-goal .run-unit{margin-top:10px;font-size:12.5px}
 #workspace .outreach-task.email-goal .run-facts{margin-top:14px;font-size:13px;color:var(--ink-2)}
-#workspace .outreach-task.email-goal .task-progress .actions{justify-content:center}
-#workspace .outreach-task.email-goal .task-end-footer .primary{background:var(--ink);color:var(--surface)}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-progress .actions{justify-content:center}
+#workspace .outreach-task:is(.email-goal,.action-goal) .task-end-footer .primary{background:var(--ink);color:var(--surface)}
 
 #workspace .outreach-task.email-goal>.native-people{grid-area:people;grid-row:3/-1;align-self:stretch;margin:0;padding:18px 18px 28px;
   background:var(--surface);border:0;border-left:1px solid var(--border);border-radius:0;box-shadow:-9px 5px 24px rgba(21,21,26,.045)}

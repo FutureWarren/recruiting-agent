@@ -80,7 +80,7 @@ export function taskPreferences({ctx,saved,onChange,canPrepare,canDeliver,onDest
       controls.disabled=locked;
       const email=['send','gmail','draft'].includes(outcome);
       if(editor){
-        editor.element.hidden=outcome==='research';
+        editor.element.hidden=outcome==='action';
         editor.setDisabled(locked);
         note.textContent=email?editor.summary:'';
         const message=email?editor.issue:'';
@@ -119,8 +119,8 @@ export function emailBudget(ctx){
   return {element,render(nextMode,nextCount){mode=nextMode;count=nextCount;refresh();}};
 }
 
-// Research and Gmail share the same reviewed target. Browser tasks have
-// their own scope, and the one-match Orbit preview remains a separate product.
+// Research and Gmail share the same reviewed target. In Action mode the goal
+// names its own, and the one-match Orbit preview remains a separate product.
 export function reviewCount(ctx,draft,onChange){
   const {config,signal}=ctx,desktop=config.desktopOutreachEnabled===true;
   const initial=desktop?'10':config.outreachDraftsEnabled?'':'1';
@@ -178,7 +178,7 @@ export function reviewCount(ctx,draft,onChange){
     snapshot(){return {targetCount:target.value,customCount,explicitCount:explicit};},
     reset(){target.value=initial;customCount=false;editing=false;explicit=false;},
     render(outcome,locked){
-      const other=outcome==='research',send=outcome==='send',gmail=outcome==='gmail',prepare=outcome==='draft';
+      const other=outcome==='action',send=outcome==='send',gmail=outcome==='gmail',prepare=outcome==='draft';
       element.hidden=other;
       fixed=prepare || (outcome==='people' && !(desktop && config.plannerEnabled));
       const maximum=fixed?1:desktop?200:send?20:25;

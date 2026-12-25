@@ -1,3 +1,4 @@
+import { isActionTask, outcomeCounts } from './action-outcomes.js';
 import { confirmedGoalEmailCount } from './goal-email-preview.js';
 // Status is a projection of server checkpoints. A completed search may still
 // have an outstanding email operation or an unconfirmed employer receipt.
@@ -57,17 +58,17 @@ const emailIssues={
   GMAIL_LIMIT_REACHED:'Gmail isn’t accepting more from your account right now, so this email isn’t finished. Resume later to try again.'
 };
 export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
-export const outOfCredits=task=>task.status==='paused_attention' && Array.isArray(task.agentState?.emailOutcomes) &&
-  task.agentState.emailOutcomes.at(-1)?.reason==='CREDITS_REQUIRED';
+export const outOfCredits=task=>task.status==='paused_attention' && (isActionTask(task)?task.errorCode==='CREDITS_REQUIRED':
+  Array.isArray(task.agentState?.emailOutcomes) && task.agentState.emailOutcomes.at(-1)?.reason==='CREDITS_REQUIRED');
 // Permission to send belongs to one Gmail connection and never moves to a new one.
 export const sendingLostGmail=task=>task.status==='paused_attention' && task.goalContract?.emailDelivery?.mode==='send' &&
   Array.isArray(task.agentState?.emailOutcomes) && task.agentState.emailOutcomes.at(-1)?.reason==='GMAIL_RECONNECT_REQUIRED';
 
 export function statusText(task) {
   const state=task.status;
-  if(state==='stopped')return 'Stopped';
+  if(state==='stopped')return isActionTask(task) && task.errorCode==='GOAL_PARTIAL'?'Partial results':'Stopped';
   if(state==='failed')return 'Failed';
-  if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Review required';
+  if(state==='paused_user' && task.kind==='web_goal' && task.pendingBrowserAction?.status==='pending')return 'Waiting for you';
   const connection=draftConnection(task);
   if(connection)return ({reconnect:'Reconnect Gmail',confirm:'Confirm Gmail account',locked:'Check Gmail'})[connection.status];
   if(state==='paused_user')return 'Paused';
@@ -86,9 +87,9 @@ export function statusText(task) {
   if(state==='running')return task.kind==='web_goal'?'Working':'Searching';
   if(state!=='completed')return 'Status unavailable';
   if(task.kind==='web_job_search')return task.jobs?.length?'Postings found':'No postings';
+  if(isActionTask(task))return task.agentState?.result?'Target reached':'Task ended';
   if(task.kind==='web_goal'){
-    const email=task.goalContract?.emailDelivery;
-    if(!email)return 'Task ended';
+    const email=task.goalContract.emailDelivery;
     const n=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
     const send=email.mode==='send';
     return n>=email.targetCount && n>0 ? (send?'All emails sent':'All drafts saved') :
@@ -107,6 +108,7 @@ export function statusText(task) {
 // reviewed target. Null for tasks without a target, or still under way.
 export function runResult(task) {
   if(task.status!=='completed' || task.firstResearch || task.outreachPreparation)return null;
+  if(isActionTask(task))return task.agentState?.result?{count:1,target:1,reached:true,heading:'Target reached',detail:'Here’s what Orbit produced.'}:null;
   const email=task.kind==='web_goal'?task.goalContract?.emailDelivery:null;
   const research=task.kind==='web_people_search' && task.desktopResearch?task.researchProgress:null;
   const target=Number((email ?? research)?.targetCount);
@@ -130,7 +132,7 @@ export function progressText(task) {
     return 'Auto Apply';
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
-  if(task.kind==='web_goal')return 'Outreach';
+  if(isActionTask(task))return outcomeCounts(task).map(item=>item.text).join(' · ') || 'Action mode';
   if(task.desktopResearch && task.researchProgress){
     const {matched,targetCount}=task.researchProgress;
     return matched+' / '+targetCount+' matches';
@@ -173,9 +175,15 @@ const recovery={
   GOAL_RUNTIME_UNAVAILABLE:'The browser agent is unavailable right now. Check your connection and try later.',
   GOAL_BROWSER_AUTHORIZATION_REQUIRED:'Orbit needs its LinkedIn window in Chrome to continue.'
 };
+// The same pauses in Action mode, where a task is about more than people and emails.
+const actionRecovery={
+  CREDITS_REQUIRED:'You’re out of Orbit credits. Everything done so far is saved. Resume once you have more credits.',
+  GOAL_BUDGET_REACHED:'Orbit made no progress for a long while and paused. Your results are saved. Resume to keep going, or start a task with a clearer goal.'
+};
 export function statusDetail(task){
   if(task.status==='completed')return '';
-  if(task.status==='stopped')return 'This task has ended. Saved results are still available.';
+  if(task.status==='stopped')return isActionTask(task) && task.errorCode==='GOAL_PARTIAL'?'Here’s what Orbit produced.':
+    'This task has ended. Saved results are still available.';
   const connection=draftConnection(task);
   if(connection?.status==='reconnect')
     return 'Reconnect '+connection.email+' with permission to create drafts. Return here to confirm before Orbit continues.';
@@ -194,6 +202,7 @@ export function statusDetail(task){
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')
     return 'Orbit couldn’t confirm the email. Check Gmail before retrying. Resume to check this request again.';
   if(task.researchProgress?.reason==='unsupported_criteria')return 'Orbit cannot verify one or more criteria. Review the search before trying again.';
+  if(isActionTask(task) && Object.hasOwn(actionRecovery,task.errorCode))return actionRecovery[task.errorCode];
   if(Object.hasOwn(recovery,task.errorCode))return recovery[task.errorCode];
   if(task.status==='paused_user')return 'Resume when you’re ready to continue.';
   if(task.status==='paused_attention')return 'Check your browser tab for a prompt, then resume.';

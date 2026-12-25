@@ -71,8 +71,6 @@
 .action-results article a{display:block;margin-block:8px;font-size:13px}
 .action-results .email-body{white-space:pre-wrap}
 .action-results .action-tally{font-variant-numeric:tabular-nums;margin-bottom:24px;color:var(--ink-2)}
-.action-review{border-block:1px solid var(--border);padding:20px 0;margin:18px auto;max-width:440px}
-.action-review .actions{justify-content:center}
 #workspace .outreach-task .task-progress .task-browser-status{max-width:40ch;line-height:1.65}
 #workspace .task-history-link{text-decoration:none;font-weight:500}
 #workspace .task-history-link:hover{text-decoration:underline}

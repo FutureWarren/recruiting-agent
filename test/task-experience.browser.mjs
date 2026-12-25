@@ -588,10 +588,13 @@ test('A sending task that Gmail holds back says so and offers to resume later',(
   assert.match(statusDetail(task),/^Gmail isn’t accepting more from your account right now.*Resume later to try again\.$/);
 });
 
-test('A task stopped in Chrome stays stopped, and one Resume opens Orbit’s window and goes on',async t=>{
+for(const [kind,contract] of Object.entries({
+  'An email task':{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:2}},
+  'An Action mode task':{desktopAction:true,executionMode:'action',permission:'send_authorized',revision:1,targetCount:2}
+}))test(kind+' stopped in Chrome stays stopped, and one Resume opens Orbit’s window and goes on',async t=>{
   const extensionId='e'.repeat(32),releaseId='0.10.1',noWindow={status:'paused_browser',errorCode:'GOAL_BROWSER_AUTHORIZATION_REQUIRED'};
   const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',stage:'relay',people:[],...noWindow,
-    goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:2}},agentState:{plan:[],history:[],emailOutcomes:[]}};
+    goalContract:contract,agentState:{plan:[],history:[],...(contract.emailDelivery?{emailOutcomes:[]}:{outcomes:[]})}};
   let windowOpen=false,opened=0,resumed=0;
   const open=await workspace(t,({path,reply,request})=>{
     if(path===base)return reply({tasks:[task]});

@@ -1,3 +1,4 @@
+import { actionDescriptions, isActionTask, outcomeCounts } from './action-outcomes.js';
 import { api } from './api.js';
 import { el, action, announce, muted } from './ui.js';
 import { validTaskId } from './task-return.js';
@@ -23,7 +24,7 @@ const balanceSnapshots=new WeakMap();
 function checkBackgroundTasks(nav,tasks){
   const previous=balanceSnapshots.get(nav);
   const current=new Map(tasks.map(task=>[task.id,JSON.stringify([
-    task.status,task.agentState?.emailOutcomes,task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
+    task.status,task.agentState?.emailOutcomes ?? outcomeCounts(task),task.outreachPreparation?.status,task.approvedDraftCount,task.confirmedDraftCount,submitted(task)
   ])]));
   balanceSnapshots.set(nav,current);
   if(!previous)return;
@@ -162,21 +163,23 @@ function emailTimeline(history){
 }
 function consoleContent(task,payload){
   const apply=task.kind==='web_application';
-  const email=task.kind==='web_goal' && task.goalContract?.emailDelivery;
+  const email=task.kind==='web_goal' && task.goalContract?.emailDelivery,acting=isActionTask(task);
   const permissions=email?(email.mode==='send'?'Send emails from Gmail.':'Save Gmail drafts. Nothing is sent.'):
     textValue(task.permissions ?? payload?.permissions) ||
     (task.kind==='web_job_search'?'Orbit reads available employer job postings.':
-      task.kind==='web_goal'?'Check the selected tab and your permissions in Chrome.':
+      acting?actionDescriptions[task.goalContract?.permission] || 'Check the selected tab and your permissions in Chrome.':
       apply?'Orbit uses the employer form authorized in Chrome. Review and submit on the employer site.':
       'Searches use your authorized LinkedIn tab. Review outreach before Orbit creates a Gmail draft.');
-  const limits=email?email.targetCount:textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.budget);
+  const limits=email?email.targetCount:acting?task.goalContract?.targetCount:textValue(task.limits ?? payload?.limits ?? task.limit ?? task.outreachPreparation?.limit ?? task.researchProgress?.targetCount ?? task.goalContract?.budget);
   const last=task.latestResult ?? task.lastResult ?? payload?.latestResult ?? payload?.lastResult ?? task.agentState?.summary;
   const lastListed=task.people?.at(-1);
   const result=email?progressText(task):textValue(last) || task.summary || (lastListed?[lastListed.name,lastListed.title,lastListed.company].filter(Boolean).join(' · '):null);
   const events=task.events ?? task.timeline ?? payload?.events ?? payload?.timeline ?? task.agentState?.history;
   const timeline=email?emailTimeline(task.agentState?.history):Array.isArray(events)?events.map(event=>{
     if(!event || typeof event!=='object')return null;
-    return [event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,event.type ?? event.status,event.message ?? event.summary].map(textValue).filter(Boolean).join(' · ');
+    const at=event.timestamp ?? event.createdAt ?? event.at ?? event.observedAt,text=event.message ?? event.summary;
+    return (acting?[Date.parse(at)?new Date(at).toLocaleTimeString():null,text]:
+      [at,event.type ?? event.status,text]).map(textValue).filter(Boolean).join(' · ');
   }).filter(Boolean):[];
   if(!timeline.length){
     if(task.createdAt)timeline.push('Created · '+task.createdAt);
@@ -184,7 +187,7 @@ function consoleContent(task,payload){
   }
   return [
     el('h2',{},'Agent console'),
-    ...(email?[muted(statusText(task))]:[task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
+    ...(email || acting?[muted(statusText(task))]:[task.stage,task.errorCode].some(Boolean)?[muted([task.stage,task.errorCode].filter(Boolean).join(' · '))]:[]),
     el('h3',{},'Permissions'),el('p',{},permissions),
     el('h3',{},'Limits'),el('p',{},limits ?? 'No limit reported by this task.'),
     el('h3',{},'Latest result'),el('p',{},result || (apply?'No result reported yet.':progressText(task))),
@@ -206,8 +209,8 @@ export function taskControls(ctx,id,render){
   const error=el('p',{role:'alert',class:'task-end-error'});
   const keep=el('button',{type:'button',class:'secondary'},'Keep working');
   const end=el('button',{type:'button',class:'primary task-end-destructive'},'End task');
-  dialog.append(el('h2',{id:'task-end-title'},'End this task?'),
-    el('p',{id:'task-end-description'},'Orbit will stop this task. People already found and drafts already created will be kept.'),
+  const kept=el('p',{id:'task-end-description'});
+  dialog.append(el('h2',{id:'task-end-title'},'End this task?'),kept,
     error,el('div',{class:'actions'},keep,end));
   const menuItems=()=>[...menu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.hidden);
   function closeMenu(restoreFocus=false){
@@ -303,6 +306,8 @@ export function taskControls(ctx,id,render){
     update(next,payload,results){
       task=next;resultSection=results;
       endItem.hidden=stopButton.hidden=!canStopTask(task);
+      kept.textContent=isActionTask(task)?'Your goal, plan, observations and action history stay saved.':
+        'Orbit will stop this task. People already found and drafts already created will be kept.';
       consolePanel.replaceChildren(...consoleContent(task,payload));
       const terminal=['completed','stopped','failed'].includes(task.status);
       footer.hidden=!terminal || preparingOutreach(task);

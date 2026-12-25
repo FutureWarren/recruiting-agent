@@ -9,9 +9,9 @@ test('retry reuses a request ID only for unchanged goal and authority',()=>{
   const prior={...buildGoalEmailRequest(opts),requestId:'previous'}
   assert.equal(buildGoalEmailRequest({...opts,prior}).requestId,'previous')
   assert.equal(buildGoalEmailRequest({...opts,prior,count:4}).requestId,'new-id')
-  assert.equal(buildGoalEmailRequest({...opts,prior,mode:'research'}).requestId,'new-id')
+  assert.equal(buildGoalEmailRequest({...opts,prior,mode:'action',deliverable:'research'}).requestId,'new-id')
 })
-test('send is gated independently of Gmail permissions; research does not acquire email authority',()=>{
+test('send is gated independently of Gmail permissions; Action mode does not acquire email authority',()=>{
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send'}),/not enabled/)
   const send={...opts,mode:'send',sendEnabled:true}
   assert.throws(()=>buildGoalEmailRequest(send),/Authorize/)
@@ -23,7 +23,7 @@ test('send is gated independently of Gmail permissions; research does not acquir
   assert.equal(buildGoalEmailRequest({...opts,count:25}).emailDelivery.targetCount,25)
   assert.throws(()=>buildGoalEmailRequest({...opts,count:26}),/1 and 25/)
   assert.throws(()=>buildGoalEmailRequest({...opts,mode:'send',sendEnabled:true,count:21}),/1 and 20/)
-  assert.equal(buildGoalEmailRequest({...opts,mode:'research'}).emailDelivery,undefined)
+  assert.equal(buildGoalEmailRequest({...opts,mode:'action',deliverable:'research'}).emailDelivery,undefined)
 })
 
 test('public progress counts verified unique receipts of the requested type only',()=>{
@@ -58,7 +58,7 @@ test('Desktop email selection is structured and binds name, attachment version a
   assert.throws(()=>buildGoalEmailRequest({...desktop,count:201}),/200/)
   assert.throws(()=>buildGoalEmailRequest({...desktop,mode:'send',sendEnabled:true}),/Authorize/)
   assert.equal(buildGoalEmailRequest({...desktop,mode:'send',sendEnabled:true,sendConsent:true}).emailDelivery.targetCount,200)
-  assert.deepEqual(buildGoalEmailRequest({...desktop,mode:'research'}),{goal:opts.goal,name:'NYU',requestId:'new-id'})
+  assert.deepEqual(buildGoalEmailRequest({...desktop,mode:'action',deliverable:'research'}),{goal:opts.goal,name:'NYU',deliverable:'research',requestId:'new-id'})
   assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'bad\nsubject',body:''},attachResume:false}}),/subject/)
   assert.throws(()=>buildGoalEmailRequest({...desktop,outreach:{emailTemplate:{subject:'',body:'a'.repeat(2001)},attachResume:false}}),/2,000/)
 })

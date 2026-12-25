@@ -12,6 +12,8 @@ const id='7cfdbbfa-8858-4238-97a9-284f6712c74e';
 const tasks='/api/workspace/tasks';
 const goals='/api/workspace/goal-tasks';
 const decisionPath=goals+'/'+id+'/approve';
+// Which review a goal opens. Reading it changes nothing, so it is no write.
+const routePath='/api/workspace/task-route';
 const flags={goalAgentEnabled:true,goalEmailEnabled:true,goalEmailSendEnabled:true};
 const testGoal='Send introductions to two alumni';
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
@@ -81,7 +83,7 @@ async function workspace(t,config,handle=()=>{},history=[]){
     if(!path.startsWith('/api/'))return route.continue();
     const reply=(json,status=200)=>route.fulfill({json,status});
     const method=req.method(),body=req.postDataJSON();
-    if(method!=='GET')writes.push({path,method,body});
+    if(method!=='GET' && path!==routePath)writes.push({path,method,body});
     if(path==='/api/workspace/config')return reply({enabled:true,...config});
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
     if(path==='/api/me')return reply({account:{email:'qa@example.test',onboardingCompleted:true}});
@@ -906,19 +908,186 @@ test('Draft retry after a lost response reuses one request across tabs and never
   assert.equal(await prompt(fresh).inputValue(),'');
 });
 
-test('The browser-only choice omits email authority even after switching from a consented Send',async t=>{
-  const {open,writes}=await workspace(t,flags,({path,reply})=>path===goals?reply({message:'Browser unavailable'},503):undefined);
-  const page=await open();
-  await prompt(page).fill(testGoal);
+const unread='Orbit could not read this goal just now. Please try again.';
+const actionMode=page=>page.getByRole('region',{name:'Action mode',exact:true});
+const startAction=page=>button(page,'Continue in Action mode');
+const messageGoal='Send a LinkedIn message to 3 NYU alumni at Evercore';
+const sending={mode:'action',deliverable:'send',permission:'send_authorized'};
+const actionTaskFor=(body,permission)=>({id,kind:'web_goal',goal:body.goal,name:body.name,status:'queued',
+  goalContract:{revision:1,permission,deliverable:body.deliverable}});
+
+test('A goal that is neither an email nor a people search is reviewed in Action mode and starts exactly that',async t=>{
+  const compare='Compare five consulting firms in New York',email='Draft cold emails to 3 NYU alumni';
+  const answers={[messageGoal]:sending,[compare]:{mode:'action',deliverable:'research',permission:'research_only'},[email]:{mode:'email'}};
+  let task,failing=true;
+  const {open,writes}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+    if(path===routePath)return failing?reply({error:unread},502):reply(answers[body.goal]);
+    if(path===goals){task=actionTaskFor(body,answers[body.goal].permission);return reply({task},201);}
+    if(path===tasks+'/'+id)return reply({task});
+  });
+  const page=await open('outreach'),mode=actionMode(page);
+  await prompt(page).fill(messageGoal);
+  // A goal Orbit could not read opens no review at all: guessing could send.
+  await button(page,'Review task').click();
+  await page.getByText(unread).waitFor();
+  assert.equal(await page.locator('.review-screen').count(),0);
+  failing=false;
+  await button(page,'Review task').click();
+  await mode.getByRole('heading',{name:'Orbit will follow your goal.',exact:true}).waitFor();
+  await reviewedGoal(page,messageGoal);
+  assert.equal(await page.getByText(unread).count(),0);
+  await mode.getByText(/^Orbit will carry out the actions you requested/).waitFor();
+  await mode.getByText('Each LinkedIn message or invitation that goes out costs 5 credits.',{exact:true}).waitFor();
+  // The goal says what and how many. Email choices have no place here.
+  assert.equal(await page.getByRole('radio').count(),0);
+  assert.equal(await presetFor(page).count(),0);
+  assert.equal(await preferences(page).isVisible(),false);
+  assert.equal(await page.getByText('Browser task').count(),0);
+
+  // Other words can ask for something else, so an edited goal is read again.
+  await button(page,'Edit').click();
+  const field=page.getByRole('textbox',{name:'Goal',exact:true});
+  await field.fill(compare);
+  failing=true;
+  await button(page,'Save goal').click();
+  await page.getByText(unread).waitFor();
+  assert.equal(await field.inputValue(),compare);
+  assert.ok(await startAction(page).isDisabled());
+  failing=false;
+  await button(page,'Save goal').click();
+  await mode.getByText(/This goal does not authorize contacting anyone\.$/).waitFor();
+  assert.equal(await mode.getByText(/5 credits/).isVisible(),false);
+  await editGoal(page,email);
+  assert.ok(await outcome(page,'Draft').isChecked());
+  assert.equal(await mode.isVisible(),false);
+  await editGoal(page,messageGoal);
+  assert.deepEqual(writes.filter(w=>w.path===goals),[]);
+
+  await startAction(page).click();
+  await page.waitForURL(url=>url.hash==='#task/'+id);
+  const started=writes.filter(w=>w.path===goals).map(w=>w.body);
+  assert.equal(started.length,1);
+  assert.deepEqual({...started[0],requestId:0},{goal:messageGoal,name:'Send a LinkedIn message to 3 NYU…',requestId:0,deliverable:'send'});
+  await page.getByRole('heading',{level:1,name:'Queued'}).waitFor();
+});
+
+test('An Action mode start whose answer was lost is repeated as it was reviewed, without reading the goal again',async t=>{
+  let answer,readings=0;
+  const {open,writes}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===routePath){readings++;return reply(sending);}
+    if(path===goals)return answer?reply({task:answer(body)},201):reply({error:'The connection was lost.'},500);
+    if(path===tasks+'/'+id)return reply({task:actionTaskFor({goal:messageGoal},'send_authorized')});
+  });
+  const page=await open('outreach');
+  await prompt(page).fill(messageGoal);
   await review(page);
-  await outcome(page,'Send').check();
-  await sendConsent(page).check();
-  await outcome(page,'Browser task').check();
-  assert.equal(await page.getByRole('spinbutton').count(),0);
-  await button(page,'Start task').click();
-  await page.getByText(/Browser unavailable/).waitFor();
-  assert.deepEqual(writes.map(w=>w.path),[goals]);
-  assert.deepEqual(Object.keys(writes[0].body).sort(),['goal','requestId']);
+  await startAction(page).click();
+  await page.getByText(/The connection was lost/).waitFor();
+  // The person comes back in a new tab. The server now says something else
+  // than the review did: that is not the task they started.
+  answer=body=>actionTaskFor(body,'draft_only');
+  const again=await open('outreach');
+  await review(again);
+  await startAction(again).click();
+  await again.getByText(/could not confirm the reviewed task settings/).waitFor();
+  assert.equal(new URL(again.url()).hash,'#outreach');
+  answer=body=>actionTaskFor(body,'send_authorized');
+  await startAction(again).click();
+  await again.waitForURL(url=>url.hash==='#task/'+id);
+  assert.equal(readings,1);
+  assert.deepEqual(writes.map(w=>w.path),[goals,goals,goals]);
+  assert.deepEqual(writes[1].body,writes[0].body);
+  assert.deepEqual(writes[2].body,writes[0].body);
+});
+
+test('A workspace without Action mode keeps Research, Draft and Send for every goal',async t=>{
+  const readings=[];
+  const {open}=await workspace(t,desktopFlags,({path,body,reply})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+    if(path===routePath){readings.push(body.goal);return reply({code:'goal_agent_unavailable',error:'The goal agent is not enabled in this workspace.'},503);}
+  });
+  const page=await open('outreach');
+  await prompt(page).fill('Draft cold emails to 3 NYU alumni');
+  await review(page);
+  assert.ok(await outcome(page,'Draft').isChecked());
+  await editGoal(page,messageGoal);
+  assert.ok(await outcome(page,'Research').isChecked());
+  assert.equal(await actionMode(page).isVisible(),false);
+  await button(page,'Adjust task').click();
+  await review(page);
+  assert.deepEqual(readings,['Draft cold emails to 3 NYU alumni',messageGoal],'One goal is read once');
+});
+
+const alumna={name:'Robin Lee',url:'https://www.linkedin.com/in/robin-lee/'};
+test('An Action mode task puts its decision first, then results, plan and activity in one column',async t=>{
+  const note='Hi Robin, I study finance at NYU and would love to hear how you found your way to Evercore.';
+  const quote='Robin Lee · You: Hi Robin';
+  const done=(key,kind,name,more={})=>({id:key,actionId:key,kind,result:'done',recipientName:name,verification:'observed_browser_evidence',
+    targetUrl:'https://www.linkedin.com/in/'+name.toLowerCase().replace(' ','-')+'/',evidence:[{quote}],...more});
+  const contract={revision:3,permission:'send_authorized',targetCount:3,executionMode:'action',desktopAction:true};
+  const action={plan:['Find three alumni','Write to each of them'],actions:[
+    {id:'a1',operation:'click',label:'Send',status:'executed',effect:'linkedin_message',value:'Hi Sam',evidence:'The message is in the conversation.'},
+    {id:'a2',operation:'click',label:'Show all results',status:'blocked',evidence:'The control was gone.'}],
+    completion:{requestedCount:3,completedCount:1,remainingCount:2,unresolvedActionIds:[]},
+    reportedProgress:{definition:{unit:'messages',requestedCount:3,successCriteria:'Each alum received one message.'},results:[
+      {id:'r1',title:'Sam Reed',content:'Message sent',basis:'Seen in the conversation',verification:'observed_browser_evidence',sourceUrls:['https://www.linkedin.com/in/sam-reed/','javascript:alert(1)']},
+      {id:'r2',title:'Kai Moss',content:'Works at Evercore',basis:'Told by a search page',verification:'needs_verification'}]}};
+  let task={id,kind:'web_goal',name:'Evercore alumni',goal:messageGoal,status:'paused_user',errorCode:'GOAL_ACTION_REVIEW',updatedAt:'2026-12-25T10:00:00Z',goalContract:contract,
+    agentState:{action,outcomes:[done('o1','linkedin_message','Sam Reed'),
+      done('o2','linkedin_message','Sam Reed',{targetUrl:'https://linkedin.com/in/Sam-Reed/recent-activity/all/'}),done('o3','linkedin_message','Kai Moss',{result:'failed'}),
+      done('o4','linkedin_comment','Sam Reed',{resourceUrl:'https://www.linkedin.com/feed/update/urn:li:activity:1/'})]},
+    pendingBrowserAction:{status:'pending',actionId:actionIdFor(3),goalRevision:3,countsTowardLimit:true,
+      authorizationReason:'You are not connected on LinkedIn, so this message costs 1 InMail credit.',
+      proposal:{actionId:actionIdFor(3),effect:'linkedin_message',title:'Messaging | LinkedIn',url:'https://www.linkedin.com/messaging/compose/?recipient=robin-lee',
+        pageContext:'New message to Robin Lee',action:{kind:'click',ref:'c7'},target:{role:'button',name:'Send'},text:note,person:alumna}}};
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply})=>{
+    if(path===tasks+'/'+id)return reply({task});
+    if(path===decisionPath){task={...task,status:'running',errorCode:null,pendingBrowserAction:null,updatedAt:'2026-12-25T10:01:00Z'};return reply({task});}
+  });
+  const page=await open('task/'+id);
+  await page.getByRole('heading',{level:1,name:'Waiting for you'}).waitFor();
+  const panel=page.getByRole('region',{name:'Goal plan and action history'});
+  const decision=panel.getByRole('region',{name:'Send a LinkedIn message',exact:true});
+  // Whom it reaches, the exact words and what it costs, before the button.
+  for(const text of [alumna.name,alumna.url,note,'You are not connected on LinkedIn, so this message costs 1 InMail credit.'])
+    await decision.getByText(text,{exact:true}).waitFor();
+  assert.equal(await button(page,'Resume').count(),0);
+  assert.ok(await button(decision,'Decline and replan').isEnabled());
+  const cards=()=>panel.locator(':scope > .dash-card').evaluateAll(nodes=>nodes.map(node=>node.querySelector('h2,summary').textContent));
+  assert.deepEqual(await cards(),['Send a LinkedIn message','Results so far','Saved results','Plan for your goal','Browser activity · 2 actions']);
+  // One person counts once, and a failed message is no result.
+  const figures=()=>panel.locator('.goal-outcome-counts > div').evaluateAll(nodes=>nodes.map(node=>node.textContent));
+  assert.deepEqual(await figures(),['1Messages sent','1Comments posted']);
+  assert.match(await panel.getByText(/counted/).first().textContent(),/^1 counted · 1 backed by a page Orbit opened · 1 not verified yet \(not counted\)$/);
+  assert.deepEqual(await panel.locator('.goal-sources a').evaluateAll(links=>links.map(a=>[a.textContent,a.href,a.rel])),
+    [['www.linkedin.com ↗','https://www.linkedin.com/in/sam-reed/','noopener noreferrer']]);
+  assert.equal(await page.locator('.native-people:visible').count(),0,'No empty people list beside the task');
+  const widths=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
+  assert.ok(widths[0]<=widths[1],'The page never scrolls sideways');
+  // What a person opened stays open while the task goes on.
+  await panel.getByText('View people and evidence').click();
+  await button(decision,'Confirm: Send a LinkedIn message').click();
+  await page.getByRole('heading',{level:1,name:'Working'}).waitFor();
+  assert.deepEqual(writes,[{method:'POST',path:decisionPath,body:{decision:'approve',goalRevision:3,actionId:actionIdFor(3)}}]);
+  assert.equal(await decision.count(),0);
+  assert.ok(await panel.getByText(quote,{exact:true}).first().isVisible());
+
+  const result={summary:'Wrote to three alumni.',disposition:'completed',evidence:[{quote}],verification:'observed_browser_evidence'};
+  task={...task,status:'completed',updatedAt:'2026-12-25T10:09:00Z',agentState:{...task.agentState,result,summary:result.summary}};
+  await button(page,'Refresh status').click();
+  await page.getByRole('heading',{level:1,name:'Target reached'}).waitFor();
+  await page.getByText('Here’s what Orbit produced.',{exact:true}).waitFor();
+  assert.deepEqual(await cards(),['Results so far','Saved results','Agent’s working notes','Agent reported complete','Browser activity · 2 actions']);
+  await panel.getByText(result.summary,{exact:true}).waitFor();
+  assert.equal(await page.locator('.native-run-main').getByText(result.summary,{exact:true}).count(),1);
+  task={...task,status:'stopped',errorCode:'GOAL_PARTIAL',updatedAt:'2026-12-25T10:10:00Z',agentState:{...task.agentState,result:{...result,disposition:'partial'}}};
+  await button(page,'Refresh status').click();
+  await page.getByRole('heading',{level:1,name:'Partial results'}).waitFor();
+  assert.equal(await page.locator('.task-control-error').textContent(),'');
 });
 
 test('Action results count unique, complete receipts only for the selected delivery mode',async t=>{
@@ -973,12 +1142,12 @@ test('A stale or incomplete browser review cannot trigger an approval or bypass 
   task.pendingBrowserAction.goalRevision=3;
   task.pendingBrowserAction.proposal.actionId=actionIdFor(4);
   await page.reload();
-  await button(review,'Reject').waitFor();
+  await button(review,'Decline and replan').waitFor();
   assert.equal(await button(review,'Approve this action').count(),0);
   task.pendingBrowserAction.proposal.actionId=actionIdFor(3);
   delete task.pendingBrowserAction.proposal.url;
   await page.reload();
-  await button(review,'Reject').waitFor();
+  await button(review,'Decline and replan').waitFor();
   assert.equal(await button(review,'Approve this action').count(),0);
   assert.equal(await button(page,'Resume').count(),0);
   assert.deepEqual(writes,[]);
@@ -995,12 +1164,12 @@ for(const [permission,decision] of [['draft_only','reject'],['send_authorized','
       }
     });
     const page=await open('task/'+id);
-    await page.getByRole('heading',{name:'Review browser action'}).waitFor();
+    await page.getByRole('heading',{name:'Review the next action'}).waitFor();
     const review=page.locator('.action-review');
-    await button(review,'Reject').waitFor();
+    await button(review,'Decline and replan').waitFor();
     assert.equal(await button(page,'Resume').count(),0);
     assert.equal(await button(review,'Approve this action').count(),decision==='approve'?1:0);
-    await button(review,decision==='approve'?'Approve this action':'Reject').click();
+    await button(review,decision==='approve'?'Approve this action':'Decline and replan').click();
     await page.getByRole('heading',{level:1,name:'Task ended'}).waitFor();
     assert.deepEqual(writes,[{method:'POST',path:decisionPath,body:{decision,goalRevision:3,actionId:actionIdFor(3)}}]);
     assert.equal(await review.count(),0);
@@ -1024,7 +1193,7 @@ test('A conflicting decision locks the old review and refreshes permissions befo
   assert.equal(await approve.isDisabled(),true);
   await check.click();
   await approve.waitFor({state:'detached'});
-  await button(page,'Reject').waitFor();
+  await button(page,'Decline and replan').waitFor();
   assert.equal(await button(page,'Resume').count(),0);
   assert.deepEqual(writes,[{method:'POST',path:decisionPath,body:{decision:'approve',goalRevision:3,actionId:actionIdFor(3)}}]);
 });
@@ -1049,7 +1218,7 @@ for(const scenario of ['immediately','after status refresh','after full reload']
     const page=await open('task/'+id);
     const approve=button(page,'Approve this action'),prepare=button(page,'Prepare fresh review');
     await approve.click();
-    const locked=page.getByRole('button',{name:/^(Approve this action|Reject)$/,disabled:true});
+    const locked=page.getByRole('button',{name:/^(Approve this action|Decline and replan)$/,disabled:true});
     await prepare.waitFor();
     assert.equal(await locked.count(),2);
     if(scenario!=='immediately'){

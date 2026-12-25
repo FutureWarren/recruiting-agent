@@ -1,0 +1,73 @@
+/* Action mode, with the desktop's own values (action-workspace.css,
+   dashboard.css, material.css): one centred column holds the goal, a decision
+   the task waits for, the results and the plan. */
+.action-mode-badge{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:999px;
+  background:var(--accent-soft);color:var(--accent-ink);font-size:11px;font-weight:650;letter-spacing:.025em}
+.action-mode-badge::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+
+/* Review */
+#workspace .review-screen .action-mode h2{margin:14px 0 8px;font-size:20px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
+#workspace .review-screen .action-mode .review-mode-description{margin:14px 0 8px;font-size:13px;line-height:1.5;color:var(--ink-2)}
+
+/* Task */
+#workspace .outreach-task.action-goal{display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:0;max-width:none;padding:0}
+#workspace .outreach-task.action-goal>.task-option-toolbar{padding:10px 24px}
+#workspace .outreach-task.action-goal>.task-sync{padding:0 24px}
+#workspace .outreach-task.action-goal>.native-run-main{padding:16px 32px 8px}
+#workspace .outreach-task.action-goal>.task-agent-console{align-self:center;width:min(560px,calc(100% - 64px));border:0}
+#workspace .outreach-task.action-goal>.task-end-footer{align-self:center;justify-content:center;border:0;background:none;box-shadow:none;padding:16px 24px 32px}
+#workspace .outreach-task.action-goal .task-progress>.action-mode-badge{margin-top:12px}
+
+.goal-agent-panel{align-self:stretch;margin-top:22px;text-align:left}
+.goal-agent-panel>.dash-card{margin-bottom:16px;padding:22px;border:1px solid var(--border);border-radius:16px;background:var(--panel);box-shadow:var(--panel-shadow)}
+#workspace .goal-agent-panel :is(p,pre,ol,blockquote){max-width:none}
+#workspace .goal-agent-panel p{margin:12px 0 0;font-size:14px;line-height:1.6;color:var(--ink)}
+#workspace .goal-agent-panel .fine{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--ink-3);overflow-wrap:anywhere}
+#workspace .goal-agent-panel h2{margin:0 0 13px;font-size:17px;line-height:1.35;font-weight:600;letter-spacing:-.02em}
+#workspace .goal-agent-panel summary{font-size:12px;color:var(--ink-2);cursor:pointer}
+#workspace .goal-agent-panel :is(p,pre)+details{margin-top:12px}
+#workspace .goal-agent-panel a{margin:0;font-size:12px}
+.goal-section-eyebrow{display:block;margin-bottom:9px;font-size:10px;font-weight:650;letter-spacing:.1em;color:var(--accent-ink)}
+.goal-agent-panel>.goal-review-card{border-color:color-mix(in srgb,var(--accent) 30%,var(--border))}
+#workspace .goal-review-card h2{font-size:20px}
+#workspace .goal-review-text{margin:12px 0 0;padding:14px;max-height:240px;overflow:auto;border-radius:9px;background:var(--surface-2);color:var(--ink);
+  font-family:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .goal-agent-panel .goal-review-context{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .outreach-task.action-goal .task-progress .goal-review-buttons{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:10px;margin:17px 0 0}
+.goal-review-card>.task-control-error:not(:empty){margin-top:12px}
+
+.goal-outcomes-card>header{display:flex;gap:10px;justify-content:space-between;align-items:baseline;margin-bottom:15px}
+#workspace .goal-outcomes-card>header h2{margin:0}
+.goal-outcomes-card>header>span{font-size:10px;color:var(--ink-3)}
+.goal-outcome-counts{display:flex;gap:22px;flex-wrap:wrap;margin:0 0 16px}
+.goal-outcome-counts>div{display:grid;gap:5px;min-width:100px}
+.goal-outcome-counts strong{font-size:28px;font-weight:550;letter-spacing:-.04em;color:var(--ink);font-variant-numeric:tabular-nums}
+.goal-outcome-counts span{font-size:11px;color:var(--ink-2)}
+.goal-outcome-list article{margin-top:10px;padding:12px 0;border-top:1px solid var(--border)}
+.goal-outcome-list article>div:first-child{display:flex;gap:10px;justify-content:space-between}
+.goal-outcome-list article strong{font-size:13px;font-weight:550}
+.goal-outcome-list article span{font-size:11px;color:var(--ink-3)}
+#workspace .goal-outcome-list article>a{font-size:11px;color:var(--ink-3)}
+#workspace .goal-sources{display:flex;flex-wrap:wrap;gap:4px 12px}
+.goal-agent-panel blockquote{margin:9px 0;padding-left:12px;border-left:2px solid var(--border);font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-2)}
+
+.goal-plan-card ol{list-style:none;margin:0;padding:0}
+.goal-plan-card li{display:flex;gap:12px;align-items:flex-start;margin:14px 0}
+.goal-plan-card li>span{display:grid;place-items:center;flex:none;width:23px;height:23px;border:1px solid var(--border);border-radius:50%;font-size:10px;color:var(--ink-3)}
+#workspace .goal-plan-card li>p{margin:0;font-size:13px;line-height:1.7;color:var(--ink-2)}
+#workspace .goal-result-card>p{line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.goal-history-card ol{margin:12px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:var(--ink-2)}
+.goal-history-card article{margin-top:10px;padding:12px 0;border-top:1px solid var(--border)}
+.goal-history-card article strong{font-size:13px;font-weight:550}
+
+@media(max-width:720px){
+  #workspace .outreach-task.action-goal>.native-run-main{padding:12px 18px 8px}
+  #workspace .outreach-task.action-goal .task-progress h1{font-size:27px}
+  #workspace .goal-review-buttons>button{flex:1 1 100%}
+}
+@media(max-width:640px){
+  .goal-agent-panel>.dash-card{padding:18px}
+  .goal-outcomes-card>header{flex-direction:column;align-items:flex-start;gap:5px}
+  .goal-outcome-counts{gap:18px}
+  .goal-outcome-list article>div:first-child{flex-direction:column;gap:4px}
+}

@@ -1,3 +1,4 @@
+import { isActionTask } from './action-outcomes.js';
 import { el, area } from './ui.js';
 import { api } from './api.js';
 
@@ -53,7 +54,7 @@ export function taskFeedback(ctx,id){
         campaignId:null,runId:id,rating,source:'completion',appVersion:'web',
         category:full?topic:'',message:full?message.value.trim():'',
         taskBrief:{campaignName:cut(task.name,120),...(Number.isInteger(target)?{targetCount:target}:{}),
-          capability:mode?'email_outreach':'people_research',sendingMode:mode || ''},
+          capability:mode?'email_outreach':isActionTask(task)?'action_mode':'people_research',sendingMode:mode || ''},
         userInstructions:full && share.checked?cut(task.goal,6000):'',instructionsConsent:full && share.checked,
         ...(record?{feedbackId:record}:{})
       }});

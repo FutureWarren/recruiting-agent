@@ -15,7 +15,11 @@ export function sameReviewedOptions(prior,options){
 
 // A mixed deployment can acknowledge an older scope. Keep the retry identity
 // and direct the user to history unless the task matches the reviewed request.
-export function verifyReviewedTask(task,body){
+export function verifyReviewedTask(task,body,permission){
+  const unconfirmed=()=>Error('Orbit could not confirm the reviewed task settings. Check task history before retrying.');
+  // Action mode does what its review said, no more and no less.
+  if(body.deliverable && (task.goal!==body.goal || task.goalContract?.deliverable!==body.deliverable ||
+      task.goalContract.permission!==permission))throw unconfirmed();
   if(!body.name)return;
   const email=task.goalContract?.emailDelivery;
   const different=task.name!==body.name || task.goal!==body.goal ||
@@ -23,26 +27,28 @@ export function verifyReviewedTask(task,body){
     email?.mode!==body.emailDelivery?.mode || email?.targetCount!==body.emailDelivery?.targetCount ||
     (task.outreach && (!body.outreach || JSON.stringify(normalizeOutreach(task.outreach))!==JSON.stringify(body.outreach) ||
       (task.outreach.resume?.sha256 && task.outreach.resume.sha256!==body.resumeVersion)));
-  if(different)throw Error('Orbit could not confirm the reviewed task settings. Check task history before retrying.');
+  if(different)throw unconfirmed();
 }
 
 export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,sendConsent=false,prior,newId,documentIds=[],
-  desktop=false,name,outreach,resumeVersion}) {
+  desktop=false,name,outreach,resumeVersion,deliverable}) {
   const value=goal.trim()
   if(!value||value.length>8000)throw Error('Enter a goal of up to 8,000 characters.')
-  if(!['draft','send','research'].includes(mode))throw Error('Choose an email delivery mode.')
+  if(!['draft','send','action'].includes(mode))throw Error('Choose an email delivery mode.')
+  if(mode==='action'&&!deliverable)throw Error('Review this goal again before starting.')
   if(mode==='send'&&!sendEnabled)throw Error('Automatic sending is not enabled.')
   const limit=desktop?200:mode==='draft'?25:20
-  if(mode!=='research'&&(!Number.isInteger(count)||count<1||count>limit))throw Error('Choose between 1 and '+limit+' recipients.')
+  if(mode!=='action'&&(!Number.isInteger(count)||count<1||count>limit))throw Error('Choose between 1 and '+limit+' recipients.')
   if(mode==='send'&&sendConsent!==true)throw Error('Authorize automatic sending for this task first.')
-  const selection=mode==='research'?undefined:{mode,targetCount:count}
+  const selection=mode==='action'?undefined:{mode,targetCount:count}
   const options={
+    ...(selection?{}:{deliverable}),
     ...(documentIds.length?{documentIds:[...documentIds]}:{}),
     ...(desktop?{name:reviewedName(name)}:{}),
     ...(desktop && selection?reviewedOutreach(outreach,resumeVersion):{})
   }
   const same=prior?.goal===value&&prior.requestId&&JSON.stringify(prior.emailDelivery)===JSON.stringify(selection)
-    &&sameReviewedOptions(prior,options)
+    &&prior.deliverable===options.deliverable&&sameReviewedOptions(prior,options)
   return {goal:value,requestId:same?prior.requestId:newId(),...options,...(selection?{emailDelivery:selection}:{}),...(mode==='send'?{sendConsent:true}:{})}
 }
 export function confirmedGoalEmailCount(receipts,mode) {
