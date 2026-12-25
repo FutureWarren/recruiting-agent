@@ -118,7 +118,7 @@ export function actionPanel(task,review){
         fine('Orbit adapts these steps as it learns from the pages.')),
     result?el('div',{class:'dash-card goal-result-card'},
       el('h2',{},result.disposition==='partial'?'Partial results':result.disposition==='completed'?'Agent reported complete':'Agent report'),
-      el('p',{},result.summary),
+      el('p',{},String(result.summary ?? '').replace(/\*\*([^*\n]+)\*\*/g,'$1')),
       result.evidence?.length?fold(task.id+':completion','View completion evidence',{},...quotes(result.evidence)):null):null,
     actions.length?fold(task.id+':activity','Browser activity · '+actions.length+(actions.length===1?' action':' actions'),{class:'dash-card goal-history-card'},
       ...actions.map(item=>el('article',{},el('strong',{},effectLabel(item.effect) || item.label),fine(steps[item.status] || ''),
