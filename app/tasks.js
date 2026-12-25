@@ -1317,7 +1317,7 @@ function progressCounts(value,target,label,facts){
 }
 
 // Tasks whose Chrome connection was already attempted automatically, since this page loaded or their last Resume.
-const autoChromeTried=new Set();
+const autoChromeTried=new Set(), seenRunning=new Set();
 
 export async function taskView(ctx, id, verifiedTask=null) {
   const path=taskBase+'/'+id;
@@ -1336,7 +1336,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   chrome.toolbar.prepend(title,refresh);
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
   const budget=emailBudget(ctx);
-  let current,version,timer,readController,changing=false,failures=0;
+  let current,version,timer,readController,changing=false,failures=0,chromeButton;
   // What the progress block last showed, so a real change animates once.
   let shownCount=null,shownHeading=null;
   // A grant conflict invalidates the proposal, independently of subsequent
@@ -1618,6 +1618,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   function render(task,payload=null){
     if(ctx.signal.aborted)return;
     if(task?.id!==id)throw Error('Orbit couldn’t verify this task. Reopen it from Task history.');
+    if(['queued','running'].includes(task.status))seenRunning.add(id);
     const nextVersion=versionOf(task);
     const charged=row=>JSON.stringify(row.agentState?.emailOutcomes ?? outcomeCounts(row));
     const refreshBalance=current && (charged(current)!==charged(task) || current.status!==task.status || current.outreachPreparation?.status!==task.outreachPreparation?.status ||
@@ -1774,7 +1775,14 @@ export async function taskView(ctx, id, verifiedTask=null) {
         info.append(connectButton,
           link('Connection settings','#settings/'+encodeURIComponent(task.id)+'/chrome','task-settings-link'));
         // Don't wait for a click: with the extension installed, connect and open LinkedIn right away.
-        if(!autoChromeTried.has(task.id)){autoChromeTried.add(task.id);setTimeout(()=>{if(!ctx.signal.aborted && connectButton.isConnected)connectButton.autoClick();},0);}
+        // After a short break Chrome renews its own connection and the task goes on;
+        // a second connection from here would cut that one off, so give it time first.
+        chromeButton=connectButton;
+        if(!autoChromeTried.has(task.id)){
+          autoChromeTried.add(task.id);
+          const renewing=seenRunning.has(task.id) && ['BROWSER_DISCONNECTED','browser_grant_rotated'].includes(task.errorCode);
+          setTimeout(()=>{if(!ctx.signal.aborted && current.id===task.id && current.status==='paused_browser' && chromeButton?.isConnected)chromeButton.autoClick();},renewing?15000:0);
+        }
       }else if(showChrome && (['paused_browser','paused_attention'].includes(task.status) || task.errorCode==='AUTH_REVOKED'))
         info.append(link('Review your browser connection','#settings/'+encodeURIComponent(task.id)+'/chrome',
           task.status==='paused_browser'?'task-reconnect primary':'task-reconnect'));

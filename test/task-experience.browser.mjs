@@ -648,6 +648,38 @@ for(const [kind,contract] of Object.entries({
   assert.deepEqual([opened,resumed],[3,4]);
 });
 
+test('A running task that loses Chrome for a moment is left to go on by itself, without a second connection',async t=>{
+  const extensionId='e'.repeat(32),releaseId='0.10.1';
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',stage:'relay',people:[],status:'running',errorCode:null,
+    goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:2}},agentState:{plan:[],history:[],emailOutcomes:[]}};
+  let offers=0;
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+    if(path==='/api/extension-beta/offers'){offers++;return reply({code:'c'.repeat(43)});}
+    if(path==='/api/extension-beta/state')return reply({status:'Reconnecting',releaseId,agentReady:false,browserReady:false,goalBrowserReady:false,authorizedTabs:{linkedin:0,browser:0}});
+    if(path==='/api/workspace/application-profile')return reply({accountId:'detail',version:1,profile:{},profileSyncEnabled:true});
+  },undefined,{extensionId,storeExtensionId:extensionId,releaseId,outreachDraftsEnabled:true});
+  const page=await open('');
+  await page.exposeFunction('extensionBridge',message=>message.type==='orbit-installed-ping'?{installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,
+    capabilities:{unifiedWorkspace:1,nativeProfileSync:1}}:{error:'Connect this Chrome profile to Orbit first.'});
+  await page.evaluate(()=>{
+    window.chrome??={};
+    Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
+  });
+  await page.evaluate(id=>{location.hash='task/'+id;},id);
+  const heading=name=>page.getByRole('heading',{name,exact:true}).waitFor({timeout:12000});
+  await heading('Working');
+  Object.assign(task,{status:'paused_browser',errorCode:'BROWSER_DISCONNECTED'});
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByRole('button',{name:'Connect Chrome and continue'}).waitFor();
+  await page.waitForTimeout(2500);
+  Object.assign(task,{status:'running',errorCode:null});
+  await page.getByRole('button',{name:'Refresh status'}).click();
+  await heading('Working');
+  assert.equal(offers,0);
+});
+
 test('Paused outreach shows Gmail progress and remaining costs without exposing agent instructions',async t=>{
   const raw='orbit_cold_email';
   const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',status:'paused_attention',
