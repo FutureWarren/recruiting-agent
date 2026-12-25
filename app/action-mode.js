@@ -49,14 +49,14 @@ export function goalControls(ctx,draft,onChange){
   const permission=el('label',{class:'check'},consent,'I authorize sending to the recipients Orbit selects without reviewing each email.');
   const extensionNote=el('p',{class:'goal-extension',role:'status'});
   const checkExtension=config.outreachDraftsEnabled && config.extensionId && self===top;
-  let checking=Boolean(checkExtension),needsUpdate=false;
+  let checking=Boolean(checkExtension),needsUpdate=false,installed;
   async function refreshExtension(){
     if(!checkExtension || signal.aborted || !active)return;
     checking=true;onChange();
     let ping;
     try{ping=await extensionMessage(config.extensionId,'orbit-installed-ping');}catch{}
     if(signal.aborted)return;
-    checking=false;
+    checking=false;installed=ping?.releaseId;
     needsUpdate=needsOutreachUpdate(ping);
     if(needsUpdate)extensionNote.replaceChildren(outreachDownload(config),' ',outreachUpdateSteps);
     else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Your task will wait for authorization.');
@@ -101,7 +101,8 @@ export function goalControls(ctx,draft,onChange){
       pending={...body};
       delete pending.sendConsent;
       onChange(true);
-      const {task}=await api(endpoint,{method:'POST',body});
+      // Drafts are written in this browser, which a new person has not connected yet.
+      const {task}=await api(endpoint,{method:'POST',body:mode==='draft' && installed?{...body,releaseId:installed}:body});
       if(signal.aborted)return;
       if(!validTaskId(task?.id) || task.kind!=='web_goal')throw Error('Orbit could not confirm the task.');
       verifyReviewedTask(task,body,route?.permission);

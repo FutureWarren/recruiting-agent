@@ -406,8 +406,9 @@ test('A goal that saves Gmail drafts asks for email, and one that forbids it doe
 });
 
 test('A drafts goal opens on Draft and tells the server which Orbit for Chrome is installed',async t=>{
-  const extensionId='a'.repeat(32),asked=[];
-  const {open}=await workspace(t,{...flags,extensionId},({path,method,body,reply})=>{
+  const extensionId='a'.repeat(32),asked=[],starts=[];
+  const {open}=await workspace(t,{...flags,extensionId,outreachDraftsEnabled:true},({path,method,body,reply})=>{
+    if(path==='/api/workspace/goal-tasks'){starts.push(body);return reply({error:'Install the latest Orbit for Chrome in this browser before starting with drafts.'},409);}
     if(path==='/api/workspace/draft-route'){asked.push({method,body});return reply({page:body?.releaseId==='0.11.2'});}
     if(path==='/api/tracker/gmail/status')return reply({status:'not_connected'});
   });
@@ -415,7 +416,7 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
   await page.addInitScript(id=>{
     window.chrome??={};
     Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(to,message,done){
-      if(to===id && message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.2',capabilities:{}});
+      if(to===id && message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.2',outreachWindow:1,outreachTabVersion:1,capabilities:{}});
     }}});
   },extensionId);
   await page.goto(page.url().split('#')[0]+'#outreach');await page.reload();
@@ -426,6 +427,13 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
   assert.ok(asked.length);
   assert.ok(asked.every(call=>call.method==='POST' && call.body.releaseId==='0.11.2'),JSON.stringify(asked));
   assert.equal(await page.getByText(/connect the latest Orbit for Chrome/).count(),0);
+  // Installed and not connected yet: the request says which release will write the drafts.
+  await page.getByLabel('Maximum recipients',{exact:true}).fill('3');
+  await startDrafts(page).click();
+  const refused=page.getByText(/^Install the latest Orbit for Chrome in this browser/);
+  await refused.waitFor();
+  assert.equal(await refused.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings');
+  assert.deepEqual(starts.map(body=>[body.releaseId,body.emailDelivery.mode]),[['0.11.2','draft']]);
 });
 
 test('An older Orbit for Chrome is asked to update in words the review screen shows',async t=>{

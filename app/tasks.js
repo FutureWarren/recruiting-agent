@@ -678,7 +678,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
         location.hash='task/'+task.id;
       }catch(error){
         if(signal.aborted)return;
-        problem.append(error.message+' ',/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
+        problem.append(error.message+' ',/Orbit for Chrome/.test(error.message)?link('Open Chrome settings','#settings'):
+          /in Profile/.test(error.message)?link('Open Profile','#profile'):/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
           error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
         recheckResume(error);
       }finally{delivery.resetConsent();submitting=false;renderForm();showFeedback();}
