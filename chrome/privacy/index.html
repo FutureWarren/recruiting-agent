@@ -15,7 +15,7 @@
         <ul>
           <li>What you save in the extension stays in Chrome on your computer, except the details you share with your Orbit account and what Outreach and the optional AI features described below send.</li>
           <li>You review every application. Orbit clicks an employer's Submit button only for an application you checked and confirmed, one at a time.</li>
-          <li>Orbit for Chrome saves emails as drafts in your Gmail. It never sends an email, a LinkedIn message or a connection request.</li>
+          <li>By default, Orbit only writes drafts in your Gmail, and you send them yourself. It sends emails only for a task where you choose Send and authorize it. It does not send LinkedIn messages or connection requests.</li>
           <li>Outreach works in a Chrome window of its own, for tasks you start, with Chrome's debugging bar showing.</li>
           <li>There is no advertising and no analytics in this extension, and we do not sell your data.</li>
         </ul>
@@ -60,6 +60,7 @@
           <li><strong>What is kept in your account.</strong> The task and your instructions, the page text described above, the people it found (name, title, company, profile link, the sentences that show why they fit, work email address) and the drafts it wrote.</li>
           <li><strong>Work email addresses.</strong> To find and check one, Orbit's server sends the person's name and company to Hunter, and the address to Hunter and Reoon. It may look up the company's website by the company's name in a public directory (Clearbit).</li>
           <li><strong>Writing.</strong> To write an email, Orbit's server sends OpenAI those details about the person, your instructions and writing preferences, your name, the goal in your Orbit profile and the text of the resume in your Orbit account.</li>
+          <li><strong>Sending, only if you authorize it.</strong> Drafts are the default. If you connect Gmail on Orbit's website, choose Send for a task and tick the authorization, Orbit's server sends that task's emails from your Gmail without asking you about each one. The extension takes no part in this. You can stop the task or disconnect Gmail at any time. How Orbit uses that connection is described under <a href="/privacy/#gmail-google-data">Gmail and Google user data</a>.</li>
         </ul>
         <p>LinkedIn's and Google's own terms and privacy policies apply to your use of those services.</p>
 
@@ -77,7 +78,7 @@
         <ul>
           <li><strong>Employers</strong>, for the applications you fill.</li>
           <li><strong>Railway</strong> hosts Orbit's website, server, relay and database.</li>
-          <li><strong>Alibaba Cloud Model Studio (Qwen)</strong> reads Outreach pages to choose the next step and answers the optional AI features above. These requests are processed in China. Alibaba Cloud's <a href="https://www.alibabacloud.com/help/en/model-studio/privacy-notice">privacy notice</a> applies.</li>
+          <li><strong>Alibaba Cloud Model Studio (Qwen)</strong> reads Outreach pages to choose the next step and answers the optional AI features above. Alibaba Cloud's <a href="https://www.alibabacloud.com/help/en/model-studio/privacy-notice">privacy notice</a> applies.</li>
           <li><strong>OpenAI</strong> writes the outreach emails. OpenAI's <a href="https://openai.com/enterprise-privacy/">commitments for its API</a> apply.</li>
           <li><strong>Hunter</strong> and <strong>Reoon</strong> find and check work email addresses. <strong>Clearbit</strong> sees company names only.</li>
         </ul>
