@@ -244,6 +244,5 @@
 }
 .network-feedback:not(:empty) {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;font-size:14px}
 .network-feedback p {margin:0}
-.ux-people-list[aria-busy=true] {opacity:.7}
 #workspace .settings-destination small{color:var(--ink-2);opacity:1}
 #workspace .alumni-summary button,#workspace .alumni-custom .setup-skip{color:var(--accent-ink)}

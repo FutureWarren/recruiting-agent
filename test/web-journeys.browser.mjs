@@ -90,7 +90,7 @@ async function workspace(t,config,handle=()=>{},history=[]){
     if(path==='/api/workspace/profile')return reply({profile:{name:'QA Member',savedGoals:[]}});
     if(path==='/api/tracker/gmail-agent/capability')return reply({available:false});
     if(path===tasks && method==='GET')return reply({tasks:history});
-    return handle({path,method,body,reply})??reply({},404);
+    return handle({path,method,body,reply,url})??reply({},404);
   });
   async function open(hash='outreach/action',query=''){
     const page=await context.newPage();
@@ -623,13 +623,18 @@ test('A running task names who Orbit is looking at, counts each match at once an
 
 test('Tracker keeps applications next to contacts: add, move along, find people, remove',async t=>{
   const shared={id:'0b6f0a52-6d0f-4c1e-9a57-0d3f8f0c1a11',company:'Example Bank',title:'Analyst',url:'https://jobs.example.test/1',stage:'applied',deadline:'',notes:'',source:'chrome',updatedAt:'2026-12-01T00:00:00Z'};
+  const published=process.env.TRACK_JOBS?JSON.parse(await readFile(process.env.TRACK_JOBS)):null;
   let jobs=[],refuse=false;const writes=[];
+  const role={id:'r1',company:'Evercore',title:'2028 Summer Analyst',group:'Elite Boutique',locations:['New York'],opens:'2020-01-01',closes:'2999-01-31',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'Yes',note:'',url:'https://evercore.test/job'};
   const {open}=await workspace(t,desktopFlags,({path,method,body,reply})=>{
+    if(path==='/api/workspace/job-lists')return reply({lists:[{id:'us',label:'Finance · Summer 2028'}],id:'us',updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/us'},
+      jobs:published??[role,{...role,id:'r2',company:'Lazard',opens:'',closes:'',url:''},{...role,id:'r3',company:'Moelis',closes:'2021-01-01'}]});
     if(!path.startsWith('/api/workspace/application-tracker'))return;
     if(method==='GET')return reply({applications:jobs,sharing:jobs.length>0});
     const id=path.split('/').pop();writes.push(method);
     if(refuse)return reply({error:'Try again.'},503);
     if(method==='DELETE'){jobs=jobs.filter(job=>job.id!==id);return reply({deleted:true});}
+    jobs=[{people:[],peopleCount:0,source:'web',updatedAt:'2026-12-26T00:00:00Z',...jobs.find(job=>job.id===id),id,...body},...jobs.filter(job=>job.id!==id)];
     return reply({application:{id,...body}});
   });
   const page=await open('network');
@@ -660,17 +665,88 @@ test('Tracker keeps applications next to contacts: add, move along, find people,
   await dialog.getByRole('button',{name:'Remove'}).click();
   await page.getByRole('heading',{name:'Track your first application'}).waitFor();
   assert.deepEqual(writes,['PUT','PUT','PUT','DELETE']);
+  // A published role is added with one click, and offered only once.
+  await page.getByRole('button',{name:'See open roles'}).click();
+  const roles=page.getByRole('table',{name:'Open roles'});
+  if(!process.env.TRACK_JOBS){
+    await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).waitFor();
+    assert.equal(await roles.locator('tbody tr').count(),1,'closed and coming roles are not among the open ones');
+    await page.getByLabel('Role status').selectOption('all');assert.equal(await roles.locator('tbody tr').count(),3);
+    await page.getByLabel('Role status').selectOption('open');
+    await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).click();
+    await roles.getByRole('button',{name:'Added 2028 Summer Analyst at Evercore'}).waitFor();
+    assert.equal(writes.at(-1),'PUT');assert.deepEqual([jobs[0].company,jobs[0].location,jobs[0].deadline],['Evercore','New York','2999-01-31']);
+  }else{await roles.locator('tbody tr').nth(20).waitFor();for(const [name,width] of [['roles',1304],['roles-phone',390]]){await page.setViewportSize({width,height:900});await page.locator('.job-board').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});}await page.setViewportSize({width:1304,height:900});}
+  await page.getByRole('button',{name:'My applications'}).click();
   // A job shared from Chrome is listed too; it is removed in Chrome, not here.
-  jobs=[shared,...['Citi','Lazard','Moelis'].map((company,i)=>({...shared,id:shared.id.slice(0,-1)+(i+2),company,title:'2028 Summer Analyst, Investment Banking',stage:['interview','saved','rejected'][i],deadline:['','2999-02-01',''][i],source:'web'}))];
+  jobs=[shared,...['Citi','Lazard','Moelis'].map((company,i)=>({...shared,id:shared.id.slice(0,-1)+(i+2),company,title:'2028 Summer Analyst, Investment Banking',stage:['interview','saved','rejected'][i],deadline:['','2999-02-01',''][i],source:'web',location:'New York',appliedOn:i===1?'':'2026-12-15'}))]
+    .map((job,i)=>({...job,people:i<2?[{id:shared.id,name:'Ana Diaz',title:'Associate',state:['replied','emailed'][i],at:'2026-12-24T12:00:00Z'}]:[],peopleCount:i<2?1:0}));
   await page.reload();
   await page.getByRole('button',{name:'Open Analyst at Example Bank'}).waitFor();
-  if(process.env.TRACK_SHOT)for(const [name,width] of [['wide',1304],['phone',390]]){await page.setViewportSize({width,height:828});await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);}
+  const applications=page.getByRole('table',{name:'Applications sheet'});
+  assert.equal(await applications.locator('tfoot').innerText().then(text=>/4 applications/.test(text) && /2 of 4 with a contact/.test(text)),true);
+  await applications.getByRole('button',{name:'1 · Replied Dec 24'}).waitFor();
+  await applications.getByRole('button',{name:'Find people at Lazard'}).waitFor();
+  const applied=applications.getByRole('combobox',{name:'Stage of 2028 Summer Analyst, Investment Banking at Lazard'});
+  await applied.selectOption('applied');
+  await page.waitForFunction(()=>/\d/.test(document.querySelector('[aria-label="Applied on for 2028 Summer Analyst, Investment Banking at Lazard"]')?.value));
+  if(process.env.TRACK_SHOT)for(const [name,width] of [['wide',1304],['phone',390]]){await page.setViewportSize({width,height:828});await page.waitForTimeout(500);await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);}
   await page.getByRole('button',{name:'Open Analyst at Example Bank'}).click();
   assert.equal(await dialog.getByRole('button',{name:'Remove'}).count(),0);
   if(process.env.TRACK_SHOT){await page.setViewportSize({width:1304,height:828});await page.screenshot({path:process.env.TRACK_SHOT+'-dialog.png'});}
-  await dialog.getByRole('button',{name:'Find people at Example Bank'}).click();
+  await dialog.getByRole('link',{name:/Ana Diaz/}).waitFor();
+  await dialog.getByRole('button',{name:'Find more people at Example Bank'}).click();
   await page.waitForURL('**/#outreach');
   assert.match(await page.locator('.native-task-part textarea').inputValue(),/Find people working at Example Bank to discuss the Analyst role/);
+});
+
+test('The Networking sheet lists everyone written to, keeps calls and referrals, and finds replies in Gmail',async t=>{
+  const firms=['Goldman Sachs','Evercore','J.P. Morgan','Lazard','Citi','Moelis'],titles=['Analyst, TMT','Associate','VP, Healthcare','Analyst','Summer Analyst Recruiter','Director'];
+  const names=['Ana Diaz','Ben Cole','Chloe Tan','Daniel Reyes','Elena Rossi','Farid Khan','Grace Lin'];
+  const people=Array.from({length:134},(_,i)=>({id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),name:names[i%7]+(i<7?'':' '+i),company:firms[i%6],title:titles[i%6],email:'person'+i+'@firm.test',
+    progress:{drafted:true,sent:i%3!==0,reply:i%5===1,call:i===1?'completed':i===16?'scheduled':'none',referral:i===1?'submitted':'none',lastInteraction:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null},
+    dates:{drafted:'2026-12-20T12:00:00Z',emailed:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null,replied:i%5===1?'2026-12-25T12:00:00Z':null,replySeen:i%5===1,call:i===1?'2026-12-22T12:00:00Z':i===16?'2027-01-06T12:00:00Z':null},
+    task_origins:[{id:'t',name:'NYU alumni in banking',createdAt:'2026-12-20'}],next_action:i===16?{title:'Prepare questions',due_at:'2027-01-05T12:00:00Z'}:null}));
+  const saved=[];let check={state:'never'},refuse=false;
+  const {open}=await workspace(t,desktopFlags,({path,method,body,reply,url})=>{
+    if(path==='/api/workspace/mail-check'){
+      if(method==='POST')check={state:'checking',done:0,total:89,checkedAt:null,sent:0,replied:0};
+      else if(check.state==='checking'){people[0].progress.sent=true;check={state:'done',done:134,total:134,checkedAt:'2026-12-26T18:00:00Z',sent:1,replied:0};return reply({...check});}
+      return reply(check);
+    }
+    if(path.endsWith('/progress')){
+      saved.push(body);if(refuse)return reply({message:'Try again.'},503);
+      const person=people.find(item=>path.includes(item.id));
+      person.progress={...person.progress,[body.field]:body.value};person.dates={...person.dates,[body.field]:body.on?body.on+'T12:00:00Z':null};
+      return reply({progress:person.progress,dates:person.dates});
+    }
+    if(path==='/api/tracker/contacts'){const from=Number(url.searchParams.get('cursor')||0);return reply({contacts:people.slice(from,from+100),nextCursor:from+100<people.length?String(from+100):null,taskOrigins:[]});}
+    if(path==='/api/tracker/summary')return reply({contacts:134,viewCounts:{all:134,engaged:134,replied:27,drafts:45}});
+  });
+  const page=await open('network');
+  const sheet=page.getByRole('table',{name:'Networking sheet'});
+  await page.waitForFunction(()=>document.querySelectorAll('.sheet tbody tr').length===134);
+  assert.match(await sheet.locator('tfoot').innerText(),/134 people/);
+  assert.match(await sheet.locator('tfoot').innerText(),/89 · 66%/);
+  const call=sheet.getByRole('combobox',{name:'Call for Ana Diaz',exact:true});
+  await call.selectOption('scheduled');
+  await sheet.getByLabel('Call date for Ana Diaz',{exact:true}).fill('2027-01-08');
+  await page.waitForFunction(()=>[...document.querySelectorAll('.sheet-date')].some(node=>/Jan 8/.test(node.textContent)));
+  assert.deepEqual(saved,[{field:'call',value:'scheduled',on:null},{field:'call',value:'scheduled',on:'2027-01-08'}]);
+  refuse=true;const referral=sheet.getByRole('combobox',{name:'Referral for Ana Diaz',exact:true});
+  await referral.selectOption('submitted');await page.getByText('This change was not saved.',{exact:false}).waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.sheet [aria-busy]'));
+  assert.equal(await referral.inputValue(),'none');refuse=false;
+  await sheet.getByRole('button',{name:'Name'}).click();
+  assert.equal(await sheet.locator('tbody th').first().innerText(),'Ana Diaz');
+  assert.equal(await sheet.locator('th[aria-sort=ascending]').innerText(),'Name');
+  await page.getByRole('button',{name:'Check Gmail'}).click();
+  await page.getByText('Checking Gmail · 0 of 89…').waitFor();
+  if(process.env.TRACK_SHOT)for(const [name,width,scheme] of [['net',1304,'light'],['net-dark',1304,'dark'],['net-phone',390,'light']]){
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value;},scheme);await page.setViewportSize({width,height:900});await page.evaluate(()=>{document.querySelector('.sheet-scroll').scrollTo(0,0);document.querySelector('.network-people-toolbar').scrollIntoView();document.getElementById('notice').textContent='';});await page.waitForTimeout(500);await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});}
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByText('1 sent email and 0 replies found.').waitFor();
+  await page.waitForFunction(()=>/90 · 67%/.test(document.querySelector('.sheet tfoot').innerText));
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{

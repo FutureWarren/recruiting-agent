@@ -595,13 +595,11 @@ test('contact pagination keeps its original search and offers a recoverable read
   const search=f.page.getByRole('searchbox');
   await search.fill('Original');
   await search.press('Enter');
-  const next=f.page.getByRole('button',{name:'Load more'});
-  await next.waitFor();
-  await next.click();
+  // The rest is read on its own; when that fails, what is there stays.
   await f.page.getByRole('button',{name:'Retry search'}).click();
   await f.page.getByText('Contact 4').waitFor();
   assert.equal(await f.page.getByText('Contact 2').count(),1);
-  assert.deepEqual(queries.slice(2),Array(2).fill({limit:'30',q:'Original',view:'engaged',cursor:'more'}));
+  assert.deepEqual(queries.slice(2),Array(2).fill({limit:'100',q:'Original',view:'engaged',cursor:'more'}));
 });
 
 test('a saved note survives a read failure without another write',async t=>{

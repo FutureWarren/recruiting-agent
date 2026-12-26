@@ -94,38 +94,10 @@
 .network-page .network-search {display:flex;align-items:end;gap:8px;max-width:480px;margin:18px 0;}
 .network-page .network-search .field {flex:1;min-width:0;margin:0;}
 .network-page .network-search .secondary {flex:none;}
-.network-page .ux-people-columns,.network-page .ux-person-row {
-  display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 124px 18px;align-items:center;gap:16px;
-}
-.network-page .ux-people-columns {
-  margin-top:20px;padding:15px 22px;background:var(--material-panel);border:1px solid var(--material-edge);
-  border-bottom:0;border-radius:19px 19px 0 0;box-shadow:inset 0 1px 0 var(--material-rim);color:var(--ink-3);font-size:12px;
-}
-.network-page .ux-people-list {
-  padding:0 22px;overflow:hidden;border:1px solid var(--material-edge);border-top:0;
-  border-radius:0 0 19px 19px;background:var(--material-panel);box-shadow:0 26px 65px -24px #0002;
-}
-.network-page .ux-person-row {min-height:86px;padding:21px 0;border-top:1px solid var(--border);text-align:left;color:var(--ink);}
-.network-page .ux-person-row:hover {background:var(--material-hover);box-shadow:22px 0 0 var(--material-hover),-22px 0 0 var(--material-hover);}
-.network-page .ux-person-row:focus-visible {outline-offset:-2px;}
-.network-page .ux-person-identity,.network-page .ux-person-origin,.network-page .ux-person-status {display:flex;align-items:center;min-width:0;}
-.network-page .ux-person-identity {gap:11px;}
-.network-page .ux-person-identity>span:last-child {min-width:0;}
-.network-page .ux-person-identity strong {display:block;font-size:15px;letter-spacing:-.2px;font-weight:500;}
-.network-page .ux-person-identity small,.network-page .ux-person-origin>span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.network-page .ux-person-identity small {display:block;margin-top:5px;color:var(--ink-3);font-size:12px;}
 .network-page .ux-avatar {
   display:grid;place-items:center;width:42px;height:42px;flex:none;border:1px solid var(--material-edge);border-radius:50%;
   background:var(--material-control);box-shadow:0 2px 4px #0001;color:var(--ink-2);font-size:12px;
 }
-.network-page .ux-person-origin {gap:4px;color:var(--ink-3);font-size:12px;}
-.network-page .ux-person-origin b {flex:none;padding:3px;border:1px solid var(--border);border-radius:4px;font-size:9px;font-weight:450;}
-.network-page .ux-person-status {gap:7px;color:var(--ink-2);font-size:12px;}
-.network-page .ux-person-status i {height:5px;width:5px;flex:none;border-radius:50%;background:var(--ink-3);}
-.network-page .ux-person-status.replied {color:var(--accent-ink);}
-.network-page .ux-person-status.replied i {background:var(--accent);}
-.network-page .ux-person-open {color:var(--ink-3);opacity:.65;}
-.network-page .ux-person-row:hover .ux-person-open {opacity:1;}
 .network-page .network-contact {text-decoration:none;}
 .network-page .network-empty {display:grid;justify-items:center;gap:12px;padding:54px 16px;text-align:center;}
 .network-page .network-empty :is(h2,p,.actions) {margin:0;}
@@ -154,10 +126,6 @@
 @media(max-width:640px) {
   :is(.connection-page,.network-page) .card {padding:18px;}
   :is(.connection-page,.network-page) .page-title h1 {font-size:32px;letter-spacing:-1px;}
-  html[data-workspace="on"][data-refinement="on"] .network-page :is(.ux-person-row,.ux-people-columns) {
-    grid-template-columns:minmax(0,1fr) auto 10px;gap:8px;
-  }
-  html[data-workspace="on"][data-refinement="on"] .network-page :is(.ux-person-origin,.ux-people-columns>span:nth-child(2)) {display:none;}
   .network-page .contact-heading {align-items:flex-start;}
 }
 @media(max-width:380px) {

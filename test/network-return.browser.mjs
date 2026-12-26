@@ -141,6 +141,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/tracker/summary')return respond({contacts:showContacts?1:0,viewCounts:{all:showContacts?1:0,engaged:showContacts?1:0,replied:0,drafts:0,unconfirmed:showContacts?1:0}});
       if(path==='/api/tracker/analytics')return respond(analytics);
       if(path==='/api/tracker/catch-up')return respond({items:[],nextCursor:null});
+      if(path==='/api/workspace/mail-check')return respond({state:'never'});
       if(path==='/api/tracker/contacts/'+contactId)return respond({contact,events:[{kind:'drafted',source:'orbit',occurred_at:'2026-09-08'}],notes,tasks,progress:contact.progress});
       if(path.endsWith('/notes')){const {body}=req.postDataJSON();notes.push({body,visibility:'private',created_at:'2026-09-09'});return respond({ok:true});}
       if(path.endsWith('/tasks')&&req.method()==='POST'){const {title,requestId:id}=req.postDataJSON();tasks.push({id,title,status:'open',version:1});return respond({id});}
@@ -185,14 +186,14 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','Tracker');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await click('link','Tracker');await page.getByRole('heading',{name:'Start your networking sheet'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await click('link','Tracker');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     showContacts=true;await click('link','Tracker');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
     await page.getByRole('heading',{name:'No people match this view.'}).waitFor();await click('button','Clear filters');
-    await page.locator('.ux-person-status').getByText('Check Gmail',{exact:true}).waitFor();
+    await page.getByRole('table',{name:'Networking sheet'}).getByRole('cell',{name:'Check Gmail',exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
     await capture('network-people');
     await page.getByText('Jordan Example',{exact:true}).click();
@@ -206,7 +207,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('button','Mark done');await page.getByText('Done',{exact:true}).waitFor();
     await click('button','View follow-up history');await page.getByText('No follow-ups recorded.').waitFor();
     await click('button','Read tracked conversation');await page.getByText('Happy to meet next week.').waitFor();
-    await click('link','← Contacts');await page.getByRole('searchbox').waitFor();
+    await click('link','← Networking');await page.getByRole('searchbox').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel(/^Account /).click();
     await click('link','Profile');
@@ -506,7 +507,7 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   assert.deepEqual(views,['engaged','replied','replied']);
 });
 
-test('Contacts matches Desktop: results, follow-up panel, scoped filters, cards, archived people and paging',async t=>{
+test('Networking keeps the results and follow-up panel above the sheet, with scoped filters, archived people and paging',async t=>{
   const people=Array.from({length:3},(_,i)=>({id:contactId.slice(0,-1)+i,name:['Zoe Park','Adam Lee','Mina Cho'][i],title:'Analyst',company:['Beta','Acme','Acme'][i],
     task_origins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}],progress:{sent:true,lastInteraction:'2026-09-0'+(3-i)}}));
   const asked=[],ranges=[];let analyticsFails=true,exported=null;
@@ -548,19 +549,17 @@ test('Contacts matches Desktop: results, follow-up panel, scoped filters, cards,
   await page.getByRole('button',{name:'Sent & scheduled'}).click();
   await panel.getByText(/Scheduled ·/).waitFor();await page.keyboard.press('Escape');
   await panel.waitFor({state:'detached'});
-  await page.getByRole('button',{name:'Load more'}).click();
-  await page.getByText('Mina Cho').waitFor();
+  // The rest of the sheet follows without a click.
+  await page.getByRole('link',{name:'Mina Cho'}).waitFor();
   assert.equal(await page.locator('.network-contact').count(),3);
   await page.getByRole('button',{name:'Advanced'}).click();
   await page.getByLabel('Sort contacts').selectOption('name');
-  assert.deepEqual(await page.locator('.ux-person-identity strong').allInnerTexts(),['Adam Lee','Mina Cho','Zoe Park']);
-  await page.getByRole('button',{name:'Card view'}).click();
-  assert.equal(await page.locator('.network-person-card').count(),3);
+  assert.deepEqual(await page.locator('.network-contact').allInnerTexts(),['Adam Lee','Mina Cho','Zoe Park']);
   await page.getByLabel('Filter by task').selectOption('task-a');
-  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===2);
+  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===3);
   assert.equal(asked.at(-1).taskId,'task-a');
   await page.getByRole('button',{name:/All found 829/}).click();
-  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===2);
+  await page.waitForFunction(()=>document.querySelectorAll('.network-contact').length===3);
   assert.equal(asked.at(-1).view,undefined);
   await page.getByRole('button',{name:'Archived contacts'}).click();
   await page.getByText('Old Friend').waitFor();

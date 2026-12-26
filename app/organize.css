@@ -17,14 +17,8 @@
 #workspace .network-feedback .secondary{min-height:32px;color:var(--accent-ink);border:none;padding:3px 6px;background:transparent}
 #workspace .network-feedback .secondary:hover{text-decoration:underline}
 #workspace .network-page .ux-avatar{background:var(--rail-bg);color:var(--ink-2);font-weight:560;box-shadow:none;border:1px solid var(--border)}
-#workspace .network-page :is(.ux-person-identity small,.ux-person-origin,.ux-person-status){color:var(--ink-2);font-size:13px}
-#workspace .network-page .ux-person-identity small{margin-top:2px}
-#workspace .network-page .ux-person-identity .contact-next{color:var(--ink);white-space:normal}
-#workspace .network-page :is(.ux-person-status,.contact-meta span)[data-value="Replied"]{color:var(--success)}
-#workspace .network-page :is(.ux-person-status,.contact-meta span)[data-value="Check Gmail"]{color:var(--danger)}
-#workspace .network-page .ux-person-status i{background:currentColor}
-#workspace .network-page .ux-person-status{font-weight:500}
-#workspace .contacts-list .ux-person-identity strong{font-weight:570}
+#workspace .network-page .contact-meta span[data-value="Replied"]{color:var(--success)}
+#workspace .network-page .contact-meta span[data-value="Check Gmail"]{color:var(--danger)}
 #workspace .network-contact-page{max-width:960px}
 #workspace .network-contact-page .contact-heading{align-items:center;gap:16px;margin:0}
 #workspace .network-contact-page .contact-heading .ux-avatar{width:52px;height:52px;flex:none;font-size:16px}
@@ -108,7 +102,6 @@
   #workspace .balance-ledger dl>div:first-child{padding-left:0;border-left:none}
 }
 @media(max-width:650px){
-  #workspace .contacts-list .ux-person-status{font-size:12px;max-width:110px}
   #workspace .network-contact-page .contact-heading .ux-avatar{width:42px;height:42px}
   #workspace .network-contact-page .contact-meta,#workspace .network-contact-page .contact-meta+.muted{margin-left:0}
   #workspace .contact-entry{grid-template-columns:1fr}
