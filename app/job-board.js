@@ -2,9 +2,10 @@ import { api } from './api.js';
 import { action, announce, el, input } from './ui.js';
 import { dayText, isoDay, sheet } from './sheet.js';
 import { usMap } from './us-map.js';
+import { autoApply, autoApplyBar, fillable, MOST, STATE as FILLING } from './auto-apply.js';
 
 const PATH='/api/workspace/job-lists',LIST='orbit.web.job-list',SHOWN=500,DAY=86400000;
-const STATES=[['open','Open now'],['closing','Closing within 2 weeks'],['later','Not open yet'],['closed','Closed'],['all','All roles']];
+const STATES=[['open','Open now'],['auto','Orbit can fill in'],['closing','Closing within 2 weeks'],['later','Not open yet'],['closed','Closed'],['all','All roles']];
 const TONE={open:'good',closing:'warn',later:'muted',closed:'muted'};
 const LABEL={open:'Open',closing:'Closing soon',later:'Not open yet',closed:'Closed'};
 const last={state:'open',group:'',city:''};
@@ -22,28 +23,56 @@ function stateOf(job,today,soon){
 
 // Published programmes: a map of where they open, and the sheet the person adds
 // from. added(job) and add(job) belong to the person's own list in Tracker.
-export function jobBoard(ctx,{added,add}){
+export function jobBoard(ctx,{added,add,queue,started,setup}){
   let jobs=[],cities={},asked=0,today=isoDay(),day=today,first=today,playing=0;
   const lists=el('select',{'aria-label':'Role list'}),state=el('select',{'aria-label':'Role status'},...STATES.map(([id,label])=>el('option',{value:id},label)));
   const group=el('select',{'aria-label':'Firm type'}),city=el('select',{'aria-label':'City'}),query=input('',{type:'search',class:'network-search-input',maxlength:100,placeholder:'Search firms, roles or cities','aria-label':'Search roles'});
   const feedback=el('div',{role:'status',class:'network-feedback'});
-  const table=sheet({label:'Open roles',columns:[['firm','Firm',156],['role','Role',262],['add','Tracker',92],['state','Status',112],['closes','Closes',96],['location','Location',150],
+  // Ticked roles keep their tick while the list is filtered.
+  const picked=new Set(),all=el('input',{type:'checkbox','aria-label':'Select every role shown'}),everyone=el('label',{class:'sheet-pick'},all,'Firm');
+  const blocked=(job,status)=>queue.of(job.url)?'Already in Auto Apply':status==='closed'?'Closed':status==='later'?'Not open yet':
+    fillable(job.url)?'':'Orbit can’t fill this one in from here. Open the role, then choose Apply in Orbit for Chrome.';
+  let offered=[];
+  const chosen=()=>jobs.filter(job=>picked.has(job.id));
+  const bar=autoApplyBar(ctx,queue,{selected:chosen,started,setup,clear(){picked.clear();render();}});
+  function marks(){
+    const on=offered.filter(job=>picked.has(job.id)).length;
+    all.disabled=!offered.length;all.checked=Boolean(on) && on===Math.min(offered.length,MOST);all.indeterminate=Boolean(on) && !all.checked;
+  }
+  all.addEventListener('change',()=>{
+    for(const job of offered){if(!all.checked)picked.delete(job.id);else if(picked.size<MOST)picked.add(job.id);}
+    render();bar.touched();
+  });
+  function pick(job,status){
+    const why=blocked(job,status),inside=queue.of(job.url),box=el('input',{type:'checkbox','aria-label':'Select '+job.title+' at '+job.company,disabled:Boolean(why),title:why || null});
+    box.checked=Boolean(inside) || picked.has(job.id);
+    box.addEventListener('change',()=>{
+      if(box.checked && picked.size>=MOST)box.checked=false;
+      else if(box.checked)picked.add(job.id);else picked.delete(job.id);
+      marks();bar.touched();
+    });
+    return {content:el('label',{class:'sheet-pick'},box,el('span',{},job.company)),title:why || job.company};
+  }
+  const table=sheet({label:'Open roles',columns:[['firm',everyone,180],['role','Role',262],['add','Tracker',92],['state','Status',112],['closes','Closes',96],['location','Location',150],
     ['opens','Opens',150],['group','Firm type',150],['needs','Asks for',190],['visa','Visa sponsor',100]].map(([id,label,width])=>({id,label,width}))});
   const needs=job=>[job.cv?'CV':'',job.coverLetter==='Yes'?'Cover letter':job.coverLetter?'Cover letter (optional)':'',job.written?'Written answers':''].filter(Boolean).join(', ');
   function cells(job,status){
     const has=added(job),button=el('button',{type:'button',class:'sheet-link'+(has?'':' is-quiet'),'aria-label':(has?'Added ':'Add ')+job.title+' at '+job.company,disabled:has},has?'Added':'+ Add');
     button.addEventListener('click',async()=>{button.disabled=true;if(await add(job)){table.replace(job.id,cells(job,status));side();}else button.disabled=false;});
-    return {firm:job.company,role:job.url?{content:el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer',title:job.title},job.title),title:job.title}:job.title,add:{content:button,tone:has?'muted':null},
+    const now=FILLING[queue.of(job.url)?.status];
+    return {firm:pick(job,status),role:job.url?{content:el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer',title:job.title},job.title),title:job.title}:job.title,add:now?{content:now[0],tone:now[1]}:{content:button,tone:has?'muted':null},
       state:{content:job.stage && status!=='later'?LABEL[status]+' · '+job.stage:LABEL[status],tone:TONE[status]},closes:dayText(job.closes),location:job.locations.join(', '),
       opens:job.opens?dayText(job.opens):job.lastOpened?{content:'Last year '+dayText(job.lastOpened),tone:'muted'}:'',group:job.group,needs:{content:needs(job),title:job.note || null},visa:job.visa};
   }
   function render(){
     const soon=plus(today,14),words=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rank={closing:0,open:1,later:2,closed:3};
-    const found=jobs.map(job=>({job,status:stateOf(job,today,soon)})).filter(({job,status})=>(state.value==='all' || status===state.value || state.value==='open' && status==='closing') && (!group.value || job.group===group.value)
+    const found=jobs.map(job=>({job,status:stateOf(job,today,soon)})).filter(({job,status})=>(state.value==='all' || status===state.value || state.value==='open' && status==='closing' || state.value==='auto' && ['open','closing'].includes(status) && fillable(job.url)) && (!group.value || job.group===group.value)
       && (!city.value || job.places.includes(city.value)) && words.every(word=>(job.company+' '+job.title+' '+job.locations.join(' ')).toLowerCase().includes(word)))
       .sort((a,b)=>rank[a.status]-rank[b.status] || (a.job.closes || '9').localeCompare(b.job.closes || '9') || a.job.company.localeCompare(b.job.company));
-    table.fill(found.slice(0,SHOWN).map(({job,status})=>({key:job.id,cells:cells(job,status)})),{firm:roles(found.length)});
+    offered=found.slice(0,SHOWN).filter(({job,status})=>!blocked(job,status)).map(({job})=>job);
+    for(const job of jobs)if(picked.has(job.id) && queue.of(job.url))picked.delete(job.id);
+    table.fill(found.slice(0,SHOWN).map(({job,status})=>({key:job.id,cells:cells(job,status)})),{firm:roles(found.length),role:offered.length+' Orbit can fill in'});marks();bar.draw();
     table.node.hidden=!found.length;
     feedback.textContent=!jobs.length?'':!found.length?'No roles match. Try another status or search.':found.length>SHOWN?'Showing the first '+SHOWN+'. Search to narrow the list.':'';
   }
@@ -92,7 +121,7 @@ export function jobBoard(ctx,{added,add}){
   function choose(name){
     last.city=name;
     // A city can be off the list for the chosen status; the sheet follows the map.
-    if(name && state.value!=='open'){state.value=last.state='open';}
+    if(name && !['open','auto'].includes(state.value)){state.value=last.state='open';}
     city.value=name;draw();render();
   }
   // The season from the first opening to today, a few seconds long.
@@ -114,7 +143,7 @@ export function jobBoard(ctx,{added,add}){
       const reply=await api(PATH+(id?'?id='+encodeURIComponent(id):''),{signal:ctx.signal});
       if(turn!==asked)return;
       if(!Array.isArray(reply.jobs))throw new Error('Open roles could not be read.');
-      ({jobs,cities}=reply);today=day=isoDay();
+      ({jobs,cities}=reply);picked.clear();today=day=isoDay();
       try{localStorage.setItem(LIST,reply.id);}catch{/* the default list opens next time */}
       const opened=jobs.map(job=>job.opens).filter(value=>value && value<=today && value>=plus(today,-365)).sort();
       first=opened[0] || today;slide.max=String(between(first,today));time.hidden=between(first,today)<21;
@@ -144,24 +173,42 @@ export function jobBoard(ctx,{added,add}){
   slide.addEventListener('input',()=>{if(playing)stop();day=plus(first,Number(slide.value));if(day>today)day=today;draw();});
   let saved='';try{saved=localStorage.getItem(LIST) || '';}catch{/* no storage */}
   void load(saved).then(()=>{if(!jobs.length && saved && !ctx.signal.aborted){try{localStorage.removeItem(LIST);}catch{/* no storage */}}});
-  return {map:card,node:el('div',{class:'job-board'},el('div',{class:'network-contact-controls'},state,city,group,query),feedback,table.node),refresh:()=>{if(jobs.length){render();side();}}};
+  return {map:card,node:el('div',{class:'job-board'},el('div',{class:'network-contact-controls'},state,city,group,query),feedback,bar.node,table.node),keep:add,refresh:()=>{if(jobs.length){render();side();}}};
 }
 
 // The board with the person's own list behind it: a role becomes one of theirs
 // with one click, and what is in Tracker by now is no longer offered.
-export function openRoles(ctx){
+export function openRoles(ctx,{setup}){
   const own='/api/workspace/application-tracker';
   let jobs=null;
+  // A role Orbit fills in moves along in Tracker by itself, never backwards.
+  const ORDER=['saved','applying','applied'],moving=new Set();
+  async function move(job,stage,day=''){
+    const from=ORDER.indexOf(job.stage);
+    if(from<0 || from>=ORDER.indexOf(stage) || moving.has(job.id))return;
+    moving.add(job.id);
+    try{
+      const {company,title,url='',location='',deadline='',appliedOn='',notes=''}=job,body={company,title,url,location,deadline,appliedOn:day || appliedOn,notes,stage};
+      await api(own+'/'+job.id,{method:'PUT',body,signal:ctx.signal});Object.assign(job,body);
+    }catch{/* tried again with the next look */}finally{moving.delete(job.id);}
+  }
+  const queue=autoApply(ctx,{changed:()=>board?.refresh(),submitted:job=>{
+    const known=jobs?.find(item=>item.title+' at '+item.company===job.title);
+    if(known)void move(known,'applied',isoDay(job.finishedAt || undefined));
+  }});
   const load=async()=>{jobs=(await api(own,{signal:ctx.signal})).applications || [];};
-  const board=jobBoard(ctx,{added:role=>Boolean(jobs?.some(job=>same(job,role))),add:async role=>{
+  const board=jobBoard(ctx,{queue,setup,started:async roles=>{
+    for(const role of roles)if(await board.keep(role)){const known=jobs.find(job=>same(job,role));if(known)await move(known,'applying');}
+    board.refresh();
+  },added:role=>Boolean(jobs?.some(job=>same(job,role))),add:async role=>{
     try{
       if(!jobs)await load();
       if(jobs.some(job=>same(job,role)))return true;
-      const record={company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:''};
-      await api(own+'/'+crypto.randomUUID(),{method:'PUT',body:record,signal:ctx.signal});
-      jobs.push(record);return true;
+      const id=crypto.randomUUID(),record={company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:''};
+      await api(own+'/'+id,{method:'PUT',body:record,signal:ctx.signal});
+      jobs.push({id,...record});return true;
     }catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
   }});
   load().then(board.refresh,()=>{/* asked again when a role is added */});
-  return board;
+  return {...board,queue};
 }

@@ -55,25 +55,19 @@
 .script-head a{color:var(--hint);text-decoration:none;font-size:12px;font-weight:500}
 .script-head a:hover{text-decoration:underline}
 .script-head h1{font-size:17px;font-weight:650;line-height:1.2;letter-spacing:-.035em}
-.script-intro,.script-guide{
+.script-intro{
   flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;gap:8px;overflow-wrap:anywhere;
 }
-.script-guide orbit-native-orb,.script-intro orbit-native-orb{display:inline-flex;flex:none;zoom:.74;line-height:0}
-.script-practice:has(.script-guide:not([hidden])) :is(.script-intro,.script-answer,.script-question),
+.script-intro orbit-native-orb{display:inline-flex;flex:none;zoom:.74;line-height:0}
 .script-answer:not([hidden])~.script-intro {display:none}
-.orbit-script-mini :is(.script-intro,.script-guide) h2{
+.orbit-script-mini .script-intro h2{
   font-size:23px;font-weight:650;line-height:1.16;letter-spacing:-.045em;text-wrap:balance;
 }
-.orbit-script-mini :is(.script-intro,.script-guide) p {
+.orbit-script-mini .script-intro p {
   font-size:14px;line-height:1.45;color:var(--hint);max-width:34ch;text-wrap:balance;
 }
-.orbit-script-mini .script-guide p{margin:7px auto 0}
-.script-tour-footer,.script-feedback,.script-controls,.script-style-actions,.script-listening,.script-mic-select{display:flex;align-items:center;gap:7px}
-.script-tour-footer{justify-content:center;gap:3px;flex-wrap:wrap}
-.orbit-script-mini .script-tour-footer button{font-size:12px;padding:4px 8px}
-.orbit-script-mini .script-guide-skip,.orbit-script-mini .script-guide-back{color:var(--hint);font-weight:450}
-.script-tour-count{font-size:10px;letter-spacing:.05em;font-weight:550;color:var(--hint);margin-right:6px}
+.script-feedback,.script-controls,.script-style-actions,.script-listening,.script-mic-select{display:flex;align-items:center;gap:7px}
 .script-answer {
   flex:1 1 100px;min-height:92px;overflow:auto;overflow-wrap:anywhere;
   font-size:16px;line-height:1.55;overscroll-behavior:contain;scrollbar-width:thin;padding-right:5px;
@@ -146,7 +140,7 @@
 .script-practice:has(.script-answer:not([hidden])) .script-data-use,
 .orbit-script-mini[data-mode=text] .script-practice>.script-question{display:none}
 /* The spoken try replaces the answer, so the sample cannot be read out. */
-.script-rehearsing :is(.script-answer,.script-actions,.script-practice>.script-question,.script-intro,.script-guide,.script-feedback,.script-dock,.script-disclosure){display:none!important}
+.script-rehearsing :is(.script-answer,.script-actions,.script-practice>.script-question,.script-intro,.script-lesson,.script-feedback,.script-dock,.script-disclosure){display:none!important}
 .script-rehearsal{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto;padding-top:6px;scrollbar-width:thin}
 .script-rehearsal-question{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere}
 .orbit-script-mini :is(.script-rehearsal-hint,.script-rehearsal-note,.script-rehearsal-words,.script-rehearsal-facts){color:var(--hint)}
@@ -199,10 +193,10 @@
 #content>.orbit-script-mini .script-practice{padding:4px;gap:14px}
 #content>.orbit-script-mini .script-disclosure{text-align:center}
 @container copilot (min-width:450px) {
-  .script-intro orbit-native-orb,.script-guide orbit-native-orb{zoom:1.13}
-  .orbit-script-mini :is(.script-intro,.script-guide) h2{font-size:34px}
-  .orbit-script-mini :is(.script-intro,.script-guide) p{font-size:16px;max-width:46ch}
-  .orbit-script-mini .script-tour-footer button,.script-head a{font-size:14px}
+  .script-intro orbit-native-orb{zoom:1.13}
+  .orbit-script-mini .script-intro h2{font-size:34px}
+  .orbit-script-mini .script-intro p{font-size:16px;max-width:46ch}
+  .script-head a{font-size:14px}
   .script-feedback{font-size:13px}
   .script-dock{border:1px solid var(--edge);border-radius:18px;padding:16px;gap:14px;box-shadow:0 4px 16px #16172308}
   .script-controls .script-detect,.script-controls .script-stop{min-height:44px}
@@ -224,9 +218,9 @@
 @container copilot (max-height:435px) {
   .script-practice,.orbit-script-pip .script-practice{padding:5px 10px 8px;gap:6px}
   .script-dock{gap:6px}
-  .script-intro orbit-native-orb,.script-guide orbit-native-orb{zoom:.46}
-  .orbit-script-mini :is(.script-intro,.script-guide) h2{font-size:18px}
-  .orbit-script-mini :is(.script-intro,.script-guide) p{font-size:13px}
+  .script-intro orbit-native-orb{zoom:.46}
+  .orbit-script-mini .script-intro h2{font-size:18px}
+  .orbit-script-mini .script-intro p{font-size:13px}
   .script-practice .script-disclosure{font-size:11px}
   .script-practice .script-controls button,.script-practice .script-modes button{min-height:30px}
   .script-answer{min-height:70px}
@@ -243,3 +237,28 @@
   .orbit-script-mini .script-actions button{padding-inline:6px}
 }
 @media(max-width:520px){.orbit-script-drawer{left:8px;right:8px;width:auto;bottom:8px;top:auto;height:min(560px,calc(100dvh - 16px))}}
+
+/* The sample interview: one line in the HireVue window and a ring around the next control. */
+.script-lesson{display:flex;align-items:center;gap:8px;padding:9px 6px 9px 12px;border-radius:11px;background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+.orbit-script-mini .script-lesson p{flex:1;font-size:13px;font-weight:550;line-height:1.4}
+.orbit-script-mini .script-lesson button{flex:none;font-size:12.5px;color:var(--hint)}
+.orbit-script-mini .script-lesson-target{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px;animation:script-lesson-ring 1.6s ease-in-out infinite}
+@keyframes script-lesson-ring{50%{outline-offset:5px;outline-color:color-mix(in srgb,var(--accent) 45%,transparent)}}
+@media(prefers-reduced-motion:reduce){.orbit-script-mini .script-lesson-target{animation:none}}
+.practice-interview{max-width:640px}
+#workspace .practice-stage{margin:20px 0;padding:18px 28px 40px;border-radius:16px;background:#17171b;color:#f4f4f6}
+.practice-bar{display:flex;justify-content:space-between;gap:16px;font-size:12.5px;color:#b5b5bf;font-variant-numeric:tabular-nums}
+#workspace .practice-stage h2{margin:44px 0 12px;color:inherit;font-size:27px;font-weight:600;line-height:1.3;letter-spacing:-.03em;text-wrap:balance}
+#workspace .practice-stage p{margin:0;color:#b5b5bf;font-size:14px}
+#workspace .practice-guide{padding:8px 22px 18px;background:var(--surface);border:1px solid var(--border-strong);border-radius:16px}
+#workspace .practice-steps{margin:0;padding:0;list-style:none;counter-reset:step}
+.practice-steps li{position:relative;padding:13px 0 13px 38px;border-bottom:1px solid var(--border);counter-increment:step;color:var(--ink-2)}
+.practice-steps li::before{content:counter(step);position:absolute;left:0;top:11px;width:24px;height:24px;border-radius:50%;background:var(--rail-bg);font-size:12.5px;font-weight:600;line-height:24px;text-align:center}
+.practice-steps [data-state=now]{color:var(--ink)}
+.practice-steps [data-state=now]::before{background:var(--accent);color:#fff}
+.practice-steps [data-state=done]::before{content:'✓'}
+.practice-steps strong{font-size:14.5px;font-weight:600}
+#workspace .practice-steps p{margin:3px 0 0;font-size:14px;line-height:1.5;color:var(--ink-2)}
+.practice-actions{display:flex;align-items:center;gap:10px;padding-top:16px}
+#workspace .practice-actions p{flex:1;margin:0;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+#workspace .practice-actions button{flex:none;min-height:40px}

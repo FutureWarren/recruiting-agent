@@ -16,7 +16,7 @@ export function extensionMessage(extensionId,type,extra={}) {
     throw Object.assign(Error('Open Orbit in desktop Chrome to use the extension.'),{missing:true});
   }
   return new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-outreach-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup','orbit-application-setup-status'].includes(type)?25000:4500);
+    const timer=setTimeout(()=>reject(Error('The extension did not respond. Check the Chrome Extensions menu, then refresh the connection.')),['orbit-connect','orbit-research-window','orbit-outreach-window','orbit-apply-readiness','orbit-application-profile-sync','orbit-application-setup','orbit-application-setup-status'].includes(type)?25000:type==='orbit-apply-queue'?(extra.action==='start'?120000:25000):4500);
     try {
       runtime.sendMessage(extensionId,{type,...extra},response=>{
         clearTimeout(timer);
@@ -27,6 +27,7 @@ export function extensionMessage(extensionId,type,extra={}) {
         }
         if(type==='orbit-connect' && response?.connected===true) return resolve();
         if(type==='orbit-gmail') return typeof response?.on==='boolean'?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
+        if(type==='orbit-apply-queue') return Array.isArray(response?.jobs)?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
         if(type==='orbit-research-window' && typeof response?.error==='string') return reject(Error(response.error));
         if(type==='orbit-outreach-window' && (response?.authorized===true || response?.needsSignIn===true)) return resolve(response);

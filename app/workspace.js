@@ -15,6 +15,7 @@ import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
 import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
+import { lesson, practiceInterviewPage, PRACTICE } from './practice-interview.js';
 import { featureGuide, featureGuidePage } from './feature-guide.js';
 import { applicationTracker } from './application-tracker.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
@@ -127,6 +128,7 @@ function closeInterviewDrawer(restoreFocus=false) {
 async function toggleInterviewDrawer(trigger) {
   if(interviewDrawer){closeInterviewDrawer(true);return;}
   if(!state)return;
+  const learning=lesson.possible() && (location.hash===PRACTICE || !lesson.seen(state.owner));
   const controller=new AbortController();
   const panel=el('aside',{class:'orbit-script-drawer','aria-label':'HireVue',id:'orbit-script-drawer'});
   const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close HireVue'},'×');
@@ -145,6 +147,7 @@ async function toggleInterviewDrawer(trigger) {
     body.replaceChildren(view);
     const floated=await view.openFloating();
     if(interviewDrawer===current&&!controller.signal.aborted&&!floated){panel.hidden=false;close.focus();}
+    if(interviewDrawer===current&&!controller.signal.aborted&&learning)lesson.begin();
   } catch {
     if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open HireVue. Close and try again.'));}
   }
@@ -274,7 +277,7 @@ function homeDestination() {
   return 'outreach';
 }
 async function route() {
-  closeInterviewDrawer();
+  if(!lesson.keeps(location.hash))closeInterviewDrawer();
   controller?.abort();
   if(location.hash.split('/')[0]==='#preview'){renderSample();return;}
   if(!state){if(publicAuth && !session())renderGuest();else await boot();return;}
@@ -428,6 +431,7 @@ async function route() {
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await interviewCopilot(ctx);
     else if(name==='script') content=await prompter(ctx);
+    else if('#'+name===PRACTICE) content=practiceInterviewPage(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
     else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
     else content=card(h('Page not found'),link('Back to workspace','#home'));

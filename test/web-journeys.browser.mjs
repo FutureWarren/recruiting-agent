@@ -854,6 +854,86 @@ test('The map shows where roles are open, follows a city into the sheet and repl
   assert.deepEqual(asked,[null,null,'tech']);
 });
 
+test('Ticked roles start Auto Apply from the list, show how far each one is, and move along in Tracker',async t=>{
+  const extensionId='a'.repeat(32),releaseId='0.11.9',day=ago=>new Date(Date.now()-ago*86400000).toLocaleDateString('en-CA'),real=process.env.TRACK_JOBS?JSON.parse(await readFile(process.env.TRACK_JOBS)):null;
+  const uuid='0f8e8e1c-1111-4c4c-9d9d-123456789abc',role=(id,company,url,opens=day(20))=>({id,company,title:'Summer Analyst',group:'Boutique',locations:['New York'],places:['New York'],opens,closes:'',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'',note:'',url});
+  const jobs=[role('1','Citi','https://citi.wd5.myworkdayjobs.com/en-US/2/job/New-York/Summer-Analyst_24001?source=T'),role('2','Evercore','https://job-boards.greenhouse.io/evercore/jobs/77'),
+    role('3','Lazard','https://lazard.example.test/careers'),role('4','Moelis','https://jobs.lever.co/moelis/'+uuid,day(-9))];
+  const saved=[];let version='old',ready=false,queue=[],questions=[],denied=true;const sent=[];
+  const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId},({path,method,body,reply})=>{
+    if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
+    if(path.startsWith('/api/workspace/application-tracker/')){saved.push([body.company,body.stage]);return reply({application:body});}
+    if(path==='/api/workspace/job-lists')return reply(real || {id:'fin',lists:[{id:'fin',label:'Finance'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},cities:{'New York':[-74,40.7]},jobs});
+  });
+  const page=await open('');
+  await page.exposeFunction('extensionBridge',message=>{
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,...(version==='old'?{}:{applyQueue:1}),capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+    if(message.type!=='orbit-apply-queue')return {checked:true,ready:true,answered:[]};
+    const state=()=>({version:1,ready,missing:[],notice:'',questions,jobs:queue});
+    if(message.action==='status')return state();
+    sent.push(message.action);
+    if(message.action==='start'){
+      if(denied){denied=false;return {...state(),denied:true};}
+      const states=['attention','review','applying'];
+      queue=message.roles.map((role,index)=>({scope:'s'+index,from:role.url,title:role.title,status:states[index] || 'queued',waiting:false,reason:index?'':'Answer the question above.',finishedAt:null}));
+      questions=[{label:'What interests you about this firm?',count:1}];
+      return {...state(),results:message.roles.map(role=>({from:role.url,added:true,reason:''}))};
+    }
+    if(message.action==='answer'){questions=[];queue[0]={...queue[0],status:'review',reason:''};return message.answer?state():{error:'Type an answer first.'};}
+    if(message.action==='open')queue=queue.map(job=>job.scope===message.scope?{...job,status:'submitted',finishedAt:Date.now()}:job);
+    if(message.action==='remove')queue=queue.filter(job=>job.scope!==message.scope);
+    return state();
+  });
+  await page.evaluate(()=>{window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
+    localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify({completed:true}));});
+  const show=async()=>{await page.evaluate(()=>{location.hash='';});await page.waitForTimeout(200);await page.evaluate(()=>{location.hash='auto-apply';});
+    const later=page.getByRole('dialog').getByRole('button',{name:'Set up later'});if(await later.waitFor({timeout:1500}).then(()=>true,()=>false))await later.click();};
+  await show();
+  const sheet=page.getByRole('table',{name:'Open roles'}),box=name=>sheet.getByRole('checkbox',{name}),start=page.getByRole('button',{name:/^Auto apply/});
+  if(real){
+    version='new';ready=true;denied=false;await page.setViewportSize({width:1304,height:1000});await show();const shot=name=>page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});
+    await sheet.waitFor();const free=sheet.locator('tbody input:enabled');for(let i=0;i<9;i++)await free.nth(i).check();
+    await page.locator('.auto-apply-bar').evaluate(node=>node.scrollIntoView());await page.mouse.wheel(0,-140);await page.waitForTimeout(500);await shot('picked');
+    await start.click();const list=page.getByRole('region',{name:'Your applications'});await list.waitFor();await page.waitForTimeout(400);await shot('started');
+    await list.evaluate(node=>node.scrollIntoView({block:'center'}));await page.waitForTimeout(400);await shot('queue');
+    await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.waitForTimeout(300);await shot('queue-dark');await page.evaluate(()=>{document.documentElement.dataset.theme='light';});
+    await page.setViewportSize({width:390,height:900});await page.waitForTimeout(400);await list.evaluate(node=>node.scrollIntoView());await shot('queue-phone');await page.locator('.auto-apply-bar').evaluate(node=>node.scrollIntoView());await shot('picked-phone');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));return;
+  }
+  await page.setViewportSize({width:1304,height:900});
+  await sheet.waitFor();assert.ok(await start.isDisabled());
+  // A link that leads to no single form, and a role that is not open yet, are not offered.
+  assert.deepEqual([await box('Select Summer Analyst at Citi').isEnabled(),await box('Select Summer Analyst at Lazard').isEnabled()],[true,false]);
+  await page.getByLabel('Role status').selectOption('all');assert.equal(await box('Select Summer Analyst at Moelis').isEnabled(),false);
+  await box('Select every role shown').check();
+  assert.equal(await start.innerText(),'Auto apply to 2 roles');
+  await start.click();await page.getByText('Update Orbit for Chrome to start from this list.',{exact:false}).waitFor();assert.deepEqual(sent,[]);
+  version='new';await show();await sheet.waitFor();
+  // Setup comes first, and the ticked roles start by themselves once it is done.
+  await box('Select Summer Analyst at Citi').check();await box('Select Summer Analyst at Evercore').check();await start.click();
+  const dialog=page.getByRole('dialog');await dialog.waitFor();assert.deepEqual(sent,[]);
+  ready=true;await dialog.getByRole('button',{name:'Set up later'}).click();
+  await page.getByText('Chrome needs your OK',{exact:false}).waitFor();assert.deepEqual([sent,saved],[['start'],[]]);
+  await start.click();
+  await page.getByText('2 roles added.',{exact:false}).waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.sheet tbody tr')].some(row=>/Citi/.test(row.textContent) && /Needs you/.test(row.textContent)));
+  assert.equal(await box('Select Summer Analyst at Citi').isDisabled(),true);assert.ok(await start.isDisabled());
+  assert.deepEqual(saved,[['Citi','saved'],['Citi','applying'],['Evercore','saved'],['Evercore','applying']]);
+  const mine=page.getByRole('region',{name:'Your applications'}),answer=mine.getByLabel('Answer to: What interests you about this firm?');
+  // The regular look at the extension does not take away what is being typed.
+  await answer.pressSequentially('The people');await page.waitForTimeout(2300);await answer.pressSequentially(' I met');
+  assert.equal(await answer.inputValue(),'The people I met');await page.keyboard.press('Enter');
+  await mine.getByRole('heading',{name:'Ready for you to submit · 2'}).waitFor();assert.equal(await mine.locator('form').count(),0);
+  await mine.getByRole('button',{name:'Review and submit: Summer Analyst at Citi'}).click();
+  await mine.getByText('Applied · 1').waitFor();await page.waitForFunction(()=>true);
+  for(let i=0;i<20 && saved.length<5;i++)await page.waitForTimeout(100);
+  assert.deepEqual(saved.at(-1),['Citi','applied']);
+  await mine.getByRole('button',{name:'Remove: Summer Analyst at Evercore'}).click();
+  await mine.getByRole('heading',{name:/Ready/}).waitFor({state:'detached'});
+  assert.equal(await box('Select Summer Analyst at Evercore').isEnabled(),true);
+  assert.deepEqual(sent,['start','start','answer','open','remove']);
+});
+
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{
   let fail=true;
   const task={id,kind:'web_goal',name:'NYU coffee chats',goal:'Draft emails to alumni',status:'completed',people:[],

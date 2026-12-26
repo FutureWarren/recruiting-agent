@@ -32,7 +32,8 @@ export function chromeApplicationsPage(ctx) {
   const intro=el('h2',{});
   const detail=el('p',{class:'muted'});
   const main=el('li',{class:'apply-next'},el('div',{},intro,detail));
-  const alternative=el('span',{class:'muted'});
+  const alternative=el('span',{class:'muted'}),trial=el('span',{class:'muted'},'No application is submitted');
+  const choose=el('button',{type:'button',class:'primary',onclick:()=>board.node.scrollIntoView({behavior:'smooth'})},'Choose roles');
   function option(control,description,id){
     description.id=id;
     control.setAttribute('aria-label',control.textContent);
@@ -41,32 +42,33 @@ export function chromeApplicationsPage(ctx) {
     return el('li',{class:'apply-option'},control);
   }
   const profileOption=option(profile,resume,'apply-resume');
+  const practiceOption=option(practice,trial,'apply-practice');
   let lastCompleted;
   function updateGuide(){
     const tutorial=readFirstRun(ctx,'apply-tutorial');
     const completed=tutorial.completed===true;
     if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Apply';
     // Saved progress selects a next step. Only the guide checks the live Chrome grant.
-    intro.textContent=completed?'Apply on an employer’s site':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
-    detail.textContent=completed?'Open a role in Chrome, then choose Apply in the Orbit extension.':
+    intro.textContent=completed?'Choose roles, Orbit fills them in':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
+    detail.textContent=completed?'Tick them in the role list. Or open any role in Chrome and choose Apply in the Orbit extension.':
       'Connect the extension to reuse your answers across forms.';
     if(completed===lastCompleted)return;
     lastCompleted=completed;
     if(completed)setup.textContent='Review setup';
-    const primary=completed?practice:setup,secondary=completed?setup:practice;
-    primary.className='primary';
-    primary.removeAttribute('aria-describedby');
-    primary.removeAttribute('aria-label');
-    secondary.className='';
-    alternative.textContent=completed?'Chrome and private answers':'No application is submitted';
+    const primary=completed?choose:setup;
+    choose.remove();
+    setup.className=completed?'':'primary';
+    setup.removeAttribute('aria-describedby');
+    setup.removeAttribute('aria-label');
+    alternative.textContent='Chrome and private answers';
     // Keep the original nodes and listeners as the primary action changes.
     main.append(primary);
-    options.replaceChildren(main,profileOption,option(secondary,alternative,'apply-alternative'));
+    options.replaceChildren(main,profileOption,...(completed?[option(setup,alternative,'apply-alternative')]:[]),practiceOption);
   }
   updateGuide();
   void checkResume();
   window.addEventListener('orbit:apply-guide',()=>{updateGuide();void checkResume();},{signal:ctx.signal});
-  const board=openRoles(ctx);
+  const board=openRoles(ctx,{setup:()=>setup.click()});
   const part=(eyebrow,title,...content)=>el('div',{class:'apply-part'},el('header',{class:'insight-header'},
     el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
   return el('div',{class:'network-page contacts-list applications-page chrome-applications-primary'},
@@ -74,7 +76,7 @@ export function chromeApplicationsPage(ctx) {
       el('p',{},'See who is hiring. Orbit fills in the application, you review and submit it.'))),
     board.map,
     part('AUTO APPLY','Let Orbit fill in the form.',
-      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options)),
+      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),board.queue.node),
     part('ROLE LIST','Every role, in one sheet.',board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved);

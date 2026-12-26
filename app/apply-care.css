@@ -24,7 +24,7 @@
 #workspace .job-search-page .native-task-intro p {
   margin:9px auto 0;max-width:500px;font-size:14px;line-height:1.5;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-editor {
+#workspace :is(.chrome-applications-primary,.job-search-page) :is(.native-task-editor,.auto-apply) {
   background:var(--surface);border:1px solid var(--border-strong);border-radius:16px;
   box-shadow:0 12px 36px -12px #1d1b4124,0 2px 6px #17152606;
 }
@@ -182,3 +182,41 @@
 #workspace .apply-conversation .first-answer :is(select,textarea){min-height:60px;width:100%;box-sizing:border-box;padding:14px 18px;font:500 17px/1.45 var(--font-sans);border:1px solid var(--border-strong);border-radius:13px;background:var(--surface);color:var(--ink)}
 #workspace .apply-conversation .first-answer :is(select,textarea):focus{outline:0;border-color:var(--accent-ink);box-shadow:0 0 0 4px var(--accent-soft)}
 #workspace .apply-conversation .first-answer select{appearance:none;padding-right:46px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23777' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 18px center}
+
+/* Auto Apply: the ticked roles above the list, and how far each one is. */
+.sheet-pick {display:flex;align-items:center;gap:8px;cursor:pointer}
+.sheet-pick span {min-width:0;overflow:hidden;text-overflow:ellipsis}
+#workspace .sheet-pick input {flex:none;width:15px;min-width:0;height:15px;min-height:0;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
+.sheet-pick:has(input:disabled),#workspace .sheet-pick input:disabled {cursor:default}
+#workspace .sheet-pick input:disabled:not(:checked) {opacity:.3}
+#workspace .sheet-pick input:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.auto-apply-bar {display:flex;align-items:center;gap:8px;margin-top:12px;min-height:44px}
+#workspace .auto-apply-bar p {flex:1;margin:0;font-size:13px;line-height:1.45;color:var(--ink-2);text-wrap:pretty}
+#workspace .auto-apply-bar .primary {flex:none;min-height:40px;padding:8px 16px;font-size:13.5px;border-radius:10px}
+.auto-apply-bar .sheet-link {all:unset;cursor:pointer;color:var(--accent-ink);font-weight:550}
+.auto-apply-bar .sheet-link:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:3px}
+#workspace .auto-apply {margin-top:16px;max-width:none;overflow:hidden}
+#workspace .auto-apply :is(h3,summary) {margin:0;padding:14px var(--apply-inset) 6px;font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink-2)}
+#workspace .auto-apply summary {padding-bottom:14px;cursor:pointer}
+.auto-apply [data-group]+[data-group] {border-top:1px solid var(--border)}
+#workspace .auto-apply ul {margin:0;padding:0;list-style:none}
+.auto-apply li {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px var(--apply-inset)}
+.auto-apply li>div:first-child {min-width:0}
+.auto-apply li strong {display:block;font-size:14px;font-weight:550;line-height:1.4;overflow-wrap:anywhere}
+.auto-apply small {display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.auto-apply-actions {display:flex;align-items:center;gap:4px;flex:none}
+#workspace .auto-apply :is(.primary,.secondary) {min-height:36px;padding:6px 14px;font-size:13px;border-radius:9px;flex:none}
+#workspace .auto-apply :is(.auto-apply-status,.auto-apply-notice) {margin:0;padding:14px var(--apply-inset) 0;font-size:13px;color:var(--ink-2)}
+#workspace .auto-apply-status:empty {display:none}
+.auto-apply-questions form {padding:16px var(--apply-inset);border-bottom:1px solid var(--border)}
+#workspace .auto-apply-questions p {margin:0;font-size:14px;font-weight:550;line-height:1.4}
+.auto-apply-questions form>div {display:flex;gap:8px;margin-top:10px}
+#workspace .auto-apply-questions input {flex:1;min-width:0;min-height:40px;font-size:14px}
+@media(max-width:680px) {
+  .auto-apply-bar {flex-wrap:wrap}
+  #workspace .auto-apply-bar p {flex-basis:100%}
+  #workspace .auto-apply-bar .primary {flex:1;order:-1;min-height:44px}
+  .auto-apply li {flex-direction:column;align-items:stretch;gap:8px}
+  .auto-apply-actions {flex-wrap:wrap}
+  #workspace .auto-apply-questions input {font-size:16px}
+}

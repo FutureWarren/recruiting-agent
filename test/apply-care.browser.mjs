@@ -133,8 +133,8 @@ test('Apply shows one next step, preserves setup progress and never treats it as
   await progress({step:1,completed:false});
   assert.equal(await primary.innerText(),'Continue setup');
   await progress({completed:true});
-  assert.equal(await primary.innerText(),'Try practice application');
-  assert.equal(await primary.getAttribute('href'),'#demo-application');
+  assert.equal(await primary.innerText(),'Choose roles');
+  assert.equal(await surface.getByRole('link',{name:'Try practice application',exact:true}).getAttribute('href'),'#demo-application');
   await progress({completed:true});
   const review=surface.getByRole('button',{name:'Review setup',exact:true});
   assert.equal(await review.count(),1);
@@ -144,7 +144,7 @@ test('Apply shows one next step, preserves setup progress and never treats it as
   assert.equal(await surface.getByText(/Chrome is connected/i).count(),0);
   await page.reload();
   await primary.waitFor();
-  assert.equal(await primary.innerText(),'Try practice application');
+  assert.equal(await primary.innerText(),'Choose roles');
   await page.setViewportSize({width:320,height:700});
   for(const control of await surface.locator('a,button').all()){
     const box=await control.boundingBox();
