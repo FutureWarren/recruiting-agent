@@ -157,6 +157,7 @@
 .sheet-note .is-yours{color:var(--sheet-input);font-weight:600}
 .sheet-note a{color:var(--accent-ink)}
 .mail-check{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:12.5px;color:var(--ink-3)}
+.mail-check[hidden]{display:none}
 #workspace .mail-check .secondary{min-height:34px;padding:6px 14px;font-size:13px;flex:none}
 .mail-check .is-problem{color:var(--sheet-warn)}
 .sheet-views{display:inline-flex;gap:2px;padding:3px;margin:0 0 16px;border:1px solid var(--border);border-radius:10px;background:var(--rail-bg)}
