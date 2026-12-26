@@ -47,7 +47,7 @@ const CALLS=[['none',DASH],['scheduled','Scheduled'],['completed','Had a call']]
 const REFERRALS=[['none',DASH],['requested','Asked'],['promised','Promised'],['submitted','Received']];
 const REPLIES=[['none',DASH],['replied','Replied']];
 const LOADED=2000;
-const COLUMNS=[['name','Name',156,'name'],['firm','Firm',138,'company'],['title','Title',148],['emailed','Emailed',104,'recent'],['replied','Replied',104],
+const COLUMNS=[['name','Name',156,'name'],['firm','Firm',138,'company'],['title','Title',148],['emailed','Emailed',104,'recent'],['replied','Replied',168],
   ['call','Call',164],['referral','Referral',118],['next','Next step',170],['email','Email',210],['task','Task',220]];
 
 // One line of the Networking sheet. save(field,value,on) keeps a cell the person filled in.
@@ -61,7 +61,7 @@ function contactCells(c,save){
   const mark=(field,options,value)=>closed?options.find(([id])=>id===value)?.[1]:choice(value,options,{reply:'Reply',call:'Call',referral:'Referral'}[field]+about,next=>save(field,next,null));
   const call=p.call && p.call!=='none'?p.call:'none',referral=p.referral || 'none',due=c.next_action;
   return {name:el('a',{class:'network-contact',href:'#contact/'+encodeURIComponent(c.id),title:c.name},c.name),firm:c.company || '',title:c.title || '',emailed,
-    replied:seen?{content:dayText(dates.replied) || 'Replied',tone:'good',title:'Replied '+date(dates.replied)}:{content:mark('reply',REPLIES,p.reply?'replied':'none'),tone:p.reply?'good':null},
+    replied:seen?{content:[dayText(dates.replied) || 'Replied',dates.answer].filter(Boolean).join(' · '),tone:['Declined','Not now'].includes(dates.answer)?'warn':'good',title:'Replied '+date(dates.replied)}:{content:mark('reply',REPLIES,p.reply?'replied':'none'),tone:p.reply?'good':null},
     call:{content:call==='none' || closed?mark('call',CALLS,call):el('span',{class:'sheet-pair'},mark('call',CALLS,call),dateCell(dates.call,'Call date'+about,on=>save('call',call,on))),tone:call==='completed'?'good':call==='scheduled'?'accent':null},
     referral:{content:mark('referral',REFERRALS,referral),tone:referral==='submitted'?'good':referral==='none'?null:'accent'},
     next:due?[due.title,dayText(due.due_at)].filter(Boolean).join(' · '):c.following_up?'Following up':'',email:c.email || '',task:origin?.name || ''};

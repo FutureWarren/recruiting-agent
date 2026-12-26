@@ -707,16 +707,8 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
     progress:{drafted:true,sent:i%3!==0,reply:i%5===1,call:i===1?'completed':i===16?'scheduled':'none',referral:i===1?'submitted':'none',lastInteraction:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null},
     dates:{drafted:'2026-12-20T12:00:00Z',emailed:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null,replied:i%5===1?'2026-12-25T12:00:00Z':null,replySeen:i%5===1,call:i===1?'2026-12-22T12:00:00Z':i===16?'2027-01-06T12:00:00Z':null},
     task_origins:[{id:'t',name:'NYU alumni in banking',createdAt:'2026-12-20'}],next_action:i===16?{title:'Prepare questions',due_at:'2027-01-05T12:00:00Z'}:null}));
-  const saved=[],extensionId='a'.repeat(32),releaseId='0.11.8';let check={state:'never'},refuse=false,windowOpen=false,signedIn=false,searches=false,opened=0,started=0;
+  const saved=[],extensionId='a'.repeat(32),releaseId='0.11.8';let refuse=false,reads=false,permitted=false,gmail={on:false,checking:false,done:0,total:0,checkedAt:null,problem:null,sent:0,replied:0,foundAt:null};const asked=[];
   const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId},({path,method,body,reply,url})=>{
-    if(path==='/api/extension-beta/state')return reply({status:'Connected',releaseId,agentReady:true,browserReady:windowOpen,goalBrowserReady:windowOpen,authorizedTabs:{linkedin:0,browser:windowOpen?1:0}});
-    if(path==='/api/workspace/application-profile')return reply({accountId:'journey',version:1,profile:{},profileSyncEnabled:true});
-    if(path==='/api/workspace/mail-check'){
-      if(method==='POST')started++;
-      if(method==='POST')check={state:'checking',done:0,total:89,checkedAt:null,sent:0,replied:0};
-      else if(check.state==='checking'){people[0].progress.sent=true;check={state:'done',done:134,total:134,checkedAt:'2026-12-26T18:00:00Z',sent:1,replied:0};return reply({...check});}
-      return reply(check);
-    }
     if(path.endsWith('/progress')){
       saved.push(body);if(refuse)return reply({message:'Try again.'},503);
       const person=people.find(item=>path.includes(item.id));
@@ -728,19 +720,25 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   });
   const page=await open('');
   await page.exposeFunction('extensionBridge',message=>{
-    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1,...(searches?{gmailSearch:1}:{})}};
-    if(message.type==='orbit-outreach-window'){opened++;windowOpen=signedIn;return signedIn?{authorized:true}:{opened:true,needsSignIn:true};}
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,...(reads?{gmailWatch:1}:{}),capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+    if(message.type==='orbit-gmail'){
+      if(message.action!=='status')asked.push([message.action,message.accountId]);
+      if(message.action==='on')gmail=permitted?{...gmail,on:true}:{...gmail,needsPermission:true};
+      if(message.action==='check')gmail={...gmail,checking:true,total:89};
+      else if(message.action==='status' && gmail.checking){people[0].progress.sent=true;people[1].dates.answer='Open to talk';gmail={...gmail,checking:false,checkedAt:Date.parse('2026-12-26T18:00:00Z'),sent:1,foundAt:1};}
+      return gmail;
+    }
     return {checked:true,ready:true};
   });
   await page.evaluate(()=>{
     window.chrome??={};
     Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
   });
-  // Today's extension has no Gmail search, so the check is not offered.
+  // An older extension cannot look into Gmail, so nothing is offered.
   await page.evaluate(()=>{location.hash='network';});
   await page.getByRole('table',{name:'Networking sheet'}).waitFor();await page.waitForTimeout(400);
-  assert.equal(await page.getByRole('button',{name:'Check Gmail'}).isVisible(),false);
-  searches=true;await page.evaluate(()=>{location.hash='';});await page.getByRole('table',{name:'Networking sheet'}).waitFor({state:'detached'});
+  assert.equal(await page.getByRole('button',{name:'Turn on'}).isVisible(),false);
+  reads=true;await page.evaluate(()=>{location.hash='';});await page.getByRole('table',{name:'Networking sheet'}).waitFor({state:'detached'});
   await page.evaluate(()=>{location.hash='network';});
   const sheet=page.getByRole('table',{name:'Networking sheet'});
   await page.waitForFunction(()=>document.querySelectorAll('.sheet tbody tr').length===134);
@@ -758,18 +756,25 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   await sheet.getByRole('button',{name:'Name'}).click();
   assert.equal(await sheet.locator('tbody th').first().innerText(),'Ana Diaz');
   assert.equal(await sheet.locator('th[aria-sort=ascending]').innerText(),'Name');
-  // Orbit's window is opened by the same click; nothing starts without it.
-  await page.getByRole('button',{name:'Check Gmail'}).click();
-  await page.getByText('Sign in to LinkedIn in the window Orbit opened, then check again.').waitFor();
-  assert.deepEqual([opened,started],[1,0]);signedIn=true;
-  await page.getByRole('button',{name:'Check Gmail'}).click();
+  // Chrome's own question about Gmail can only be answered in the side panel.
+  await page.getByRole('button',{name:'Turn on'}).click();
+  await page.getByText('One more step: click the Orbit icon in Chrome',{exact:false}).waitFor();
+  permitted=true;gmail={...gmail,needsPermission:false,on:true};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('Updates when you open Gmail, and once a day.').waitFor();
+  await page.getByRole('button',{name:'Check now'}).click();
   await page.getByText('Checking Gmail · 0 of 89…').waitFor();
-  assert.deepEqual([opened,started],[2,1]);
+  assert.deepEqual(asked.map(([action])=>action),['on','check']);assert.ok(asked.every(([,owner])=>owner==='journey'));
   if(process.env.TRACK_SHOT)for(const [name,width,scheme] of [['net',1304,'light'],['net-dark',1304,'dark'],['net-phone',390,'light']]){
     await page.evaluate(value=>{document.documentElement.dataset.theme=value;},scheme);await page.setViewportSize({width,height:900});await page.evaluate(()=>{document.querySelector('.sheet-scroll').scrollTo(0,0);document.querySelector('.network-people-toolbar').scrollIntoView();document.getElementById('notice').textContent='';});await page.waitForTimeout(500);await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});}
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.getByText('1 sent email and 0 replies found.').waitFor();
   await page.waitForFunction(()=>/90 · 67%/.test(document.querySelector('.sheet tfoot').innerText));
+  await sheet.getByText('· Open to talk',{exact:false}).waitFor();
+  // Something new was seen while the person was in Gmail.
+  people[2].progress.sent=true;people[3].progress.sent=true;gmail={...gmail,foundAt:2};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(()=>/91 · 68%/.test(document.querySelector('.sheet tfoot').innerText));
+  gmail={...gmail,problem:'GMAIL_SIGN_IN_REQUIRED'};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('Sign in to Gmail in Orbit’s window, then check again.').waitFor();
 });
 
 test('The map shows where roles are open, follows a city into the sheet and replays the season',async t=>{

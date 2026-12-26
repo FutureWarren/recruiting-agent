@@ -44,6 +44,9 @@
 .workspace-browser-status details { font-size: 12px; color: var(--ink-2); }
 .workspace-browser-status summary { width: fit-content; color: inherit; }
 .workspace-browser-status .workspace-disconnect, .workspace-browser-status .workspace-error { color: var(--danger); }
+.workspace-browser-status .workspace-gmail { display:flex; align-items:flex-start; gap:8px; margin:10px 0 6px; font-weight:560; cursor:pointer; }
+.workspace-browser-status .workspace-gmail input { margin:2px 0 0; flex:none; }
+.workspace-browser-status .workspace-gmail small { display:block; margin-top:2px; font-size:12px; font-weight:400; color:var(--ink-2); }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #17181d; --paper:#23242b; --ink:#f1f1f4; --ink-2:#bec0ce; --ink-3:#a3a5b5;

@@ -1,67 +1,58 @@
-import { api } from './api.js';
-import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
+import { extensionMessage } from './browser-connection.js';
 import { el } from './ui.js';
 
-const PATH='/api/workspace/mail-check';
 const moment=value=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const count=(n,one,many)=>n+' '+(n===1?one:many);
+const PROBLEMS={
+  NOT_CONNECTED:'Connect Orbit for Chrome in Settings first.',OTHER_ACCOUNT:'Chrome is connected to a different Orbit account.',
+  ORBIT_BUSY:'Orbit is working on a task. Check again when it is done.',ORBIT_UNAVAILABLE:'Orbit could not be reached. Check again in a moment.',
+  GMAIL_SIGN_IN_REQUIRED:'Sign in to Gmail in Orbit’s window, then check again.',GMAIL_ACCOUNT_MISMATCH:'Chrome is signed in to a different Gmail account than your drafts are in.',
+  GMAIL_PAGE_UNREADABLE:'Gmail did not open. Check again in a moment.'};
 
-// Orbit looks in Gmail in its own Chrome window: which drafts were sent, who answered.
+// The extension fills in Emailed and Replied from the person's own Gmail: it
+// reads along while Gmail is open, and looks up the rest once a day.
 export function mailCheck(ctx,found){
-  const text=el('span',{role:'status'}),button=el('button',{type:'button',class:'secondary',onclick:()=>void(running?stop():start())},'Check Gmail');
-  const node=el('div',{class:'mail-check',hidden:true},button,text);
-  let running=false,timer;
-  const show=(state,ran)=>{
-    running=['waiting','checking'].includes(state.state);
-    button.textContent=running?'Stop':'Check Gmail';
-    text.classList.toggle('is-problem',state.state==='problem');
-    text.textContent=state.state==='waiting'?'Starting. A running task finishes first.'
-      :state.state==='checking'?'Checking Gmail'+(state.total?' · '+state.done+' of '+state.total:'')+'…'
-      :state.state==='problem'?state.problem
-      :state.state==='done'?(ran?(state.sent || state.replied?count(state.sent,'sent email','sent emails')+' and '+count(state.replied,'reply','replies')+' found.':'Nothing new in Gmail.'):'Checked '+moment(state.checkedAt))
-      :state.checkedAt?'Checked '+moment(state.checkedAt):'See who you emailed and who replied. Orbit searches Gmail for these people only.';
+  const text=el('span',{role:'status'}),button=el('button',{type:'button',class:'secondary'}),off=el('button',{type:'button',class:'followup-quiet',hidden:true,onclick:()=>void act('off')},'Turn off');
+  const node=el('div',{class:'mail-check',hidden:true},button,text,off);
+  let state=null,asked=false,timer,seenAt;
+  const ask=action=>extensionMessage(ctx.config.extensionId || '','orbit-gmail',{action,accountId:ctx.owner});
+  function say(words,problem=false){if(text.textContent!==words)text.textContent=words;text.classList.toggle('is-problem',problem);}
+  function show(next){
+    const ended=state?.checking && !next.checking;state=next;
+    button.textContent=next.checking?'Stop':next.on?'Check now':'Turn on';
+    button.onclick=()=>void act(next.checking?'stop':next.on?'check':'on');
+    off.hidden=!next.on || next.checking;
+    if(next.needsPermission)say('One more step: click the Orbit icon in Chrome and turn on “Update from Gmail” there.');
+    else if(next.checking)say('Checking Gmail'+(next.total?' · '+next.done+' of '+next.total:'')+'…');
+    else if(!next.on)say('Orbit can fill in Emailed and Replied from your Gmail. It looks for the people in this sheet only, and changes nothing there.');
+    else if(PROBLEMS[next.problem] && (asked || next.problem!=='ORBIT_BUSY'))say(PROBLEMS[next.problem],true);
+    else if(asked && ended && next.problem!=='STOPPED')say(next.sent || next.replied?count(next.sent,'sent email','sent emails')+' and '+count(next.replied,'reply','replies')+' found.':'Nothing new in Gmail.');
+    else say('Updates when you open Gmail'+(next.checkedAt?', and once a day. Last full check '+moment(next.checkedAt)+'.':', and once a day.'));
+    if(seenAt!==undefined && (ended || next.foundAt!==seenAt))found();
+    seenAt=next.foundAt ?? null;
     clearTimeout(timer);
-    if(running)timer=setTimeout(()=>void poll(),2500);
-    else if(ran)found();
-  };
-  async function poll(){
-    try{show(await api(PATH,{signal:ctx.signal}),true);}
-    catch(error){if(!ctx.signal.aborted)timer=setTimeout(()=>void poll(),5000);}
+    if(next.checking)timer=setTimeout(()=>void refresh(),1500);
   }
-  // The check needs Orbit's own window. One click opens it, as on a task page.
-  async function openWindow(){
-    if((await outreachConnection(ctx,true)).ready)return;
-    text.textContent='Opening Orbit’s window…';
-    const outcome=await connectChromeForOutreach(ctx);
-    if(outcome==='sign_in')throw Error('Sign in to LinkedIn in the window Orbit opened, then check again.');
-    if(outcome==='manual')throw Error('Update Orbit for Chrome, then check again.');
-    for(let attempt=0;attempt<8 && !ctx.signal.aborted;attempt++){
-      if((await outreachConnection(ctx,true)).ready)return;
-      await new Promise(resolve=>setTimeout(resolve,1500));
-    }
-    throw Error('Orbit’s window is still opening. Check again in a moment.');
+  async function refresh(){
+    if(ctx.signal.aborted || document.hidden)return;
+    try{const next=await ask('status');if(!ctx.signal.aborted)show(next);}catch{/* the extension restarts or was removed */}
   }
-  async function start(){
-    button.disabled=true;text.classList.remove('is-problem');
-    try{await openWindow();if(ctx.signal.aborted)return;show(await api(PATH,{method:'POST',body:{},signal:ctx.signal}));}
-    catch(error){if(!ctx.signal.aborted){text.textContent=error.message;text.classList.add('is-problem');}}
+  async function act(action){
+    button.disabled=true;asked=true;
+    try{const next=await ask(action);if(!ctx.signal.aborted)show(next);}
+    catch(error){if(!ctx.signal.aborted)say(error.message,true);}
     finally{button.disabled=false;}
   }
-  async function stop(){
-    clearTimeout(timer);
-    try{show(await api(PATH,{method:'DELETE',body:{},signal:ctx.signal}),true);}
-    catch(error){if(!ctx.signal.aborted)text.textContent=error.message;}
-  }
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
-  // Orbit's window opens no mail site unless the extension has a search made for
-  // it. Without that the check cannot work, so it is not offered.
+  // Coming back from Gmail is when there is something new.
+  document.addEventListener('visibilitychange',()=>{if(!node.hidden)void refresh();},{signal:ctx.signal});
   void (async()=>{
     try{
-      const ping=await extensionMessage(ctx.config.extensionId || '','orbit-installed-ping');
-      if(ping.capabilities?.gmailSearch!==1)return;
-      const state=await api(PATH,{signal:ctx.signal});
-      if(!ctx.signal.aborted){show(state);node.hidden=false;}
-    }catch{/* no extension here, or no worker: the sheet works without it */}
+      // Older versions of the extension cannot look into Gmail.
+      if((await extensionMessage(ctx.config.extensionId || '','orbit-installed-ping')).gmailWatch!==1)return;
+      const next=await ask('status');
+      if(!ctx.signal.aborted){show(next);node.hidden=false;}
+    }catch{/* no extension here: the sheet works without it */}
   })();
   // The page hides the outer part for archived contacts.
   return el('div',{},node);

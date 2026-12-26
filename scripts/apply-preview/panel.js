@@ -35,12 +35,20 @@ const details=node('details');
 const summary=node('summary','Browser connection');
 const version=node('span','Orbit '+chrome.runtime.getManifest().version);
 const disconnect=node('button','Disconnect account','workspace-disconnect');
+// Sent emails and answers, read on the person's own Gmail page. Chrome itself
+// asks for access to Gmail, and only this click can start that.
+const gmail=node('label',null,'check-label workspace-gmail');
+const gmailBox=node('input');
+gmailBox.type='checkbox';
+const gmailText=node('span','Update from Gmail ');
+gmailText.append(node('small','Shows who you emailed and who replied. Orbit looks for people in your contacts when you open Gmail, and once a day in its own window. It changes nothing in Gmail and keeps no email text.'));
+gmail.append(gmailBox,gmailText);
 const actions=node('div',null,'workspace-line');
 actions.append(version,retry,disconnect);
 details.append(summary,actions);
 line.append(note,setup,open);
-panel.append(heading,line,hint,authorize,application,release,error,details);
-for(const item of [heading,setup,open,authorize,application,release,disconnect,hint,error])item.hidden=true;
+panel.append(heading,line,hint,authorize,application,release,gmail,error,details);
+for(const item of [heading,setup,open,authorize,application,release,gmail,disconnect,hint,error])item.hidden=true;
 document.querySelector('.popup-content').prepend(panel);
 const intro=document.querySelector('#apply-start p');
 if(intro)intro.textContent='Save your details. Review every form before you submit.';
@@ -93,6 +101,8 @@ async function refresh(){
     authorize.hidden=!online || !linkedIn || verification || (s.selectedHere && s.state==='ready');
     application.hidden=!online || !s.applicationHere || s.applicationSelectedHere;
     release.hidden=!s.paired || !s.selected;
+    gmail.hidden=!s.paired;
+    gmailBox.checked=s.gmailOn===true;
     if(!s.paired){
       present('idle','Account not linked',linkedIn?'Connect Chrome first. Then use this panel to authorize your LinkedIn tab.':'');
     }else if(!online){
@@ -117,7 +127,7 @@ async function refresh(){
     }
   }catch{
     if(closed || ticket!==revision)return;
-    for(const item of [authorize,application,release,disconnect,open,setup])item.hidden=true;
+    for(const item of [authorize,application,release,gmail,disconnect,open,setup])item.hidden=true;
     present('waiting','Connection unavailable','Open Browser connection and check again. If this continues, reopen the side panel.');
     details.open=true;
     interval=6000;
@@ -149,13 +159,27 @@ async function act(command){
 }
 authorize.onclick=()=>act('authorize');
 application.onclick=()=>act('application');
+gmailBox.onchange=async()=>{
+  const on=gmailBox.checked;
+  error.hidden=true;
+  try{
+    // Asked for first: Chrome shows its question only right after a click.
+    if(on && !await chrome.permissions.request({origins:['https://mail.google.com/*']}))throw Error('Chrome did not get access to Gmail, so this stays off.');
+    const result=await chrome.runtime.sendMessage({type:'orbit-panel-gmail',on});
+    if(result?.on!==on)throw Error(result?.error || 'This could not be saved. Try again.');
+  }catch(e){
+    gmailBox.checked=!on;
+    error.textContent=e.message;
+    error.hidden=false;
+  }
+};
 release.onclick=()=>act('revoke');
 disconnect.onclick=()=>act('stop');
 open.onclick=()=>act('return-to-workspace');
 retry.onclick=()=>{error.hidden=true;void refresh();};
 const update=(id,change,tab)=>{if(tab.active && (change.url || change.status==='complete'))void refresh();};
 const storage=(changes,area)=>{
-  if((area==='local' && changes.grant) || (area==='session' && (changes.selection || changes.applicationTab)))void refresh();
+  if((area==='local' && (changes.grant || changes.gmailWatch)) || (area==='session' && (changes.selection || changes.applicationTab)))void refresh();
 };
 chrome.tabs.onActivated.addListener(refresh);
 chrome.tabs.onUpdated.addListener(update);

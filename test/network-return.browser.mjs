@@ -141,7 +141,6 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/tracker/summary')return respond({contacts:showContacts?1:0,viewCounts:{all:showContacts?1:0,engaged:showContacts?1:0,replied:0,drafts:0,unconfirmed:showContacts?1:0}});
       if(path==='/api/tracker/analytics')return respond(analytics);
       if(path==='/api/tracker/catch-up')return respond({items:[],nextCursor:null});
-      if(path==='/api/workspace/mail-check')return respond({state:'never'});
       if(path==='/api/tracker/contacts/'+contactId)return respond({contact,events:[{kind:'drafted',source:'orbit',occurred_at:'2026-09-08'}],notes,tasks,progress:contact.progress});
       if(path.endsWith('/notes')){const {body}=req.postDataJSON();notes.push({body,visibility:'private',created_at:'2026-09-09'});return respond({ok:true});}
       if(path.endsWith('/tasks')&&req.method()==='POST'){const {title,requestId:id}=req.postDataJSON();tasks.push({id,title,status:'open',version:1});return respond({id});}

@@ -26,6 +26,7 @@ export function extensionMessage(extensionId,type,extra={}) {
           return reject(Object.assign(Error('Orbit could not verify the extension in this profile.'),{missing:true}));
         }
         if(type==='orbit-connect' && response?.connected===true) return resolve();
+        if(type==='orbit-gmail') return typeof response?.on==='boolean'?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
         if(type==='orbit-research-window' && typeof response?.error==='string') return reject(Error(response.error));
         if(type==='orbit-outreach-window' && (response?.authorized===true || response?.needsSignIn===true)) return resolve(response);
