@@ -1,3 +1,4 @@
+import { creditPrices } from './credit-prices.js';
 import { outreachEditor } from './outreach-settings.js';
 import { el, field, input, link } from './ui.js';
 
@@ -106,6 +107,14 @@ export function emailBudget(ctx){
     if(element.hidden){element.textContent='';return;}
     const remaining=ctx.account?.credits?.remaining;
     const known=navigator.onLine && !ctx.balanceUnavailable?.() && Number.isFinite(remaining);
+    const each=creditPrices(ctx)?.person;
+    if(each){
+      const total=each*count,short=known && remaining<total;
+      element.classList.toggle('goal-cost-warning',short);
+      element.textContent='Up to '+total.toLocaleString()+' credits for '+count+(count===1?' person':' people')+'.'+(short?' You have '+remaining.toLocaleString()+
+        (remaining<each?', not enough for one person.':', enough for '+Math.floor(remaining/each)+'.'):'');
+      return;
+    }
     const minimum=5*count,withLookups=8*count;
     const unit=mode==='send'?'send':'draft';
     const cost=count+' confirmed '+unit+(count===1?' costs':'s cost')+' at least '+minimum.toLocaleString()+
@@ -206,7 +215,8 @@ export function reviewCount(ctx,draft,onChange){
       const unit=send?'email':gmail?'draft':'verified match';
       if(valid())quantity.replaceChildren('Up to ',el('strong',{},n),' '+unit+(n===1?'':send || gmail?'s':'es'));
       else quantity.textContent='Choose 1 to '+maximum+' recipients.';
-      notice.textContent=send || gmail?'Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.'):
+      const each=creditPrices(ctx)?.person;
+      notice.textContent=each && (send || gmail || prepare)?each+' credits per finished person: 3 when Orbit finds the address, '+(each-3)+' when the email is '+(send?'sent':'in Gmail')+'.':send || gmail?'Each new email address costs 3 credits, even if skipped. '+(send?'5 per confirmed send. Intermediate drafts are free.':'5 per confirmed Gmail draft.'):
         prepare?'3 credits per new email address · 5 per confirmed Gmail draft':
         fixed?'Web checks up to 10 profiles for one match.':'Research only. Actual results depend on available profiles and verifiable matches.';
       budget.render(gmail?'draft':send?'send':null,valid()?n:null);

@@ -93,6 +93,24 @@
 #workspace .billing-page .plan-options .field{display:grid;gap:6px;flex:1 1 280px;min-width:0;margin:0}
 #workspace .billing-page .plan-options a{display:inline-flex;align-items:center;min-height:40px;margin:0}
 #workspace .billing-page .billing-handoff:empty{display:none}
+#workspace .credit-prices{border-top:1px solid var(--border)}
+#workspace .credit-prices dl{display:grid;margin:0;padding:0;background:none;border-radius:0}
+#workspace .credit-prices dl>div{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:4px 18px;align-items:baseline;padding:13px 0;border-top:1px solid var(--border)}
+#workspace .credit-prices dl>div:first-child{border-top:0;padding-top:0}
+#workspace .credit-prices :is(dt,dd){margin:0;font-size:14px;letter-spacing:0;color:var(--ink)}
+#workspace .credit-prices dt{font-weight:600}
+#workspace .credit-prices dd>span{display:block;margin-top:2px;font-size:13px;color:var(--ink-2)}
+#workspace .credit-prices .credit-used{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+#workspace .plan-list{list-style:none;margin:20px 0 0;padding:0}
+#workspace .plan-list li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:4px 14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--border);font-size:14px}
+#workspace .plan-list small{color:var(--ink-2);font-size:13px;text-align:right}
+@media(max-width:640px){
+  #workspace .credit-prices dl>div{grid-template-columns:minmax(0,1fr) auto}
+  #workspace .credit-prices dd:nth-of-type(1){grid-column:1/-1;grid-row:2}
+  #workspace .plan-list li{grid-template-columns:minmax(0,1fr) auto}
+  #workspace .plan-list li>:nth-child(even){text-align:right}
+  #workspace .plan-list small{text-align:left}
+}
 #workspace .billing-page .billing-handoff{font-size:14px;margin:16px 0 0;color:var(--ink-2)}
 @media(max-width:1050px){
   #workspace .contact-layout{grid-template-columns:minmax(0,1fr);gap:0}

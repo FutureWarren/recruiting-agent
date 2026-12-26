@@ -1,6 +1,8 @@
 import { extensionMessage } from './browser-connection.js';
 import { fillable } from './auto-apply-sites.js';
 import { el } from './ui.js';
+import { api } from './api.js';
+import { applicationOutcome, creditPrices, creditsLeft } from './credit-prices.js';
 
 export { fillable };
 export const MOST=50;
@@ -68,10 +70,32 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     }).filter(Boolean));
     if(held)[...groups.querySelectorAll('[data-do]')].find(node=>node.dataset.do===held)?.focus();
   }
+  // The extension knows how each application ended, the account has the
+  // credits: what changed is passed on, one message at a time.
+  const own='/api/workspace/application-credits',told=new Map();
+  let telling=false,quietUntil=0,opened=false;
+  async function report(){
+    if(!creditPrices(ctx) || telling || !state?.ready || Date.now()<quietUntil)return;
+    const now=new Map(state.jobs.map(job=>[job.scope,applicationOutcome(job)]));
+    // Taken off the list before it was filled in: its credits are free again.
+    for(const [scope,outcome] of told)if(!now.has(scope) && outcome==='open')now.set(scope,'failed');
+    const jobs=[...now].filter(([scope,outcome])=>told.get(scope)!==outcome).slice(-200).map(([scope,outcome])=>({scope,outcome}));
+    if(opened && !jobs.length)return;
+    telling=true;
+    try{
+      const {charged,released}=await api(own+'/report',{method:'POST',body:{jobs},signal:ctx.signal});
+      opened=true;for(const {scope,outcome} of jobs)told.set(scope,outcome);
+      if(charged || released)window.dispatchEvent(new Event('orbit:balance-changed'));
+    }catch{quietUntil=Date.now()+15000;/* told again with a later look */}
+    finally{telling=false;}
+  }
   function take(next){
     if(ctx.signal.aborted)return;
     const before=JSON.stringify(state?.jobs.map(job=>[job.from,job.status]));
-    state=next;draw();
+    state=next;
+    // The extension words this for plans; here it is about credits.
+    if(creditPrices(ctx) && /paid plan/i.test(state.notice || ''))state={...state,notice:'You’re out of credits, so Orbit fills in only the simple questions. Add credits, then choose Continue.'};
+    draw();void report();
     for(const job of state.jobs)if(job.status==='submitted')submitted(job);
     if(before!==JSON.stringify(state.jobs.map(job=>[job.from,job.status])))for(const watch of watchers)watch();
     clearTimeout(timer);
@@ -94,7 +118,22 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   return {node,check,checked,watch:watch=>watchers.add(watch),support:()=>support,ready:()=>support==='ready' && state?.ready===true,jobs:()=>state?.jobs || [],
     of:url=>state?.jobs.find(job=>job.from===url),
     // Called straight from a click: Chrome shows its question only then.
-    async start(roles){const reply=await send('start',{roles});take(reply);return reply;}};
+    async start(roles){
+      let reply=await send('start',{roles});
+      const added=new Set((reply.results || []).filter(item=>item.added).map(item=>item.from)),jobs=reply.jobs.filter(job=>added.has(job.from));
+      if(creditPrices(ctx) && jobs.length)try{
+        await api(own+'/hold',{method:'POST',body:{jobs:jobs.map(job=>job.scope)},signal:ctx.signal});
+        for(const job of jobs)told.set(job.scope,'open');
+        window.dispatchEvent(new Event('orbit:balance-changed'));
+      }catch(error){
+        // Only a clear no stops them. Without an answer, each is charged once filled in.
+        if(error.status===402){
+          for(const job of jobs)reply=await send('remove',{scope:job.scope}).catch(()=>reply);
+          take(reply);window.dispatchEvent(new Event('orbit:balance-changed'));throw error;
+        }
+      }
+      take(reply);return reply;
+    }};
 }
 
 // The line above the role list: what is ticked, and the one button that starts.
@@ -104,10 +143,12 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
   const progress=()=>el('button',{type:'button',class:'sheet-link',onclick:()=>queue.node.scrollIntoView({block:'center',behavior:'smooth'})},'See progress');
   let note='',busy=false,waiting=false;
   function draw(){
-    const count=selected().length;
+    const count=selected().length,each=creditPrices(ctx)?.application,left=creditsLeft(ctx),short=Boolean(each && left!==null && count*each>left);
     go.textContent=busy?'Starting…':count?'Auto apply to '+plural(count,'role','roles'):'Auto apply';
-    go.disabled=busy || !count;none.hidden=!count || busy;
-    text.replaceChildren(...(note?[].concat(note):[count?(count>=MOST?'That is the most at a time. ':'')+'Orbit fills in the forms and stops before Submit.':'Tick the roles you want. Orbit fills in each form, and you check and submit it.']));
+    go.disabled=busy || !count || short;none.hidden=!count || busy;
+    text.replaceChildren(...(note?[].concat(note):short?[plural(count,'role costs','roles cost')+' '+count*each+' credits, and you have '+left.toLocaleString()+'. ',el('a',{class:'sheet-link',href:'#billing'},'Get credits')]:
+      each?[count?(count>=MOST?'That is the most at a time. ':'')+'Up to '+count*each+' credits. You pay only for forms Orbit fills in. It stops before Submit.':
+        'Tick the roles you want. Orbit fills in each form for '+each+' credits, and you check and submit it.']:[count?(count>=MOST?'That is the most at a time. ':'')+'Orbit fills in the forms and stops before Submit.':'Tick the roles you want. Orbit fills in each form, and you check and submit it.']));
   }
   async function start(){
     const roles=selected();
@@ -138,6 +179,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
     const go=waiting && queue.ready();waiting=false;
     if(go && !ctx.signal.aborted)void start();
   },{signal:ctx.signal});
+  for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,draw,{signal:ctx.signal});
   queue.watch(draw);draw();
   return {node,draw,touched(){note='';draw();}};
 }

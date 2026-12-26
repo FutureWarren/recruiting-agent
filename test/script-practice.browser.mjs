@@ -101,6 +101,11 @@ test('Everything stays reachable in a small floating window and on the page',asy
   }finally{await f.close();}
 });
 
+test('A trial counts its free answers in total, not per day',async()=>{
+  const f=await open({premium:false,freePerDay:5,freeRemaining:3,freeOnce:true});
+  try{await f.pip.getByText('3 of 5 free answers left').waitFor();assert.equal(await f.pip.getByText('today').count(),0);}finally{await f.close();}
+});
+
 test('A free account sees what is left and can open the plans',async()=>{
   const f=await open({premium:false,freePerDay:5,freeRemaining:1});
   try{

@@ -4,6 +4,7 @@ import { resumeEditor } from './resume-editor.js';
 import { applicationContact, readFirstRun, saveFirstRunProfile } from './first-run.js';
 import { browserConnection } from './browser-connection.js';
 import { applicationProfileEditor, group, row } from './application-profile.js';
+import { creditPrices } from './credit-prices.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx,applicationId=null,section=null) {
@@ -346,6 +347,23 @@ export async function billing(ctx) {
   const options=el('div',{class:'plan-options'});
   const handoff=el('p',{class:'billing-handoff',role:'status'});
   box.append(options,handoff);
+  // What each tool costs and what this period's credits went to.
+  const prices=creditPrices(ctx),used={};
+  const tool=(name,price,note,key)=>{
+    const spent=el('dd',{class:'credit-used'});if(key)used[key]=spent;
+    return el('div',{},el('dt',{},name),el('dd',{},el('strong',{},price),el('span',{},note)),spent);
+  };
+  const costs=prices?el('section',{class:'plan-details credit-prices'},el('h2',{},'What credits pay for'),el('dl',{},
+    tool('Networking',prices.person+' credits per person','3 when Orbit finds the address, '+(prices.person-3)+' when the email is ready. No address, no charge.','networking'),
+    tool('Apply',prices.application+' credits per role','Once Orbit has filled in the form. Going back to the same role is free.','applications'),
+    tool('HireVue','No credits',prices.hirevueMembers?'Included in every paid plan. '+prices.hirevueTrial+' free answers to try it.':'Use it as much as you like.'))):null;
+  async function usage(){
+    if(!prices)return;
+    try{
+      const spent=await api('/api/workspace/application-credits',{signal:ctx.signal});
+      for(const [key,node] of Object.entries(used))node.textContent=Number.isFinite(spent[key])?amount(spent[key])+' used':'';
+    }catch{/* the total above still stands */}
+  }
   let managing,opening=false;
   async function checkout(path,body){
     if(opening || ctx.signal.aborted)return;
@@ -375,7 +393,11 @@ export async function billing(ctx) {
       if(select.options.length)options.append(field('Choose a plan',select),action('Continue to Stripe',()=>checkout('checkout',{plan:select.value})));
     }
     if(!options.childElementCount)options.append(muted('Plan changes are currently unavailable.'));
-    options.append(link('Compare plans','/pricing/'));
+    if(!prices){options.append(link('Compare plans','/pricing/'));return;}
+    const plans=(ctx.auth.plans || []).filter(p=>p.id!=='free' && p.priceUsd>0).sort((a,b)=>a.priceUsd-b.priceUsd);
+    if(plans.length)box.append(el('ul',{class:'plan-list',role:'list'},...plans.map(p=>el('li',{'data-current':p.id===acct.plan || null},el('strong',{},planName(p.id)),
+      el('span',{},'$'+p.priceUsd+(p.id==='jobpass'?' for 3 months':' a month')),el('span',{},amount(p.credits)+' credits'),
+      el('small',{},'About '+amount(Math.floor(p.credits/prices.person))+' people or '+amount(Math.floor(p.credits/prices.application))+' roles')))));
   }
   function render(){
     const credits=acct.credits || {};
@@ -390,6 +412,7 @@ export async function billing(ctx) {
         el('p',{class:'balance'},amount(credits.remaining),el('small',{},stale?' last known credits':' available credits')),
         el('dl',{},row('Included',credits.included),row('Used',credits.used),row('Reserved',credits.reserved))),
       muted(stale?'Refresh to verify the latest credit and subscription details.':
+        prices && acct.plan==='free' && credits.remaining>0?'Your free credits are yours to use at any time. They are given once and do not refill.':
         credits.remaining===0?'No credits available. Check your subscription before starting another paid task.':
         'Reserved credits are held for work in progress and already excluded from your available balance.'));
     status.dataset.stale=String(stale);
@@ -397,8 +420,8 @@ export async function billing(ctx) {
       'Checked at '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
     subscription();
   }
-  window.addEventListener('orbit:balance-updated',render,{signal:ctx.signal});
+  window.addEventListener('orbit:balance-updated',()=>{render();void usage();},{signal:ctx.signal});
   window.addEventListener('offline',render,{signal:ctx.signal});
-  render();
-  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,box,link('Questions about a charge? Contact support','/support/'));
+  render();void usage();
+  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,costs,box,link('Questions about a charge? Contact support','/support/'));
 }

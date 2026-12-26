@@ -85,8 +85,8 @@ async function workspace(t,config,handle=()=>{},history=[]){
     const method=req.method(),body=req.postDataJSON();
     if(method!=='GET' && path!==routePath)writes.push({path,method,body});
     if(path==='/api/workspace/config')return reply({enabled:true,...config});
-    if(path==='/api/auth/config')return reply({accountsEnabled:true});
-    if(path==='/api/me')return reply({account:{email:'qa@example.test',onboardingCompleted:true}});
+    if(path==='/api/auth/config')return reply({accountsEnabled:true,...config.auth});
+    if(path==='/api/me')return reply({account:{email:'qa@example.test',onboardingCompleted:true,...(typeof config.account==='function'?config.account():config.account)}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'QA Member',savedGoals:[]}});
     if(path==='/api/tracker/gmail-agent/capability')return reply({available:false});
     if(path===tasks && method==='GET')return reply({tasks:history});
@@ -932,6 +932,84 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await mine.getByRole('heading',{name:/Ready/}).waitFor({state:'detached'});
   assert.equal(await box('Select Summer Analyst at Evercore').isEnabled(),true);
   assert.deepEqual(sent,['start','start','answer','open','remove']);
+});
+
+const oneCurrency={creditSystem:{version:2,unified:{person:10,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,
+  plans:[{id:'free',priceUsd:0,credits:200},{id:'pro',priceUsd:39,credits:6000},{id:'basic',priceUsd:19,credits:2000},{id:'jobpass',priceUsd:99,credits:20000},{id:'power',priceUsd:149,credits:30000}]};
+
+test('Auto Apply shows what it costs, holds credits for what it starts and reports how each application ended',async t=>{
+  const extensionId='a'.repeat(32),releaseId='0.11.9',opens=new Date(Date.now()-20*86400000).toLocaleDateString('en-CA');
+  const jobs=['Evercore','Lazard','Moelis'].map((company,index)=>({id:String(index),company,title:'Summer Analyst',group:'Boutique',locations:['New York'],places:['New York'],opens,closes:'',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'',url:'https://job-boards.greenhouse.io/x/jobs/'+(index+1)}));
+  let remaining=12,queue=[],refuse=false;const calls=[],sent=[];
+  const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId,auth:oneCurrency,account:()=>({plan:'free',credits:{remaining,included:200,used:200-remaining,reserved:0}})},({path,body,reply})=>{
+    if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
+    if(path.startsWith('/api/workspace/application-tracker/'))return reply({application:body});
+    if(path==='/api/workspace/job-lists')return reply({id:'fin',lists:[{id:'fin',label:'Finance'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},cities:{'New York':[-74,40.7]},jobs});
+    if(path==='/api/workspace/application-credits/hold'){calls.push(['hold',body.jobs]);if(refuse)return reply({code:'insufficient_credits',error:'There are not enough credits for these applications.',needed:5,available:0},402);remaining-=5*body.jobs.length;return reply({held:body.jobs.length});}
+    if(path==='/api/workspace/application-credits/report'){calls.push(['report',Object.fromEntries(body.jobs.map(job=>[job.scope,job.outcome]))]);return reply({charged:1,released:0});}
+  });
+  const page=await open('');
+  await page.exposeFunction('extensionBridge',message=>{
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,applyQueue:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+    if(message.type!=='orbit-apply-queue')return {checked:true,ready:true,answered:[]};
+    const state=()=>({version:1,ready:true,missing:[],notice:'',questions:[],jobs:queue});
+    if(message.action==='status')return state();
+    sent.push(message.action);
+    if(message.action==='start'){
+      const added=message.roles.map(role=>({scope:'s'+role.url.at(-1),from:role.url,title:role.title,status:'queued',waiting:false,reason:'',finishedAt:null}));queue=[...queue,...added];
+      return {...state(),results:message.roles.map(role=>({from:role.url,added:true,reason:''}))};
+    }
+    if(message.action==='remove')queue=queue.filter(job=>job.scope!==message.scope);
+    return state();
+  });
+  await page.evaluate(()=>{window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
+    localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify({completed:true}));});
+  await page.setViewportSize({width:1304,height:900});
+  await page.evaluate(()=>{location.hash='auto-apply';});
+  const later=page.getByRole('dialog').getByRole('button',{name:'Set up later'});if(await later.waitFor({timeout:1500}).then(()=>true,()=>false))await later.click();
+  const sheet=page.getByRole('table',{name:'Open roles'}),box=name=>sheet.getByRole('checkbox',{name:'Select Summer Analyst at '+name}),start=page.getByRole('button',{name:/^Auto apply/}),bar=page.locator('.auto-apply-bar');
+  await sheet.waitFor();
+  assert.match(await bar.innerText(),/for 5 credits/);
+  for(const name of ['Evercore','Lazard','Moelis'])await box(name).check();
+  assert.match(await bar.innerText(),/3 roles cost 15 credits, and you have 12\./);assert.ok(await start.isDisabled());
+  assert.equal(await bar.getByRole('link',{name:'Get credits'}).getAttribute('href'),'#billing');
+  if(process.env.CREDIT_SHOT)await bar.screenshot({path:process.env.CREDIT_SHOT+'-short.png'});
+  await box('Moelis').uncheck();
+  assert.match(await bar.innerText(),/Up to 10 credits/);
+  if(process.env.CREDIT_SHOT)await bar.screenshot({path:process.env.CREDIT_SHOT+'-picked.png'});
+  await start.click();await page.getByText('2 roles added.',{exact:false}).waitFor();
+  assert.deepEqual(calls,[['report',{}],['hold',['s1','s2']]]);
+  await page.locator('[data-credits]').filter({hasText:/^2 credits/}).waitFor({state:'attached'});
+  const reported=async want=>{for(let i=0;i<60 && JSON.stringify(calls.at(-1)?.[1])!==JSON.stringify(want);i++)await page.waitForTimeout(100);assert.deepEqual(calls.at(-1),['report',want]);};
+  // Questions left for the person still mean the form is filled in; a page that never opened does not.
+  queue=[{...queue[0],status:'attention',reason:'What interests you about this firm? · Start date'},{...queue[1],status:'attention',reason:'The employer page did not finish loading.'}];
+  await reported({s1:'filled',s2:'failed'});
+  const count=calls.length;await page.waitForTimeout(2500);assert.equal(calls.length,count,'Nothing is told twice');
+  // Someone else spent the credits meanwhile: the roles leave the list again.
+  remaining=5;await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
+  await page.locator('[data-credits]').filter({hasText:/^5 credits/}).waitFor({state:'attached'});
+  refuse=true;await box('Moelis').check();await start.click();
+  await page.getByText('There are not enough credits for these applications.').waitFor();
+  assert.deepEqual(sent,['start','start','remove']);assert.equal(queue.length,2);
+});
+
+test('Billing shows one balance, the price of each tool, what it was used for and the plans',async t=>{
+  const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',credits:{remaining:135,included:200,used:65,reserved:0}}},({path,reply})=>{
+    if(path==='/api/workspace/application-credits')return reply({enabled:true,networking:40,applications:25});
+  });
+  const page=await open('billing'),prices=page.locator('.credit-prices');
+  await prices.getByText('40 used').waitFor();await prices.getByText('25 used').waitFor();
+  assert.match(await prices.innerText(),/10 credits per person[\s\S]*5 credits per role[\s\S]*No credits[\s\S]*every paid plan\. 5 free answers/);
+  await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
+  assert.deepEqual(await page.locator('.plan-list strong').allInnerTexts(),['Starter','Pro','Recruiting Season Pass','Power']);
+  await page.getByText('About 200 people or 400 roles').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Compare plans'}).count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.CREDIT_SHOT){
+    await page.screenshot({path:process.env.CREDIT_SHOT+'-billing-phone.png',fullPage:true});
+    await page.setViewportSize({width:1304,height:1000});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing.png',fullPage:true});
+    await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing-dark.png',fullPage:true});
+  }
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{

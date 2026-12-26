@@ -1,5 +1,6 @@
 import { offerProfileReminder } from './profile-reminder.js';
 import { confirmedGoalEmailCount, reviewedName, sameReviewedOptions, verifyReviewedTask } from './goal-email-preview.js';
+import { creditPrices } from './credit-prices.js';
 import { emailBudget, reviewHeading, taskCriteria, taskPreferences, reviewCount } from './task-review.js';
 import { taskDocuments } from './task-documents.js';
 import { peopleFilter } from './people-filter.js';
@@ -1131,7 +1132,8 @@ async function resultView(person, draft, task, ctx) {
       }
       if(expectedMailbox){
         mailboxLabel.textContent='Gmail draft mailbox · '+expectedMailbox;
-        charges.textContent='Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.';
+        charges.textContent=creditPrices(ctx)?creditPrices(ctx).person+' credits per finished person: 3 when Orbit finds the address, '+(creditPrices(ctx).person-3)+' once Gmail confirms the draft.':
+          'Orbit charges 3 credits for a newly obtained usable email and 5 credits once Gmail confirms a new draft.';
         approveButton.hidden=false;openInGmail.hidden=true;
       }else{
         mailboxLabel.textContent='Opens in Gmail with everything filled in. Gmail keeps it as a draft until you send it.'+

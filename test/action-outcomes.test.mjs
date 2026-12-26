@@ -4,6 +4,8 @@ import {actionRoute,isActionTask,outcomeCounts,uniqueOutcomes} from '../app/acti
 import {buildGoalEmailRequest,verifyReviewedTask} from '../app/goal-email-preview.js'
 import {outOfCredits,progressText,runResult,statusDetail,statusText} from '../app/task-status.js'
 
+import {applicationOutcome} from '../app/credit-prices.js'
+
 const at=slug=>'https://www.linkedin.com/in/'+slug+'/'
 const done=(id,kind,slug,more={})=>({id,kind,result:'done',targetUrl:at(slug),...more})
 const task=(more={})=>({kind:'web_goal',status:'running',goalContract:{permission:'send_authorized'},agentState:{},...more})
@@ -20,6 +22,20 @@ test('one person counts once per kind of contact, and only what worked counts',(
   const row=task({agentState:{result:null,outcomeCounts:{research:1,linkedin_message:1,linkedin_comment:2,linkedin_invitation:1}}})
   assert.deepEqual(outcomeCounts(row),outcomeCounts(running))
   for(const agentState of [null,undefined,{},{outcomes:[]},{outcomeCounts:null},{outcomes:'none'}])assert.equal(progressText(task({agentState})),'Action mode')
+})
+
+test('an application costs credits only once it is filled in',()=>{
+  const ends=(status,reason='')=>applicationOutcome({status,reason})
+  for(const status of ['queued','applying','advancing'])assert.equal(ends(status),'open')
+  assert.equal(ends('review','Filled in. Check it, then submit it yourself.'),'filled')
+  assert.equal(ends('attention','Start date month · Do you have a notice period?'),'filled')
+  assert.equal(ends('attention','This site asks you to sign in or create an account. Do that in the application’s tab, then choose Resume.'),'open')
+  for(const reason of ['','scope_changed','unreadable','Site access is missing.','The employer page did not finish loading.','The tab left this posting. Check the application or sign in.',
+    'Orbit could not read this page. Open it to check, then choose Resume.','TypeError: x is undefined','No tab with id: 12.'])assert.equal(ends('attention',reason),'failed',reason)
+  assert.equal(ends('stopped','The tab you handed to Autopilot was closed.'),'failed')
+  assert.equal(ends('review','This application opened at Review with an existing draft.'),'failed')
+  assert.equal(ends('submitted','You submitted this application.'),'failed')
+  assert.equal(ends('submitted','You submitted it. The employer confirmed receipt.'),'filled')
 })
 
 test('email tasks and people searches are no Action tasks',()=>{

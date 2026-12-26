@@ -28,7 +28,7 @@ export function interviewCopilot(ctx) {
     for(const [key,max] of [['company',160],['role',180],['description',4000]])if(typeof saved[key]==='string')job[key]=saved[key].slice(0,max);
   }}catch{}
   // premium stays true until plans are switched on. freeRemaining is only set for accounts with a daily limit.
-  let premium=true,freePerDay=null,freeRemaining=null;
+  let premium=true,freePerDay=null,freeRemaining=null,freeOnce=false;
   let current=null;
   const video=document.createElement('video');
   video.muted=true;video.autoplay=true;video.playsInline=true;
@@ -180,7 +180,7 @@ export function interviewCopilot(ctx) {
     styleButton.disabled=help.disabled=busy||signal.aborted;
     for(const [seconds,button] of lengthButtons){button.disabled=busy||signal.aborted;button.setAttribute('aria-pressed',String(seconds===answerSeconds));}
     view.classList.toggle('script-reading',Boolean(current));
-    if(freePerDay!==null)fee.textContent=freeRemaining===null?'':freeRemaining+' of '+freePerDay+' free left today';
+    if(freePerDay!==null)fee.textContent=freeRemaining===null?'':freeRemaining+' of '+freePerDay+(freeOnce?' free answers left':' free left today');
     quiet();
     view.dataset.mode=inputMode;
     const hints={
@@ -488,7 +488,7 @@ export function interviewCopilot(ctx) {
       const result=await api(API+'/config',{signal});
       if(signal.aborted)return;
       ready=result.enabled===true;
-      premium=result.premium!==false;freePerDay=Number.isInteger(result.freePerDay)&&!premium?result.freePerDay:null;
+      premium=result.premium!==false;freeOnce=result.freeOnce===true;freePerDay=Number.isInteger(result.freePerDay)&&!premium?result.freePerDay:null;
       freeRemaining=Number.isInteger(result.freeRemaining)?result.freeRemaining:null;
       fee.hidden=!ready||!Number.isInteger(result.creditsPerAnswer)||(premium&&Number.isInteger(result.freePerDay));
       fee.textContent=result.creditsPerAnswer>0?result.creditsPerAnswer+' credits per answer':'';
