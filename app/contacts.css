@@ -160,10 +160,6 @@
 .mail-check[hidden]{display:none}
 #workspace .mail-check .secondary{min-height:34px;padding:6px 14px;font-size:13px;flex:none}
 .mail-check .is-problem{color:var(--sheet-warn)}
-.sheet-views{display:inline-flex;gap:2px;padding:3px;margin:0 0 16px;border:1px solid var(--border);border-radius:10px;background:var(--rail-bg)}
-.sheet-views button{border:0;border-radius:7px;padding:7px 14px;background:none;color:var(--ink-3);font:500 13px/1.4 var(--font-sans);cursor:pointer}
-.sheet-views button:hover{color:var(--ink)}
-.sheet-views button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0002}
 #workspace .job-board .network-contact-controls>select{width:auto;max-width:210px}
 .tracker-people{margin-top:20px;padding-top:6px;border-top:1px solid var(--border)}
 .tracker-people>a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:11px 0;border-bottom:1px solid var(--border);color:var(--ink);text-decoration:none;font-size:13px}

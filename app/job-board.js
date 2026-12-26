@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { action, el, input } from './ui.js';
+import { action, announce, el, input } from './ui.js';
 import { dayText, isoDay, sheet } from './sheet.js';
 import { usMap } from './us-map.js';
 
@@ -8,6 +8,7 @@ const STATES=[['open','Open now'],['closing','Closing within 2 weeks'],['later',
 const TONE={open:'good',closing:'warn',later:'muted',closed:'muted'};
 const LABEL={open:'Open',closing:'Closing soon',later:'Not open yet',closed:'Closed'};
 const last={state:'open',group:'',city:''};
+const same=(job,role)=>job.company.toLowerCase()===role.company.toLowerCase() && job.title.toLowerCase()===role.title.toLowerCase();
 const roles=n=>n.toLocaleString()+(n===1?' role':' roles');
 const plus=(day,days)=>isoDay(Date.parse(day+'T12:00:00')+days*DAY);
 const between=(a,b)=>Math.round((Date.parse(b+'T12:00:00')-Date.parse(a+'T12:00:00'))/DAY);
@@ -20,8 +21,8 @@ function stateOf(job,today,soon){
 }
 
 // Published programmes: a map of where they open, and the sheet the person adds
-// from. added(job) and add(job) belong to their own list; reveal() shows the sheet.
-export function jobBoard(ctx,{added,add,reveal}){
+// from. added(job) and add(job) belong to the person's own list in Tracker.
+export function jobBoard(ctx,{added,add}){
   let jobs=[],cities={},asked=0,today=isoDay(),day=today,first=today,playing=0;
   const lists=el('select',{'aria-label':'Role list'}),state=el('select',{'aria-label':'Role status'},...STATES.map(([id,label])=>el('option',{value:id},label)));
   const group=el('select',{'aria-label':'Firm type'}),city=el('select',{'aria-label':'City'}),query=input('',{type:'search',class:'network-search-input',maxlength:100,placeholder:'Search firms, roles or cities','aria-label':'Search roles'});
@@ -81,7 +82,7 @@ export function jobBoard(ctx,{added,add,reveal}){
       panel.replaceChildren(el('header',{},el('h3',{},last.city),el('button',{type:'button',class:'followup-close','aria-label':'Clear city',onclick:()=>choose('')},'×')),
         el('p',{},[here.length+' open',fresh?fresh+' new':'',mine?mine+' in your tracker':''].filter(Boolean).join(' · ')),
         el('ul',{},...here.slice(0,6).map(job=>line(job,job.title+(job.closes?' · closes '+dayText(job.closes):'')))),
-        here.length?el('button',{type:'button',class:'map-more',onclick:()=>{reveal();table.node.scrollIntoView({block:'center',behavior:'smooth'});}},'See '+(here.length===1?'it':'all '+here.length)+' in the list'):null);
+        here.length?el('button',{type:'button',class:'map-more',onclick:()=>table.node.scrollIntoView({block:'center',behavior:'smooth'})},'See '+(here.length===1?'it':'all '+here.length)+' in the list'):null);
       return;
     }
     const latest=jobs.filter(job=>openOn(job,day)).sort((a,b)=>b.opens.localeCompare(a.opens) || a.company.localeCompare(b.company)).slice(0,6);
@@ -93,7 +94,6 @@ export function jobBoard(ctx,{added,add,reveal}){
     // A city can be off the list for the chosen status; the sheet follows the map.
     if(name && state.value!=='open'){state.value=last.state='open';}
     city.value=name;draw();render();
-    if(name)reveal();
   }
   // The season from the first opening to today, a few seconds long.
   function start(){
@@ -113,6 +113,7 @@ export function jobBoard(ctx,{added,add,reveal}){
     try{
       const reply=await api(PATH+(id?'?id='+encodeURIComponent(id):''),{signal:ctx.signal});
       if(turn!==asked)return;
+      if(!Array.isArray(reply.jobs))throw new Error('Open roles could not be read.');
       ({jobs,cities}=reply);today=day=isoDay();
       try{localStorage.setItem(LIST,reply.id);}catch{/* the default list opens next time */}
       const opened=jobs.map(job=>job.opens).filter(value=>value && value<=today && value>=plus(today,-365)).sort();
@@ -129,7 +130,7 @@ export function jobBoard(ctx,{added,add,reveal}){
     }catch(error){
       if(turn!==asked || ctx.signal.aborted)return;
       if(jobs.length)lists.value=reading;
-      else body.replaceChildren(el('div',{class:'insight-error',role:'alert'},el('h3',{},'Open roles are temporarily unavailable'),el('p',{},'Your own applications are still below.'),action('Try again',()=>load(id),true)));
+      else body.replaceChildren(el('div',{class:'insight-error',role:'alert'},el('h3',{},'Open roles are temporarily unavailable'),el('p',{},'You can still apply on any employer’s site.'),action('Try again',()=>load(id),true)));
       if(jobs.length)feedback.textContent=error.message;
     }finally{if(turn===asked){reading=lists.value;body.removeAttribute('aria-busy');}}
   }
@@ -144,4 +145,23 @@ export function jobBoard(ctx,{added,add,reveal}){
   let saved='';try{saved=localStorage.getItem(LIST) || '';}catch{/* no storage */}
   void load(saved).then(()=>{if(!jobs.length && saved && !ctx.signal.aborted){try{localStorage.removeItem(LIST);}catch{/* no storage */}}});
   return {map:card,node:el('div',{class:'job-board'},el('div',{class:'network-contact-controls'},state,city,group,query),feedback,table.node),refresh:()=>{if(jobs.length){render();side();}}};
+}
+
+// The board with the person's own list behind it: a role becomes one of theirs
+// with one click, and what is in Tracker by now is no longer offered.
+export function openRoles(ctx){
+  const own='/api/workspace/application-tracker';
+  let jobs=null;
+  const load=async()=>{jobs=(await api(own,{signal:ctx.signal})).applications || [];};
+  const board=jobBoard(ctx,{added:role=>Boolean(jobs?.some(job=>same(job,role))),add:async role=>{
+    try{
+      if(!jobs)await load();
+      if(jobs.some(job=>same(job,role)))return true;
+      const record={company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:''};
+      await api(own+'/'+crypto.randomUUID(),{method:'PUT',body:record,signal:ctx.signal});
+      jobs.push(record);return true;
+    }catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
+  }});
+  load().then(board.refresh,()=>{/* asked again when a role is added */});
+  return board;
 }

@@ -665,19 +665,26 @@ test('Tracker keeps applications next to contacts: add, move along, find people,
   await dialog.getByRole('button',{name:'Remove'}).click();
   await page.getByRole('heading',{name:'Track your first application'}).waitFor();
   assert.deepEqual(writes,['PUT','PUT','PUT','DELETE']);
-  // A published role is added with one click, and offered only once.
-  await page.getByRole('button',{name:'See open roles'}).click();
+  // A published role is added on the Apply page with one click, and offered only once.
+  await page.getByRole('link',{name:'See open roles'}).click();
+  await page.waitForURL('**/#auto-apply');
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   const roles=page.getByRole('table',{name:'Open roles'});
   if(!process.env.TRACK_JOBS){
     await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).waitFor();
     assert.equal(await roles.locator('tbody tr').count(),1,'closed and coming roles are not among the open ones');
     await page.getByLabel('Role status').selectOption('all');assert.equal(await roles.locator('tbody tr').count(),3);
     await page.getByLabel('Role status').selectOption('open');
+    refuse=true;await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).click();
+    await page.getByText('This role was not added.',{exact:false}).waitFor();refuse=false;
     await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).click();
     await roles.getByRole('button',{name:'Added 2028 Summer Analyst at Evercore'}).waitFor();
     assert.equal(writes.at(-1),'PUT');assert.deepEqual([jobs[0].company,jobs[0].location,jobs[0].deadline],['Evercore','New York','2999-01-31']);
-  }else{await roles.locator('tbody tr').nth(20).waitFor();for(const [name,width] of [['roles',1304],['roles-phone',390]]){await page.setViewportSize({width,height:900});await page.locator('.job-board').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});}await page.setViewportSize({width:1304,height:900});}
-  await page.getByRole('button',{name:'My applications'}).click();
+    await page.reload();await roles.getByRole('button',{name:'Added 2028 Summer Analyst at Evercore'}).waitFor();
+  }
+  await page.goto(page.url().replace('#auto-apply','#applications'));
+  await page.getByRole('table',{name:'Applications sheet'}).or(page.getByRole('heading',{name:'Track your first application'})).first().waitFor();
+  assert.equal(await page.getByRole('region',{name:'Open roles map'}).count(),0,'the map lives on Apply');
   // A job shared from Chrome is listed too; it is removed in Chrome, not here.
   jobs=[shared,...['Citi','Lazard','Moelis'].map((company,i)=>({...shared,id:shared.id.slice(0,-1)+(i+2),company,title:'2028 Summer Analyst, Investment Banking',stage:['interview','saved','rejected'][i],deadline:['','2999-02-01',''][i],source:'web',location:'New York',appliedOn:i===1?'':'2026-12-15'}))]
     .map((job,i)=>({...job,people:i<2?[{id:shared.id,name:'Ana Diaz',title:'Associate',state:['replied','emailed'][i],at:'2026-12-24T12:00:00Z'}]:[],peopleCount:i<2?1:0}));
@@ -799,16 +806,18 @@ test('The map shows where roles are open, follows a city into the sheet and repl
       cities:{'New York':[-74,40.7],Dallas:[-96.8,32.78],Houston:[-95.37,29.76],Boston:[-71.06,42.36],Toronto:null},
       jobs:[job('1','Citi',['New York','Dallas'],day(80)),job('2','Evercore',['Houston'],day(3),day(-9)),job('3','Lazard',['Dallas'],day(40)),job('4','Moelis',['Boston'],day(60),day(20)),job('5','RBC',['Toronto'],day(30)),job('6','PJT',[],day(20))]});
   });
-  const page=await open('applications');
+  const page=await open('auto-apply');
+  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   if(!real){
     await page.getByText('Open roles are temporarily unavailable').waitFor();
-    await page.getByRole('heading',{name:'Track your first application'}).waitFor();
+    // The setup does not wait for the list.
+    await page.getByRole('region',{name:'Apply with Orbit'}).getByRole('button',{name:'Set up Apply'}).waitFor();
   }
   await page.getByRole('button',{name:'Try again'}).click();
   const map=page.getByRole('region',{name:'Open roles map'});
   if(real){
     const shot=name=>page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});
-    await page.setViewportSize({width:1304,height:1000});await map.locator('.map-city').first().waitFor();await page.waitForTimeout(700);console.log(await map.getByRole('slider').evaluate(n=>[n.value,n.max,getComputedStyle(n).padding,n.clientWidth].join(' ')));await shot('map');
+    await page.setViewportSize({width:1304,height:1000});await map.locator('.map-city').first().waitFor();await page.waitForTimeout(700);await page.screenshot({path:process.env.TRACK_SHOT+'-full.png',fullPage:true});await shot('top');console.log(await map.getByRole('slider').evaluate(n=>[n.value,n.max,getComputedStyle(n).padding,n.clientWidth].join(' ')));await shot('map');
     await map.getByRole('button',{name:/^Dallas,/}).click();await page.waitForTimeout(500);await shot('map-dallas');
     await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.getByRole('button',{name:'Clear city'}).click();await page.waitForTimeout(500);await shot('map-dark');
     await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await map.getByRole('slider').fill('150');await page.waitForTimeout(500);await shot('map-past');

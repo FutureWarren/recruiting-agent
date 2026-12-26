@@ -6,20 +6,22 @@
   background:color-mix(in srgb,var(--ink) 90%,var(--surface));
 }
 /* One working surface for the next step, with the same scale as Outreach. */
-#workspace :is(.chrome-applications-primary,.job-search-page) {
-  max-width:704px;margin-inline:auto;
-  --apply-inset:clamp(18px,2.5vw,26px);
-}
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro {
+#workspace :is(.chrome-applications-primary,.job-search-page) {margin-inline:auto;--apply-inset:clamp(18px,2.5vw,26px)}
+#workspace .job-search-page {max-width:704px}
+/* Apply opens on the map, in the width and the headings of Tracker. */
+.apply-part {margin:0 0 32px;text-align:left}
+#workspace .apply-part .insight-header h2 {font-size:23px;font-weight:580;letter-spacing:-.035em;line-height:1.25;margin:6px 0 0}
+#workspace .apply-part .chrome-start-card {max-width:none}
+#workspace .job-search-page .native-task-intro {
   text-align:center;margin:0 auto 26px;text-wrap:balance;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro orbit-native-orb {
+#workspace .job-search-page .native-task-intro orbit-native-orb {
   margin:0 auto 4px;line-height:0;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro h1 {
+#workspace .job-search-page .native-task-intro h1 {
   font-size:clamp(27px,3vw,29px);letter-spacing:-.055em;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro p {
+#workspace .job-search-page .native-task-intro p {
   margin:9px auto 0;max-width:500px;font-size:14px;line-height:1.5;
 }
 #workspace :is(.chrome-applications-primary,.job-search-page) .native-task-editor {
@@ -96,12 +98,12 @@
 #workspace .job-search-page .native-task-actions p {font-size:13px;line-height:1.5;margin:0}
 #workspace .job-search-page .native-task-actions .primary {font-size:14px;min-height:44px}
 @media(max-width:680px) {
-  #workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro {margin-bottom:20px}
-  #workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro orbit-native-orb {zoom:.73}
-  #workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro h1 {
+  #workspace .job-search-page .native-task-intro {margin-bottom:20px}
+  #workspace .job-search-page .native-task-intro orbit-native-orb {zoom:.73}
+  #workspace .job-search-page .native-task-intro h1 {
   font-size:clamp(27px,3vw,29px);letter-spacing:-.055em;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-intro p {font-size:14px}
+#workspace .job-search-page .native-task-intro p {font-size:14px}
   .apply-next {flex-direction:column;align-items:stretch;gap:16px;padding-block:18px}
   #workspace .apply-next .primary {width:100%;padding-inline:10px}
   #workspace .apply-option :is(button,a) {

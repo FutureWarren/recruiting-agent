@@ -1,6 +1,5 @@
 import { api } from './api.js';
 import { startFromApplication } from './application-handoff.js';
-import { jobBoard } from './job-board.js';
 import { choice, dateCell, dayText, sheet } from './sheet.js';
 import { action, announce, area, el, field, input, link, muted } from './ui.js';
 
@@ -36,19 +35,18 @@ const stageSelect=(value,attrs={})=>{
 const recordOf=({company,title,url,location,stage,deadline,appliedOn,notes})=>({company,title,url,location,stage,deadline,appliedOn,notes});
 // The day a stage first says applied is the day it was applied.
 const moved=(job,stage)=>({stage,appliedOn:job.appliedOn || (stage==='applied'?today():'')});
-let view='mine';
 
 export async function applicationTracker(ctx){
   let jobs=[],sharing=true,filter='all';
   const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter applications'});
   const table=sheet({label:'Applications sheet',columns:[['company','Company',150],['role','Role',196],['stage','Stage',112],['applied','Applied',100],['deadline','Deadline',100],['network','Network',176],
     ['location','Location',126],['notes','Notes',260]].map(([id,label,width])=>({id,label,width})),note:[el('span',{class:'is-yours'},'Blue'),' is yours to fill in. Network is everyone you know at that company.']});
-  const empty=el('div',{}),add=action('Add application',()=>edit());
+  const empty=el('div',{}),add=action('Add application',()=>edit()),more=link('See open roles','#auto-apply','secondary');
   const put=job=>api(PATH+'/'+job.id,{method:'PUT',body:recordOf(job),signal:ctx.signal});
 
   async function load(){
     const result=await api(PATH,{signal:ctx.signal});
-    jobs=result.applications;sharing=result.sharing;show();
+    jobs=result.applications;sharing=result.sharing;render();
   }
 
   function render(){
@@ -62,11 +60,11 @@ export async function applicationTracker(ctx){
     const at=stages=>shown.filter(job=>stages.includes(job.stage)).length,known=shown.filter(job=>job.peopleCount).length;
     table.fill(shown.map(job=>({key:job.id,cells:cells(job)})),{company:shown.length+(shown.length===1?' application':' applications'),applied:at(['applied','interview','offer','rejected'])+' sent',
       stage:at(['interview'])?at(['interview'])+' interviewing':'',network:known+' of '+shown.length+' with a contact'});
-    pills.hidden=table.node.hidden=add.hidden=!jobs.length;
+    pills.hidden=table.node.hidden=add.hidden=more.hidden=!jobs.length;
     empty.replaceChildren(...(jobs.length?[]:[el('section',{class:'network-empty'},el('orbit-native-orb',{size:56,'aria-hidden':'true'}),
       el('h2',{},'Track your first application'),
       muted('Pick one from the open roles, or add your own.'),
-      el('div',{class:'actions'},action('See open roles',()=>{view='roles';show();}),action('Add an application',()=>edit(),true)))]),
+      el('div',{class:'actions'},link('See open roles','#auto-apply','primary'),action('Add an application',()=>edit(),true)))]),
       ...(sharing?[]:[el('p',{class:'muted tracker-note'},'Jobs you save with Orbit for Chrome can appear here too. Open the Tracker in the extension and turn on history sharing.')]));
   }
 
@@ -87,24 +85,6 @@ export async function applicationTracker(ctx){
       network:!job.company?'':best?{content:el('button',{type:'button',class:'sheet-link',onclick:()=>edit(job)},job.peopleCount+' · '+reached(best)),tone:['referral','call','replied'].includes(best.state)?'good':null,title:job.people.map(person=>person.name+' – '+reached(person)).join('\n')}
         :{content:el('button',{type:'button',class:'sheet-link is-quiet','aria-label':'Find people at '+job.company,onclick:()=>startFromApplication(ctx,job)},'Find people')},
       location:job.location,notes:job.notes};
-  }
-
-  // A role from the published lists becomes one of theirs with one click.
-  const same=(job,role)=>job.company.toLowerCase()===role.company.toLowerCase() && job.title.toLowerCase()===role.title.toLowerCase();
-  const board=jobBoard(ctx,{reveal:()=>{if(view!=='roles'){view='roles';show();}},added:role=>jobs.some(job=>same(job,role)),add:async role=>{
-    const record={id:crypto.randomUUID(),company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:'',source:'web'};
-    try{await put(record);await load();return true;}
-    catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
-  }});
-  const views=el('div',{class:'sheet-views',role:'group','aria-label':'Applications view'},...[['mine','My applications'],['roles','Open roles']].map(([id,label])=>
-    el('button',{type:'button','data-view':id,onclick:()=>{view=id;show();}},label)));
-  const mine=el('div',{});
-  function show(){
-    render();
-    for(const button of views.children)button.setAttribute('aria-pressed',String(button.dataset.view===view));
-    mine.hidden=view!=='mine';board.node.hidden=view!=='roles';
-    // What is in the tracker by now is no longer offered.
-    if(view==='roles')board.refresh();
   }
 
   function edit(job){
@@ -162,9 +142,8 @@ export async function applicationTracker(ctx){
     if(!job)company.focus();
   }
 
-  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',add),board.map,
-    el('section',{'aria-label':'Applications'},views,mine,board.node));
-  mine.append(pills,empty,table.node);
+  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',more,add),
+    el('section',{'aria-label':'Applications'},pills,empty,table.node));
   await load();
   return page;
 }

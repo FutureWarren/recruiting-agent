@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { recentActivity } from './tasks.js';
 import { el, field, input, link, muted } from './ui.js';
+import { openRoles } from './job-board.js';
 import { savedApplications } from './saved-applications.js';
 import { leverPostingUrl, profileJobFilters, requestJobSearch } from './jobs.js';
 import { readComposer, writeComposer } from './composer-draft.js';
@@ -47,7 +48,7 @@ export function chromeApplicationsPage(ctx) {
     if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Apply';
     // Saved progress selects a next step. Only the guide checks the live Chrome grant.
     intro.textContent=completed?'Apply on an employer’s site':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
-    detail.textContent=completed?'Open the form in Chrome, then choose Apply in the Orbit extension.':
+    detail.textContent=completed?'Open a role in Chrome, then choose Apply in the Orbit extension.':
       'Connect the extension to reuse your answers across forms.';
     if(completed===lastCompleted)return;
     lastCompleted=completed;
@@ -65,12 +66,16 @@ export function chromeApplicationsPage(ctx) {
   updateGuide();
   void checkResume();
   window.addEventListener('orbit:apply-guide',()=>{updateGuide();void checkResume();},{signal:ctx.signal});
-  return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
-    el('header',{class:'native-task-intro'},
-      el('orbit-native-orb',{size:116,state:'idle','aria-hidden':'true'}),
-      el('h1',{},'Apply'),
-      el('p',{},'Orbit fills in job applications. You review and submit them.')),
-    el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),
+  const board=openRoles(ctx);
+  const part=(eyebrow,title,...content)=>el('div',{class:'apply-part'},el('header',{class:'insight-header'},
+    el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
+  return el('div',{class:'network-page contacts-list applications-page chrome-applications-primary'},
+    el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{},'Apply'),
+      el('p',{},'See who is hiring. Orbit fills in the application, you review and submit it.'))),
+    board.map,
+    part('AUTO APPLY','Let Orbit fill in the form.',
+      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options)),
+    part('ROLE LIST','Every role, in one sheet.',board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved);
 }

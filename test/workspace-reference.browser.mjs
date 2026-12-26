@@ -119,12 +119,13 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
   }
   for (const [name, box] of Object.entries(apply || search ? { heading, card, history } : { heading, card })) {
     near(box.x, heading.x, name + ' aligns with the heading');
-    near(right(box), width - (heading.x - (mobile ? 0 : reference.rail)), name + ' right gutter');
+    // Apply has Tracker's heading: on the left, only as wide as its words.
+    if (!apply || box !== heading) near(right(box), width - (heading.x - (mobile ? 0 : reference.rail)), name + ' right gutter');
   }
   assert.ok(card.y >= bottom(heading), 'Editor follows the question');
   assert.ok(history.y > bottom(card), 'Product history follows all controls');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
-  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Networking' ? '30px' : '29px');
+  if (!apply) assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Networking' ? '30px' : '29px');
   assert.equal(await nav.getByRole('link', { name: search ? 'Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
   assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Networking','Apply','HireVue','Tracker']);
   assert.equal(await page.getByRole('banner').getByText(/^(Go to|Recruiting tools|Activity|Interview & more)$/).count(), 0);
