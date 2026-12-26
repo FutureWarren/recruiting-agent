@@ -8,7 +8,7 @@
   <body>
     <header class="shell topbar"><a class="brand" href="/"><span class="orbit-mark" aria-hidden="true"></span>Orbit</a><nav class="nav" aria-label="Primary navigation"><a href="/pricing/">Pricing</a><a href="/support/">Support</a><a class="primary" href="/#download">Download</a></nav></header>
     <main class="legal-wrap">
-      <div class="eyebrow">Legal</div><h1>Orbit for Chrome Privacy Policy</h1><div class="updated">Effective and last updated December 25, 2026</div>
+      <div class="eyebrow">Legal</div><h1>Orbit for Chrome Privacy Policy</h1><div class="updated">Effective and last updated December 26, 2026</div>
       <article class="legal-card">
         <p>Angelic, the operator of Orbit ("Orbit," "we" or "us"), provides Orbit for Chrome, a browser extension. This policy covers the extension from the Chrome Web Store and the copy offered on app.orbit-reaches.com, and the data they handle. Orbit's website and account are also covered by the <a href="/privacy/#connected-workspace">connected workspace notice</a>.</p>
         <p>Orbit for Chrome is an AI job-search agent that works in your own browser. It fills and tracks your job applications and, when you start an Outreach task, finds people to contact and writes email drafts in your Gmail. In short:</p>
@@ -54,9 +54,10 @@
         <h2 id="outreach">Outreach: Orbit's agent in your browser</h2>
         <p>When you start an Outreach task on Orbit's website, Orbit's agent operates a Chrome window of its own the way a person would:</p>
         <ul>
-          <li><strong>Which pages.</strong> LinkedIn, Gmail and the public web pages the task needs, such as search results and company websites. The agent works only in Orbit's window, where a frame and the label "Orbit is controlling this tab" show, never in your other tabs. You can stop it at any time in that window, in the side panel or on Orbit's website.</li>
+          <li><strong>Which pages.</strong> LinkedIn, Gmail and the public web pages the task needs, such as search results and company websites. The agent works only in Orbit's window, where a frame and the label "Orbit is controlling this tab" show, never in your other tabs. If you turn on "Update from Gmail", Orbit also reads along in your Gmail tab, as described below. You can stop it at any time in that window, in the side panel or on Orbit's website.</li>
           <li><strong>What it reads.</strong> The text of those pages and pictures of that window. They pass through Orbit's relay to Orbit's server, which runs the agent, and to the AI model that chooses the next step. The pictures are not kept. The text of the last pages and profiles it read stays with the task in your account, so that a paused task can continue where it stopped.</li>
           <li><strong>What it does in Gmail.</strong> It opens Gmail's own compose page, writes the draft there, attaches your resume if you asked for that, and checks that Gmail saved it. For this it sees which Gmail address is signed in, that one compose form and, if it has to look for a draft it wrote earlier, the matching lines of your Drafts list. It does not open your other emails and never uses the Send button.</li>
+          <li><strong>Update from Gmail, only if you turn it on.</strong> Orbit then shows who you emailed and who replied. While you have Gmail open, the extension looks at the page you are on, and once a day it looks through Sent and searches for your contacts in Orbit's own window. It compares addresses with the contacts in your Orbit account inside Chrome. Only for those contacts it sends Orbit's server the address, the time, the subject and the text of the reply that Gmail shows. Mail with anyone else is not saved and not sent to Orbit. Orbit's server passes a reply's subject and text to Qwen once, to tell whether the person is open to talk, and keeps the date and that result, not the text. It changes nothing in Gmail. You can turn it off in the side panel or on Orbit's Networking page.</li>
           <li><strong>What is kept in your account.</strong> The task and your instructions, the page text described above, the people it found (name, title, company, profile link, the sentences that show why they fit, work email address) and the drafts it wrote.</li>
           <li><strong>Work email addresses.</strong> To find and check one, Orbit's server sends the person's name and company to Hunter, and the address to Hunter and Reoon. It may look up the company's website by the company's name in a public directory (Clearbit).</li>
           <li><strong>Writing.</strong> To write an email, Orbit's server sends OpenAI those details about the person, your instructions and writing preferences, your name, the goal in your Orbit profile and the text of the resume in your Orbit account.</li>
@@ -78,7 +79,7 @@
         <ul>
           <li><strong>Employers</strong>, for the applications you fill.</li>
           <li><strong>Railway</strong> hosts Orbit's website, server, relay and database.</li>
-          <li><strong>Alibaba Cloud Model Studio (Qwen)</strong> reads Outreach pages to choose the next step and answers the optional AI features above. Alibaba Cloud's <a href="https://www.alibabacloud.com/help/en/model-studio/privacy-notice">privacy notice</a> applies.</li>
+          <li><strong>Alibaba Cloud Model Studio (Qwen)</strong> reads Outreach pages to choose the next step, reads your contacts' replies if you turned on "Update from Gmail", and answers the optional AI features above. Alibaba Cloud's <a href="https://www.alibabacloud.com/help/en/model-studio/privacy-notice">privacy notice</a> applies.</li>
           <li><strong>OpenAI</strong> writes the outreach emails. OpenAI's <a href="https://openai.com/enterprise-privacy/">commitments for its API</a> apply.</li>
           <li><strong>Hunter</strong> and <strong>Reoon</strong> find and check work email addresses. <strong>Clearbit</strong> sees company names only.</li>
         </ul>
