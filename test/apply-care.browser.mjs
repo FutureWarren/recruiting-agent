@@ -125,7 +125,7 @@ test('Apply shows one next step, preserves setup progress and never treats it as
   const surface=page.getByRole('region',{name:'Apply with Orbit'});
   const primary=surface.locator('.primary');
   await primary.waitFor();
-  assert.equal(await primary.innerText(),'Set up Auto Apply');
+  assert.equal(await primary.innerText(),'Set up Apply');
   const progress=state=>page.evaluate(value=>{
     localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify(value));
     window.dispatchEvent(new Event('orbit:apply-guide'));

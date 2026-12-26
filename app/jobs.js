@@ -112,7 +112,7 @@ export function jobTask(ctx,task,refresh){
     if(location.hash==='#task/'+result.task.id)await refresh();
     else location.hash='task/'+result.task.id;
   };
-  const header=(title)=>el('div',{class:'native-run-main'},link('← Auto Apply','#auto-apply','task-history-link'),
+  const header=(title)=>el('div',{class:'native-run-main'},link('← Apply','#auto-apply','task-history-link'),
     el('section',{class:'task-progress'},el('span',{class:'task-status','data-state':task.status},statusText(task)),
       el('h1',{},title),el('p',{},task.goal)));
   if(task.kind==='web_job_search'){
@@ -130,7 +130,7 @@ export function jobTask(ctx,task,refresh){
       if(selectedPosting && readFirstRun(ctx,'opportunity').taskId===task.id){
         row.append(el('a',{href:selectedPosting+'/apply',target:'_blank',rel:'noopener noreferrer',class:'btn btn-primary'},'Open employer form ↗'),
           muted('On the employer page, click Orbit in the toolbar and choose Apply.'),
-          link('Set up Auto Apply','#settings/auto-apply/chrome'));
+          link('Set up Apply','#settings/auto-apply/chrome'));
       }
       if(app)row.append(link(app.stage==='submitted'?'View application details →':'Continue application →','#task/'+app.id,'btn btn-primary'));
       else if(ctx.config.capabilities?.auto_fill?.status==='Integrated')row.append(action('Prepare application',async()=>next(await op('application.fill',{searchId:task.id,url:job.url}))));

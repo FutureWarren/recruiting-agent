@@ -46,7 +46,7 @@ export function productDemo(initial='outreach',interactive=true) {
     }
     scene(2);
   }
-  if(interactive)for(const [mode,label] of [['outreach','Outreach'],['auto-apply','Auto Apply']]){
+  if(interactive)for(const [mode,label] of [['outreach','Networking'],['auto-apply','Apply']]){
     tabs.append(el('button',{type:'button','data-mode':mode,onclick:()=>show(mode)},label));
   }
   show(initial);

@@ -75,7 +75,7 @@ async function fileText(file, signal){
   return text;
 }
 export const suggestFromFile=async(file,signal)=>resumeFields(await fileText(file,signal));
-/** Everything Auto Apply setup can propose from one read of the file. */
+/** Everything Apply setup can propose from one read of the file. */
 export async function readForApplications(file, signal){
   const text=await fileText(file,signal);
   return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text)};

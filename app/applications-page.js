@@ -44,7 +44,7 @@ export function chromeApplicationsPage(ctx) {
   function updateGuide(){
     const tutorial=readFirstRun(ctx,'apply-tutorial');
     const completed=tutorial.completed===true;
-    if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Auto Apply';
+    if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Apply';
     // Saved progress selects a next step. Only the guide checks the live Chrome grant.
     intro.textContent=completed?'Apply on an employer’s site':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
     detail.textContent=completed?'Open the form in Chrome, then choose Apply in the Orbit extension.':
@@ -68,7 +68,7 @@ export function chromeApplicationsPage(ctx) {
   return el('div',{class:'outreach-home applications-page chrome-applications-primary'},
     el('header',{class:'native-task-intro'},
       el('orbit-native-orb',{size:116,state:'idle','aria-hidden':'true'}),
-      el('h1',{},'Auto Apply'),
+      el('h1',{},'Apply'),
       el('p',{},'Orbit fills in job applications. You review and submit them.')),
     el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
@@ -81,7 +81,7 @@ export function jobSearchPage(ctx){
   const title=el('header',{class:'native-task-intro'},
     el('orbit-native-orb',{size:104,state:'idle','aria-hidden':'true'}),
     el('h1',{},'Search employer job boards'),el('p',{},'Find a role on Lever or open a specific posting.'));
-  const page=el('div',{class:'outreach-home job-search-page'},link('← Auto Apply','#auto-apply','apply-back'),title);
+  const page=el('div',{class:'outreach-home job-search-page'},link('← Apply','#auto-apply','apply-back'),title);
   if(!canSearch(ctx)){
     page.append(muted('Job search isn’t available in this workspace. You can still open an employer form in Chrome.'));
     return page;

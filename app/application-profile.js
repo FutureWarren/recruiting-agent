@@ -121,7 +121,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   const save=el('button',{type:'submit',class:'primary pill'},'Save');
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
   const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
-  const guided=el('button',{type:'button',class:'primary pill',hidden:sync.hidden},'Set up Auto Apply');
+  const guided=el('button',{type:'button',class:'primary pill',hidden:sync.hidden},'Set up Apply');
   const share=el('button',{type:'button',class:'secondary',hidden:true},'Enable sharing with Chrome');
   share.onclick=async()=>{
     if(mutating || dirty || !snapshot || !form.reportValidity())return;
@@ -248,7 +248,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     finally{mutating=false;update();}
   }
   sync.addEventListener('click',()=>openInChrome());
-  // The same short question flow as the Auto Apply page, not a separate Chrome form.
+  // The same short question flow as the Apply page, not a separate Chrome form.
   guided.addEventListener('click',async()=>{
     if(guided.disabled)return;
     const {applyTutorialModal}=await import('./setup-modal.js');
@@ -269,7 +269,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     finally{mutating=false;update();}
   });
   const node=el('div',{class:'application-profile',id:'application-profile'},
-    el('section',{class:'application-setup-intro'},el('h2',{},'Auto Apply profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
+    el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
       :sync),

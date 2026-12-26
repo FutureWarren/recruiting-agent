@@ -41,7 +41,7 @@ export function chromeSetupModal(ctx,product,returnHash='#'+product) {
   const modal=dialogShell(ctx,'Connect Chrome',()=>{location.hash=returnHash;});
   modal.sub.textContent='Connect once to use Orbit in your browser.';
   modal.content.append(browserConnection(modal.ctx,{product,compact:true,embeddedSetup:true}));
-  modal.footer.append(link('Back to '+(product==='auto-apply'?'Auto Apply':'Outreach'),returnHash,'secondary'));
+  modal.footer.append(link('Back to '+(product==='auto-apply'?'Apply':'Networking'),returnHash,'secondary'));
   return modal;
 }
 
@@ -71,7 +71,7 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
   const later=el('button',{type:'button',class:'text-button'},'Finish later');
   function render(){
     const titles=['Tell us about yourself','Education & location','Add your résumé','Connect Chrome'];
-    const descriptions=['Used for your applications and outreach.','Add what you know. You can edit this anytime.','Optional. Keep the résumé on file or choose a new one.','One connection for both Outreach and Auto Apply.'];
+    const descriptions=['Used for your applications and outreach.','Add what you know. You can edit this anytime.','Optional. Keep the résumé on file or choose a new one.','One connection for both Networking and Apply.'];
     modal.heading.textContent=titles[step];modal.sub.textContent=descriptions[step];
     progress.setAttribute('aria-valuenow',String(step+1));
     progress.replaceChildren(el('span',{},'Step '+(step+1)+' of 4'),el('div',{class:'setup-modal-bars'},...Array.from({length:4},(_,i)=>el('i',{'data-complete':String(i<=step)}))));
@@ -125,5 +125,5 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
   return modal;
 }
 
-// Auto Apply setup is a short question flow; see apply-setup.js.
+// Apply setup is a short question flow; see apply-setup.js.
 export { applyTutorialModal } from './apply-setup.js';

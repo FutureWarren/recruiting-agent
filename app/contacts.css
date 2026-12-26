@@ -125,3 +125,34 @@
   .contacts-list .network-filters button+button::before{margin-right:8px}
 }
 .contacts-list .ux-person-open{display:grid;opacity:.4}
+
+/* Tracker: contacts and applications side by side. */
+.contacts-list .tracker-tabs{flex:0 0 100%;display:flex;gap:24px;border-bottom:1px solid var(--border)}
+.contacts-list .tracker-tabs a{padding:10px 2px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--ink-3);font-size:14px;font-weight:500;text-decoration:none}
+.contacts-list .tracker-tabs a:hover{color:var(--ink)}
+.contacts-list .tracker-tabs a[aria-current]{color:var(--ink);border-color:var(--accent)}
+.application-tracker .network-filters{margin-bottom:14px}
+#workspace .application-tracker .ux-people-columns{margin-top:0}
+#workspace .application-tracker :is(.ux-people-columns,.ux-person-row){grid-template-columns:minmax(0,1.8fr) minmax(0,.7fr) 132px}
+.application-tracker .application-row>button{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.application-tracker .application-row>button:hover strong{color:var(--accent-ink)}
+#workspace .application-tracker .application-row>select{width:100%;min-height:36px;padding-block:6px;font-size:13px}
+#workspace .application-tracker .ux-person-origin.is-late{color:var(--ink-3)}
+#workspace .application-tracker .tracker-note{margin:20px 2px;font-size:12.5px;color:var(--ink-3)}
+.application-tracker .network-empty+.tracker-note{text-align:center}
+#workspace .application-tracker .row-due{display:none}
+.tracker-form{display:grid;gap:14px;padding-top:20px!important}
+.tracker-form .field{margin:0;min-width:0}
+.tracker-form :is(input,select,textarea){width:100%;box-sizing:border-box}
+.tracker-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#workspace .tracker-form .tracker-problem{margin:0;color:var(--danger);font-size:13px}
+.tracker-form .tracker-problem:empty{display:none}
+.tracker-actions{display:flex;justify-content:space-between;gap:10px}
+.tracker-next{display:flex;flex-wrap:wrap;gap:6px;padding-top:12px;border-top:1px solid var(--border)}
+.contacts-list .followup-panel a.followup-quiet{text-decoration:none}
+.followup-panel>header>h2{margin-right:auto!important}
+@media(max-width:650px){
+  #workspace .application-tracker :is(.ux-people-columns,.ux-person-row){grid-template-columns:minmax(0,1fr) 118px}
+  #workspace .application-tracker .row-due{display:block}
+  .tracker-pair{grid-template-columns:1fr}
+}

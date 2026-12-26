@@ -1,10 +1,10 @@
 import { el } from './ui.js';
 
 export const featureGuides=Object.freeze({
-  outreach:{label:'Outreach',steps:[
+  outreach:{label:'Networking',steps:[
     {target:'.native-task-part textarea',title:'Give Orbit a goal',body:'Say who you want to meet and why.'},
     {target:'.native-task-actions',title:'Ready when you are',body:'Review your task before starting.'}]},
-  contacts:{label:'Contacts',steps:[
+  contacts:{label:'Tracker',steps:[
     {target:'.network-contact, .network-empty, .contact-heading',title:'Meet your network',body:'Open a person to see their activity.'},
     {target:'.network-search-input, .contact-heading, .network-page .page-title',title:'Find anyone',body:'Search by name, company or email.'},
     {target:'.network-next, .network-page .page-title',title:'Keep in touch',body:'Review notes and suggested next steps.'}]},
@@ -13,7 +13,7 @@ export const featureGuides=Object.freeze({
     {target:'.outreach-history h2',title:'Reuse a favorite',body:'Find prompts you have saved.'}]},
   task:{label:'Task progress',steps:[
     {target:'.task-progress',title:'Watch Orbit work',body:'See your status and results in real time.'},
-    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause, resume or stop your Outreach task. More options has additional controls.'},
+    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause, resume or stop your Networking task. More options has additional controls.'},
     {target:'.person-actions, .task-progress',title:'Build your network',body:'Save relevant people to Contacts.'}]},
   profile:{label:'Profile',steps:[
     {target:'.profile-hero',title:'Make Orbit yours',body:'Keep your profile and goals up to date.'},
@@ -24,7 +24,7 @@ export const featureGuides=Object.freeze({
   connections:{label:'Chrome connection',steps:[
     {target:'.connection-page .service-sheet',title:'Connect Orbit',body:'Install or open Orbit for Chrome.'},
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
-  apply:{label:'Auto Apply',steps:[
+  apply:{label:'Apply',steps:[
     {target:'.chrome-start-card',title:'Get ready to apply',body:'Set up your application profile in Chrome.'},
     {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'Practice autofill before a real application.'}]}
 });

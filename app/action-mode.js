@@ -1,4 +1,4 @@
-import { draftConnection, emailIssue } from './task-status.js';
+import { draftConnection, emailIssue, foundPeople, lookingNow, roleOf } from './task-status.js';
 import { draftWriting } from './draft-writing.js';
 import { peopleFilter } from './people-filter.js';
 import { extensionMessage, needsOutreachUpdate, outreachUpdateSteps, outreachDownload } from './browser-connection.js';
@@ -152,9 +152,31 @@ const pageDraftUrl=draft=>'https://mail.google.com/mail/'+(draft?.approvedMailbo
 function peopleHeader(task){
   const state=['running','queued'].includes(task.status)?'Live':task.status?.startsWith('paused_')?'Paused':
     task.status==='completed'?'Complete':'Ended';
-  const count=Array.isArray(task.people)?task.people.length:0;
+  const count=foundPeople(task).length;
   return el('header',{class:'people-header'},el('h2',{},'People found',el('small',{},' '+count)),
     el('span',{class:'people-state','data-live':String(state==='Live')},state));
+}
+
+function lookingCard(person){
+  const card=el('section',{class:'looking-now','aria-label':'Looking at now'},
+    el('span',{class:'person-initials','aria-hidden':'true'},person.name?initials(person.name):''),
+    el('div',{},el('small',{},'Looking at now'),el('h3',{},person.name || 'A LinkedIn profile'),
+      muted(roleOf(person,' · ') || 'Reading the profile…')),
+    el('span',{class:'writing-badge'},'Live'));
+  return card;
+}
+
+// Everyone Orbit read and did not write to, so a quiet stretch never looks stuck.
+const openReviewed=new Set();
+function reviewedOthers(task,path){
+  const people=(task.reviewedPeople || []).filter(person=>['skip','unconfirmed'].includes(person.decision)).reverse();
+  if(!people.length)return null;
+  const list=el('details',{class:'reviewed-others',open:openReviewed.has(path)},el('summary',{},'Not a match · '+people.length),
+    ...people.map(person=>el('div',{},el('strong',{},person.name || 'LinkedIn member'),
+      muted([person.title,person.company].filter(Boolean).join(' · ')),
+      muted(person.decision==='unconfirmed'?'Orbit couldn’t confirm this person from their profile.':person.reason || ''))));
+  list.addEventListener('toggle',()=>{if(list.isConnected)openReviewed[list.open?'add':'delete'](path);});
+  return list;
 }
 
 // Per task: people and statuses already shown, so only real changes animate.
@@ -170,6 +192,8 @@ export function emailResults(task,path,signal){
     (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
   const writing=draftWriting(task,path,signal);
   if(writing)panel.append(writing);
+  const looking=lookingNow(task);
+  if(looking && !looking.decided && !(writing && writing.dataset.stage!=='saved'))panel.append(lookingCard(looking));
   // A finished task short of its count says why and what to do next.
   if(!active && confirmed<email.targetCount){
     const counts={};
@@ -185,7 +209,7 @@ export function emailResults(task,path,signal){
     panel.append(el('p',{class:'action-summary'},why+(parts.length?' '+parts.join(', ')+'.':'')+
       ' You can start a new task with a broader goal to reach more people.'));
   }
-  const people=Array.isArray(task.people)?task.people:[];
+  const people=foundPeople(task),started=new Set((task.people || []).map(person=>person.profileUrl));
   const filter=peopleFilter({signal,key:path}),items=[],gmailLinks=[],pageLinks=[];
   filter.mount(panel);
   const nextRows=new Map();
@@ -204,7 +228,7 @@ export function emailResults(task,path,signal){
         uncertain:'Check Gmail',failed:'Failed',withheld:'Withheld',
         draft_saved:confirmedGoalEmailCount(matches,'draft')?'Draft saved, not sent':'Draft confirmation missing',
         sent:confirmedGoalEmailCount(matches,'send')?'Sent, not counted as a draft':'Send confirmation missing'})[result?.status] ||
-        (active?(result?'Working on it':'Not started yet'):'Not reached');
+        (active?(result?'Working on it':started.has(person.profileUrl)?'Not started yet':'Email next'):'Not reached');
     const tone=verified?'done':asking?'progress':issue || ['not_found','blocked','uncertain','failed','review_required','withheld','draft_saved','sent'].includes(result?.status)?'attention':
       active && result?'progress':'muted';
     const note=why || (!verified && !issue && result?.reason?friendlyReason(result.reason,'Review this recipient before continuing.'):'');
@@ -267,7 +291,15 @@ export function emailResults(task,path,signal){
   if(pageLinks.length)void api(path+'/outreach',{signal}).then(({drafts})=>{
     for(const [open,profile] of pageLinks)open.href=pageDraftUrl(drafts.find(row=>row.profileUrl===profile));
   }).catch(()=>{});
-  if(!people.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':
+  // Read, but not decided yet. They are not counted as found.
+  const reviewing=task.status==='running'?(task.reviewedPeople || []).filter(person=>!person.decision && !started.has(person.profileUrl) &&
+    person.profileUrl!==(looking && !looking.decided?looking.profileUrl:null)).reverse():[];
+  for(const person of reviewing)panel.append(el('article',{class:'person-row','data-tone':'muted'},
+    el('span',{class:'person-initials','aria-hidden':'true'},initials(person.name)),el('h3',{},person.name || 'LinkedIn member'),
+    muted(roleOf(person,' · ')),el('strong',{class:'person-status'},'Reviewing')));
+  const others=reviewedOthers(task,path);
+  if(others)panel.append(others);
+  if(!people.length && !others && !looking && !reviewing.length)panel.append(muted(confirmed?'Confirmed delivery details are unavailable.':
     active?'People will appear here as Orbit finds them.':'No people were saved for this task.'));
   // Browser plans and model summaries are instructions, never email receipts.
   return panel;

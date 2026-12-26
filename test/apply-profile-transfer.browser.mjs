@@ -7,7 +7,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from './static-server.mjs';
 
-test('Auto Apply exports reviewed contact details without changing the account or pairing Chrome', async t => {
+test('Apply exports reviewed contact details without changing the account or pairing Chrome', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'orbit-profile-transfer-'));
   let server, context;
   t.after(async () => {
@@ -77,7 +77,7 @@ test('Auto Apply exports reviewed contact details without changing the account o
   // Outreach now opens the canonical Chrome connection modal, not a separate page.
   const dialog = page.getByRole('dialog', { name: 'Connect Chrome' });
   await dialog.waitFor();
-  await dialog.getByRole('link', { name: 'Back to Outreach' }).waitFor();
+  await dialog.getByRole('link', { name: 'Back to Networking' }).waitFor();
   assert.equal(await dialog.getByText('Use these details in Orbit Apply', { exact: true }).count(), 0);
   assert.equal(await summary.count(), 0);
   await dialog.getByRole('button', { name: 'Close setup' }).click();

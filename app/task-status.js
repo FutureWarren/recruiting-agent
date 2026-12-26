@@ -1,17 +1,39 @@
 import { isActionTask, outcomeCounts } from './action-outcomes.js';
 import { confirmedGoalEmailCount } from './goal-email-preview.js';
+// Someone Orbit matched is found from that moment, not once their email starts.
+export function foundPeople(task){
+  const people=Array.isArray(task.people)?task.people:[],known=new Set(people.map(person=>person.profileUrl));
+  return [...people,...(task.reviewedPeople || []).filter(person=>person.decision==='match' && !known.has(person.profileUrl))];
+}
+// Whose profile Orbit has open now. Null while it searches or writes an email.
+export function lookingNow(task){
+  const now=task.lookingAt;
+  if(task.status!=='running' || task.stage==='linkedin_search' || !now?.profileUrl)return null;
+  const read=(task.reviewedPeople || []).find(person=>person.profileUrl===now.profileUrl);
+  return {...read,...now,name:now.name || read?.name || '',decided:Boolean(read?.decision)};
+}
+// Until the profile is read, only LinkedIn's own short line about them is known.
+export const roleOf=(person,join=' at ')=>[person.title,person.company].filter(Boolean).join(join) || (person.headline?.length<=90?person.headline:'') || '';
+export function lookingText(task){
+  const person=lookingNow(task);
+  if(!person)return '';
+  const name=person.name || 'this person';
+  if(person.decided)return {match:name+' is a match.',skip:name+' isn’t a match. Moving on.',unconfirmed:'Orbit couldn’t confirm '+name+' yet. Moving on.'}[person.decision];
+  return 'Looking at '+(person.name || 'a LinkedIn profile')+(roleOf(person)?', '+roleOf(person):'')+'.';
+}
 // Status is a projection of server checkpoints. A completed search may still
 // have an outstanding email operation or an unconfirmed employer receipt.
 export function personCount(task) {
+  if(Array.isArray(task.reviewedPeople) && task.goalContract?.emailDelivery)return foundPeople(task).length;
   const count=task.peopleCount ?? task.foundCount ?? task.peopleFound ?? task.people?.length;
   return Number.isSafeInteger(count) && count>=0 ? count : null;
 }
 
 export function productName(task) {
-  if(task.kind==='web_application')return 'Auto Apply';
+  if(task.kind==='web_application')return 'Apply';
   if(task.kind==='web_job_search')return 'Job search';
-  if(task.kind==='web_goal')return 'Outreach';
-  return task.outreachPreparation?'Outreach':'People search';
+  if(task.kind==='web_goal')return 'Networking';
+  return task.outreachPreparation?'Networking':'People search';
 }
 
 export const submitted=task=>Boolean(task.stage==='submitted' && task.job?.url &&
@@ -129,7 +151,7 @@ export function progressText(task) {
     if(task.stage==='submitted')return submitted(task)?'Receipt received':'Receipt missing';
     if(task.stage==='attempted')return 'Receipt pending';
     if(task.job?.company)return task.job.company;
-    return 'Auto Apply';
+    return 'Apply';
   }
   if(task.kind==='web_job_search')return task.jobs?.length===1?'1 posting':(task.jobs?.length ?? 0)+' postings';
   if(isActionTask(task))return outcomeCounts(task).map(item=>item.text).join(' · ') || 'Action mode';
@@ -209,6 +231,9 @@ export function statusDetail(task){
   if(task.status==='queued')return 'Waiting its turn. Orbit starts it on its own.';
   if(task.status==='failed')return 'Something went wrong and this task ended. Everything it found is saved. Start a new task to try again.';
   if(task.status!=='running')return '';
+  const looking=lookingText(task);
+  if(looking)return looking;
+  if(task.stage!=='linkedin_search' && task.reviewedPeople?.length)return 'Choosing the next person.';
   return ({authorization:'Checking access to your browser.',relay:'Opening a connection to Chrome.',
     openclaw:'Preparing the search.',linkedin_search:'Searching LinkedIn for people matching your goal.',
     profile_read:'Checking the current profile against your criteria.',results:'Checking the results.'})[task.stage] || '';

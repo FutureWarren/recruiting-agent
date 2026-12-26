@@ -8,7 +8,7 @@ import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile
 import { dialogShell } from './setup-modal.js';
 import { chromeInstallGuide } from './chrome-install-guide.js';
 
-// Auto Apply setup as one conversation in one dialog: Orbit starts from the
+// Apply setup as one conversation in one dialog: Orbit starts from the
 // résumé, the account and what Chrome already holds, asks only for what is
 // missing, shows everything once on Review, and never sends anyone to another
 // page. Shared details are saved to the account with explicit consent on Review.
@@ -68,7 +68,7 @@ const base64=file=>new Promise((resolve,reject)=>{
 });
 
 export function applyTutorialModal(ctx){
-  const modal=dialogShell(ctx,'Auto Apply',()=>deferFirstRun(ctx,KEY));
+  const modal=dialogShell(ctx,'Apply',()=>deferFirstRun(ctx,KEY));
   modal.dialog.classList.add('outreach-onboarding-modal','apply-conversation');
   modal.dialog.addEventListener('close',()=>window.dispatchEvent(new Event('orbit:apply-guide')),{once:true});
   modal.heading.hidden=true;modal.sub.hidden=true;
@@ -345,7 +345,7 @@ export function applyTutorialModal(ctx){
           el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application')],
         nextLabel:'Done',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();}};
     }
-    const section=firstRunStep({product:'Auto Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
+    const section=firstRunStep({product:'Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
       ...options,onSkip:options.onSkip || (id==='done'?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});
     host.replaceChildren(section);
   }

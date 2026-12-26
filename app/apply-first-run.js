@@ -60,7 +60,7 @@ export function applyFirstRun(ctx) {
     return { control, field: field(label, control) };
   }
   function show() {
-    const options = { product: 'Auto Apply', step: draft.step, total: 4, onBack: draft.step > 1 ? () => go(draft.step - 1) : null };
+    const options = { product: 'Apply', step: draft.step, total: 4, onBack: draft.step > 1 ? () => go(draft.step - 1) : null };
     if (draft.step === 1) {
       const role = detail('role', 'Job title', { required: true, maxlength: 120, placeholder: 'e.g. Product analyst' });
       const place = detail('location', 'Location (optional)', { maxlength: 100, placeholder: 'City, region or remote' });
@@ -112,7 +112,7 @@ export function applyFirstRun(ctx) {
         if (!ctx.signal.aborted) resumeState.textContent = resume?.filename || 'None on file';
       }).catch(() => { if (!ctx.signal.aborted) resumeState.textContent = 'Could not check resume status'; });
       options.content = [summary, muted('Next, review your search and prepare one application. Orbit will ask for Chrome when it needs the employer form.')];
-      options.nextLabel = 'Save and open Auto Apply';
+      options.nextLabel = 'Save and open Apply';
       options.onNext = async () => {
         const role = draft.role.trim(), place = draft.location.trim(), goal = goalFor(role, place);
         const newProfile = !expected.name && !expected.goal && !expected.preferences;

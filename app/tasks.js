@@ -754,7 +754,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.','NYU investment banking'],
     ['Find boutique firms','Find partners at boutique investment banking firms in New York and draft an email asking about their work.','partner boutique investment banking New York']
   ];
-  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Outreach examples'},
+  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Networking examples'},
     el('span',{},'Try an example'),...examples.map(([label,text,terms])=>
       el('button',{type:'button',onclick:()=>replaceGoal(text,config.plannerEnabled?'':terms)},label)),
     el('button',{type:'button',class:'write-own-task',onclick:()=>{if(!submitting)goal.focus();}},'Write my own'));
@@ -769,8 +769,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     muted('Saved in Orbit for Chrome · '+savedApplication.query),useJob):document.createTextNode('');
   const foot=el('div',{class:'composer-foot'},
     el('p',{class:'native-task-assurance'},'You’ll review your task before Orbit starts.'),
-    el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
-      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')));
+    el('nav',{class:'apply-setup-links','aria-label':'Networking setup'},
+      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Networking setup','#setup/outreach')));
   showPrompt();
   if(sessionStorage.getItem(editorKey+'.returnReview')){
     sessionStorage.removeItem(editorKey+'.returnReview');
@@ -791,12 +791,12 @@ export async function historyView(ctx) {
   const jobsEnabled=false;
   const showSaved=()=>{
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
-      el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{
+      el('div',{class:'actions'},action(jobsEnabled?'Use in Networking':'Use goal',()=>{
           sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);
           deferFirstRun(ctx,'outreach');
           location.hash='outreach';
         },true),
-        jobsEnabled?action('Use in Auto Apply',()=>{
+        jobsEnabled?action('Use in Apply',()=>{
           sessionStorage.setItem('orbit.web.reuse-application.'+ctx.owner,value);
           deferFirstRun(ctx,'auto-apply');
           location.hash='jobs';
@@ -810,8 +810,8 @@ export async function historyView(ctx) {
   showSaved();
   const search=input('',{type:'search',placeholder:'Search tasks','aria-label':'Search tasks'});
   const filter=el('select',{'aria-label':'Filter tasks'},
-    ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Outreach and people'],
-      ['apply','Auto Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
+    ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Networking'],
+      ['apply','Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
   const status=el('div',{class:'history-status',role:'status'},'Loading tasks…');
   const controls=el('div',{class:'history-controls'},search,filter);
   const previousFilters=historyFilters.get(ctx.profile);
@@ -846,7 +846,7 @@ export async function historyView(ctx) {
     count.hidden=!known.size || (!query && filter.value==='all');
     count.textContent=tasks.length+' of '+known.size+(known.size===1?' task':' tasks');
     updateList(list,tasks,!known.size?'You haven’t started a task yet.':'No tasks match.'+(older.hidden?'':' Choose Older tasks to look further back.'));
-    if(!known.size)list.append(link('Start an outreach task','#outreach'),link('Set up Auto Apply','#auto-apply'));
+    if(!known.size)list.append(link('Start an outreach task','#outreach'),link('Set up Apply','#auto-apply'));
     if(known.size && !tasks.length)list.append(action('Clear filters',()=>{search.value='';filter.value='all';draw();search.focus();},true));
   }
   search.addEventListener('input',draw);
@@ -1421,7 +1421,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const versionOf=task=>JSON.stringify([task.updatedAt,task.status,task.stage,task.errorCode,task.receipt,
     task.name,task.targetCount,task.researchProgress,task.outreach,task.draftConnection,
     task.outreachPreparation,task.referralId,task.referralStatus,task.referralPreparationStatus,task.approvedDraftCount,
-    task.confirmedDraftCount,personCount(task),task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState,task.emailWriting]);
+    task.confirmedDraftCount,personCount(task),task.people,task.withheldProfiles,task.goalContract,task.pendingBrowserAction,task.agentState,task.emailWriting,task.lookingAt,task.reviewedPeople]);
   const checked=el('time',{});
   const freshnessMs=15000;
   let lastCheck=0,freshnessTimer,revision=0,manualRefreshPending=false;
@@ -1681,7 +1681,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
         if(email){
           const count=confirmedGoalEmailCount(task.agentState?.emailOutcomes,email.mode);
           const found=personCount(task);
-          const facts=found===null?[]:[found+(found===1?' person found':' people found')];
+          const reviewed=task.reviewedPeople?.length || 0;
+          const facts=[reviewed && reviewed+(reviewed===1?' profile read':' profiles read'),found!==null && found+(found===1?' person found':' people found')].filter(Boolean);
           info.append(result?resultMetrics([[count,email.mode==='send'?'Emails sent':'Gmail drafts'],[found,'People found']]):
             progressCounts(count,email.targetCount,email.mode==='send'?'Emails sent':'Gmail drafts confirmed',facts));
           if(task.status.startsWith('paused_')){

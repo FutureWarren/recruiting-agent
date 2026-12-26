@@ -194,7 +194,7 @@ test('The composer only opens review. Keyboard shortcuts, edits, changing outcom
   assert.ok(await button(page,'Review task').isDisabled());
   assert.ok(await button(page,'Save as quick pick').isDisabled());
   assert.equal(await page.locator('a[href="#outreach/action"]').count(),0);
-  assert.equal(await page.getByRole('link',{name:'Back to Outreach'}).count(),0);
+  assert.equal(await page.getByRole('link',{name:'Back to Networking'}).count(),0);
   await prompt(page).fill(testGoal);
   assert.ok(await button(page,'Save as quick pick').isEnabled());
   assert.deepEqual(writes,[]);
@@ -584,6 +584,93 @@ test('The email Orbit is writing appears live, then stays findable in Gmail draf
   await page.waitForFunction(()=>[...document.querySelectorAll('.person-gmail')].some(a=>a.href.includes('#search')));
   assert.equal(await gmail.getAttribute('href'),'https://mail.google.com/mail/?authuser=sam%40example.com#search/in%3Adrafts%20to%3Aalex%40delta.example');
   assert.deepEqual(writes,[]);
+});
+
+test('A running task names who Orbit is looking at, counts each match at once and lists who was passed over',async t=>{
+  const at=slug=>'https://www.linkedin.com/in/'+slug,oam={name:'Oam Example',title:'Partner',company:'Empire Capital',profileUrl:at('oam')};
+  let tick=0,change={stage:'linkedin_search',reviewedPeople:[]};
+  const task=()=>({id,kind:'web_goal',goal:'Draft emails',status:'running',people:[],updatedAt:new Date(1767225600000+ ++tick*1000).toISOString(),
+    goalContract:{emailDelivery:{mode:'draft',targetCount:3}},agentState:{emailOutcomes:[]},...change});
+  const {open}=await workspace(t,desktopFlags,({path,reply})=>path===tasks+'/'+id?reply({task:task()}):path===tasks+'/'+id+'/outreach'?reply({drafts:[]}):undefined);
+  const page=await open('task/'+id),card=page.getByRole('region',{name:'Looking at now'}),line=text=>page.getByText(text,{exact:true}).waitFor();
+  await line('Searching LinkedIn for people matching your goal.');
+  assert.equal(await card.count(),0);
+  // The name comes from the search page, before the profile has been read.
+  change={stage:'profile_read',reviewedPeople:[],lookingAt:{profileUrl:oam.profileUrl,name:oam.name,headline:'Partner at Empire Capital'}};
+  await line('Looking at Oam Example, Partner at Empire Capital.');
+  await card.getByRole('heading',{name:'Oam Example'}).waitFor();
+  if(process.env.LOOK_SHOT)await page.screenshot({path:process.env.LOOK_SHOT+'-1.png'});
+  change={...change,reviewedPeople:[{...oam,decision:'match'}]};
+  await line('Oam Example is a match.');
+  await card.waitFor({state:'detached'});
+  await page.locator('.person-row',{hasText:'Oam Example'}).getByText('Email next').waitFor();
+  await page.getByText('1 profile read · 1 person found').waitFor();
+  change={...change,lookingAt:{profileUrl:at('kai'),name:'Kai Example'},reviewedPeople:[{...oam,decision:'match'},{name:'Lou Example',title:'Principal',company:'Delta',profileUrl:at('lou')},{name:'Ana Example',title:'Recruiter',company:'Delta',profileUrl:at('ana'),decision:'skip',reason:'Recruiter, not an investor.'}]};
+  await line('Looking at Kai Example.');
+  await page.locator('.person-row',{hasText:'Lou Example'}).getByText('Reviewing').waitFor();
+  await page.getByText('3 profiles read · 1 person found').waitFor();
+  const others=page.locator('.reviewed-others');
+  await others.getByText('Not a match · 1').click();
+  await others.getByText('Recruiter, not an investor.').waitFor();
+  change={...change,lookingAt:null};
+  await line('Choosing the next person.');
+  change={...change,lookingAt:{profileUrl:at('lee')}};
+  await line('Looking at a LinkedIn profile.');
+  assert.ok(await others.getByText('Recruiter, not an investor.').isVisible(),'the list stays open while the task keeps reporting');
+  if(process.env.LOOK_SHOT)await page.screenshot({path:process.env.LOOK_SHOT+'-2.png'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('Tracker keeps applications next to contacts: add, move along, find people, remove',async t=>{
+  const shared={id:'0b6f0a52-6d0f-4c1e-9a57-0d3f8f0c1a11',company:'Example Bank',title:'Analyst',url:'https://jobs.example.test/1',stage:'applied',deadline:'',notes:'',source:'chrome',updatedAt:'2026-12-01T00:00:00Z'};
+  let jobs=[],refuse=false;const writes=[];
+  const {open}=await workspace(t,desktopFlags,({path,method,body,reply})=>{
+    if(!path.startsWith('/api/workspace/application-tracker'))return;
+    if(method==='GET')return reply({applications:jobs,sharing:jobs.length>0});
+    const id=path.split('/').pop();writes.push(method);
+    if(refuse)return reply({error:'Try again.'},503);
+    if(method==='DELETE'){jobs=jobs.filter(job=>job.id!==id);return reply({deleted:true});}
+    return reply({application:{id,...body}});
+  });
+  const page=await open('network');
+  await page.getByRole('navigation',{name:'Tracker'}).getByRole('link',{name:'Applications'}).click();
+  await page.getByRole('heading',{name:'Track your first application'}).waitFor();
+  await page.getByText('Jobs you save with Orbit for Chrome can appear here too.',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Tracker',exact:true}).getAttribute('aria-current'),'page');
+  await page.getByRole('button',{name:'Add an application'}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'Add',exact:true}).click();
+  await dialog.getByText('Add a company or a role.').waitFor();
+  await dialog.getByLabel('Company').fill('Citi');await dialog.getByLabel('Role').fill('Summer Analyst');
+  await dialog.getByLabel('Job link').fill('jobs.citi.test/9');await dialog.getByLabel('Deadline').fill('2999-02-01');
+  await dialog.getByRole('button',{name:'Add',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  const stage=page.getByRole('combobox',{name:'Stage of Summer Analyst at Citi'});
+  await stage.waitFor();
+  // A refused change goes back instead of pretending.
+  refuse=true;await stage.selectOption('interview');
+  await page.getByText('This change was not saved.',{exact:false}).waitFor();
+  assert.equal(await stage.inputValue(),'saved');
+  refuse=false;await stage.selectOption('interview');
+  await page.getByRole('button',{name:'Interview 1'}).click();
+  await page.getByRole('button',{name:'Open Summer Analyst at Citi'}).click();
+  assert.equal(await dialog.getByRole('link',{name:'Open posting ↗'}).getAttribute('href'),'https://jobs.citi.test/9');
+  assert.equal(await dialog.getByRole('link',{name:'Practice the interview'}).getAttribute('href'),'#prompter');
+  page.on('dialog',ask=>ask.accept());
+  await dialog.getByRole('button',{name:'Remove'}).click();
+  await page.getByRole('heading',{name:'Track your first application'}).waitFor();
+  assert.deepEqual(writes,['PUT','PUT','PUT','DELETE']);
+  // A job shared from Chrome is listed too; it is removed in Chrome, not here.
+  jobs=[shared,...['Citi','Lazard','Moelis'].map((company,i)=>({...shared,id:shared.id.slice(0,-1)+(i+2),company,title:'2028 Summer Analyst, Investment Banking',stage:['interview','saved','rejected'][i],deadline:['','2999-02-01',''][i],source:'web'}))];
+  await page.reload();
+  await page.getByRole('button',{name:'Open Analyst at Example Bank'}).waitFor();
+  if(process.env.TRACK_SHOT)for(const [name,width] of [['wide',1304],['phone',390]]){await page.setViewportSize({width,height:828});await page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);}
+  await page.getByRole('button',{name:'Open Analyst at Example Bank'}).click();
+  assert.equal(await dialog.getByRole('button',{name:'Remove'}).count(),0);
+  if(process.env.TRACK_SHOT){await page.setViewportSize({width:1304,height:828});await page.screenshot({path:process.env.TRACK_SHOT+'-dialog.png'});}
+  await dialog.getByRole('button',{name:'Find people at Example Bank'}).click();
+  await page.waitForURL('**/#outreach');
+  assert.match(await page.locator('.native-task-part textarea').inputValue(),/Find people working at Example Bank to discuss the Analyst role/);
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{
@@ -1337,7 +1424,7 @@ test('Cancelled LinkedIn sign-in returns to working sign-in choices and a non-tr
   assert.equal(await button(page,'Continue with LinkedIn').isEnabled(),true);
   await button(page,'Match').click();
   await page.getByText('Common ground').waitFor();
-  await button(page,'Auto Apply').click();
+  await button(page,'Apply').click();
   await button(page,'Autofill').click();
   await page.getByText('Suggested from résumé',{exact:false}).waitFor();
   await button(page,'Goal').click();

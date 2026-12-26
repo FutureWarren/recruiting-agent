@@ -73,7 +73,7 @@ async function focusPaint(control) {
 async function checkComposition(page, { width, height, mobile, theme }, active) {
   const main = page.getByRole('main');
   const nav = page.getByRole('navigation', { name: 'Workspace tools' });
-  const apply = active === 'Auto Apply', search = active === 'Search employer job boards';
+  const apply = active === 'Apply', search = active === 'Search employer job boards';
   const question = apply || search ? active : 'What should Orbit do?';
   const title = main.getByRole('heading', { level: 1, name: question, exact: true });
   await title.waitFor();
@@ -124,9 +124,9 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
   assert.ok(card.y >= bottom(heading), 'Editor follows the question');
   assert.ok(history.y > bottom(card), 'Product history follows all controls');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
-  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Outreach' ? '30px' : '29px');
-  assert.equal(await nav.getByRole('link', { name: search ? 'Auto Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
-  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Outreach','Auto Apply','Script Copilot','Contacts']);
+  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Networking' ? '30px' : '29px');
+  assert.equal(await nav.getByRole('link', { name: search ? 'Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
+  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Networking','Apply','HireVue','Tracker']);
   assert.equal(await page.getByRole('banner').getByText(/^(Go to|Recruiting tools|Activity|Interview & more)$/).count(), 0);
   for (const tab of await nav.getByRole('link').all()) {
     const box = await rect(tab);
@@ -166,7 +166,7 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
       assert.ok(button.y >= card.y && bottom(button) <= input.y, 'Search modes precede filters');
     }
   } else {
-    const examples = await rect(main.getByRole('group', { name: 'Outreach examples' }));
+    const examples = await rect(main.getByRole('group', { name: 'Networking examples' }));
     near(examples.x, heading.x, 'Examples align with heading');
     assert.ok(examples.y >= bottom(heading) && card.y >= bottom(examples));
     const save = await rect(editor.getByRole('button', { name: 'Save as quick pick' }));
@@ -223,7 +223,7 @@ async function checkApplyLanding(page, view) {
   const later = page.getByRole('dialog').getByRole('button', { name: 'Set up later' });
   await page.locator('.chrome-applications-primary h1').waitFor();
   if (await later.isVisible()) await later.click();
-  await checkComposition(page, view, 'Auto Apply');
+  await checkComposition(page, view, 'Apply');
 }
 
 test('Apply, job search and Outreach keep responsive layout, contrast and keyboard access', async t => {
@@ -259,10 +259,10 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await checkComposition(page, view, 'Search employer job boards');
       await checkApplicationModes(page);
       const nav = page.getByRole('navigation', { name: 'Workspace tools' });
-      await nav.getByRole('link', { name: 'Outreach', exact: true }).focus();
+      await nav.getByRole('link', { name: 'Networking', exact: true }).focus();
       await page.keyboard.press('Enter');
       await page.waitForURL('**/#outreach');
-      await checkComposition(page, view, 'Outreach');
+      await checkComposition(page, view, 'Networking');
       await page.getByRole('button', { name: 'Build my network' }).click();
       const goal = page.locator('#outreach-goal');
       const copy = await goal.inputValue();
@@ -292,9 +292,9 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await page.getByRole('button', { name: 'Adjust task', exact: true }).click();
       await goal.waitFor();
       assert.equal(await goal.inputValue(), copy);
-      await nav.getByRole('link', { name: 'Auto Apply', exact: true }).click();
+      await nav.getByRole('link', { name: 'Apply', exact: true }).click();
       await checkApplyLanding(page, view);
-      await page.getByRole('button', { name: /Set up Auto Apply|Review setup/ }).click();
+      await page.getByRole('button', { name: /Set up Apply|Review setup/ }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Set up later' }).click();
       await page.evaluate(() => { location.hash = 'jobs'; });
       await checkApplyLanding(page, view);

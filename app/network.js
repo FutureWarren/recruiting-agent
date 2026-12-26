@@ -1,4 +1,5 @@
 import { api, session } from './api.js';
+import { trackerHeading } from './application-tracker.js';
 import { contactInsights } from './contact-insights.js';
 import { followupEntry } from './contact-followups.js';
 import { followupPlanner } from './followups.js';
@@ -226,8 +227,7 @@ export async function network(ctx) {
   query.addEventListener('keydown',event=>{if(event.key==='Enter' && !event.isComposing)search();});
   void fetchPage();
   return el('div',{class:'network-page contacts-list'},link('‹ Home','#home','settings-back'),
-    el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{},'Contacts'),el('p',{},'Your people, conversations and the progress Orbit makes for you.')),
-      el('div',{class:'network-top-actions'},exportButton,advancedButton)),
+    trackerHeading('network',exportButton,advancedButton),
     insights,workspace,el('section',{'aria-label':'Contacts'},toolbar,feedback,empty,columns,listing,next));
 }
 

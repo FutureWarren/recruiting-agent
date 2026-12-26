@@ -185,12 +185,12 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','Contacts');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
+    await click('link','Tracker');await page.getByRole('heading',{name:'Save your first contact'}).waitFor();
     await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
-    await click('link','Contacts');await click('link','Review existing tasks');
+    await click('link','Tracker');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
-    showContacts=true;await click('link','Contacts');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
+    showContacts=true;await click('link','Tracker');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
     await page.getByRole('heading',{name:'No people match this view.'}).waitFor();await click('button','Clear filters');
     await page.locator('.ux-person-status').getByText('Check Gmail',{exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
@@ -307,7 +307,7 @@ test('the packaged extension is offered only to its matching workspace and devic
   }finally{await browser.close();await server.close();}
 });
 
-test('Auto Apply checks local installation separately from the account and preserves its return destination',async()=>{
+test('Apply checks local installation separately from the account and preserves its return destination',async()=>{
   const server=await serve(),browser=await chromium.launch(),context=await browser.newContext(),page=await context.newPage();
   const extensionId='a'.repeat(32),messages=[],posts=[];
   const posting='https://jobs.lever.co/northline/573c9326-a09a-41d3-8d37-a6723a971aa8';
@@ -354,12 +354,12 @@ test('Auto Apply checks local installation separately from the account and prese
     await page.getByText('Connection details',{exact:true}).click();
     await page.getByText(/Extension not detected in this browser/).waitFor();
     assert.equal(await page.getByRole('link',{name:/LinkedIn|employer form/}).count(),0);
-    assert.equal(await page.getByRole('link',{name:'Back to Auto Apply'}).getAttribute('href'),'#auto-apply');
+    assert.equal(await page.getByRole('link',{name:'Back to Apply'}).getAttribute('href'),'#auto-apply');
     assert.equal(await page.getByText('Ready · LinkedIn tab authorized').count(),0);
     await page.goto(server.base+'/app/#settings/auto-apply/chrome/setup');
     assert.equal(await page.getByRole('link',{name:'Return to setup'}).getAttribute('href'),'#setup/auto-apply');
     await page.goto(server.base+'/app/#settings/outreach/chrome');
-    assert.equal(await page.getByRole('link',{name:'Back to Outreach'}).getAttribute('href'),'#outreach');
+    assert.equal(await page.getByRole('link',{name:'Back to Networking'}).getAttribute('href'),'#outreach');
     await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
     await page.getByText('Check this Chrome profile',{exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Open employer form'}).count(),0);

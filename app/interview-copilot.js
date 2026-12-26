@@ -172,7 +172,7 @@ export function interviewCopilot(ctx) {
   const guideCount=el('span',{class:'script-tour-count'});
   const orb=()=>el('orbit-native-orb',{size:104,'aria-hidden':'true',state:'idle'});
   const guideTitle=el('h2'),guideText=el('p');
-  const guide=el('section',{class:'script-guide',hidden:!guideOpen,'aria-label':'How to use Script Copilot'},
+  const guide=el('section',{class:'script-guide',hidden:!guideOpen,'aria-label':'How to use HireVue'},
     orb(),el('div',{'aria-live':'polite'},guideTitle,guideText),
     el('div',{class:'script-tour-footer'},guideBack,guideCount,guideDone,guideSkip));
   function renderGuide(){
@@ -196,14 +196,14 @@ export function interviewCopilot(ctx) {
   renderGuide();
   const introTitle=el('h2'),introText=el('p');
   const intro=el('div',{class:'script-intro'},orb(),introTitle,introText);
-  const header=el('header',{class:'script-head'},el(ctx.onClose?'strong':'h1',{},'Script Copilot'),
+  const header=el('header',{class:'script-head'},el(ctx.onClose?'strong':'h1',{},'HireVue'),
     el('a',{href:'#script',onclick:()=>ctx.onClose?.()},'Script Prompter'));
   const rehearsal=el('section',{class:'script-rehearsal','aria-label':'Practice aloud',hidden:true});
   const dock=el('div',{class:'script-dock'},modes,lengths,voiceNotice,signalHint,transcript,micControl,typed,controls);
   const fee=el('span',{class:'script-free',hidden:true});
   const practice=el('div',{class:'script-practice'},header,answer,actions,detected,intro,guide,rehearsal,
     el('div',{class:'script-feedback'},status,savedButton,fee),dock,privacy);
-  const view=el('section',{class:'orbit-script-mini','aria-label':'Script Copilot'},practice,stylePanel,savedPanel,plansPanel,video);
+  const view=el('section',{class:'orbit-script-mini','aria-label':'HireVue'},practice,stylePanel,savedPanel,plansPanel,video);
   const originalDocument=document;
   function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
   function update(){
@@ -257,7 +257,7 @@ export function interviewCopilot(ctx) {
     video.srcObject=null;clearAnswer();update();
   }
   function showReply(result){
-    if(result.assistanceRestricted){clearAnswer('AI assistance is restricted for this question.');say('Use Script Copilot only for practice or expressly permitted assistance.');return;}
+    if(result.assistanceRestricted){clearAnswer('AI assistance is restricted for this question.');say('Use HireVue only for practice or expressly permitted assistance.');return;}
     if(!result.question||!result.answer){clearAnswer('No question detected.');say('Try again with a clear practice question.');return;}
     // Keep the full generated answer in a dedicated scroll region. Reset only for a new answer.
     dismissGuide();
@@ -599,7 +599,7 @@ export function interviewCopilot(ctx) {
       const win=await window.documentPictureInPicture.requestWindow({width:400,height:600});
       if(signal.aborted){win.close();return false;}
       pip=win;
-      const doc=win.document;doc.title='Script Copilot';
+      const doc=win.document;doc.title='HireVue';
       // Chromium can leave a new PiP document unstyled while its stylesheet request is pending.
       // Carry the exact Copilot rules already loaded by this version of the workspace.
       const sources=['/app/bundle/styles.css','/app/interview-copilot.css'].map(path=>new URL(path,location.origin).href);

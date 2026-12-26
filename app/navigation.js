@@ -28,11 +28,12 @@ function glyph(name) {
 
 const item=(label,href,icon,extra={})=>el('a',{href,...extra},glyph(icon),label);
 const destinations=[
-  ['Outreach','#outreach','outreach','cold email people search action mode gmail drafts send'],
-  ['Auto Apply','#auto-apply','apply','application job'],
+  ['Networking','#outreach','outreach','outreach cold email people search action mode gmail drafts send'],
+  ['Apply','#auto-apply','apply','auto apply application job'],
   ['Task history','#history','history','activity running paused results'],
-  ['Contacts','#network','network','my network tracker follow-ups'],
-  ['Script Copilot','#prompter','copilot','interview'],
+  ['Tracker','#network','network','contacts my network follow-ups'],
+  ['Applications','#applications','apply','tracker applied stage deadline interview offer'],
+  ['HireVue','#prompter','copilot','script copilot interview video'],
   ['Recruiting tools','#tools','tools','resume evaluation face match prompter'],
   ['Application profile','#profile/application','profile','education'],
   ['Upload résumé','#profile/resume','profile','resume'],
@@ -57,7 +58,7 @@ function commandMenu(config) {
       .some(value=>value?.toLowerCase().includes(q))).slice(0,5);
     if(matches.length)list.append(el('span',{class:'quick-group'},'Recent tasks'),...matches.map(task=>
       el('a',{href:'#task/'+encodeURIComponent(task.id)},glyph('history'),el('span',{},task.name || task.goal || productName(task)),el('small',{},statusText(task)))));
-    if(!list.childElementCount)list.append(el('p',{role:'status'},'No matches. Try “contacts” or “settings”.'));
+    if(!list.childElementCount)list.append(el('p',{role:'status'},'No matches. Try “tracker” or “settings”.'));
     list.scrollTop=0;
   };
   input.addEventListener('input',render);
@@ -81,15 +82,15 @@ export const initialsFor=name=>name.trim().split(/\s+/).slice(0,2).map(word=>wor
 export const accountLabel=identity=>'Account '+initialsFor(identity)+' '+identity;
 export function navigation(state,toggleInterviewDrawer) {
   const search=commandMenu(state.config);
-  const script=item('Script Copilot','#prompter','copilot',{'aria-expanded':'false','aria-controls':'orbit-script-drawer'});
+  const script=item('HireVue','#prompter','copilot',{'aria-expanded':'false','aria-controls':'orbit-script-drawer'});
   script.addEventListener('click',e=>{
     if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;
     e.preventDefault();void toggleInterviewDrawer(script);
   });
   const nav=el('nav',{'aria-label':'Workspace tools',class:'workspace-nav product-nav'},
-    item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
-    item('Auto Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
-    script,item('Contacts','#network','network'));
+    item('Networking','#outreach','outreach',{'data-product':'outreach'}),
+    item('Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
+    script,item('Tracker','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';

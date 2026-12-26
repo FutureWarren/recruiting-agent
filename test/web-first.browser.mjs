@@ -116,7 +116,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
-    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
+    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Name',{exact:true}).fill('Test Student');
     await page.getByLabel('Goal',{exact:true}).fill('Build a network');
@@ -156,7 +156,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     assert.equal(draft.body,'My approved message');
     await page.getByRole('button',{name:'Save to Contacts'}).click();
     await page.getByText('Saved to Contacts.').waitFor();
-    await page.getByRole('link',{name:'Contacts',exact:true}).click();
+    await page.getByRole('link',{name:'Tracker',exact:true}).click();
     await page.getByText(result.name,{exact:true}).waitFor();
     if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Task history',exact:true}).click();
     await page.getByRole('button',{name:'Use goal'}).click();
@@ -256,7 +256,7 @@ test('running task survives product navigation; More options is keyboard accessi
     await running.waitFor();
     assert.equal(olderReads,0,'Active watcher requests only page one');
     assert.equal(await running.getAttribute('href'),'#task/'+taskId);
-    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
+    await nav.getByRole('link',{name:'Networking',exact:true}).click();
     const recent=page.getByRole('region',{name:'Recent outreach',exact:true});
     const row=recent.getByRole('link',{name:/Find a synthetic recruiter/});
     await row.waitFor();
@@ -273,7 +273,7 @@ test('running task survives product navigation; More options is keyboard accessi
       id:'12000000-0000-4000-8000-00000000000'+(index+1),kind:'web_application',
       goal:'Other task '+(index+1),status,peopleCount:0
     }));
-    await nav.getByRole('link',{name:'Auto Apply',exact:true}).click();
+    await nav.getByRole('link',{name:'Apply',exact:true}).click();
     const applications=page.getByRole('region',{name:'Application task history'});
     await applications.getByRole('link',{name:/Other task 1/}).waitFor();
     assert.equal(await applications.getByRole('link',{name:/Find a synthetic recruiter/}).count(),0);

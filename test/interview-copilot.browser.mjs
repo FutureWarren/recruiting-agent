@@ -50,8 +50,8 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     });
     await page.goto(server.base+'/app/#script');
     await page.getByLabel('Interview script',{exact:true}).waitFor();
-    await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
-    const panel=page.getByRole('complementary',{name:'Script Copilot'});
+    await page.getByRole('link',{name:'HireVue',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'HireVue'});
     await panel.waitFor();
     assert.equal(new URL(page.url()).hash,'#script');
     await panel.getByText('Ready',{exact:true}).waitFor();
@@ -132,7 +132,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await panel.locator('.script-outline li').first().waitFor();
     assert.equal(await panel.locator('.script-outline li').count(),3);
     await page.waitForFunction(()=>document.querySelector('.script-status')?.textContent?.includes('Built on your résumé.'));
-    await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
+    await panel.getByRole('button',{name:'Close HireVue',exact:true}).click();
     assert.equal(await panel.count(),0);
     await page.keyboard.press('d');
     assert.equal(requests,3,'D outside Copilot must not call the coach');
@@ -191,8 +191,8 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
       return respond({},404);
     });
     await page.goto(server.base+'/app/#script');
-    await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
-    const panel=page.getByRole('complementary',{name:'Script Copilot'});
+    await page.getByRole('link',{name:'HireVue',exact:true}).click();
+    const panel=page.getByRole('complementary',{name:'HireVue'});
     await panel.getByText('Ready',{exact:true}).waitFor();
     await panel.getByRole('button',{name:'Text',exact:true}).click();
     const typed=panel.getByRole('textbox',{name:'Practice question'});
@@ -214,7 +214,7 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
     assert.equal(coached[1].question,undefined);
     assert.equal(starts,1);assert.ok(chunks>=2);assert.equal(stops,1);
     assert.equal(await page.evaluate(()=>window.voiceTracks.every(t=>t.readyState==='ended')),true);
-    await panel.getByRole('button',{name:'Close Script Copilot',exact:true}).click();
+    await panel.getByRole('button',{name:'Close HireVue',exact:true}).click();
     assert.equal(await panel.count(),0);
   }finally{await browser.close();await server.close();}
 });
@@ -241,7 +241,7 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
       return route.fulfill({json:{},status:404});
     });
     await page.goto(server.base+'/app/#prompter');
-    const practice=page.getByRole('region',{name:'Script Copilot',exact:true});
+    const practice=page.getByRole('region',{name:'HireVue',exact:true});
     const retry=practice.getByRole('button',{name:'Retry',exact:true});
     await retry.waitFor();
     assert.ok(await practice.getByRole('button',{name:'Share screen'}).isDisabled());
@@ -255,7 +255,7 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
     assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'My own notes');
     if(await page.evaluate(()=>Boolean(window.documentPictureInPicture))){
       const opened=page.context().waitForEvent('page',{timeout:6000});
-      await page.getByRole('link',{name:'Script Copilot',exact:true}).click();
+      await page.getByRole('link',{name:'HireVue',exact:true}).click();
       const pip=await opened;
       await pip.setViewportSize({width:390,height:490});
       await pip.getByRole('button',{name:'Share screen'}).waitFor({timeout:6000});

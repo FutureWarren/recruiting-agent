@@ -137,7 +137,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const apply=product==='auto-apply';
   const posting=apply && applicationUrl ? leverPostingUrl(applicationUrl) : null;
   const scoped=Boolean(taskId || product);
-  const nextLabel=taskId?'Return to this task':fromSetup?'Return to setup':apply?'Return to Auto Apply':product==='outreach'?'Return to Outreach':'Open workspace';
+  const nextLabel=taskId?'Return to this task':fromSetup?'Return to setup':apply?'Return to Apply':product==='outreach'?'Return to Networking':'Open workspace';
   const returnHash=taskId?'#task/'+taskId:fromSetup && product?'#setup/'+product:product?'#'+product:'#home';
   const icon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'↗');
   const section=el('section',{class:'service-section orbit-chrome'},el('div',{class:'service-heading'},icon,el('h2',{},'Chrome extension')));
@@ -152,7 +152,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const storeId=ctx.config.storeListed===true && ctx.config.storeExtensionId!==extensionId && /^[a-p]{32}$/.test(ctx.config.storeExtensionId || '')?ctx.config.storeExtensionId:null;
   const move=storeId && !compact?el('p',{class:'muted',hidden:true},'Orbit is now in the Chrome Web Store and updates itself there. ',
     el('a',{href:'https://chromewebstore.google.com/detail/'+storeId,target:'_blank',rel:'noopener noreferrer'},'Add it to Chrome'),
-    ', return here and connect it. Then remove this copy in chrome://extensions and set up Auto Apply again.'):null;
+    ', return here and connect it. Then remove this copy in chrome://extensions and set up Apply again.'):null;
   const guide=storeUrl || packaged ? chromeInstallGuide({storeUrl,downloadUrl:packaged&&!storeUrl?'/app/assets/orbit-apply-preview.zip':null}) : null;
   if(guide && compact)guide.classList.add('compact-install-guide');
   const mark=()=>{autoPairAttempted=false;const url=new URL(location.href);url.searchParams.set('orbitInstall','1');history.replaceState(null,'',url.href);guide?.update({started:true});void refresh(true);};

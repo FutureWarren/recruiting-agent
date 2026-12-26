@@ -11,6 +11,17 @@ export function readApplicationHandoff(owner){
   }catch{return null;}
 }
 export const clearApplicationHandoff=owner=>sessionStorage.removeItem(key(owner));
+const jobGoal=(company,title)=>company?'Find people working at '+company+(title?' to discuss the '+title+' role':''):'Find professional contacts related to '+title;
+const remember=(ctx,query,goal,applicationId)=>{
+  sessionStorage.setItem(key(ctx.owner),JSON.stringify({query,goal:goal.slice(0,500),applicationId,expires:Date.now()+30*60000}));
+  deferFirstRun(ctx,'outreach');
+};
+// From a job in Tracker to a search the person still reviews and starts.
+export function startFromApplication(ctx,job){
+  const company=clean(job.company),title=clean(job.title);
+  remember(ctx,[company,title].filter(Boolean).join(' ').slice(0,300),jobGoal(company,title),null);
+  location.hash='outreach';
+}
 function redeemSeed(extensionId,seed){
   if(!window.chrome?.runtime?.sendMessage)throw Error('Open this handoff in the Chrome profile where you saved the job.');
   return new Promise((resolve,reject)=>{
@@ -40,15 +51,14 @@ export async function consumeApplicationHandoff(ctx){
       if(!app || app.source!=='extension_saved_application' || app.id!==applicationId)throw Error('This saved application is unavailable for your Orbit account.');
       const company=clean(app.company),title=clean(app.title);
       query=[company,title].filter(Boolean).join(' ').slice(0,300);
-      if(!query)throw Error('Add a company or job title in Tracker before opening Outreach.');
-      goal=company?'Find people working at '+company+(title?' to discuss the '+title+' role':''):'Find professional contacts related to '+title;
+      if(!query)throw Error('Add a company or job title in Tracker before opening Networking.');
+      goal=jobGoal(company,title);
     }else{
       if(!/^[A-Za-z0-9_-]{32,64}$/.test(seed))throw Error('This saved job handoff is invalid.');
       query=await redeemSeed(ctx.config.extensionId,seed);
       goal='Find professional contacts related to '+query;
     }
-    sessionStorage.setItem(key(ctx.owner),JSON.stringify({query,goal:goal.slice(0,500),applicationId:applicationId || null,expires:Date.now()+30*60000}));
-    deferFirstRun(ctx,'outreach');
+    remember(ctx,query,goal,applicationId || null);
     url.hash='#outreach';
     ctx.applicationHandoffNotice='Saved job context is ready. Review your search before starting.';
   }catch(error){ctx.applicationHandoffNotice=error.message;}

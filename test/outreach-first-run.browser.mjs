@@ -85,7 +85,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
     }
     if(path==='/api/workspace/tasks/'+id)return send({task});
     if(path==='/api/workspace/tasks/'+id+'/outreach')return send({drafts:[]});
-    // Opening Auto Apply setup reads (never writes) the saved application details.
+    // Opening Apply setup reads (never writes) the saved application details.
     if(path==='/api/workspace/application-profile' && method==='GET')return send({},404);
     unexpected.push([path,method]);return send({},404);
   });
@@ -146,7 +146,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await repeat.waitFor();
   const products=page.getByRole('navigation',{name:'Workspace tools'});
   await page.goto(server.base+'/app/#details/auto-apply');
-  await page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Apply',exact:true}).waitFor();
   await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   assert.equal(new URL(page.url()).hash,'#auto-apply');
   await page.getByRole('link',{name:'Your profile',exact:true}).click();
@@ -191,7 +191,7 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   const dialog=page.getByRole('dialog');
   const tour=dialog.getByText('See how Orbit works',{exact:true});
   await tour.click();
-  await dialog.getByRole('button',{name:'Auto Apply',exact:true}).click();
+  await dialog.getByRole('button',{name:'Apply',exact:true}).click();
   await dialog.getByRole('button',{name:/Autofill/}).click();
   assert.equal(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
   await tour.click();

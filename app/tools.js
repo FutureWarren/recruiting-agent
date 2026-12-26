@@ -6,9 +6,9 @@ export function toolsView() {
     el('div',{class:'tool-list'},...[
       ['Resume Evaluation','Get feedback on your resume and find companies to research.','/resume-score/'],
       ['Face Match','Explore the public photo tool and choose a field for networking.','/face-match/'],
-      ['Script Copilot','Practice one-way video interviews with personalized AI coaching.','#prompter'],
+      ['HireVue','Practice one-way video interviews with personalized AI coaching.','#prompter'],
       ['Script Prompter','Rehearse an interview with your own notes.','#script'],
-      ['Auto Apply','Fill supported fields in Chrome and review your application.','#auto-apply']
+      ['Apply','Fill supported fields in Chrome and review your application.','#auto-apply']
     ].map(([title,detail,href])=>el('a',{class:'tool',href},
       el('div',{},el('h2',{},title),muted(detail)),el('span',{'aria-hidden':'true'},href.startsWith('/')?'↗':'→')))));
 }
@@ -104,6 +104,6 @@ export async function prompter(ctx) {
     position=notes.scrollTop; last=performance.now(); button.textContent='Pause scrolling'; frame=requestAnimationFrame(advance);
   });
   ctx.signal.addEventListener('abort',stop,{once:true});
-  return el('div',{},link('← Script Copilot','#prompter'),h('Script Prompter','Save your interview script to use it across your devices.'),
+  return el('div',{},link('← HireVue','#prompter'),h('Script Prompter','Save your interview script to use it across your devices.'),
     card(field('Interview script',notes),el('div',{class:'actions'},save,restore,adopt),status,comparison,field('Scroll speed',speed),speedLabel,el('div',{class:'actions'},button,action('Return to top',()=>{stop();notes.scrollTop=0;},true))));
 }

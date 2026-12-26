@@ -426,7 +426,7 @@ async function choose(d,title,option){
 const fullProfile={firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',school:'NYU',degree:'BS',major:'Economics',
   graduationYear:'2027',city:'New York',country:'United States',linkedin:'https://www.linkedin.com/in/alex'};
 
-test('Auto Apply setup asks everything in one dialog, reviews it once and never opens another page',async t=>{
+test('Apply setup asks everything in one dialog, reviews it once and never opens another page',async t=>{
   const f=await applyFixture(t,{firstName:'Alex',lastName:'Kim',email:'alex@example.test'});
   const {messages,d}=await openApplySetup(f);
   await d.getByRole('heading',{name:'We’ll use your résumé'}).waitFor();
@@ -561,7 +561,7 @@ test('sharing a new profile preserves visible identity and omitted ambiguous nam
   }
 });
 
-test('built Script Copilot can register the actual audio processor without a microphone',async t=>{
+test('built HireVue can register the actual audio processor without a microphone',async t=>{
   const f=await fixture(t);
   const path=await f.page.evaluate(async()=>{
     const bundle=await (await fetch('/app/bundle/workspace.js')).text();

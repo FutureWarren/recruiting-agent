@@ -41,7 +41,7 @@ function nextStep(label,href) {
 }
 function sampleGoalView() {
   return el('section',{class:'sample-composer','aria-label':'Search goal'},sampleOrb(132),
-    el('h1',{},'Outreach'),el('p',{class:'sample-subtitle'},'Follow a sample search from a recruiting goal to a Gmail draft.'),
+    el('h1',{},'Networking'),el('p',{class:'sample-subtitle'},'Follow a sample search from a recruiting goal to a Gmail draft.'),
     el('section',{class:'sample-editor'},el('div',{class:'sample-task-brief'},
       el('h2',{},'Search goal'),el('p',{},sampleGoal)),
       el('div',{class:'sample-actions'},nextStep('View profile evidence →','#preview/evidence'))));
@@ -71,7 +71,7 @@ function reviewView(key,back) {
 function applicationSample(key,back) {
   const company='Northline Energy',role='Equity Research Intern';
   const goal='Apply to one equity research internship in New York.';
-  const title=key==='jobs'?'Auto Apply':key==='form'?'Review your application':key==='application'?'Application submitted':'Review your referral email';
+  const title=key==='jobs'?'Apply':key==='form'?'Review your application':key==='application'?'Application submitted':'Review your referral email';
   const part=(name,detail,body,next,href)=>el('section',{class:'sample-read-card'},
     el('div',{class:'sample-card-header'},el('h2',{},name),el('span',{},detail)),...body,
     el('div',{class:'sample-actions'},nextStep(next,href)));
@@ -104,8 +104,8 @@ export function sampleTask(signedIn=false) {
       el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
         el('section',{class:'sample-composer'},sampleOrb(112),el('h1',{},'Explore the workspace'),el('p',{class:'muted'},'Follow a fictional task step by step. No account or extension required.'),
           el('div',{class:'native-guide-options sample-choices'},
-            el('a',{href:'#preview/goal'},el('strong',{},'Outreach'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
-            el('a',{href:'#preview/jobs'},el('strong',{},'Auto Apply'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))),link('← '+back,'#home','sample-back'))));
+            el('a',{href:'#preview/goal'},el('strong',{},'Networking'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
+            el('a',{href:'#preview/jobs'},el('strong',{},'Apply'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))),link('← '+back,'#home','sample-back'))));
   }
   const application=applicationSteps.some(step=>step.key===selected);
   const sequence=application?applicationSteps:steps;

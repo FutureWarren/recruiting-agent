@@ -32,14 +32,14 @@ test('the public demo runs both sample journeys without account or API access', 
       await page.getByRole('heading', { name: 'Your Orbit workspace' }).waitFor();
       assert.equal(new URL(await link(/log in to the test workspace/i).getAttribute('href')).origin, staging);
       await link('Explore sample tasks').click();
-      await link(/^Auto Apply/).click();
+      await link(/^Apply/).click();
       await link(/Review the sample application/).click();
       await link(/Approve sample application/).click();
       await page.getByRole('heading', { name: 'Employer confirmation' }).waitFor();
       await link(/Read the referral email/).click();
       await page.getByRole('heading', { name: 'Review your referral email' }).waitFor();
       await link('Explore both workflows').click();
-      await link(/^Outreach/).click();
+      await link(/^Networking/).click();
       await link(/View profile evidence/).click();
       await link(/View Gmail review/).click();
       await page.reload();

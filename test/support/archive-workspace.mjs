@@ -43,7 +43,7 @@ export async function verifyArchivedContactInNetwork(page,{
       if(pass)assert.deepEqual(body,operation,'both clicks reuse the same desktop identity and payload');
       operation=body;
       await page.getByText('1 record synced with Contacts.',{exact:true}).waitFor();
-      await page.getByRole('link',{name:'Contacts',exact:true}).click();
+      await page.getByRole('link',{name:'Tracker',exact:true}).click();
       const results=page.waitForResponse(r=>endpoint(r,'/api/tracker/contacts','GET') && new URL(r.url()).searchParams.get('q')===name);
       await page.getByRole('searchbox').fill(name);
       const result=await results;

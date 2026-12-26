@@ -78,7 +78,7 @@ export async function chromeView(ctx) {
   const done=el('div',{class:'chrome-done',hidden:true},
     el('p',{class:'chrome-done-title'},'Orbit is signed in on this Chrome profile.'),
     muted('Open the Orbit side panel to check your account and browser access. Review your shared details below.'),
-    link('Start Outreach','#outreach','secondary'));
+    link('Start Networking','#outreach','secondary'));
   // Created once Chrome is connected, so it reads the version sharing left.
   const editorSlot=el('div',{class:'chrome-editor'});
   const retry=el('button',{class:'secondary',type:'button',hidden:true},'Check again');
@@ -99,7 +99,7 @@ export async function chromeView(ctx) {
       el('ul',{class:'chrome-points'},
         el('li',{},'Connecting turns on sharing for name, contact details, education and links.'),
         el('li',{},'Demographics, work eligibility and resumes stay in Chrome.'),
-        el('li',{},'Outreach works in Orbit’s own window, with Chrome’s banner showing. Stop any time.'),
+        el('li',{},'Networking works in Orbit’s own window, with Chrome’s banner showing. Stop any time.'),
         el('li',{},'Orbit never sends an email or submits an application without your approval.'),
         el('li',{},link('How Orbit for Chrome handles your data','/chrome/privacy/'))),
       actions,status,done),

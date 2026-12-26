@@ -213,7 +213,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   });
   if(chromeSetup){
     if(task)ctx.rememberTask?.(task);
-    const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Auto Apply':'Connect Chrome for Outreach';
+    const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Apply':'Connect Chrome for Networking';
     return el('div',{class:'connection-page','data-product':task?(application?'auto-apply':'outreach'):product},h(title,task?.goal),el('div',{class:'card settings-card service-sheet'},browser));
   }
 
@@ -233,7 +233,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
   const permissions=el('details',{class:'gmail-permissions',open:true},permissionsSummary,field('Mailbox to connect',mailbox),
     el('label',{class:'check'},composePermission,'Create drafts I approve'),el('label',{class:'check'},readPermission,'Read conversation history for replies'),
     canAuthorizeSend?el('label',{class:'check'},sendPermission,ctx.config.goalEmailSendEnabled
-      ?'Allow sending for approved emails, follow-ups and Outreach tasks you explicitly authorize'
+      ?'Allow sending for approved emails, follow-ups and Networking tasks you explicitly authorize'
       :'Send only emails and follow-ups I separately approve'):null);
   const gmail=el('section',{class:'service-section',id:'mailbox'},el('div',{class:'service-heading'},gmailIcon,el('h2',{},'Gmail')),gmailState,gmailHint,permissions,gmailActions);
   const connectionFeedback=el('p',{role:'status',class:'connection-feedback'});
@@ -317,7 +317,7 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
       settingsLink('Interests & goals','Roles, locations and industries','#profile/goals'),
       settingsLink('Writing preferences','Tone and context for outreach','#profile/outreach'),
       settingsLink('Résumé & sharing','Manage your résumé and sharing preferences','#profile/resume'),
-      settingsLink('Auto Apply profile','Complete or revisit your application questions · about 5 min','#profile/application')
+      settingsLink('Application profile','Complete or revisit your application questions · about 5 min','#profile/application')
     ]),
     el('h2',{class:'list-title'},'Connections & privacy'),
     el('div',{class:'card settings-card service-sheet'},browser,gmail),

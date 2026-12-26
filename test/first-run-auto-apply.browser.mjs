@@ -122,7 +122,7 @@ test('Legacy intake module · new applicant without provider email reviews their
     await page.getByRole('heading',{name:'Review your application details'}).waitFor();
     await page.getByText('resume.pdf',{exact:true}).waitFor();
     assert.deepEqual(f.writes.map(item => item.path),['/api/profile/resume']);
-    await button('Save and open Auto Apply').click();
+    await button('Save and open Apply').click();
     await page.waitForURL('**/legacy-apply-test.html#jobs');
     const draft = await legacyDraft(page);
     assert.equal(draft.role,'Climate policy fellow');
@@ -170,7 +170,7 @@ test('Legacy intake module · skip records a search-only draft, resumes only the
     await button('Continue').click();
     await page.getByText('On file · existing.pdf',{exact:true}).waitFor();
     await button('Skip resume').click();
-    await button('Save and open Auto Apply').click();
+    await button('Save and open Apply').click();
     await page.waitForURL('**/legacy-apply-test.html#jobs');
     assert.deepEqual(f.data.profile,{name:'Sam',goal:'Talk with product leaders',preferences:'Prefer a short note',savedGoals:['Previous search']});
     assert.equal(f.data.applicationEmail,'');
@@ -185,7 +185,7 @@ test('one intake keeps shared answers when switching products, reloading or reop
   const interests=f.page.getByLabel('Field or job title');
   await interests.fill('Service designer');
   await f.page.getByLabel('Your school (optional)').fill('Example University');
-  await f.page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
+  await f.page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking'}).click();
   assert.equal(await interests.inputValue(),'Service designer');
   assert.equal(await f.page.getByLabel('Your school',{exact:true}).inputValue(),'Example University');
   await f.page.reload();
@@ -234,11 +234,11 @@ test('Legacy intake module · a custom employer email survives review reload and
     await f.legacyIntake(tab);
     assert.equal(await tab.getByLabel('Your name').inputValue(),'Alex');
     assert.equal(await tab.getByLabel('Application email').inputValue(),'');
-    assert.equal(await tab.getByRole('button',{name:'Save and open Auto Apply'}).count(),0);
+    assert.equal(await tab.getByRole('button',{name:'Save and open Apply'}).count(),0);
     await tab.getByLabel('Application email').fill('confirmed@example.test');
     await tab.getByRole('button',{name:'Continue'}).click();
     await tab.getByText('confirmed@example.test',{exact:true}).waitFor();
-    await tab.getByRole('button',{name:'Save and open Auto Apply'}).click();
+    await tab.getByRole('button',{name:'Save and open Apply'}).click();
     await tab.waitForURL('**/legacy-apply-test.html#jobs');
     assert.equal(f.data.applicationEmail,'confirmed@example.test');
     assert.ok(!(await tab.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).includes('confirmed@example.test'));
@@ -261,7 +261,7 @@ test('returning without a deep link reopens the last actionable application or r
     await f.signIn('',tab);
     await tab.getByRole('heading',{name:'Review your application'}).waitFor();
     assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
-    await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
+    await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking',exact:true}).click();
     await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
     f.data.task = {id:jobId,kind:'web_people_search',stage:'authorization',status:'paused_browser',goal:'Find an alum',people:[]};
@@ -277,7 +277,7 @@ test('returning without a deep link reopens the last actionable application or r
     // An explicit product always wins, even when a different tab has a pending task.
     tab = await f.open();
     await f.signIn('#auto-apply',tab);
-    await tab.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+    await tab.getByRole('heading',{name:'Apply',exact:true}).waitFor();
     await tab.close();
     for (const finalTask of [{...f.data.task,status:'stopped'}, {...application,stage:'submitted'}, null]) {
       tab = await f.open();
@@ -335,13 +335,13 @@ test('Legacy intake module · applicant is asked to review a concurrent contact 
     await f.button('Continue').click();
     await f.button('Skip resume').click();
     f.data.applicationEmail = 'changed@example.test';
-    await f.button('Save and open Auto Apply').click();
+    await f.button('Save and open Apply').click();
     await f.page.getByText(/Your profile changed in another session/).waitFor();
     assert.equal(new URL(f.page.url()).hash,'#details/auto-apply');
     assert.equal(f.data.profile.name,'');
     await f.page.reload();
     await f.page.getByText('changed@example.test',{exact:true}).waitFor();
-    await f.button('Save and open Auto Apply').click();
+    await f.button('Save and open Apply').click();
     await f.page.waitForURL('**/legacy-apply-test.html#jobs');
     assert.equal((await legacyDraft(f.page)).role,'Designer');
     assert.equal(f.data.applicationEmail,'changed@example.test');
@@ -544,7 +544,7 @@ test('retired job search and profile setup links resolve to canonical workspace 
   t.after(()=>f.close());
   await f.signIn('#jobs');
   await f.page.waitForURL('**/#auto-apply');
-  await f.page.getByRole('heading',{name:'Auto Apply',exact:true}).waitFor();
+  await f.page.getByRole('heading',{name:'Apply',exact:true}).waitFor();
   assert.equal(await f.page.getByRole('button',{name:'Search roles',exact:true}).count(),0);
   await f.page.evaluate(()=>{location.hash='setup-profile';});
   await f.page.waitForURL('**/#profile/application');
@@ -566,7 +566,7 @@ test('a workspace without integrated job search offers no entry or submit action
   await page.evaluate(()=>{location.hash='job-search';});
   await page.getByText(/Job search isn’t available/).waitFor();
   assert.equal(await page.locator('.job-search-page form').count(),0);
-  await page.getByRole('link',{name:'← Auto Apply'}).click();
+  await page.getByRole('link',{name:'← Apply'}).click();
   await page.waitForURL('**/#auto-apply');
   assert.deepEqual(f.writes,[]);
 });

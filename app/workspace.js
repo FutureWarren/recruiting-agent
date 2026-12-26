@@ -16,6 +16,7 @@ import { profileView, settings, billing } from './account.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
 import { featureGuide, featureGuidePage } from './feature-guide.js';
+import { applicationTracker } from './application-tracker.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
@@ -23,7 +24,7 @@ import { brand, welcome, sampleTask } from './welcome.js';
 const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['outreach','auto-apply'];
-const pages={history:['Task history',historyView],network:['Contacts',network],profile:['Profile',profileView],
+const pages={history:['Task history',historyView],network:['Tracker',network],applications:['Tracker',applicationTracker],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false, sessionExpired=false;
 let interviewDrawer=null;
@@ -127,10 +128,10 @@ async function toggleInterviewDrawer(trigger) {
   if(interviewDrawer){closeInterviewDrawer(true);return;}
   if(!state)return;
   const controller=new AbortController();
-  const panel=el('aside',{class:'orbit-script-drawer','aria-label':'Script Copilot',id:'orbit-script-drawer'});
-  const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close Script Copilot'},'×');
+  const panel=el('aside',{class:'orbit-script-drawer','aria-label':'HireVue',id:'orbit-script-drawer'});
+  const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close HireVue'},'×');
   close.addEventListener('click',()=>closeInterviewDrawer(true),{signal:controller.signal});
-  const body=el('div',{class:'orbit-script-drawer-content'},muted('Opening Script Copilot…'));
+  const body=el('div',{class:'orbit-script-drawer-content'},muted('Opening HireVue…'));
   panel.append(close,body);
   root.append(panel);
   const current={controller,panel,trigger};
@@ -145,7 +146,7 @@ async function toggleInterviewDrawer(trigger) {
     const floated=await view.openFloating();
     if(interviewDrawer===current&&!controller.signal.aborted&&!floated){panel.hidden=false;close.focus();}
   } catch {
-    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open Script Copilot. Close and try again.'));}
+    if(interviewDrawer===current){panel.hidden=false;body.replaceChildren(muted('Could not open HireVue. Close and try again.'));}
   }
 }
 function shell() {
@@ -309,7 +310,7 @@ async function route() {
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
-  const active=name==='contact'?'network':name;
+  const active=['contact','applications'].includes(name)?'network':name;
   const main=document.getElementById('content');
   root.querySelector('.workspace-feature-guide')?.remove();
   const menu=root.querySelector('.account-menu');
@@ -421,7 +422,7 @@ async function route() {
       const fields=[['First name','given-name','text'],['Last name','family-name','text'],['Email','email','email'],['Phone','tel','tel'],['City','address-level2','text'],['University','organization','text']];
       const form=el('form',{class:'practice-form',autocomplete:'off'},...fields.map(([label,auto,type])=>field(label,el('input',{name:auto,autocomplete:auto,type}))));
       form.addEventListener('submit',event=>event.preventDefault());
-      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Click Orbit in the toolbar and choose Apply. Choose “Autofill anyway”, then “Copilot: fill this page”. Nothing is submitted.'),form,link('Return to Auto Apply','#auto-apply','secondary'));
+      content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Click Orbit in the toolbar and choose Apply. Choose “Autofill anyway”, then “Copilot: fill this page”. Nothing is submitted.'),form,link('Return to Apply','#auto-apply','secondary'));
     }
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');

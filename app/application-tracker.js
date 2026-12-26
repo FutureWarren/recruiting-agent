@@ -1,0 +1,136 @@
+import { api } from './api.js';
+import { startFromApplication } from './application-handoff.js';
+import { action, announce, area, el, field, input, link, muted } from './ui.js';
+
+const PATH='/api/workspace/application-tracker';
+const STAGES=[['saved','Saved'],['applying','Applying'],['applied','Applied'],['interview','Interview'],['offer','Offer'],['rejected','Rejected']];
+const open=job=>['saved','applying'].includes(job.stage);
+const today=()=>new Date().toLocaleDateString('en-CA');
+const shortDay=value=>new Date(value+'T00:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',...(value.slice(0,4)===today().slice(0,4)?{}:{year:'numeric'})});
+const jobName=job=>[job.title,job.company].filter(Boolean).join(' at ');
+
+// The two halves of Tracker share one heading and one switch.
+export function trackerHeading(current,...actions){
+  return el('header',{class:'network-page-top tracker-top'},
+    el('div',{class:'page-title'},el('h1',{},'Tracker'),el('p',{},'Your people, conversations and applications in one place.')),
+    el('div',{class:'network-top-actions'},...actions),
+    el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network','Contacts'],['applications','Applications']].map(([id,label])=>
+      el('a',{href:'#'+id,'aria-current':id===current?'page':null},label))));
+}
+
+// Deadlines still ahead of an unfinished application come first, the nearest on top.
+function ordered(jobs){
+  const now=today(),due=job=>open(job) && job.deadline>=now?job.deadline:'9999';
+  return [...jobs].sort((a,b)=>due(a).localeCompare(due(b)) || b.updatedAt.localeCompare(a.updatedAt));
+}
+
+const stageSelect=(value,attrs={})=>{
+  const select=el('select',attrs,...STAGES.map(([id,label])=>el('option',{value:id},label)));
+  select.value=value;
+  return select;
+};
+const recordOf=({company,title,url,stage,deadline,notes})=>({company,title,url,stage,deadline,notes});
+
+export async function applicationTracker(ctx){
+  let jobs=[],sharing=true,filter='all';
+  const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter applications'});
+  const list=el('div',{class:'ux-people-list'}),columns=el('div',{class:'ux-people-columns','aria-hidden':'true'},el('span',{},'Application'),el('span',{},'Deadline'),el('span',{},'Stage'));
+  const empty=el('div',{}),add=action('Add application',()=>edit());
+  const put=job=>api(PATH+'/'+job.id,{method:'PUT',body:recordOf(job),signal:ctx.signal});
+
+  async function load(){
+    const result=await api(PATH,{signal:ctx.signal});
+    jobs=result.applications;sharing=result.sharing;render();
+  }
+
+  function render(){
+    const count=id=>jobs.filter(job=>job.stage===id).length;
+    if(filter!=='all' && !count(filter))filter='all';
+    const focused=pills.contains(document.activeElement)?document.activeElement.dataset.view:null;
+    pills.replaceChildren(...[['all','All'],...STAGES.filter(([id])=>count(id))].map(([id,label])=>
+      el('button',{type:'button','data-view':id,'aria-pressed':String(filter===id),onclick:()=>{filter=id;render();}},label+' ',el('span',{},id==='all'?jobs.length:count(id)))));
+    if(focused)(pills.querySelector('[data-view="'+focused+'"]') || pills.firstChild)?.focus();
+    const shown=ordered(jobs.filter(job=>filter==='all' || job.stage===filter));
+    list.replaceChildren(...shown.map(row));
+    pills.hidden=columns.hidden=list.hidden=add.hidden=!jobs.length;
+    empty.replaceChildren(...(jobs.length?[]:[el('section',{class:'network-empty'},el('orbit-native-orb',{size:56,'aria-hidden':'true'}),
+      el('h2',{},'Track your first application'),
+      muted('Add a role you want to apply for, then move it along as you hear back.'),
+      el('div',{class:'actions'},action('Add an application',()=>edit()),link('Set up Apply','#auto-apply','secondary')))]),
+      ...(sharing?[]:[el('p',{class:'muted tracker-note'},'Jobs you save with Orbit for Chrome can appear here too. Open the Tracker in the extension and turn on history sharing.')]));
+  }
+
+  function row(job){
+    const late=open(job) && job.deadline && job.deadline<today();
+    const stage=stageSelect(job.stage,{'aria-label':'Stage of '+jobName(job)});
+    stage.addEventListener('change',async()=>{
+      const before=job.stage;
+      stage.disabled=true;
+      try{
+        await put({...job,stage:stage.value});
+        Object.assign(job,{stage:stage.value,updatedAt:new Date().toISOString()});
+        render();
+        [...list.querySelectorAll('select')].find(node=>node.getAttribute('aria-label')===stage.getAttribute('aria-label'))?.focus();
+      }catch(error){
+        if(ctx.signal.aborted)return;
+        stage.value=before;stage.disabled=false;announce('This change was not saved. '+error.message,true);
+      }
+    });
+    return el('article',{class:'ux-person-row application-row'},
+      el('button',{type:'button',class:'ux-person-identity','aria-label':'Open '+jobName(job),onclick:()=>edit(job)},
+        el('span',{class:'ux-avatar','aria-hidden':'true'},(job.company || job.title).slice(0,1).toUpperCase()),
+        el('span',{},el('strong',{},job.company || job.title),el('small',{},job.company?job.title:''),job.deadline?el('small',{class:'row-due'},(late?'Closed ':'Due ')+shortDay(job.deadline)):null)),
+      el('span',{class:'ux-person-origin'+(late?' is-late':'')},job.deadline?(late?'Closed ':'')+shortDay(job.deadline):'—'),stage);
+  }
+
+  function edit(job){
+    const draft=job || {id:crypto.randomUUID(),company:'',title:'',url:'',stage:'saved',deadline:'',notes:'',source:'web'};
+    const company=input(draft.company,{maxlength:200,autocomplete:'off',placeholder:'Citi'}),title=input(draft.title,{maxlength:300,autocomplete:'off',placeholder:'Summer Analyst'});
+    const url=input(draft.url,{type:'text',inputmode:'url',maxlength:4000,autocomplete:'off',placeholder:'https://…'}),stage=stageSelect(draft.stage);
+    const deadline=input(draft.deadline,{type:'date'}),notes=area(draft.notes,{maxlength:2000,rows:3});
+    const problem=el('p',{role:'alert',class:'tracker-problem'}),save=el('button',{type:'submit',class:'primary'},job?'Save':'Add');
+    const close=el('button',{type:'button',class:'followup-close','aria-label':'Close',onclick:()=>dialog.close()},'×');
+    const next=job?.company?el('div',{class:'tracker-next'},
+      el('button',{type:'button',class:'followup-quiet',onclick:()=>{dialog.close();startFromApplication(ctx,job);}},'Find people at '+job.company),
+      job.stage==='interview'?el('a',{class:'followup-quiet',href:'#prompter',onclick:()=>dialog.close()},'Practice the interview'):null):null;
+    const remove=job?.source==='web'?action('Remove',async()=>{
+      if(!confirm('Remove '+jobName(job)+' from Tracker?'))return;
+      try{
+        await api(PATH+'/'+job.id,{method:'DELETE',body:{},signal:ctx.signal});
+        jobs=jobs.filter(item=>item!==job);dialog.close();render();
+      }catch(error){problem.textContent='Not removed. '+error.message;}
+    },true):null;
+    const form=el('form',{class:'followup-panel-body tracker-form',novalidate:true},
+      el('div',{class:'tracker-pair'},field('Company',company),field('Role',title)),field('Job link',url),
+      el('div',{class:'tracker-pair'},field('Stage',stage),field('Deadline',deadline)),field('Notes',notes),problem,
+      el('div',{class:'tracker-actions'},save,remove),next);
+    const dialog=el('dialog',{class:'followup-panel','aria-label':job?'Application details':'Add application'},
+      el('header',{},el('h2',{},job?'Application':'Add application'),
+        job?.url?el('a',{class:'followup-quiet',href:job.url,target:'_blank',rel:'noopener noreferrer'},'Open posting ↗'):null,close),form);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(save.disabled)return;
+      const link=url.value.trim(),record={...draft,company:company.value.trim(),title:title.value.trim(),stage:stage.value,deadline:deadline.value,notes:notes.value.trim(),
+        url:link && !/^[a-z]+:/i.test(link)?'https://'+link:link};
+      if(!record.company && !record.title){problem.textContent='Add a company or a role.';company.focus();return;}
+      if(record.url && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(record.url)){problem.textContent='This job link does not look right. Paste the whole address, or leave it empty.';url.focus();return;}
+      save.disabled=true;problem.textContent='';
+      try{
+        const saved=await put(record);
+        Object.assign(draft,record,saved.application,{updatedAt:new Date().toISOString()});
+        if(!job)jobs.unshift(draft);
+        dialog.close();render();
+      }catch(error){if(!ctx.signal.aborted)problem.textContent='Not saved. '+error.message;}
+      finally{save.disabled=false;}
+    });
+    dialog.addEventListener('close',()=>dialog.remove());
+    ctx.signal.addEventListener('abort',()=>dialog.remove(),{once:true});
+    page.append(dialog);dialog.showModal();
+    if(!job)company.focus();
+  }
+
+  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',add),
+    el('section',{'aria-label':'Applications'},pills,empty,columns,list));
+  await load();
+  return page;
+}
