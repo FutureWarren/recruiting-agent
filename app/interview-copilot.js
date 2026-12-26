@@ -73,10 +73,10 @@ export function interviewCopilot(ctx) {
     const button=el('button',{type:'button',title:seconds?'':'Uses the time shown with the question, or about a minute'},label);
     button.addEventListener('click',()=>pickLength(seconds));lengthButtons.set(seconds,button);lengths.append(button);
   }
-  const natural=el('button',{type:'button',onclick:()=>void reviseAnswer('natural')},'More natural');
-  const another=el('button',{type:'button',onclick:()=>void reviseAnswer('another')},'Try another');
+  const natural=el('button',{type:'button',title:'Rewrite it the way people speak',onclick:()=>void reviseAnswer('natural')},'More natural');
+  const another=el('button',{type:'button',title:'Write a different answer',onclick:()=>void reviseAnswer('another')},'Try another');
   const saveAnswer=el('button',{type:'button',onclick:()=>void keepAnswer()},'Save');
-  const practiseAnswer=el('button',{type:'button',class:'script-practise','aria-label':'Practice aloud',onclick:()=>openRehearsal()},'Practice');
+  const practiseAnswer=el('button',{type:'button',class:'script-practise','aria-label':'Practice aloud',title:'Say it yourself and see what you missed',onclick:()=>openRehearsal()},'Practice');
   const actions=el('div',{class:'script-actions',role:'group','aria-label':'This answer',hidden:true},natural,another,saveAnswer,practiseAnswer);
   const savedButton=el('button',{type:'button',class:'script-saved-button','aria-expanded':'false',onclick:()=>void openSaved()},'Saved');
   const detectLabel=el('span',{},'Share screen');

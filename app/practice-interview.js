@@ -7,7 +7,7 @@ const QUESTION='Tell me about a time you worked with a team under a tight deadli
 export const LESSON=[
   ['Share this page','Click Share screen, then choose the tab “Practice interview” and Share.'],
   ['Read the question','Press D, or click Detect question. Orbit reads the page only when you ask.'],
-  ['Make it yours','Choose 30s for a shorter answer, or click More natural.']
+  ['Make it yours','Choose 30s for a shorter answer, or click More natural to make it sound spoken, not written.']
 ];
 const changes=new EventTarget(),key=owner=>'orbit.web.script-copilot.tutorial.v2.'+(owner || 'local');
 let step=null,open=false,back='',returning=false;
@@ -44,7 +44,7 @@ export function practiceInterviewPage(ctx){
       return el('li',{'data-state':state,'aria-current':state==='now'?'step':null},el('strong',{},title),state==='now'?el('p',{},text):null);
     }));
     const skip=el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
-    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share the window with your question and press D. Practice hides the answer so you can say it yourself. Voice and Text work without sharing.'),
+    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share the window with your question and press D. Click Practice to say the answer yourself: it hides the text, listens and shows what you missed. Voice and Text work without sharing.'),
       el('button',{type:'button',class:'primary',onclick:finish},'Finish')]:
       ready?[el('p',{},'Use the small HireVue window. This page follows along.'),skip]:
         [el('p',{},'HireVue opens in a small window next to this page.'),skip,el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
