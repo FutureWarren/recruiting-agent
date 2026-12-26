@@ -78,10 +78,10 @@
 .script-outline li+li{margin-top:9px}
 .script-answer .script-note,.script-answer .script-placeholder{color:var(--hint);font-size:14px}
 .script-answer:has(.script-placeholder){display:grid;place-items:center}
-.script-question,.script-transcript{color:var(--hint);font-size:13px;max-height:70px;overflow:auto;overflow-wrap:anywhere}
-.script-about{display:flex;align-items:flex-start;gap:8px}
-.script-about:not(:has(>:not([hidden]))){display:none}
-.script-about .script-question{flex:1;padding-top:4px}
+.script-transcript{color:var(--hint);font-size:13px;max-height:70px;overflow:auto;overflow-wrap:anywhere}
+.script-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.script-quiet .script-status{flex:none;white-space:nowrap}
+.script-answer .script-asked{margin-top:18px}
 .script-feedback{font-size:12px;color:var(--hint);font-variant-numeric:tabular-nums}
 .script-free{margin-left:auto}
 .script-feedback .script-error,.orbit-script-mini .script-listening{color:var(--signal)}
@@ -105,7 +105,7 @@
 .orbit-script-mini .script-help{font-size:15px;width:34px;padding:0;color:var(--hint)}
 .orbit-script-mini .script-stop{border:1px solid var(--edge)}
 .script-key{border:1px solid currentColor;border-radius:4px;opacity:.72;font:500 11px/1.4 system-ui;padding:0 4px}
-.orbit-script-mini .script-disclosure,.script-style-panel .script-style-note,.script-style-panel .script-style-status,.script-dock .script-signal-hint {
+.script-style-panel .script-style-note,.script-style-panel .script-style-status,.script-dock .script-signal-hint {
   color:var(--hint);font-size:12px;line-height:1.45;
 }
 .script-mic-select{font-size:13px}
@@ -132,14 +132,6 @@
 .script-length>span{color:var(--hint);font-size:12px;margin-right:auto}
 .orbit-script-mini .script-length button{color:var(--hint);font-size:12px;font-weight:500;min-height:28px;padding:3px 9px;border-radius:8px}
 .orbit-script-mini .script-length button[aria-pressed=true]{color:var(--text);background:var(--pearl);font-weight:650}
-.script-actions{display:flex;gap:2px;margin-left:auto}
-.orbit-script-mini .script-actions button{font-size:12px;min-height:27px;padding:3px 8px;color:var(--hint)}
-.orbit-script-mini .script-saved-button{margin-left:auto;color:var(--hint);font-size:12px;min-height:22px;padding:1px 6px;text-decoration:underline;text-underline-offset:3px}
-.script-saved-button+.script-free{margin-left:0}
-.script-feedback .script-status{min-width:0}
-/* With an answer on screen the room goes to the answer: the typed question is already below it. */
-.script-practice:has(.script-answer:not([hidden])) .script-data-use,
-.orbit-script-mini[data-mode=text] .script-question{display:none}
 /* In the small window the input icons share one line with the lengths. */
 @container copilot (max-width:449px) {
   .script-reading .script-practice{gap:6px}
@@ -161,14 +153,6 @@
 .orbit-script-mini input[type=text]{width:100%;background:var(--paper);border:1px solid var(--edge);border-radius:9px;padding:9px;font-size:14px;font-weight:400}
 .orbit-script-mini .script-inline{display:inline;min-height:0;padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:3px;color:var(--text);border-radius:3px}
 .orbit-script-mini .script-inline:hover:enabled{background:none}
-.script-saved-list{display:flex;flex-direction:column}
-.script-saved-row{display:flex;align-items:center;gap:4px;border-top:1px solid var(--edge)}
-.script-saved-row:first-child{border-top:0}
-.orbit-script-mini .script-saved-item{flex:1;min-width:0;text-align:left;padding:10px 6px;display:flex;flex-direction:column;gap:2px;border-radius:0}
-.script-saved-item strong{font-weight:600;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
-.script-saved-item span{color:var(--hint);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.orbit-script-mini .script-saved-remove{color:var(--hint);font-size:12px;font-weight:450;padding:4px 7px}
-.orbit-script-mini .script-saved-remove[data-sure]{color:var(--signal);font-weight:600}
 .script-plans-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
 .script-plans-list li{display:flex;flex-direction:column}
 .script-plans-list strong{font-size:14px;font-weight:600}
@@ -181,7 +165,6 @@
 @media(prefers-reduced-motion:reduce){.script-answer-enter,.script-orbit-spinner{animation:none}}
 #content>.orbit-script-mini .script-head{padding:0}
 #content>.orbit-script-mini .script-practice{padding:4px;gap:14px}
-#content>.orbit-script-mini .script-disclosure{text-align:center}
 @container copilot (min-width:450px) {
   .script-intro orbit-native-orb{zoom:1.13}
   .orbit-script-mini .script-intro h2{font-size:34px}
@@ -191,7 +174,7 @@
   .script-dock{border:1px solid var(--edge);border-radius:18px;padding:16px;gap:14px;box-shadow:0 4px 16px #16172308}
   .script-controls .script-detect,.script-controls .script-stop{min-height:44px}
   .script-answer{font-size:19px;line-height:1.58}
-  .orbit-script-mini :is(.script-length button,.script-actions button,.script-saved-button),.script-length>span{font-size:13px}
+  .orbit-script-mini .script-length button,.script-length>span{font-size:13px}
   .script-style-panel{padding:25px;gap:18px}
   .script-style-panel label{font-size:14px}
   .script-style-panel .script-style-note{font-size:14px}
@@ -207,10 +190,9 @@
   .script-intro orbit-native-orb{zoom:.46}
   .orbit-script-mini .script-intro h2{font-size:18px}
   .orbit-script-mini .script-intro p{font-size:13px}
-  .script-practice .script-disclosure{font-size:11px}
   .script-practice .script-controls button,.script-practice .script-modes button{min-height:30px}
   .script-answer{min-height:70px}
-  .orbit-script-mini .script-actions button,.orbit-script-mini .script-length button{min-height:25px}
+  .orbit-script-mini .script-length button{min-height:25px}
 }
 @container copilot (max-width:340px) {
   .script-controls,.script-dock .script-modes button{gap:3px}
@@ -220,8 +202,6 @@
   .script-reading .script-dock{column-gap:4px}
   .script-head strong{font-size:13px}
   .orbit-script-mini .script-length button{padding-inline:5px}
-  .script-actions{gap:4px}
-  .orbit-script-mini .script-actions button{padding-inline:6px}
 }
 @media(max-width:520px){.orbit-script-drawer{left:8px;right:8px;width:auto;bottom:8px;top:auto;height:min(560px,calc(100dvh - 16px))}}
 

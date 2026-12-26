@@ -12,7 +12,7 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
   const page=await context.newPage();page.setDefaultTimeout(8000);
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'alice'})).toString('base64url')+'.test';
   await page.addInitScript(token=>{sessionStorage.setItem('orbit.web.session.v1',token);localStorage.setItem('orbit.web.script-copilot.tutorial.v2.alice','1');},token);
-  const calls=[],saved=[];let left=plan.freeRemaining;
+  const calls=[];let left=plan.freeRemaining;
   await context.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname,body=req.postDataJSON?.();
     const respond=(json,status=200)=>route.fulfill({status,json});
@@ -22,9 +22,6 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
     if(path.endsWith('/workspace/profile'))return respond({profile:{name:'Alice'}});
     if(path.endsWith('/interview/config'))return respond({enabled:true,creditsPerAnswer:0,premium:true,freePerDay:null,freeRemaining:null,...plan});
     if(path.endsWith('/voice/config'))return respond({enabled:true});
-    if(path.endsWith('/interview/answers')&&req.method()==='GET')return respond({answers:saved});
-    if(path.endsWith('/interview/answers')){calls.push(['save',body]);const old=saved.find(x=>x.id===body.id);if(old)Object.assign(old,body);else saved.unshift({...body,id:'00000000-0000-4000-8000-00000000000'+saved.length});return respond({answer:old||saved[0]});}
-    if(path.includes('/interview/answers/')){calls.push(['delete',path.split('/').pop()]);saved.splice(saved.findIndex(x=>path.endsWith(x.id)),1);return respond({deleted:true});}
     if(path.endsWith('/interview/coach')){
       calls.push(['coach',body]);
       if(plan.freePerDay&&!body.revise){if(left===0)return respond({error:'You have used your 5 free answers for today.',code:'free_limit',freeRemaining:0},402);left--;}
@@ -44,11 +41,11 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
     await pip.getByRole('textbox',{name:'Practice question'}).fill(question);
     await pip.getByRole('button',{name:'Generate answer'}).click();
   };
-  return {page,pip,calls,saved,last,shot,ask,close:async()=>{await browser.close();await server.close();}};
+  return {page,pip,calls,last,shot,ask,close:async()=>{await browser.close();await server.close();}};
 }
 const count=(calls,kind)=>calls.filter(([k])=>k===kind).length;
 
-test('The floating Copilot sets a length, reshapes the answer, saves it and reopens it',async()=>{
+test('The floating Copilot sets a length, reshapes the answer and leaves the room to it',async()=>{
   const f=await open();
   try{
     const {pip}=f;
@@ -66,34 +63,18 @@ test('The floating Copilot sets a length, reshapes the answer, saves it and reop
     await answer.getByText('through a budget dispute').waitFor();await f.shot('3-answer');
     assert.ok(!(await answer.innerText()).includes('['),'No editing marks in the answer');
     assert.equal(f.last('coach').answerSeconds,90);assert.equal(f.last('coach').styleExample,'So honestly, I just jumped in.');assert.equal(f.last('coach').company,'Evercore');
-    assert.ok(await answer.evaluate(node=>node.clientHeight)>=330,'The answer keeps room to read in the floating window');
+    assert.ok(await answer.evaluate(node=>node.clientHeight)>=410,'The answer keeps room to read in the floating window');
     assert.ok(await pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await pip.getByRole('button',{name:'30s'}).click();
     await answer.getByText('As treasurer I settled').waitFor();
     assert.deepEqual({change:f.last('coach').revise.change,seconds:f.last('coach').answerSeconds},{change:'fit',seconds:30});
     assert.ok(!f.last('coach').revise.answer.includes('[['));
-    await pip.getByRole('button',{name:'Save',exact:true}).click();
-    await pip.getByRole('button',{name:'Saved ✓'}).waitFor();
     await pip.getByRole('button',{name:'60s'}).click();
     await answer.getByText('So I was treasurer').waitFor();
-    await pip.getByRole('button',{name:'Save',exact:true}).click();
-    await pip.getByRole('button',{name:'Saved ✓'}).waitFor();
-    assert.equal(f.saved.length,1,'Saving a changed answer updates the same one');
-    for(const gone of ['More natural','Practice aloud'])assert.equal(await pip.getByRole('button',{name:gone}).count(),0);
-    await pip.getByRole('button',{name:'Try another'}).click();
-    await answer.getByText('At Marlow').waitFor();
-    await pip.getByRole('button',{name:'Saved',exact:true}).click();
-    const list=pip.getByRole('region',{name:'Saved answers'});
-    await list.getByText('Evercore · Summer analyst').waitFor();await f.shot('4-saved');
-    await list.getByRole('button',{name:/^Tell me about a conflict/}).click();
-    await answer.getByText('So I was treasurer').waitFor();
-    await pip.getByRole('button',{name:'Saved',exact:true}).click();
-    await list.getByRole('button',{name:/^Delete/}).click();
-    assert.equal(count(f.calls,'delete'),0,'The first press only asks');
-    await list.getByRole('button',{name:/^Delete/}).click();
-    await list.getByText('Nothing saved yet.').waitFor();
-    await pip.keyboard.press('Escape');
-    assert.equal(await list.isVisible(),false);
+    // Under the answer there are only the controls.
+    for(const gone of ['More natural','Practice aloud','Try another','Save','Saved'])assert.equal(await pip.getByRole('button',{name:gone,exact:true}).count(),0,gone);
+    const seen=await pip.evaluate(()=>[...document.querySelectorAll('.script-practice>*')].filter(n=>n.offsetHeight>1).map(n=>n.className.split(' ')[0]));
+    assert.deepEqual(seen,['script-answer','script-dock']);
   }finally{await f.close();}
 });
 
@@ -104,7 +85,7 @@ test('Everything stays reachable in a small floating window and on the page',asy
     await pip.getByText('Ready',{exact:true}).waitFor();await f.shot('a-small-start');await f.ask();
     const answer=pip.getByRole('region',{name:'Generated answer'});
     await answer.getByText('through a budget dispute').waitFor();await pip.waitForTimeout(250);await f.shot('b-small-answer');
-    assert.ok(await answer.evaluate(node=>node.clientHeight)>=230);
+    assert.ok(await answer.evaluate(node=>node.clientHeight)>=290);
     const fits=()=>pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.script-practice button')].filter(b=>b.offsetParent).every(b=>b.getBoundingClientRect().right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1&&b.offsetHeight<=44));
     assert.ok(await fits());
     await pip.getByRole('button',{name:'Voice',exact:true}).click();await pip.getByText('Ask a question aloud').waitFor();assert.ok(await fits());
@@ -120,7 +101,7 @@ test('Everything stays reachable in a small floating window and on the page',asy
   }finally{await f.close();}
 });
 
-test('A free account sees what is left, keeps its answer at a lock and can open the plans',async()=>{
+test('A free account sees what is left and can open the plans',async()=>{
   const f=await open({premium:false,freePerDay:5,freeRemaining:1});
   try{
     const {pip,page}=f;
@@ -130,10 +111,6 @@ test('A free account sees what is left, keeps its answer at a lock and can open 
     await answer.getByText('through a budget dispute').waitFor();
     await pip.getByText('0 of 5 free left today').waitFor();
     const plans=pip.getByRole('region',{name:'Paid plans'});
-    await pip.getByRole('button',{name:'Save',exact:true}).click();await plans.waitFor();
-    await plans.getByRole('button',{name:'Not now'}).click();
-    assert.ok(await answer.isVisible());
-    assert.equal(count(f.calls,'save'),0);
     await pip.getByRole('button',{name:'Answer style'}).click();
     assert.ok(await pip.getByRole('textbox',{name:'Company'}).isDisabled());
     await pip.keyboard.press('Escape');

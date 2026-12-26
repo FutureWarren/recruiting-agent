@@ -35,8 +35,6 @@ export function interviewCopilot(ctx) {
   video.setAttribute('aria-hidden','true');
   video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
   const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer',hidden:true});
-  const detectedText=el('p',{});
-  const detected=el('details',{class:'script-question',hidden:true},el('summary',{},'Question'),detectedText);
   const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type a question · Enter to generate',hidden:true});
   const voiceMeter=el('meter',{min:0,max:1,value:0,'aria-label':'Microphone signal'});
   const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on',voiceMeter);
@@ -71,17 +69,10 @@ export function interviewCopilot(ctx) {
     const button=el('button',{type:'button',title:seconds?'':'Uses the time shown with the question, or about a minute'},label);
     button.addEventListener('click',()=>pickLength(seconds));lengthButtons.set(seconds,button);lengths.append(button);
   }
-  const another=el('button',{type:'button',title:'Write a different answer',onclick:()=>void reviseAnswer('another')},'Try another');
-  const saveAnswer=el('button',{type:'button',onclick:()=>void keepAnswer()},'Save');
-  const actions=el('div',{class:'script-actions',role:'group','aria-label':'This answer',hidden:true},another,saveAnswer);
-  const about=el('div',{class:'script-about'},detected,actions);
-  const savedButton=el('button',{type:'button',class:'script-saved-button','aria-expanded':'false',onclick:()=>void openSaved()},'Saved');
   const detectLabel=el('span',{},'Share screen');
   const keyHint=el('kbd',{class:'script-key','aria-hidden':'true',hidden:true},SHORTCUT);
   const detect=el('button',{type:'button',class:'script-detect',disabled:true,'aria-label':'Share screen'},spinner,detectLabel,keyHint);
   const stop=el('button',{type:'button',class:'script-stop',hidden:true},'Stop sharing');
-  const disclosure=el('span',{class:'script-data-use'});
-  const privacy=el('p',{class:'script-disclosure'},'Practice or permitted AI use only. ',disclosure);
   const help=el('button',{type:'button',class:'script-help','aria-label':'How it works',title:'How it works',hidden:!lesson.possible()},'?');
   const styleButton=el('button',{type:'button',class:'script-style-button','aria-label':'Answer style',title:'Answer style','aria-expanded':'false'},'Style');
   const controls=el('div',{class:'script-controls'},detect,stop,styleButton,help);
@@ -102,16 +93,12 @@ export function interviewCopilot(ctx) {
     el('p',{class:'script-style-note'},'Orbit writes answers the way you talk here. It copies your wording and rhythm, not the facts.'),
     el('label',{class:'script-style-upload'},'Or upload it (.txt / .md)',upload),
     jobFields,jobPlan,el('label',{},'Format',format),
-    el('p',{class:'script-style-note'},'This text stays in this browser and goes to AI only when you generate an answer.'),
+    el('p',{class:'script-style-note'},'For practice or permitted AI use only. When you ask for an answer, AI gets the question, this text, your profile and résumé. Screen sends one picture, Voice sends microphone audio to Qwen while it listens.'),
     styleStatus,el('div',{class:'script-style-actions'},cancelStyle,saveStyle));
-  const savedList=el('div',{class:'script-saved-list'});
-  const savedPanel=el('section',{class:'script-style-panel script-saved-panel',hidden:true,'aria-label':'Saved answers'},
-    el('h2',{},'Saved answers'),savedList,el('div',{class:'script-style-actions'},el('button',{type:'button',class:'script-style-cancel',onclick:()=>closePanel()},'Close')));
   const plansNote=el('p',{class:'script-style-note'});
   const plansPanel=el('section',{class:'script-style-panel script-plans-panel',hidden:true,'aria-label':'Paid plans'},
     el('h2',{},'Included in paid plans'),plansNote,
-    el('ul',{class:'script-plans-list'},...[['Unlimited questions','No daily limit.'],['Answers for each company','Add the company, role and job description.'],
-      ['Saved answers','Build your own set and reuse it for the next interview.']]
+    el('ul',{class:'script-plans-list'},...[['Unlimited questions','No daily limit.'],['Answers for each company','Add the company, role and job description.']]
       .map(([title,text])=>el('li',{},el('strong',{},title),el('span',{},text)))),
     el('div',{class:'script-style-actions'},el('button',{type:'button',class:'script-style-cancel',onclick:()=>closePanel()},'Not now'),
       el('button',{type:'button',class:'script-style-save',onclick:()=>{closePanel();const main=originalDocument.defaultView;main.location.hash='#billing';main.focus();}},'View plans')));
@@ -125,7 +112,7 @@ export function interviewCopilot(ctx) {
   function closePanel(){
     if(!openPanel)return;
     uploadVersion++;styleOpen=false;openPanel.hidden=true;openPanel=null;practice.inert=false;
-    styleButton.setAttribute('aria-expanded','false');savedButton.setAttribute('aria-expanded','false');
+    styleButton.setAttribute('aria-expanded','false');
     const back=panelTrigger;panelTrigger=null;update();back?.focus();
   }
   const closeStyle=closePanel;
@@ -174,11 +161,13 @@ export function interviewCopilot(ctx) {
     el('a',{href:'#script',onclick:()=>ctx.onClose?.()},'Script Prompter'));
   const dock=el('div',{class:'script-dock'},modes,lengths,voiceNotice,signalHint,transcript,micControl,typed,controls);
   const fee=el('span',{class:'script-free',hidden:true});
-  const practice=el('div',{class:'script-practice'},header,answer,about,intro,
-    el('div',{class:'script-feedback'},status,savedButton,fee),lessonLine,dock,privacy);
-  const view=el('section',{class:'orbit-script-mini','aria-label':'HireVue'},practice,stylePanel,savedPanel,plansPanel,video);
+  // Read aloud always, on screen only when something went wrong or a daily limit counts down.
+  const feedback=el('div',{class:'script-feedback'},status,fee);
+  const practice=el('div',{class:'script-practice'},header,answer,intro,feedback,lessonLine,dock);
+  const view=el('section',{class:'orbit-script-mini','aria-label':'HireVue'},practice,stylePanel,plansPanel,video);
   const originalDocument=document;
-  function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);}
+  function say(message,error=false){statusText=message;status.textContent=message;status.classList.toggle('script-error',error);quiet();}
+  function quiet(){feedback.classList.toggle('script-quiet',!status.classList.contains('script-error')&&(fee.hidden||!fee.textContent));}
   function update(){
     const label=inputMode==='voice'?(busy?'Stop':'Start listening'):inputMode==='text'?(busy?'Generating…':'Generate answer'):busy?(stream?'Detecting…':'Connecting…'):(stream?'Detect question':'Share screen');
     detect.disabled=signal.aborted||styleOpen||(inputMode==='voice'?(busy?false:!ready||!voiceAvailable):!ready||busy||(inputMode==='text'&&!typed.value.trim()));
@@ -191,23 +180,17 @@ export function interviewCopilot(ctx) {
     styleButton.disabled=help.disabled=busy||signal.aborted;
     for(const [seconds,button] of lengthButtons){button.disabled=busy||signal.aborted;button.setAttribute('aria-pressed',String(seconds===answerSeconds));}
     view.classList.toggle('script-reading',Boolean(current));
-    actions.hidden=!current;
-    for(const button of actions.children)button.disabled=busy||!ready||signal.aborted;
-    saveAnswer.textContent=current?.saved?'Saved ✓':'Save';
-    savedButton.disabled=busy||!ready||signal.aborted;
     if(freePerDay!==null)fee.textContent=freeRemaining===null?'':freeRemaining+' of '+freePerDay+' free left today';
+    quiet();
     view.dataset.mode=inputMode;
     const hints={
       screen:stream?['Show a question','Choose Detect question or press D while Copilot is focused.']:
-        ['Practice from your screen','Share a tab or window with a question. You choose when Orbit reads it.'],
-      voice:['Ask a question aloud','Choose your microphone and start listening when you’re ready.'],
+        ['Practice from your screen','Share a tab or window with a question. Orbit sends one picture of it to AI when you ask.'],
+      voice:['Ask a question aloud','Choose your microphone and start listening when you’re ready. Qwen hears it only while listening.'],
       text:['Practice in your own words','Type an interview question. Press Enter to generate an answer.']
     };
     const [heading,detail]=hints[inputMode];
     introTitle.textContent=heading;introText.textContent=detail;
-    disclosure.textContent=inputMode==='voice'?'While listening, Qwen receives microphone audio. AI uses the transcript and saved context.':
-      inputMode==='screen'?'Detect sends one frame and relevant saved context to AI.':
-      'Generate sends your question and relevant saved context to AI.';
     styleButton.textContent=answerStyle==='outline'?'Outline':'Style';
     detectLabel.textContent=label;detect.setAttribute('aria-label',label);
     detect.setAttribute('aria-busy',String(busy));
@@ -227,10 +210,9 @@ export function interviewCopilot(ctx) {
     lengths.classList.toggle('script-lesson-target',!busy&&step===3);
   }
   function clearAnswer(message=''){
-    current=null;actions.hidden=true;
+    current=null;
     answer.hidden=!message;answer.classList.remove('script-answer-enter');
     answer.replaceChildren(el('p',{class:'script-placeholder'},message));answer.scrollTop=0;
-    detected.hidden=true;detected.open=false;detectedText.textContent='';
   }
   function stopSharing(){
     lessonHint='';lesson.again();
@@ -247,7 +229,7 @@ export function interviewCopilot(ctx) {
     const outline=result.answerStyle==='outline'&&result.bullets?.length;
     const spoken=plain(outline?result.bullets.join('\n'):result.answer).trim();
     const paragraphs=spoken.split(/\n\s*\n/).filter(Boolean);
-    current={question:result.question,answer:spoken,outline:Boolean(outline),seconds:result.targetSeconds||null,company:job.company,role:job.role,id:result.id||null,saved:Boolean(result.id)};
+    current={question:result.question,answer:spoken,outline:Boolean(outline),company:job.company,role:job.role};
     if(Number.isInteger(result.freeRemaining))freeRemaining=result.freeRemaining;
     if(outline)answer.replaceChildren(el('ul',{class:'script-outline'},...spoken.split('\n').map(bullet=>el('li',{},bullet))));
     else answer.replaceChildren(...paragraphs.map(paragraph=>el('p',{},paragraph.trim())));
@@ -256,8 +238,9 @@ export function interviewCopilot(ctx) {
     if(result.missingFacts?.length){
       answer.append(el('p',{class:'script-note'},'Add your real details: '+result.missingFacts.join(' · ')));
     }
-    detectedText.textContent=result.question;detected.open=false;detected.hidden=false;
-    say(result.id?'Saved answer':(result.resumeStatus==='used'?'Built on your résumé.':'Built on your profile.')+' Make the details yours.');
+    // At the end of the text: which question Orbit read, without taking room from the answer.
+    if(inputMode!=='text')answer.append(el('p',{class:'script-note script-asked'},result.question));
+    say((result.resumeStatus==='used'?'Built on your résumé.':'Built on your profile.')+' Make the details yours.');
   }
   function snapshot(){
     const w=video.videoWidth,h=video.videoHeight;
@@ -303,19 +286,17 @@ export function interviewCopilot(ctx) {
     return true;
   }
   // Changes keep the answer on screen: a failed rewrite must not cost the one the person has.
-  async function reviseAnswer(change,seconds=answerSeconds){
+  async function reviseAnswer(seconds){
     if(!current||busy||styleOpen||!ready||signal.aborted)return;
     const before=current,ownRequest=new AbortController();
-    request=ownRequest;busy=true;say(change==='fit'?'Changing the length…':'Writing another answer…');update();
+    request=ownRequest;busy=true;say('Changing the length…');update();
     try{
       const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{...settings(),answerStyle:before.outline?'outline':answerStyle,answerSeconds:seconds,
-        ...(before.company?{company:before.company,role:before.role}:{}),question:before.question,revise:{answer:before.answer,change}}});
+        ...(before.company?{company:before.company,role:before.role}:{}),question:before.question,revise:{answer:before.answer,change:'fit'}}});
       if(signal.aborted||request!==ownRequest)return;
       if(!result.answer)throw Error('Could not change this answer. Try again.');
-      const kept={id:before.id,company:before.company,role:before.role};
       showReply({...result,question:before.question});
-      // Saving again updates the same saved answer.
-      if(current)Object.assign(current,kept,{saved:Boolean(before.saved&&current.answer===before.answer)});
+      if(current)Object.assign(current,{company:before.company,role:before.role});
       lesson.reach(4);
     }catch(error){if(!signal.aborted&&!ownRequest.signal.aborted){say('Your answer is unchanged.');if(!refused(error))say(error.message||'Could not change this answer. Try again.',true);}}
     finally{if(request===ownRequest){request=null;busy=false;update();}}
@@ -325,51 +306,7 @@ export function interviewCopilot(ctx) {
     answerSeconds=seconds;
     try{if(ctx.owner)seconds?localStorage.setItem(lengthKey,seconds):localStorage.removeItem(lengthKey);}catch{}
     update();
-    if(seconds&&current&&!current.outline)void reviseAnswer('fit',seconds);
-  }
-  async function keepAnswer(){
-    if(!current||current.saved||busy||signal.aborted)return;
-    if(!premium){openPlans();return;}
-    const item=current;saveAnswer.disabled=true;
-    try{
-      const {answer:saved}=await api(API+'/answers',{method:'POST',signal,body:{...(item.id?{id:item.id}:{}),question:item.question,answer:item.answer,company:item.company,role:item.role}});
-      item.id=saved.id;item.saved=true;if(current===item)say('Saved. Open it any time from Saved.');
-    }catch(error){if(!signal.aborted&&!refused(error))say(error.message||'Could not save this answer. Try again.',true);}
-    finally{if(!signal.aborted)update();}
-  }
-  async function openSaved(){
-    if(busy||signal.aborted)return;
-    savedList.replaceChildren(el('p',{class:'script-style-note'},'Loading…'));
-    showPanel(savedPanel,savedButton);
-    try{
-      const {answers=[]}=await api(API+'/answers',{signal});
-      if(signal.aborted||openPanel!==savedPanel)return;
-      const empty=()=>savedList.replaceChildren(el('p',{class:'script-style-note'},premium?'Nothing saved yet. Save an answer to use it again in your next interview.':'Saved answers are part of paid plans.'),
-        ...(premium?[]:[el('button',{type:'button',class:'script-inline',onclick:()=>openPlans()},'See what’s included')]));
-      if(!answers.length){empty();return;}
-      savedList.replaceChildren(...answers.map(item=>{
-        const open=el('button',{type:'button',class:'script-saved-item'},el('strong',{},item.question),
-          el('span',{},[item.company,item.role].filter(Boolean).join(' · ')||item.answer.slice(0,90)));
-        const remove=el('button',{type:'button',class:'script-saved-remove','aria-label':'Delete: '+item.question},'Delete');
-        const row=el('div',{class:'script-saved-row'},open,remove);
-        open.addEventListener('click',()=>{
-          closePanel();showReply({...item,answerStyle:'full'});
-          if(current)Object.assign(current,{company:item.company||'',role:item.role||''});
-          update();answer.focus();
-        });
-        // The second press deletes, so one slip never costs an answer.
-        remove.addEventListener('click',async()=>{
-          if(remove.dataset.sure!=='1'){remove.dataset.sure='1';remove.textContent='Delete?';return;}
-          remove.disabled=true;
-          try{
-            await api(API+'/answers/'+item.id,{method:'DELETE',signal});row.remove();
-            if(current?.id===item.id)Object.assign(current,{id:null,saved:false});
-            if(!savedList.childElementCount)empty();
-          }catch(error){if(!signal.aborted){remove.disabled=false;remove.textContent='Try again';}}
-        });
-        return row;
-      }));
-    }catch(error){if(!signal.aborted)savedList.replaceChildren(el('p',{class:'script-style-note script-error'},error.message||'Could not load saved answers. Try again.'));}
+    if(seconds&&current&&!current.outline)void reviseAnswer(seconds);
   }
   async function detectQuestion(){
     if(!ready||busy||styleOpen||signal.aborted)return;
@@ -461,7 +398,7 @@ export function interviewCopilot(ctx) {
         },micSelect.value);
         if(request!==ownRequest||signal.aborted||ownRequest.signal.aborted)return;
         voiceListening=false;partialText.textContent=spoken;update();
-        if(!spoken){say('No clear question detected. Start again.');clearAnswer();return;}
+        if(!spoken){say('No clear question detected. Start again.',true);clearAnswer();return;}
         input={voiceTranscript:spoken};say('Identifying question…');
       }else input={question:typed.value.trim()};
       const result=await api(API+'/coach',{method:'POST',signal:ownRequest.signal,body:{...settings(),...input}});
@@ -554,7 +491,7 @@ export function interviewCopilot(ctx) {
       premium=result.premium!==false;freePerDay=Number.isInteger(result.freePerDay)&&!premium?result.freePerDay:null;
       freeRemaining=Number.isInteger(result.freeRemaining)?result.freeRemaining:null;
       fee.hidden=!ready||!Number.isInteger(result.creditsPerAnswer)||(premium&&Number.isInteger(result.freePerDay));
-      fee.textContent=result.creditsPerAnswer===0?'Free':result.creditsPerAnswer+' credits per answer';
+      fee.textContent=result.creditsPerAnswer>0?result.creditsPerAnswer+' credits per answer':'';
     }catch{ready=false;}finally{connecting=false;}
     if(signal.aborted)return;
     retry.hidden=ready;
