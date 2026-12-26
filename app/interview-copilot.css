@@ -42,7 +42,7 @@
 .orbit-script-mini button:hover:enabled{background:var(--pearl)}
 .orbit-script-mini button:disabled{opacity:.48;cursor:default}
 .orbit-script-mini :focus-visible{outline:2px solid var(--accent,#5c5cf2);outline-offset:2px}
-#content>.orbit-script-mini{max-width:652px;height:clamp(545px,76dvh,740px)}
+#content>.orbit-script-mini{max-width:652px;height:clamp(545px,calc(100dvh - 96px),920px)}
 .script-practice {
   height:100%;display:flex;flex-direction:column;gap:10px;overflow:auto;
   padding:12px 16px 14px;scrollbar-width:thin;overscroll-behavior:contain;
@@ -131,6 +131,64 @@
 .script-style-panel input::file-selector-button {padding:5px 10px;border:0;border-radius:6px;background:var(--pearl);color:var(--text);cursor:pointer}
 .script-style-actions{justify-content:flex-end;position:sticky;bottom:0;background:var(--paper);padding:10px 0 16px;margin-top:auto}
 .script-style-status:empty{display:none}
+/* Length, and what can be done with the answer on screen. */
+.script-length{display:flex;align-items:center;gap:2px}
+.script-length>span{color:var(--hint);font-size:12px;margin-right:auto}
+.orbit-script-mini .script-length button{color:var(--hint);font-size:12px;font-weight:500;min-height:28px;padding:3px 9px;border-radius:8px}
+.orbit-script-mini .script-length button[aria-pressed=true]{color:var(--text);background:var(--pearl);font-weight:650}
+.script-actions{display:flex;flex-wrap:wrap;gap:6px}
+.orbit-script-mini .script-actions button{border:1px solid var(--edge);border-radius:99px;font-size:12px;min-height:29px;padding:3px 10px}
+.orbit-script-mini .script-actions .script-practise{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 42%,var(--edge));margin-left:auto}
+.orbit-script-mini .script-saved-button{margin-left:auto;color:var(--hint);font-size:12px;min-height:22px;padding:1px 6px;text-decoration:underline;text-underline-offset:3px}
+.script-saved-button+.script-free{margin-left:0}
+.script-feedback .script-status{min-width:0}
+/* With an answer on screen the room goes to the answer: the typed question is already below it. */
+.script-practice:has(.script-answer:not([hidden])) .script-data-use,
+.orbit-script-mini[data-mode=text] .script-practice>.script-question{display:none}
+/* The spoken try replaces the answer, so the sample cannot be read out. */
+.script-rehearsing :is(.script-answer,.script-actions,.script-practice>.script-question,.script-intro,.script-guide,.script-feedback,.script-dock,.script-disclosure){display:none!important}
+.script-rehearsal{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:auto;padding-top:6px;scrollbar-width:thin}
+.script-rehearsal-question{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere}
+.orbit-script-mini :is(.script-rehearsal-hint,.script-rehearsal-note,.script-rehearsal-words,.script-rehearsal-facts){color:var(--hint)}
+.orbit-script-mini .script-rehearsal-note{font-size:12px;line-height:1.45}
+.orbit-script-mini .script-rehearsal .script-error{color:var(--signal)}
+.script-rehearsal-live{display:flex;align-items:baseline;gap:7px;color:var(--hint);font-size:13px;font-variant-numeric:tabular-nums}
+.orbit-script-mini .script-rehearsal-time{font-size:38px;font-weight:650;line-height:1;letter-spacing:-.04em;color:var(--text)}
+.orbit-script-mini .script-rehearsal-time.script-over{color:var(--signal)}
+.script-rehearsal-live meter{margin-left:auto;width:80px;accent-color:var(--accent)}
+.script-rehearsal-words{flex:1 1 70px;min-height:54px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+.script-rehearsal-actions{display:flex;gap:8px;margin-top:auto;position:sticky;bottom:0;background:var(--paper);padding-top:8px}
+.orbit-script-mini .script-rehearsal-actions button{min-height:40px;flex:1}
+.script-rehearsal-facts{font-size:13px;font-variant-numeric:tabular-nums}
+.script-rehearsal-facts strong{color:var(--text);font-size:15px}
+.script-rehearsal-summary{font-size:15px}
+.script-points h3{margin:0 0 3px;font-size:12px;font-weight:600;color:var(--hint)}
+.script-points ul{margin:0;padding:0;list-style:none}
+.script-points li{position:relative;padding-left:16px}
+.script-points li+li{margin-top:4px}
+.script-points li::before{content:'';position:absolute;left:1px;top:.52em;width:7px;height:7px;border-radius:50%;box-sizing:border-box;border:1.5px solid var(--hint)}
+.script-points-good li::before{background:var(--accent);border-color:var(--accent)}
+.script-points-next li::before{content:'→';top:0;left:0;border:0;width:auto;height:auto;color:var(--accent)}
+.script-rehearsal .script-heard{max-height:none}
+/* Interview details, saved answers and plans share the style panel's sheet. */
+.script-job{margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:12px}
+.script-job:disabled{opacity:.5}
+.script-job-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.orbit-script-mini input[type=text]{width:100%;background:var(--paper);border:1px solid var(--edge);border-radius:9px;padding:9px;font-size:14px;font-weight:400}
+.orbit-script-mini .script-inline{display:inline;min-height:0;padding:0;font-size:inherit;text-decoration:underline;text-underline-offset:3px;color:var(--text);border-radius:3px}
+.orbit-script-mini .script-inline:hover:enabled{background:none}
+.script-saved-list{display:flex;flex-direction:column}
+.script-saved-row{display:flex;align-items:center;gap:4px;border-top:1px solid var(--edge)}
+.script-saved-row:first-child{border-top:0}
+.orbit-script-mini .script-saved-item{flex:1;min-width:0;text-align:left;padding:10px 6px;display:flex;flex-direction:column;gap:2px;border-radius:0}
+.script-saved-item strong{font-weight:600;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.script-saved-item span{color:var(--hint);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orbit-script-mini .script-saved-remove{color:var(--hint);font-size:12px;font-weight:450;padding:4px 7px}
+.orbit-script-mini .script-saved-remove[data-sure]{color:var(--signal);font-weight:600}
+.script-plans-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.script-plans-list li{display:flex;flex-direction:column}
+.script-plans-list strong{font-size:14px;font-weight:600}
+.script-plans-list span{color:var(--hint);font-size:13px}
 .script-orbit-spinner{position:relative;flex:none;width:16px;height:16px;border:2px solid currentColor;border-radius:50%;animation:script-spin .9s linear infinite}
 .script-orbit-spinner::after{content:'';position:absolute;top:-4px;left:3px;width:6px;height:6px;border-radius:50%;background:#928cff}
 .script-answer-enter{animation:script-arrive .18s ease-out}
@@ -148,10 +206,20 @@
   .script-feedback{font-size:13px}
   .script-dock{border:1px solid var(--edge);border-radius:18px;padding:16px;gap:14px;box-shadow:0 4px 16px #16172308}
   .script-controls .script-detect,.script-controls .script-stop{min-height:44px}
-  .script-answer{font-size:20px;line-height:1.6}
+  .script-answer{font-size:19px;line-height:1.58}
+  .orbit-script-mini :is(.script-length button,.script-actions button,.script-saved-button),.script-length>span{font-size:13px}
+  .script-rehearsal-question{font-size:23px}
+  .orbit-script-mini .script-rehearsal-time{font-size:52px}
+  .script-rehearsal{font-size:16px}
+  .script-rehearsal-summary{font-size:17px}
   .script-style-panel{padding:25px;gap:18px}
   .script-style-panel label{font-size:14px}
   .script-style-panel .script-style-note{font-size:14px}
+}
+@container copilot (max-height:540px) {
+  .script-practice:has(.script-answer:not([hidden])){gap:7px}
+  .script-practice:has(.script-answer:not([hidden])) .script-dock{gap:7px}
+  .orbit-script-mini .script-practice:has(.script-answer:not([hidden])) .script-typed{min-height:38px;height:38px}
 }
 @container copilot (max-height:435px) {
   .script-practice,.orbit-script-pip .script-practice{padding:5px 10px 8px;gap:6px}
@@ -162,11 +230,16 @@
   .script-practice .script-disclosure{font-size:11px}
   .script-practice .script-controls button,.script-practice .script-modes button{min-height:30px}
   .script-answer{min-height:70px}
+  .orbit-script-mini .script-actions button,.orbit-script-mini .script-length button{min-height:25px}
+  .orbit-script-mini .script-rehearsal-time{font-size:28px}
 }
 @container copilot (max-width:340px) {
   .script-controls,.script-dock .script-modes button{gap:3px}
   .orbit-script-mini .script-controls button,.orbit-script-mini .script-modes button{font-size:12px;padding-inline:5px}
   .script-modes svg{display:none}
   .script-head strong{font-size:13px}
+  .orbit-script-mini .script-length button{padding-inline:5px}
+  .script-actions{gap:4px}
+  .orbit-script-mini .script-actions button{padding-inline:6px}
 }
 @media(max-width:520px){.orbit-script-drawer{left:8px;right:8px;width:auto;bottom:8px;top:auto;height:min(560px,calc(100dvh - 16px))}}
