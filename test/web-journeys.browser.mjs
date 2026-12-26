@@ -625,10 +625,10 @@ test('Tracker keeps applications next to contacts: add, move along, find people,
   const shared={id:'0b6f0a52-6d0f-4c1e-9a57-0d3f8f0c1a11',company:'Example Bank',title:'Analyst',url:'https://jobs.example.test/1',stage:'applied',deadline:'',notes:'',source:'chrome',updatedAt:'2026-12-01T00:00:00Z'};
   const published=process.env.TRACK_JOBS?JSON.parse(await readFile(process.env.TRACK_JOBS)):null;
   let jobs=[],refuse=false;const writes=[];
-  const role={id:'r1',company:'Evercore',title:'2028 Summer Analyst',group:'Elite Boutique',locations:['New York'],opens:'2020-01-01',closes:'2999-01-31',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'Yes',note:'',url:'https://evercore.test/job'};
+  const role={id:'r1',company:'Evercore',title:'2028 Summer Analyst',group:'Elite Boutique',locations:['New York'],places:['New York'],opens:'2020-01-01',closes:'2999-01-31',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'Yes',note:'',url:'https://evercore.test/job'};
   const {open}=await workspace(t,desktopFlags,({path,method,body,reply})=>{
-    if(path==='/api/workspace/job-lists')return reply({lists:[{id:'us',label:'Finance · Summer 2028'}],id:'us',updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/us'},
-      jobs:published??[role,{...role,id:'r2',company:'Lazard',opens:'',closes:'',url:''},{...role,id:'r3',company:'Moelis',closes:'2021-01-01'}]});
+    if(path==='/api/workspace/job-lists')return reply(published??{cities:{'New York':[-74,40.7]},lists:[{id:'us',label:'Finance · Summer 2028'}],id:'us',updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/us'},
+      jobs:[role,{...role,id:'r2',company:'Lazard',opens:'',closes:'',url:''},{...role,id:'r3',company:'Moelis',closes:'2021-01-01'}]});
     if(!path.startsWith('/api/workspace/application-tracker'))return;
     if(method==='GET')return reply({applications:jobs,sharing:jobs.length>0});
     const id=path.split('/').pop();writes.push(method);
@@ -747,6 +747,67 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.getByText('1 sent email and 0 replies found.').waitFor();
   await page.waitForFunction(()=>/90 · 67%/.test(document.querySelector('.sheet tfoot').innerText));
+});
+
+test('The map shows where roles are open, follows a city into the sheet and replays the season',async t=>{
+  const day=ago=>new Date(Date.now()-ago*86400000).toLocaleDateString('en-CA'),job=(id,company,places,opens,closes='')=>({id,company,title:'Summer Analyst',group:'Bulge Bracket',locations:places,places,opens,closes,
+    lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'',note:'',url:'https://jobs.example.test/'+id});
+  const real=process.env.TRACK_JOBS?JSON.parse(await readFile(process.env.TRACK_JOBS)):null;
+  let fail=true;const asked=[];
+  const {open}=await workspace(t,desktopFlags,({path,url,reply})=>{
+    if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
+    if(path!=='/api/workspace/job-lists')return;
+    asked.push(url.searchParams.get('id'));
+    if(fail){fail=false;return reply({message:'Later.'},502);}
+    if(real)return reply(real);
+    return reply({id:url.searchParams.get('id')||'fin',lists:[{id:'fin',label:'Finance'},{id:'tech',label:'Tech'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},
+      cities:{'New York':[-74,40.7],Dallas:[-96.8,32.78],Houston:[-95.37,29.76],Boston:[-71.06,42.36],Toronto:null},
+      jobs:[job('1','Citi',['New York','Dallas'],day(80)),job('2','Evercore',['Houston'],day(3),day(-9)),job('3','Lazard',['Dallas'],day(40)),job('4','Moelis',['Boston'],day(60),day(20)),job('5','RBC',['Toronto'],day(30)),job('6','PJT',[],day(20))]});
+  });
+  const page=await open('applications');
+  if(!real){
+    await page.getByText('Open roles are temporarily unavailable').waitFor();
+    await page.getByRole('heading',{name:'Track your first application'}).waitFor();
+  }
+  await page.getByRole('button',{name:'Try again'}).click();
+  const map=page.getByRole('region',{name:'Open roles map'});
+  if(real){
+    const shot=name=>page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});
+    await page.setViewportSize({width:1304,height:1000});await map.locator('.map-city').first().waitFor();await page.waitForTimeout(700);console.log(await map.getByRole('slider').evaluate(n=>[n.value,n.max,getComputedStyle(n).padding,n.clientWidth].join(' ')));await shot('map');
+    await map.getByRole('button',{name:/^Dallas,/}).click();await page.waitForTimeout(500);await shot('map-dallas');
+    await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.getByRole('button',{name:'Clear city'}).click();await page.waitForTimeout(500);await shot('map-dark');
+    await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await map.getByRole('slider').fill('150');await page.waitForTimeout(500);await shot('map-past');
+    await page.setViewportSize({width:390,height:1000});await page.waitForTimeout(500);await map.evaluate(node=>node.scrollIntoView());await shot('map-phone');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));return;
+  }
+  await page.setViewportSize({width:1304,height:900});
+  assert.deepEqual(await map.locator('.insight-metric strong').allInnerTexts(),['5','1','1','3']);
+  assert.equal(await map.locator('.map-city:not([hidden])').count(),3,'a role that closed is off the map');
+  // North is up and west is left.
+  const at=async name=>{const box=await map.locator('.map-city[aria-label^="'+name+'"] .map-dot').boundingBox();return [box.x+box.width/2,box.y+box.height/2];};
+  const [york,dallas,houston]=[await at('New York'),await at('Dallas'),await at('Houston')];
+  assert.ok(dallas[0]<houston[0] && houston[0]<york[0] && york[1]<dallas[1] && dallas[1]<houston[1]);
+  await map.getByText('1 open role does not name a city',{exact:false}).waitFor();
+  await map.getByRole('button',{name:'Toronto 1'}).waitFor();
+  await map.getByRole('button',{name:'Dallas, 2 open roles'}).click();
+  const sheet=page.getByRole('table',{name:'Open roles'});
+  assert.deepEqual(await sheet.locator('tbody th').allInnerTexts(),['Citi','Lazard']);
+  assert.equal(await page.getByLabel('City',{exact:true}).inputValue(),'Dallas');
+  await map.getByRole('heading',{name:'Dallas'}).waitFor();
+  // The keyboard reaches a city too, and the select moves the map.
+  await map.getByRole('button',{name:'Houston, 1 open role'}).focus();await page.keyboard.press('Enter');
+  assert.deepEqual(await sheet.locator('tbody th').allInnerTexts(),['Evercore']);
+  await page.getByLabel('City',{exact:true}).selectOption('');await map.getByRole('heading',{name:'Just opened'}).waitFor();
+  // Two months back only the first two had opened; Moelis was still open then.
+  await map.getByRole('slider').fill('25');
+  assert.deepEqual((await map.locator('.map-city:not([hidden])').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')))).sort(),['Boston, 1 open role','Dallas, 1 open role','New York, 1 open role']);
+  await map.getByRole('button',{name:'Play the season'}).click();
+  await map.getByRole('button',{name:'Pause'}).waitFor();
+  await map.getByText('Today',{exact:true}).waitFor();
+  await map.getByRole('button',{name:'Play the season'}).waitFor();
+  await page.getByLabel('Role list').selectOption('tech');
+  await page.waitForFunction(()=>localStorage.getItem('orbit.web.job-list')==='tech');
+  assert.deepEqual(asked,[null,null,'tech']);
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{

@@ -1,12 +1,17 @@
 import { api } from './api.js';
-import { el, input, link, muted } from './ui.js';
+import { action, el, input } from './ui.js';
 import { dayText, isoDay, sheet } from './sheet.js';
+import { usMap } from './us-map.js';
 
-const PATH='/api/workspace/job-lists',SHOWN=500;
+const PATH='/api/workspace/job-lists',LIST='orbit.web.job-list',SHOWN=500,DAY=86400000;
 const STATES=[['open','Open now'],['closing','Closing within 2 weeks'],['later','Not open yet'],['closed','Closed'],['all','All roles']];
 const TONE={open:'good',closing:'warn',later:'muted',closed:'muted'};
 const LABEL={open:'Open',closing:'Closing soon',later:'Not open yet',closed:'Closed'};
-let last={list:'',state:'open',group:''};
+const last={state:'open',group:'',city:''};
+const roles=n=>n.toLocaleString()+(n===1?' role':' roles');
+const plus=(day,days)=>isoDay(Date.parse(day+'T12:00:00')+days*DAY);
+const between=(a,b)=>Math.round((Date.parse(b+'T12:00:00')-Date.parse(a+'T12:00:00'))/DAY);
+const openOn=(job,day)=>Boolean(job.opens) && job.opens<=day && (!job.closes || job.closes>=day);
 
 function stateOf(job,today,soon){
   if(job.closes && job.closes<today)return 'closed';
@@ -14,54 +19,129 @@ function stateOf(job,today,soon){
   return job.closes && job.closes<=soon?'closing':'open';
 }
 
-// Published programmes, as a sheet the person adds from. added(job) and add(job) belong to their own list.
-export function jobBoard(ctx,{added,add}){
-  let jobs=[],source,updatedAt,asked=0;
+// Published programmes: a map of where they open, and the sheet the person adds
+// from. added(job) and add(job) belong to their own list; reveal() shows the sheet.
+export function jobBoard(ctx,{added,add,reveal}){
+  let jobs=[],cities={},asked=0,today=isoDay(),day=today,first=today,playing=0;
   const lists=el('select',{'aria-label':'Role list'}),state=el('select',{'aria-label':'Role status'},...STATES.map(([id,label])=>el('option',{value:id},label)));
-  const group=el('select',{'aria-label':'Firm type'}),query=input('',{type:'search',class:'network-search-input',maxlength:100,placeholder:'Search firms, roles or cities','aria-label':'Search roles'});
-  const feedback=el('div',{role:'status',class:'network-feedback'}),credit=el('span',{});
+  const group=el('select',{'aria-label':'Firm type'}),city=el('select',{'aria-label':'City'}),query=input('',{type:'search',class:'network-search-input',maxlength:100,placeholder:'Search firms, roles or cities','aria-label':'Search roles'});
+  const feedback=el('div',{role:'status',class:'network-feedback'});
   const table=sheet({label:'Open roles',columns:[['firm','Firm',156],['role','Role',262],['add','Tracker',92],['state','Status',112],['closes','Closes',96],['location','Location',150],
-    ['opens','Opens',150],['group','Firm type',150],['needs','Asks for',190],['visa','Visa sponsor',100]].map(([id,label,width])=>({id,label,width})),note:[credit]});
+    ['opens','Opens',150],['group','Firm type',150],['needs','Asks for',190],['visa','Visa sponsor',100]].map(([id,label,width])=>({id,label,width}))});
   const needs=job=>[job.cv?'CV':'',job.coverLetter==='Yes'?'Cover letter':job.coverLetter?'Cover letter (optional)':'',job.written?'Written answers':''].filter(Boolean).join(', ');
   function cells(job,status){
     const has=added(job),button=el('button',{type:'button',class:'sheet-link'+(has?'':' is-quiet'),'aria-label':(has?'Added ':'Add ')+job.title+' at '+job.company,disabled:has},has?'Added':'+ Add');
-    button.addEventListener('click',async()=>{button.disabled=true;if(await add(job))table.replace(job.id,cells(job,status));else button.disabled=false;});
+    button.addEventListener('click',async()=>{button.disabled=true;if(await add(job)){table.replace(job.id,cells(job,status));side();}else button.disabled=false;});
     return {firm:job.company,role:job.url?{content:el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer',title:job.title},job.title),title:job.title}:job.title,add:{content:button,tone:has?'muted':null},
       state:{content:job.stage && status!=='later'?LABEL[status]+' · '+job.stage:LABEL[status],tone:TONE[status]},closes:dayText(job.closes),location:job.locations.join(', '),
       opens:job.opens?dayText(job.opens):job.lastOpened?{content:'Last year '+dayText(job.lastOpened),tone:'muted'}:'',group:job.group,needs:{content:needs(job),title:job.note || null},visa:job.visa};
   }
   function render(){
-    const today=isoDay(),soon=isoDay(Date.now()+14*86400000),words=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const soon=plus(today,14),words=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rank={closing:0,open:1,later:2,closed:3};
     const found=jobs.map(job=>({job,status:stateOf(job,today,soon)})).filter(({job,status})=>(state.value==='all' || status===state.value || state.value==='open' && status==='closing') && (!group.value || job.group===group.value)
-      && words.every(word=>(job.company+' '+job.title+' '+job.locations.join(' ')).toLowerCase().includes(word)))
+      && (!city.value || job.places.includes(city.value)) && words.every(word=>(job.company+' '+job.title+' '+job.locations.join(' ')).toLowerCase().includes(word)))
       .sort((a,b)=>rank[a.status]-rank[b.status] || (a.job.closes || '9').localeCompare(b.job.closes || '9') || a.job.company.localeCompare(b.job.company));
-    table.fill(found.slice(0,SHOWN).map(({job,status})=>({key:job.id,cells:cells(job,status)})),{firm:found.length.toLocaleString()+(found.length===1?' role':' roles')});
+    table.fill(found.slice(0,SHOWN).map(({job,status})=>({key:job.id,cells:cells(job,status)})),{firm:roles(found.length)});
     table.node.hidden=!found.length;
     feedback.textContent=!jobs.length?'':!found.length?'No roles match. Try another status or search.':found.length>SHOWN?'Showing the first '+SHOWN+'. Search to narrow the list.':'';
   }
+
+  // The map card, built like the results above the Networking sheet.
+  const map=usMap(name=>choose(name===last.city?'':name)),panel=el('aside',{class:'map-side','aria-live':'polite'}),metrics=el('div',{class:'insight-metrics'}),elsewhere=el('div',{class:'map-elsewhere'});
+  const when=el('span',{}),play=el('button',{type:'button',class:'map-play',onclick:()=>playing?stop():start()}),slide=el('input',{type:'range',min:'0',step:'1','aria-label':'Date shown on the map'});
+  const time=el('div',{class:'map-time'},play,slide,when),credit=el('p',{class:'map-credit'});
+  const content=el('div',{class:'insight-content'},metrics,el('div',{class:'map-stage'},el('figure',{},el('figcaption',{},el('h3',{},'Where roles are open')),map.node,time,elsewhere),panel),credit);
+  const body=el('div',{class:'insight-body'});
+  const card=el('section',{class:'contact-insights job-map','aria-label':'Open roles map'},el('header',{class:'insight-header'},
+    el('div',{},el('span',{class:'insight-eyebrow'},'OPEN ROLES'),el('h2',{},'Where firms are hiring.')),lists),body);
+  const recent=job=>job.opens>plus(day,-7);
+  function numbers(){
+    const open=jobs.filter(job=>openOn(job,today)),places=new Set(open.flatMap(job=>job.places).filter(name=>cities[name]));
+    metrics.replaceChildren(...[['Open now',open.length,'Taking applications today'],['Opened this week',open.filter(job=>job.opens>plus(today,-7)).length,'In the last 7 days'],
+      ['Closing soon',open.filter(job=>job.closes && job.closes<=plus(today,14)).length,'Within the next 2 weeks'],['Cities',places.size,'With at least one open role']]
+      .map(([label,value,hint])=>el('article',{class:'insight-metric'},el('span',{class:'insight-metric-label'},label),el('strong',{},value.toLocaleString()),el('small',{},hint))));
+  }
+  function draw(){
+    const count=new Map();
+    for(const job of jobs)if(openOn(job,day))for(const name of job.places){const at=count.get(name) || {count:0,fresh:0};at.count++;if(recent(job))at.fresh++;count.set(name,at);}
+    map.show(Object.entries(cities).filter(([,at])=>at).map(([name,at])=>({name,at,count:0,fresh:0,...count.get(name)})),last.city);
+    const off=Object.keys(cities).filter(name=>!cities[name] && count.has(name)).sort((a,b)=>count.get(b).count-count.get(a).count);
+    elsewhere.hidden=!off.length;
+    elsewhere.replaceChildren('Also open',...off.map(name=>el('button',{type:'button','aria-pressed':String(name===last.city),onclick:()=>choose(name===last.city?'':name)},name+' '+count.get(name).count)));
+    when.textContent=day===today?'Today':dayText(day);slide.value=String(between(first,day));
+    slide.setAttribute('aria-valuetext',when.textContent);
+    play.textContent=playing?'Pause':'Play the season';
+    side();
+  }
+  const line=(job,small)=>el('li',{},job.url?el('a',{href:job.url,target:'_blank',rel:'noopener noreferrer'},job.company):el('span',{},job.company),el('small',{title:job.title},small));
+  function side(){
+    if(last.city){
+      const here=jobs.filter(job=>openOn(job,day) && job.places.includes(last.city)).sort((a,b)=>(a.closes || '9').localeCompare(b.closes || '9')),fresh=here.filter(recent).length,mine=here.filter(added).length;
+      panel.replaceChildren(el('header',{},el('h3',{},last.city),el('button',{type:'button',class:'followup-close','aria-label':'Clear city',onclick:()=>choose('')},'×')),
+        el('p',{},[here.length+' open',fresh?fresh+' new':'',mine?mine+' in your tracker':''].filter(Boolean).join(' · ')),
+        el('ul',{},...here.slice(0,6).map(job=>line(job,job.title+(job.closes?' · closes '+dayText(job.closes):'')))),
+        here.length?el('button',{type:'button',class:'map-more',onclick:()=>{reveal();table.node.scrollIntoView({block:'center',behavior:'smooth'});}},'See '+(here.length===1?'it':'all '+here.length)+' in the list'):null);
+      return;
+    }
+    const latest=jobs.filter(job=>openOn(job,day)).sort((a,b)=>b.opens.localeCompare(a.opens) || a.company.localeCompare(b.company)).slice(0,6);
+    panel.replaceChildren(el('header',{},el('h3',{},'Just opened')),
+      latest.length?el('ul',{},...latest.map(job=>line(job,[dayText(job.opens),job.places.length>2?job.places.length+' cities':job.places.join(' and ')].filter(Boolean).join(' · ')))):el('p',{},'Nothing is open on this day.'));
+  }
+  function choose(name){
+    last.city=name;
+    // A city can be off the list for the chosen status; the sheet follows the map.
+    if(name && state.value!=='open'){state.value=last.state='open';}
+    city.value=name;draw();render();
+    if(name)reveal();
+  }
+  // The season from the first opening to today, a few seconds long.
+  function start(){
+    if(day>=today)day=first;
+    const step=Math.max(1,Math.round(between(first,today)/70));
+    playing=setInterval(()=>{day=plus(day,step);if(day>=today){day=today;stop();}else draw();},90);
+    draw();
+  }
+  function stop(){clearInterval(playing);playing=0;draw();}
+  ctx.signal.addEventListener('abort',()=>clearInterval(playing),{once:true});
+
   async function load(id){
-    const turn=++asked;feedback.textContent='Loading roles…';table.node.hidden=true;
+    const turn=++asked;
+    if(playing)stop();
+    body.setAttribute('aria-busy','true');
+    if(!jobs.length)body.replaceChildren(el('div',{class:'insight-loading',role:'status'},'Loading open roles…'));
     try{
       const reply=await api(PATH+(id?'?id='+encodeURIComponent(id):''),{signal:ctx.signal});
       if(turn!==asked)return;
-      ({jobs,source,updatedAt}=reply);last.list=reply.id;
+      ({jobs,cities}=reply);today=day=isoDay();
+      try{localStorage.setItem(LIST,reply.id);}catch{/* the default list opens next time */}
+      const opened=jobs.map(job=>job.opens).filter(value=>value && value<=today && value>=plus(today,-365)).sort();
+      first=opened[0] || today;slide.max=String(between(first,today));time.hidden=between(first,today)<21;
       lists.replaceChildren(...reply.lists.map(list=>el('option',{value:list.id},list.label)));lists.value=reply.id;
-      const groups=[...new Set(jobs.map(job=>job.group))].sort();
-      group.replaceChildren(el('option',{value:''},'All firm types'),...groups.map(name=>el('option',{value:name},name)));group.value=groups.includes(last.group)?last.group:'';
-      credit.replaceChildren('Roles from ',el('a',{href:source.url,target:'_blank',rel:'noopener noreferrer'},source.name),updatedAt?' · Updated '+dayText(updatedAt):'');
-      render();
+      const groups=[...new Set(jobs.map(job=>job.group))].sort(),names=Object.keys(cities).sort();
+      group.replaceChildren(el('option',{value:''},'All firm types'),...groups.map(name=>el('option',{value:name},name)));group.value=last.group=groups.includes(last.group)?last.group:'';
+      city.replaceChildren(el('option',{value:''},'All cities'),...names.map(name=>el('option',{value:name},name)));city.value=last.city=names.includes(last.city)?last.city:'';
+      const unplaced=jobs.filter(job=>openOn(job,today) && !job.places.length).length;
+      credit.replaceChildren('Roles from ',el('a',{href:reply.source.url,target:'_blank',rel:'noopener noreferrer'},reply.source.name),reply.updatedAt?' · Updated '+dayText(reply.updatedAt):'',unplaced?' · '+unplaced+' open '+(unplaced===1?'role does':'roles do')+' not name a city':'');
+      body.replaceChildren(content);numbers();draw();render();
       // A season that has not started shows what is coming instead of nothing.
-      if(table.node.hidden && state.value==='open' && !query.value && !group.value){state.value='all';render();}
+      if(table.node.hidden && state.value==='open' && !query.value && !group.value && !last.city){state.value='all';render();}
     }catch(error){
       if(turn!==asked || ctx.signal.aborted)return;
-      feedback.replaceChildren(muted(error.message),el('button',{type:'button',class:'secondary',onclick:()=>void load(id)},'Try again'));
-    }
+      if(jobs.length)lists.value=reading;
+      else body.replaceChildren(el('div',{class:'insight-error',role:'alert'},el('h3',{},'Open roles are temporarily unavailable'),el('p',{},'Your own applications are still below.'),action('Try again',()=>load(id),true)));
+      if(jobs.length)feedback.textContent=error.message;
+    }finally{if(turn===asked){reading=lists.value;body.removeAttribute('aria-busy');}}
   }
+  let reading='';
   state.value=last.state;
   lists.addEventListener('change',()=>void load(lists.value));
   state.addEventListener('change',()=>{last.state=state.value;render();});
   group.addEventListener('change',()=>{last.group=group.value;render();});
+  city.addEventListener('change',()=>{last.city=city.value;draw();render();});
   query.addEventListener('input',render);
-  return {node:el('div',{class:'job-board'},el('div',{class:'network-contact-controls'},lists,state,group,query),feedback,table.node),open:()=>jobs.length?render():load(last.list)};
+  slide.addEventListener('input',()=>{if(playing)stop();day=plus(first,Number(slide.value));if(day>today)day=today;draw();});
+  let saved='';try{saved=localStorage.getItem(LIST) || '';}catch{/* no storage */}
+  void load(saved).then(()=>{if(!jobs.length && saved && !ctx.signal.aborted){try{localStorage.removeItem(LIST);}catch{/* no storage */}}});
+  return {map:card,node:el('div',{class:'job-board'},el('div',{class:'network-contact-controls'},state,city,group,query),feedback,table.node),refresh:()=>{if(jobs.length){render();side();}}};
 }

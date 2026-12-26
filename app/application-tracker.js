@@ -66,7 +66,7 @@ export async function applicationTracker(ctx){
     empty.replaceChildren(...(jobs.length?[]:[el('section',{class:'network-empty'},el('orbit-native-orb',{size:56,'aria-hidden':'true'}),
       el('h2',{},'Track your first application'),
       muted('Pick one from the open roles, or add your own.'),
-      el('div',{class:'actions'},action('See open roles',()=>{view='roles';show();void board.open();}),action('Add an application',()=>edit(),true)))]),
+      el('div',{class:'actions'},action('See open roles',()=>{view='roles';show();}),action('Add an application',()=>edit(),true)))]),
       ...(sharing?[]:[el('p',{class:'muted tracker-note'},'Jobs you save with Orbit for Chrome can appear here too. Open the Tracker in the extension and turn on history sharing.')]));
   }
 
@@ -91,18 +91,20 @@ export async function applicationTracker(ctx){
 
   // A role from the published lists becomes one of theirs with one click.
   const same=(job,role)=>job.company.toLowerCase()===role.company.toLowerCase() && job.title.toLowerCase()===role.title.toLowerCase();
-  const board=jobBoard(ctx,{added:role=>jobs.some(job=>same(job,role)),add:async role=>{
+  const board=jobBoard(ctx,{reveal:()=>{if(view!=='roles'){view='roles';show();}},added:role=>jobs.some(job=>same(job,role)),add:async role=>{
     const record={id:crypto.randomUUID(),company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:'',source:'web'};
     try{await put(record);await load();return true;}
     catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
   }});
   const views=el('div',{class:'sheet-views',role:'group','aria-label':'Applications view'},...[['mine','My applications'],['roles','Open roles']].map(([id,label])=>
-    el('button',{type:'button','data-view':id,onclick:()=>{view=id;show();if(id==='roles')void board.open();}},label)));
+    el('button',{type:'button','data-view':id,onclick:()=>{view=id;show();}},label)));
   const mine=el('div',{});
   function show(){
     render();
     for(const button of views.children)button.setAttribute('aria-pressed',String(button.dataset.view===view));
     mine.hidden=view!=='mine';board.node.hidden=view!=='roles';
+    // What is in the tracker by now is no longer offered.
+    if(view==='roles')board.refresh();
   }
 
   function edit(job){
@@ -160,10 +162,9 @@ export async function applicationTracker(ctx){
     if(!job)company.focus();
   }
 
-  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',add),
+  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',add),board.map,
     el('section',{'aria-label':'Applications'},views,mine,board.node));
   mine.append(pills,empty,table.node);
   await load();
-  if(view==='roles')void board.open();
   return page;
 }
