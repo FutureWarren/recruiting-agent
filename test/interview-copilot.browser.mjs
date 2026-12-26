@@ -122,7 +122,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
     await panel.getByRole('button',{name:'Answer style',exact:true}).click();
     await panel.getByRole('combobox',{name:'Answer format'}).selectOption('outline');
     await panel.getByLabel('Upload example',{exact:true}).setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('First, state the main concept.')});
-    await panel.getByText('Example loaded. Click Save to apply.').waitFor();
+    await panel.getByText('Loaded. Click Save to use it.').waitFor();
     await panel.getByRole('button',{name:'Save',exact:true}).click();
     await panel.getByRole('button',{name:'Detect question',exact:true}).click();
     await panel.locator('.script-outline li').first().waitFor();

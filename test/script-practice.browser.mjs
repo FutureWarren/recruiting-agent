@@ -12,7 +12,7 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
   const page=await context.newPage();page.setDefaultTimeout(8000);
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'alice'})).toString('base64url')+'.test';
   await page.addInitScript(token=>{sessionStorage.setItem('orbit.web.session.v1',token);localStorage.setItem('orbit.web.script-copilot.tutorial.v2.alice','1');},token);
-  const calls=[],saved=[];let left=plan.freeRemaining,finished=false;
+  const calls=[],saved=[];let left=plan.freeRemaining;
   await context.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname,body=req.postDataJSON?.();
     const respond=(json,status=200)=>route.fulfill({status,json});
@@ -25,14 +25,10 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
     if(path.endsWith('/interview/answers')&&req.method()==='GET')return respond({answers:saved});
     if(path.endsWith('/interview/answers')){calls.push(['save',body]);const old=saved.find(x=>x.id===body.id);if(old)Object.assign(old,body);else saved.unshift({...body,id:'00000000-0000-4000-8000-00000000000'+saved.length});return respond({answer:old||saved[0]});}
     if(path.includes('/interview/answers/')){calls.push(['delete',path.split('/').pop()]);saved.splice(saved.findIndex(x=>path.endsWith(x.id)),1);return respond({deleted:true});}
-    if(path.endsWith('/voice/start')){calls.push(['voice',body]);finished=false;return respond({sessionId:'11111111-1111-4111-8111-111111111111'});}
-    if(path.endsWith('/voice/chunk'))return respond({complete:false,transcript:'So as treasurer I had two groups',partial:'who wanted different things'});
-    if(path.endsWith('/voice/stop')){calls.push(['stop',body]);finished=Boolean(body.finish);return respond({stopped:true,...(finished?{transcript:'So as treasurer I had two groups who wanted different things and we met.'}:{})});}
-    if(path.endsWith('/interview/feedback')){calls.push(['feedback',body]);return respond({summary:'You set up the conflict well but stopped before the result.',good:['You named both sides of the disagreement.'],missing:['What you changed in the budget','How the event turned out'],next:'End with the full room and the budget.',seconds:Math.round(body.seconds),count:14,unit:'words',perMinute:128});}
     if(path.endsWith('/interview/coach')){
       calls.push(['coach',body]);
       if(plan.freePerDay&&!body.revise){if(left===0)return respond({error:'You have used your 5 free answers for today.',code:'free_limit',freeRemaining:0},402);left--;}
-      const answer=!body.revise?sample:body.revise.change==='fit'?'As treasurer I settled a budget dispute between two groups.':body.revise.change==='natural'?'So I was treasurer, and two groups wanted the same money.':'At Marlow I disagreed with another intern about a list.';
+      const answer=!body.revise?sample:body.revise.change==='fit'&&body.answerSeconds===30?'As treasurer I settled a budget dispute between two groups.':body.revise.change==='fit'?'So I was treasurer, and two groups wanted the same money.':'At Marlow I disagreed with another intern about a list.';
       return respond({question:body.question,answer,bullets:[],missingFacts:[],resumeStatus:'used',answerStyle:'full',targetSeconds:body.answerSeconds,...(plan.freePerDay?{freeRemaining:left}:{})});
     }
     return respond({},404);
@@ -60,6 +56,7 @@ test('The floating Copilot sets a length, reshapes the answer, saves it and reop
     await pip.getByRole('button',{name:'90s'}).click();
     assert.equal(count(f.calls,'coach'),0,'A length alone must not call the AI');
     await pip.getByRole('button',{name:'Answer style'}).click();
+    await pip.getByRole('textbox',{name:'How you speak'}).fill('So honestly, I just jumped in.');
     await pip.getByRole('textbox',{name:'Company'}).fill('Evercore');
     await pip.getByRole('textbox',{name:'Role'}).fill('Summer analyst');await f.shot('2-style');
     await pip.getByRole('button',{name:'Save',exact:true}).click();
@@ -68,8 +65,8 @@ test('The floating Copilot sets a length, reshapes the answer, saves it and reop
     const answer=pip.getByRole('region',{name:'Generated answer'});
     await answer.getByText('through a budget dispute').waitFor();await f.shot('3-answer');
     assert.ok(!(await answer.innerText()).includes('['),'No editing marks in the answer');
-    assert.equal(f.last('coach').answerSeconds,90);assert.equal(f.last('coach').company,'Evercore');
-    assert.ok(await answer.evaluate(node=>node.clientHeight)>=220,'The answer keeps room to read in the floating window');
+    assert.equal(f.last('coach').answerSeconds,90);assert.equal(f.last('coach').styleExample,'So honestly, I just jumped in.');assert.equal(f.last('coach').company,'Evercore');
+    assert.ok(await answer.evaluate(node=>node.clientHeight)>=330,'The answer keeps room to read in the floating window');
     assert.ok(await pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await pip.getByRole('button',{name:'30s'}).click();
     await answer.getByText('As treasurer I settled').waitFor();
@@ -77,11 +74,12 @@ test('The floating Copilot sets a length, reshapes the answer, saves it and reop
     assert.ok(!f.last('coach').revise.answer.includes('[['));
     await pip.getByRole('button',{name:'Save',exact:true}).click();
     await pip.getByRole('button',{name:'Saved ✓'}).waitFor();
-    await pip.getByRole('button',{name:'More natural'}).click();
+    await pip.getByRole('button',{name:'60s'}).click();
     await answer.getByText('So I was treasurer').waitFor();
     await pip.getByRole('button',{name:'Save',exact:true}).click();
     await pip.getByRole('button',{name:'Saved ✓'}).waitFor();
     assert.equal(f.saved.length,1,'Saving a changed answer updates the same one');
+    for(const gone of ['More natural','Practice aloud'])assert.equal(await pip.getByRole('button',{name:gone}).count(),0);
     await pip.getByRole('button',{name:'Try another'}).click();
     await answer.getByText('At Marlow').waitFor();
     await pip.getByRole('button',{name:'Saved',exact:true}).click();
@@ -99,36 +97,6 @@ test('The floating Copilot sets a length, reshapes the answer, saves it and reop
   }finally{await f.close();}
 });
 
-test('Practice aloud hides the answer, listens through pauses, and reviews what was said',async()=>{
-  const f=await open({}, {scheme:'dark'});
-  try{
-    const {pip}=f;
-    await pip.getByText('Ready',{exact:true}).waitFor();await f.ask();
-    const answer=pip.getByRole('region',{name:'Generated answer'});
-    await answer.getByText('through a budget dispute').waitFor();await f.shot('5-dark-answer');
-    await pip.getByRole('button',{name:'Practice aloud'}).click();
-    const rehearsal=pip.getByRole('region',{name:'Practice aloud'});
-    await rehearsal.getByText('Your sample answer is hidden.').waitFor();
-    assert.ok(!/null|undefined/.test(await rehearsal.innerText()));await f.shot('6-practice');
-    assert.equal(await answer.isVisible(),false);
-    await rehearsal.getByRole('button',{name:'Start speaking'}).click();
-    await rehearsal.getByText('who wanted different things').waitFor();
-    await pip.waitForFunction(()=>document.querySelector('.script-rehearsal-time')?.textContent!=='0:00');await f.shot('7-speaking');
-    assert.equal(f.last('voice').purpose,'answer');
-    await rehearsal.getByRole('button',{name:'Finish'}).click();
-    await rehearsal.getByText('How the event turned out').waitFor();await f.shot('8-feedback');
-    assert.equal(count(f.calls,'stop'),1);assert.equal(f.last('stop').finish,true);
-    assert.match(f.last('feedback').spokenAnswer,/and we met\.$/);assert.ok(f.last('feedback').seconds>=1);
-    await rehearsal.getByRole('button',{name:'Try again'}).click();
-    await rehearsal.getByRole('button',{name:'Finish'}).waitFor();
-    await rehearsal.getByRole('button',{name:'Cancel'}).click();
-    await rehearsal.getByRole('button',{name:'Start speaking'}).waitFor();
-    assert.equal(count(f.calls,'feedback'),1,'Cancel reviews nothing');
-    await rehearsal.getByRole('button',{name:'Back'}).click();
-    assert.ok(await answer.isVisible());
-  }finally{await f.close();}
-});
-
 test('Everything stays reachable in a small floating window and on the page',async()=>{
   const f=await open({}, {width:316,height:490});
   try{
@@ -136,10 +104,10 @@ test('Everything stays reachable in a small floating window and on the page',asy
     await pip.getByText('Ready',{exact:true}).waitFor();await f.shot('a-small-start');await f.ask();
     const answer=pip.getByRole('region',{name:'Generated answer'});
     await answer.getByText('through a budget dispute').waitFor();await pip.waitForTimeout(250);await f.shot('b-small-answer');
-    assert.ok(await answer.evaluate(node=>node.clientHeight)>=175);
-    const fits=()=>pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.script-practice button')].filter(b=>b.offsetParent).every(b=>b.getBoundingClientRect().right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1));
+    assert.ok(await answer.evaluate(node=>node.clientHeight)>=230);
+    const fits=()=>pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.script-practice button')].filter(b=>b.offsetParent).every(b=>b.getBoundingClientRect().right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+1&&b.offsetHeight<=44));
     assert.ok(await fits());
-    await pip.getByRole('button',{name:'Practice aloud'}).click();await f.shot('c-small-practice');assert.ok(await fits());
+    await pip.getByRole('button',{name:'Voice',exact:true}).click();await pip.getByText('Ask a question aloud').waitFor();assert.ok(await fits());
     await pip.close();
     await page.evaluate(()=>{location.hash='#prompter';});
     const inline=page.getByRole('region',{name:'HireVue',exact:true});
@@ -162,12 +130,10 @@ test('A free account sees what is left, keeps its answer at a lock and can open 
     await answer.getByText('through a budget dispute').waitFor();
     await pip.getByText('0 of 5 free left today').waitFor();
     const plans=pip.getByRole('region',{name:'Paid plans'});
-    for(const name of ['Save','Practice aloud']){
-      await pip.getByRole('button',{name,exact:true}).click();await plans.waitFor();
-      await plans.getByRole('button',{name:'Not now'}).click();
-      assert.ok(await answer.isVisible());
-    }
-    assert.equal(count(f.calls,'save')+count(f.calls,'voice'),0);
+    await pip.getByRole('button',{name:'Save',exact:true}).click();await plans.waitFor();
+    await plans.getByRole('button',{name:'Not now'}).click();
+    assert.ok(await answer.isVisible());
+    assert.equal(count(f.calls,'save'),0);
     await pip.getByRole('button',{name:'Answer style'}).click();
     assert.ok(await pip.getByRole('textbox',{name:'Company'}).isDisabled());
     await pip.keyboard.press('Escape');
