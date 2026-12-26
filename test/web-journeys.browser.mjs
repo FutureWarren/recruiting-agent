@@ -994,7 +994,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
 });
 
 test('Billing shows one balance, the price of each tool, what it was used for and the plans',async t=>{
-  const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',credits:{remaining:135,included:200,used:65,reserved:0}}},({path,reply})=>{
+  const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',starterIntroEligible:true,credits:{remaining:135,included:200,used:65,reserved:0}}},({path,reply})=>{
     if(path==='/api/workspace/application-credits')return reply({enabled:true,networking:40,applications:25});
   });
   const page=await open('billing'),prices=page.locator('.credit-prices');
@@ -1003,6 +1003,11 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
   assert.deepEqual(await page.locator('.plan-list strong').allInnerTexts(),['Starter','Pro','Recruiting Season Pass','Power']);
   await page.getByText('About 200 people or 400 roles').waitFor();
+  // The first-month discount belongs to Starter alone.
+  const plans=page.locator('.plan-list li');
+  assert.match(await plans.nth(0).innerText(),/\$9\.99 first month, then \$19 a month/);
+  assert.doesNotMatch((await plans.allInnerTexts()).slice(1).join(),/9\.99/);
+  assert.match(await page.getByLabel('Choose a plan').locator('option[value=basic]').innerText(),/^Starter · \$9\.99 first month, then \$19 \/ month · /);
   assert.equal(await page.getByRole('link',{name:'Compare plans'}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CREDIT_SHOT){
@@ -1010,6 +1015,12 @@ test('Billing shows one balance, the price of each tool, what it was used for an
     await page.setViewportSize({width:1304,height:1000});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing.png',fullPage:true});
     await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing-dark.png',fullPage:true});
   }
+});
+
+test('Billing leaves the first-month price out for someone who already had a plan',async t=>{
+  const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',starterIntroEligible:false,credits:{remaining:0,included:200,used:200,reserved:0}}});
+  const page=await open('billing'),row=page.locator('.plan-list li').first();await row.waitFor();
+  assert.match(await row.innerText(),/\$19 a month/);assert.doesNotMatch(await row.innerText(),/9\.99/);
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{

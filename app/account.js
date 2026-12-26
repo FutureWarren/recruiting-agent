@@ -364,6 +364,8 @@ export async function billing(ctx) {
       for(const [key,node] of Object.entries(used))node.textContent=Number.isFinite(spent[key])?amount(spent[key])+' used':'';
     }catch{/* the total above still stands */}
   }
+  // Stripe takes the first-month discount off by itself, for a first plan only.
+  const price=(p,each)=>(p.id==='basic' && p.priceUsd===19 && acct.starterIntroEligible?'$9.99 first month, then ':'')+'$'+p.priceUsd+each;
   let managing,opening=false;
   async function checkout(path,body){
     if(opening || ctx.signal.aborted)return;
@@ -389,14 +391,14 @@ export async function billing(ctx) {
     }else if(ctx.auth.stripeCheckoutEnabled){
       const select=el('select',{});
       for(const p of (ctx.auth.plans || []).filter(p=>p.id!=='free'))
-        select.append(el('option',{value:p.id},planName(p.id)+' · $'+p.priceUsd+' / '+(p.id==='jobpass'?'3 months':'month')+' · '+amount(p.credits)+' credits'));
+        select.append(el('option',{value:p.id},planName(p.id)+' · '+price(p,p.id==='jobpass'?' / 3 months':' / month')+' · '+amount(p.credits)+' credits'));
       if(select.options.length)options.append(field('Choose a plan',select),action('Continue to Stripe',()=>checkout('checkout',{plan:select.value})));
     }
     if(!options.childElementCount)options.append(muted('Plan changes are currently unavailable.'));
     if(!prices){options.append(link('Compare plans','/pricing/'));return;}
     const plans=(ctx.auth.plans || []).filter(p=>p.id!=='free' && p.priceUsd>0).sort((a,b)=>a.priceUsd-b.priceUsd);
     if(plans.length)box.append(el('ul',{class:'plan-list',role:'list'},...plans.map(p=>el('li',{'data-current':p.id===acct.plan || null},el('strong',{},planName(p.id)),
-      el('span',{},'$'+p.priceUsd+(p.id==='jobpass'?' for 3 months':' a month')),el('span',{},amount(p.credits)+' credits'),
+      el('span',{},price(p,p.id==='jobpass'?' for 3 months':' a month')),el('span',{},amount(p.credits)+' credits'),
       el('small',{},'About '+amount(Math.floor(p.credits/prices.person))+' people or '+amount(Math.floor(p.credits/prices.application))+' roles')))));
   }
   function render(){
