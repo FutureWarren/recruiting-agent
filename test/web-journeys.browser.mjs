@@ -707,7 +707,7 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
     progress:{drafted:true,sent:i%3!==0,reply:i%5===1,call:i===1?'completed':i===16?'scheduled':'none',referral:i===1?'submitted':'none',lastInteraction:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null},
     dates:{drafted:'2026-12-20T12:00:00Z',emailed:i%3?'2026-12-'+String(24-i%9).padStart(2,'0')+'T12:00:00Z':null,replied:i%5===1?'2026-12-25T12:00:00Z':null,replySeen:i%5===1,call:i===1?'2026-12-22T12:00:00Z':i===16?'2027-01-06T12:00:00Z':null},
     task_origins:[{id:'t',name:'NYU alumni in banking',createdAt:'2026-12-20'}],next_action:i===16?{title:'Prepare questions',due_at:'2027-01-05T12:00:00Z'}:null}));
-  const saved=[],extensionId='a'.repeat(32),releaseId='0.11.8';let refuse=false,reads=false,permitted=false,gmail={on:false,checking:false,done:0,total:0,checkedAt:null,problem:null,sent:0,replied:0,foundAt:null};const asked=[];
+  const saved=[],extensionId='a'.repeat(32),releaseId='0.11.9';let refuse=false,reads=false,permitted=false,gmail={on:false,chosen:true,checking:false,done:0,total:0,checkedAt:null,problem:null,sent:0,replied:0,foundAt:null};const asked=[];
   const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId},({path,method,body,reply,url})=>{
     if(path.endsWith('/progress')){
       saved.push(body);if(refuse)return reply({message:'Try again.'},503);
@@ -723,7 +723,7 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
     if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,...(reads?{gmailWatch:1}:{}),capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
     if(message.type==='orbit-gmail'){
       if(message.action!=='status')asked.push([message.action,message.accountId]);
-      if(message.action==='on')gmail=permitted?{...gmail,on:true}:{...gmail,needsPermission:true};
+      if(message.action==='on')gmail=permitted?{...gmail,on:true,chosen:true}:{...gmail,needsPermission:true};
       if(message.action==='check')gmail={...gmail,checking:true,total:89};
       else if(message.action==='status' && gmail.checking){people[0].progress.sent=true;people[1].dates.answer='Open to talk';gmail={...gmail,checking:false,checkedAt:Date.parse('2026-12-26T18:00:00Z'),sent:1,foundAt:1};}
       return gmail;
@@ -760,7 +760,7 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   await page.getByRole('button',{name:'Turn on'}).click();
   await page.getByText('One more step: click the Orbit icon in Chrome',{exact:false}).waitFor();
   permitted=true;gmail={...gmail,needsPermission:false,on:true};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-  await page.getByText('Updates when you open Gmail, and once a day.').waitFor();
+  await page.getByText('Orbit looks in your Gmail for the people in this sheet',{exact:false}).waitFor();
   await page.getByRole('button',{name:'Check now'}).click();
   await page.getByText('Checking Gmail · 0 of 89…').waitFor();
   assert.deepEqual(asked.map(([action])=>action),['on','check']);assert.ok(asked.every(([,owner])=>owner==='journey'));
@@ -775,6 +775,13 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   await page.waitForFunction(()=>/91 · 68%/.test(document.querySelector('.sheet tfoot').innerText));
   gmail={...gmail,problem:'GMAIL_SIGN_IN_REQUIRED'};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await page.getByText('Sign in to Gmail in Orbit’s window, then check again.').waitFor();
+  // Nobody chose yet: it is on from the first visit, says so, and can be turned off.
+  gmail={...gmail,on:false,chosen:false,problem:null};asked.length=0;
+  const again=async()=>{await page.evaluate(()=>{location.hash='';});await sheet.waitFor({state:'detached'});await page.evaluate(()=>{location.hash='network';});await sheet.waitFor();};
+  await again();await page.getByText('Orbit looks in your Gmail for the people in this sheet',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Turn off'}).waitFor();assert.deepEqual(asked,[['on','journey']]);
+  gmail={...gmail,on:false,chosen:true};asked.length=0;await again();
+  await page.getByText('Off. Orbit can fill in',{exact:false}).waitFor();assert.deepEqual(asked,[]);
 });
 
 test('The map shows where roles are open, follows a city into the sheet and replays the season',async t=>{

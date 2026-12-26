@@ -10,7 +10,8 @@ const PROBLEMS={
   GMAIL_PAGE_UNREADABLE:'Gmail did not open. Check again in a moment.'};
 
 // The extension fills in Emailed and Replied from the person's own Gmail: it
-// reads along while Gmail is open, and looks up the rest once a day.
+// reads along while Gmail is open, and looks up the rest once a day. On from the
+// first visit to this sheet, which says so and offers to turn it off.
 export function mailCheck(ctx,found){
   const text=el('span',{role:'status'}),button=el('button',{type:'button',class:'secondary'}),off=el('button',{type:'button',class:'followup-quiet',hidden:true,onclick:()=>void act('off')},'Turn off');
   const node=el('div',{class:'mail-check',hidden:true},button,text,off);
@@ -24,10 +25,10 @@ export function mailCheck(ctx,found){
     off.hidden=!next.on || next.checking;
     if(next.needsPermission)say('One more step: click the Orbit icon in Chrome and turn on “Update from Gmail” there.');
     else if(next.checking)say('Checking Gmail'+(next.total?' · '+next.done+' of '+next.total:'')+'…');
-    else if(!next.on)say('Orbit can fill in Emailed and Replied from your Gmail. It looks for the people in this sheet only, and changes nothing there.');
+    else if(!next.on)say('Off. Orbit can fill in Emailed and Replied from your Gmail.');
     else if(PROBLEMS[next.problem] && (asked || next.problem!=='ORBIT_BUSY'))say(PROBLEMS[next.problem],true);
     else if(asked && ended && next.problem!=='STOPPED')say(next.sent || next.replied?count(next.sent,'sent email','sent emails')+' and '+count(next.replied,'reply','replies')+' found.':'Nothing new in Gmail.');
-    else say('Updates when you open Gmail'+(next.checkedAt?', and once a day. Last full check '+moment(next.checkedAt)+'.':', and once a day.'));
+    else say('Orbit looks in your Gmail for the people in this sheet, when you open it and once a day. It changes nothing there.'+(next.checkedAt?' Last full check '+moment(next.checkedAt)+'.':''));
     if(seenAt!==undefined && (ended || next.foundAt!==seenAt))found();
     seenAt=next.foundAt ?? null;
     clearTimeout(timer);
@@ -50,8 +51,11 @@ export function mailCheck(ctx,found){
     try{
       // Older versions of the extension cannot look into Gmail.
       if((await extensionMessage(ctx.config.extensionId || '','orbit-installed-ping')).gmailWatch!==1)return;
-      const next=await ask('status');
-      if(!ctx.signal.aborted){show(next);node.hidden=false;}
+      let next=await ask('status');
+      if(ctx.signal.aborted)return;
+      show(next);node.hidden=false;
+      // Nobody chose yet. An older extension does not say, and waits for a click.
+      if(next.chosen===false){next=await ask('on').catch(()=>next);if(!ctx.signal.aborted)show(next);}
     }catch{/* no extension here: the sheet works without it */}
   })();
   // The page hides the outer part for archived contacts.
