@@ -945,6 +945,23 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   for(let i=0;i<20 && saved.at(-1)[1]!=='applying';i++)await page.waitForTimeout(100);
   assert.deepEqual(saved.slice(-2),[['StepStone','saved'],['StepStone','applying']]);
   assert.equal(await box('Select Summer Analyst at StepStone').isDisabled(),true);
+  // Stopped: what it needs in plain words, and a question's own answers as buttons.
+  const asked='Have you ever been employed previously by TD Bank or any of its affiliates, or a company that was acquired by or merged…';
+  queue=[{scope:'t0',from:jobs[0].url,title:'Summer Analyst at Citi',status:'attention',waiting:false,reason:'This site asks you to sign in or create an account.',finishedAt:null,
+      stop:{title:'Sign in to continue',text:'This site asks you to sign in or create an account. Do that on the application page. Orbit continues on its own once you’re in.',asks:[],auto:true}},
+    {scope:'t1',from:jobs[1].url,title:'Summer Analyst at TD Securities',status:'attention',waiting:false,reason:asked+' · Passport number',finishedAt:null,
+      stop:{title:'2 questions for you',text:'Orbit never enters ID numbers. Answer here. Orbit continues on its own after that.',asks:[asked,'Passport number'],auto:true}}];
+  questions=[{label:asked,count:1,options:['Yes','No']}];
+  await show();await mine.getByText('Sign in to continue. This site asks you to sign in',{exact:false}).waitFor();
+  await mine.getByRole('button',{name:'Open to sign in: Summer Analyst at Citi'}).waitFor();
+  await mine.getByText('2 questions for you. Orbit never enters ID numbers. Answer above or on its page.',{exact:false}).waitFor();
+  assert.deepEqual(await mine.locator('.auto-apply-ask').allInnerTexts(),['Passport number']);
+  if(process.env.STOP_SHOT){await mine.evaluate(node=>node.scrollIntoView({block:'center'}));await page.waitForTimeout(400);await page.screenshot({path:process.env.STOP_SHOT+'.png'});
+    await page.setViewportSize({width:390,height:900});await page.waitForTimeout(400);await mine.evaluate(node=>node.scrollIntoView());await page.screenshot({path:process.env.STOP_SHOT+'-phone.png'});}
+  const answers=mine.getByRole('group',{name:'Answers to: '+asked});
+  assert.deepEqual(await answers.getByRole('button').allInnerTexts(),['Yes','No']);
+  queue[0]={...queue[1],status:'applying',stop:undefined};await answers.getByRole('button',{name:'No'}).click();
+  await answers.waitFor({state:'detached'});assert.equal(sent.at(-1),'answer');
 });
 
 const oneCurrency={creditSystem:{version:2,unified:{person:10,opened:5,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,

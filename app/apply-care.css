@@ -211,6 +211,8 @@
 .auto-apply-questions form {padding:16px var(--apply-inset);border-bottom:1px solid var(--border)}
 #workspace .auto-apply-questions p {margin:0;font-size:14px;font-weight:550;line-height:1.4}
 .auto-apply-questions form>div {display:flex;gap:8px;margin-top:10px}
+.auto-apply-questions .auto-apply-choices {flex-wrap:wrap}
+.auto-apply-ask {padding-left:10px;border-left:2px solid var(--border)}
 #workspace .auto-apply-questions input {flex:1;min-width:0;min-height:40px;font-size:14px}
 @media(max-width:680px) {
   .auto-apply-bar {flex-wrap:wrap}

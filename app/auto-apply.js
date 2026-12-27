@@ -33,20 +33,33 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     return node;
   };
   function row(job,group){
-    const actions=group==='attention'?[button(job,'Open','secondary','open'),job.status==='attention'?button(job,'Continue','followup-quiet','retry','Orbit is continuing this application.'):null]:
+    const actions=group==='attention'?[button(job,job.stop?.title.startsWith('Sign in')?'Open to sign in':'Open','secondary','open'),job.status==='attention'?button(job,'Continue','followup-quiet','retry','Orbit is continuing this application.'):null]:
       group==='review'?[button(job,'Review and submit','primary','open'),button(job,'I submitted it','followup-quiet','submitted')]:[];
     return el('li',{'data-scope':job.scope},el('div',{},el('strong',{},job.title || 'Application'),
-      el('small',{},job.waiting?'Open its tab once so Orbit can go on.':job.reason || DETAIL[job.status] || '')),
+      ...(group==='attention' && job.stop?needs(job.stop):[el('small',{},job.waiting?'Open its tab once so Orbit can go on.':job.reason || DETAIL[job.status] || '')])),
       el('div',{class:'auto-apply-actions'},...actions,['confirming','uncertain'].includes(job.status)?null:button(job,'Remove','followup-quiet','remove')));
   }
-  function question({label,count}){
+  // What stopped it, in the words Orbit shows on the application's own page.
+  function needs({title,text,asks}){
+    const there=asks.filter(label=>!(state?.questions || []).some(item=>item.label===label));
+    return [el('small',{},title+'. '+(asks.length?text.replace('Answer here.',there.length===asks.length?'Open it to answer.':'Answer above or on its page.'):text)),
+      ...there.map(label=>el('small',{class:'auto-apply-ask'},label))];
+  }
+  function question({label,count,options}){
+    // The form's own choices: one click answers.
+    if(options)return el('form',{},el('p',{},label),el('small',{},'Asked by '+plural(count,'application','applications')+'.'),
+      el('div',{role:'group','aria-label':'Answers to: '+label,class:'auto-apply-choices'},...options.map(option=>{
+        const choice=el('button',{type:'button',class:'secondary'},option),all=()=>[...choice.parentNode.children];
+        choice.addEventListener('click',async()=>{for(const one of all())one.disabled=true;if(!await act('answer',{label,answer:option},'Saved.'))for(const one of all())one.disabled=false;});
+        return choice;
+      })));
     const input=el('input',{type:'text',maxlength:1000,autocomplete:'off','aria-label':'Answer to: '+label}),save=el('button',{type:'submit',class:'secondary'},'Save answer');
     const form=el('form',{},el('p',{},label),el('small',{},'Asked by '+plural(count,'application','applications')+'. Orbit uses your answer for all of them.'),el('div',{},input,save));
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       if(!input.value.trim()){input.focus();return;}
       save.disabled=true;
-      if(!await act('answer',{label,answer:input.value},'Saved. Orbit is continuing.'))save.disabled=false;
+      if(!await act('answer',{label,answer:input.value},'Saved.'))save.disabled=false;
     });
     return form;
   }

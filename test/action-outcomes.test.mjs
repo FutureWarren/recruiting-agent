@@ -30,8 +30,12 @@ test('an application costs credits only once it is filled in',()=>{
   assert.equal(ends('review','Filled in. Check it, then submit it yourself.'),'filled')
   assert.equal(ends('attention','Start date month · Do you have a notice period?'),'filled')
   assert.equal(ends('attention','This site asks you to sign in or create an account. Do that in the application’s tab, then choose Resume.'),'open')
+  // As Orbit for Chrome 0.11.13 says it, with what goes on by itself.
+  for(const reason of ['This site asks you to sign in or create an account. Do that on the application page. Orbit continues on its own once you’re in.','This site needs an account first. Orbit filled in your name and contact details.',
+    'Your saved Workday login did not sign in on this site.','Orbit filled this Workday site’s form with your saved email and password.','Workday sent a verification email. Open it, confirm your account, then sign in on the application page.',
+    'This site asks you to prove you’re human. Do that on the application page.'])assert.equal(ends('attention',reason),'open',reason)
   for(const reason of ['','scope_changed','unreadable','Site access is missing.','The employer page did not finish loading.','The tab left this posting. Check the application or sign in.',
-    'Orbit could not read this page. Open it to check, then choose Resume.','TypeError: x is undefined','No tab with id: 12.'])assert.equal(ends('attention',reason),'failed',reason)
+    'Orbit could not read this page. Open it to check, then choose Resume.','Orbit could not read this page. Check it, then choose Continue.','The tab left this posting, often to sign in. Finish that step there.','TypeError: x is undefined','No tab with id: 12.'])assert.equal(ends('attention',reason),'failed',reason)
   assert.equal(ends('stopped','The tab you handed to Autopilot was closed.'),'failed')
   assert.equal(ends('review','This application opened at Review with an existing draft.'),'failed')
   assert.equal(ends('submitted','You submitted this application.'),'failed')
