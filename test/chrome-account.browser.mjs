@@ -193,14 +193,16 @@ test('Outreach checks this Chrome profile and LinkedIn before creation, without 
   assert.deepEqual(requests.filter(call=>call.method==='POST').map(call=>call.path),['/api/workspace/tasks']);
 });
 
-test('LinkedIn side panel distinguishes this tab from an existing grant and never switches automatically',async t=>{
+test('The side panel stays quiet while Chrome is connected and never takes a LinkedIn tab by itself',async t=>{
   const {readFile}=await import('node:fs/promises');
   const source=await readFile(new URL('../scripts/apply-preview/panel.js',import.meta.url),'utf8');
   const {page}=await fixture(t,{dispatch:()=>({}),extension:()=>null});
   await page.route('**/panel.js',route=>route.fulfill({contentType:'text/javascript',body:source}));
   await page.route('**/staging-config.js',route=>route.fulfill({contentType:'text/javascript',body:'export const ORBIT_WORKSPACE_ORIGIN=location.origin;'}));
   await page.evaluate(()=>{
-    document.getElementById('root').classList.add('popup-content');
+    const root=document.getElementById('root');
+    root.classList.add('popup-content');
+    for(const id of ['settings-browser','settings-foot'])root.append(Object.assign(document.createElement('div'),{id}));
     const listener={addListener(){},removeListener(){}};
     window.panelStatus={paired:false,connected:false,selected:false,selectedHere:false,state:'missing'};
     window.commands=[];
@@ -214,21 +216,30 @@ test('LinkedIn side panel distinguishes this tab from an existing grant and neve
     };
   });
   await page.addScriptTag({type:'module',url:'/panel.js'});
-  await page.getByRole('heading',{name:'Outreach · LinkedIn'}).waitFor();
-  assert.ok((await page.getByRole('link',{name:'Connect Chrome'}).getAttribute('href')).endsWith('#settings/outreach/chrome'));
+  const status=page.getByLabel('Browser connection'),here=page.getByRole('button',{name:'Use this LinkedIn tab'});
+  await status.getByText('Connect Chrome to your Orbit account').waitFor();
+  assert.ok((await status.getByRole('link',{name:'Connect',exact:true}).getAttribute('href')).endsWith('#settings/outreach/chrome'));
+  assert.equal(await here.count(),0);
   const update=patch=>page.evaluate(value=>{
     Object.assign(window.panelStatus,value);
     window.panelRefresh({selection:{}},'session');
   },patch);
+  // Connected: nothing at the top, the button for older tasks in Settings.
   await update({paired:true,connected:true});
-  await page.getByRole('button',{name:'Use this LinkedIn tab'}).waitFor();
+  await status.waitFor({state:'hidden'});
+  await page.locator('#settings-foot').getByRole('button',{name:'Use this LinkedIn tab'}).waitFor();
   await update({state:'ready',selected:true,selectedHere:false});
-  await page.getByText('Another LinkedIn tab is authorized').waitFor();
-  await page.getByRole('button',{name:'Switch to this LinkedIn tab'}).waitFor();
-  await update({selectedHere:true});
-  await page.getByText('LinkedIn tab authorized',{exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:/this LinkedIn tab/}).count(),0);
-  await page.getByText(/choose Resume/).waitFor();
+  await page.getByRole('button',{name:'Stop using my tabs'}).waitFor();
+  assert.equal(await status.isVisible(),false);
+  await update({state:'missing',selected:true,selectedHere:false});
+  await status.getByText('Orbit lost its LinkedIn tab').waitFor();
+  assert.equal(await here.count(),1);
+  await update({state:'verification'});
+  await status.getByText('LinkedIn needs you').waitFor();
+  await update({state:'ready',selectedHere:true});
+  await status.waitFor({state:'hidden'});
+  await here.waitFor({state:'detached'}).catch(()=>{});
+  assert.equal(await here.count(),0);
   assert.deepEqual(await page.evaluate(()=>window.commands),[]);
 });
 

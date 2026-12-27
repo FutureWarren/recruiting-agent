@@ -1,7 +1,9 @@
 import { ORBIT_WORKSPACE_ORIGIN as origin } from './staging-config.js';
 
-// The unified build loads this module alongside the native Apply and Tracker
-// panel. Only the worker can authorize tabs or revoke a device grant.
+// The connection to the Orbit account, for the side panel. While everything
+// works it says nothing: the line at the top appears only when the person has to
+// do something, and the rest is in Settings. Only the worker can authorize tabs
+// or revoke a device grant.
 function node(tag,text,kind) {
   const item=document.createElement(tag);
   if(text)item.textContent=text;
@@ -18,43 +20,49 @@ function link(label,hash) {
 }
 const panel=node('section',null,'workspace-tab-controls workspace-browser-status');
 panel.setAttribute('aria-label','Browser connection');
-const heading=node('h2','Outreach · LinkedIn','workspace-context');
 const line=node('div',null,'workspace-line');
 const note=node('span','Checking connection…','workspace-state');
 note.setAttribute('role','status');
-const setup=link('Connect Chrome','#settings/auto-apply/chrome');
-const open=node('button','Return to Orbit');
+const setup=link('Connect','#settings/auto-apply/chrome');
+const open=link('Open Orbit','#home');
 const retry=node('button','Check again');
 const authorize=node('button','Use this LinkedIn tab','button button-small');
+// Orbit opens its own LinkedIn window. Some older tasks still ask for this tab.
+const take=node('button','Use this LinkedIn tab');
 const application=node('button','Use this application tab','button button-small');
-const release=node('button','Release tabs');
+const release=node('button','Stop using my tabs');
 const hint=node('p');
 const error=node('p',null,'workspace-error');
 error.setAttribute('role','alert');
-const details=node('details');
-const summary=node('summary','Browser connection');
+const details=node('section',null,'workspace-settings');
+const foot=node('section',null,'workspace-settings');
 const version=node('span','Orbit '+chrome.runtime.getManifest().version);
-const disconnect=node('button','Disconnect account','workspace-disconnect');
+const disconnect=node('button','Disconnect this Chrome','workspace-disconnect');
 // Sent emails and answers, read on the person's own Gmail page. Chrome itself
 // asks for access to Gmail, and only this click can start that.
 const gmail=node('label',null,'check-label workspace-gmail');
 const gmailBox=node('input');
 gmailBox.type='checkbox';
-const gmailText=node('span','Update from Gmail ');
-gmailText.append(node('small','Shows who you emailed and who replied. Orbit looks for people in your contacts when you open Gmail, and once a day in its own window. It changes nothing in Gmail and keeps no email text.'));
-gmail.append(gmailBox,gmailText);
+const gmailText=node('span','See who replied in Gmail ');
+gmailText.append(node('small','Orbit looks when you open Gmail and once a day. It keeps no email text.'));
+gmail.append(gmailText,gmailBox);
 const actions=node('div',null,'workspace-line');
-actions.append(version,retry,disconnect);
-details.append(summary,actions);
-line.append(note,setup,open);
-panel.append(heading,line,hint,authorize,application,release,gmail,error,details);
-for(const item of [heading,setup,open,authorize,application,release,gmail,disconnect,hint,error])item.hidden=true;
+actions.append(open,take,release,disconnect);
+const group=node('div',null,'settings-group');
+group.append(gmail);
+details.append(group);
+foot.append(actions,version);
+line.append(note,setup,retry);
+panel.append(line,hint,authorize,application,error);
+for(const item of [panel,setup,retry,open,authorize,take,application,release,gmail,disconnect,hint,error])item.hidden=true;
 document.querySelector('.popup-content').prepend(panel);
+document.querySelector('#settings-browser').append(details);
+document.querySelector('#settings-foot').append(foot);
 const intro=document.querySelector('#apply-start p');
-if(intro)intro.textContent='Save your details. Review every form before you submit.';
+if(intro)intro.textContent='Add your details and resume. Orbit fills in every form with them.';
 
 let timer, revision=0, closed=false, busy=false;
-const commands={authorize:'authorized',application:'authorized',revoke:'released',stop:'disconnected','return-to-workspace':'opened'};
+const commands={authorize:'authorized',application:'authorized',revoke:'released',stop:'disconnected'};
 async function send(type) {
   let deadline;
   try{
@@ -68,6 +76,8 @@ async function send(type) {
 }
 
 function present(phase,title,detail='') {
+  // Nothing to say while Orbit is connected and has no question.
+  panel.hidden=phase==='quiet';
   panel.dataset.phase=phase;
   if(note.textContent!==title)note.textContent=title;
   hint.hidden=!detail;
@@ -91,45 +101,32 @@ async function refresh(){
     }catch{}
     const online=s.paired && s.connected;
     const otherTab=s.state==='ready' && !s.selectedHere;
-    heading.hidden=!linkedIn;
-    setup.hash=linkedIn?'settings/outreach/chrome':'settings/auto-apply/chrome';
-    authorize.textContent=otherTab?'Switch to this LinkedIn tab':'Use this LinkedIn tab';
-    authorize.classList.toggle('button-primary',!otherTab);
+    setup.hash='settings/'+(linkedIn?'outreach':'auto-apply')+'/chrome';
+    authorize.textContent='Use this LinkedIn tab';
     setup.hidden=s.paired;
+    retry.hidden=true;
     open.hidden=!s.paired;
     disconnect.hidden=!s.paired;
-    authorize.hidden=!online || !linkedIn || verification || (s.selectedHere && s.state==='ready');
+    // Only a task that lost its LinkedIn tab needs another one.
+    authorize.hidden=!online || !linkedIn || verification || s.selectedHere || !s.selected || otherTab;
+    take.hidden=!online || !linkedIn || verification || s.selectedHere || !authorize.hidden;
     application.hidden=!online || !s.applicationHere || s.applicationSelectedHere;
     release.hidden=!s.paired || !s.selected;
     gmail.hidden=!s.paired;
     gmailBox.checked=s.gmailOn===true;
-    if(!s.paired){
-      present('idle','Account not linked',linkedIn?'Connect Chrome first. Then use this panel to authorize your LinkedIn tab.':'');
-    }else if(!online){
-      present('waiting','Reconnecting','Keep Chrome open. If this continues, check your network and reopen Orbit.');
+    if(!s.paired)present('idle','Connect Chrome to your Orbit account');
+    else if(!online){
+      present('waiting','Reconnecting…','Keep Chrome open.');
       interval=2800;
-    }else if(verification){
-      present('waiting','LinkedIn needs attention','Finish signing in to LinkedIn before authorizing this tab.');
-    }else if(!authorize.hidden){
-      if(otherTab)present('online','Another LinkedIn tab is authorized','Keep that tab open. Switching interrupts an active search. If your task is paused, return to Orbit and choose Resume.');
-      else present('online','Authorize LinkedIn','Allow Orbit to use this tab for Outreach. Keep it open during the search.');
-    }else if(!application.hidden){
-      present('online','Orbit connected','Choose this Lever posting for your Orbit task. You review and submit the form.');
-    }else if(s.applicationSelectedHere){
-      present('online','Application tab authorized');
-    }else if(s.state==='ready'){
-      present('online',s.selectedHere?'LinkedIn tab authorized':'Another LinkedIn tab is authorized',
-        'Keep the authorized tab open. If your task is paused, return to Orbit and choose Resume.');
-    }else if(s.state==='verification'){
-      present('waiting','Check LinkedIn','Finish verification on the selected tab and authorize it again.');
-    }else{
-      present('online','Orbit connected');
-    }
+    }else if(verification || s.state==='verification')present('waiting','LinkedIn needs you','Finish signing in to LinkedIn, then Orbit goes on.');
+    else if(!authorize.hidden)present('online','Orbit lost its LinkedIn tab');
+    else if(!application.hidden)present('online','Orbit has a task for this page');
+    else present('quiet','Connected');
   }catch{
     if(closed || ticket!==revision)return;
-    for(const item of [authorize,application,release,gmail,disconnect,open,setup])item.hidden=true;
-    present('waiting','Connection unavailable','Open Browser connection and check again. If this continues, reopen the side panel.');
-    details.open=true;
+    for(const item of [authorize,take,application,release,gmail,disconnect,open,setup])item.hidden=true;
+    retry.hidden=false;
+    present('waiting','Orbit is not responding','Close this panel and open it again.');
     interval=6000;
   }finally{
     if(!closed && !document.hidden && ticket===revision)timer=setTimeout(refresh,interval);
@@ -142,12 +139,13 @@ async function act(command){
   busy=true;
   panel.setAttribute('aria-busy','true');
   error.hidden=true;
-  const buttons=panel.querySelectorAll('button');
+  const buttons=[...panel.querySelectorAll('button'),...foot.querySelectorAll('button')];
   buttons.forEach(button=>{button.disabled=true;});
   try{
     const result=await send(command);
     if(result?.[commands[command]]!==true)throw Error(result?.error || 'Orbit could not confirm that action. Check again before retrying.');
   }catch(e){
+    panel.hidden=false;
     error.textContent=e.message;
     error.hidden=false;
   }finally{
@@ -158,6 +156,7 @@ async function act(command){
   }
 }
 authorize.onclick=()=>act('authorize');
+take.onclick=()=>act('authorize');
 application.onclick=()=>act('application');
 gmailBox.onchange=async()=>{
   const on=gmailBox.checked;
@@ -169,13 +168,13 @@ gmailBox.onchange=async()=>{
     if(result?.on!==on)throw Error(result?.error || 'This could not be saved. Try again.');
   }catch(e){
     gmailBox.checked=!on;
+    panel.hidden=false;
     error.textContent=e.message;
     error.hidden=false;
   }
 };
 release.onclick=()=>act('revoke');
 disconnect.onclick=()=>act('stop');
-open.onclick=()=>act('return-to-workspace');
 retry.onclick=()=>{error.hidden=true;void refresh();};
 const update=(id,change,tab)=>{if(tab.active && (change.url || change.status==='complete'))void refresh();};
 const storage=(changes,area)=>{
