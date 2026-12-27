@@ -627,7 +627,7 @@ test('Tracker keeps applications next to contacts: add, move along, find people,
   let jobs=[],refuse=false;const writes=[];
   const role={id:'r1',company:'Evercore',title:'2028 Summer Analyst',group:'Elite Boutique',locations:['New York'],places:['New York'],opens:'2020-01-01',closes:'2999-01-31',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'Yes',note:'',url:'https://evercore.test/job'};
   const {open}=await workspace(t,desktopFlags,({path,method,body,reply})=>{
-    if(path==='/api/workspace/job-lists')return reply(published??{cities:{'New York':[-74,40.7]},lists:[{id:'us',label:'Finance · Summer 2028'}],id:'us',updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/us'},
+    if(path==='/api/workspace/job-lists')return reply(published??{cities:{'New York':[-74,40.7]},lists:[{id:'us',label:'Finance · Summer 2028'}],id:'us',checkedAt:'2026-12-23T10:00:00Z',
       jobs:[role,{...role,id:'r2',company:'Lazard',opens:'',closes:'',url:''},{...role,id:'r3',company:'Moelis',closes:'2021-01-01'}]});
     if(!path.startsWith('/api/workspace/application-tracker'))return;
     if(method==='GET')return reply({applications:jobs,sharing:jobs.length>0});
@@ -802,7 +802,7 @@ test('The map shows where roles are open, follows a city into the sheet and repl
     asked.push(url.searchParams.get('id'));
     if(fail){fail=false;return reply({message:'Later.'},502);}
     if(real)return reply(real);
-    return reply({id:url.searchParams.get('id')||'fin',lists:[{id:'fin',label:'Finance'},{id:'tech',label:'Tech'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},
+    return reply({id:url.searchParams.get('id')||'fin',lists:[{id:'fin',label:'Finance'},{id:'tech',label:'Tech'}],checkedAt:'2026-12-23T10:00:00Z',
       cities:{'New York':[-74,40.7],Dallas:[-96.8,32.78],Houston:[-95.37,29.76],Boston:[-71.06,42.36],Toronto:null},
       jobs:[job('1','Citi',['New York','Dallas'],day(80)),job('2','Evercore',['Houston'],day(3),day(-9)),job('3','Lazard',['Dallas'],day(40)),job('4','Moelis',['Boston'],day(60),day(20)),job('5','RBC',['Toronto'],day(30)),job('6','PJT',[],day(20))]});
   });
@@ -817,7 +817,9 @@ test('The map shows where roles are open, follows a city into the sheet and repl
   const map=page.getByRole('region',{name:'Open roles map'});
   if(real){
     const shot=name=>page.screenshot({path:process.env.TRACK_SHOT+'-'+name+'.png'});
-    await page.setViewportSize({width:1304,height:1000});await map.locator('.map-city').first().waitFor();await page.waitForTimeout(700);await page.screenshot({path:process.env.TRACK_SHOT+'-full.png',fullPage:true});await shot('top');console.log(await map.getByRole('slider').evaluate(n=>[n.value,n.max,getComputedStyle(n).padding,n.clientWidth].join(' ')));await shot('map');
+    await page.setViewportSize({width:1304,height:1000});
+    if(!Object.keys(real.cities).length){await map.getByText('Just opened').waitFor();assert.equal(await map.locator('figure').isVisible(),false);await page.waitForTimeout(500);await shot('plain');return;}
+    await map.locator('.map-city').first().waitFor();await page.waitForTimeout(700);await page.screenshot({path:process.env.TRACK_SHOT+'-full.png',fullPage:true});await shot('top');console.log(await map.getByRole('slider').evaluate(n=>[n.value,n.max,getComputedStyle(n).padding,n.clientWidth].join(' ')));await shot('map');
     await map.getByRole('button',{name:/^Dallas,/}).click();await page.waitForTimeout(500);await shot('map-dallas');
     await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.getByRole('button',{name:'Clear city'}).click();await page.waitForTimeout(500);await shot('map-dark');
     await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await map.getByRole('slider').fill('150');await page.waitForTimeout(500);await shot('map-past');
@@ -850,7 +852,7 @@ test('The map shows where roles are open, follows a city into the sheet and repl
   await map.getByText('Today',{exact:true}).waitFor();
   await map.getByRole('button',{name:'Play the season'}).waitFor();
   await page.getByLabel('Role list').selectOption('tech');
-  await page.waitForFunction(()=>localStorage.getItem('orbit.web.job-list')==='tech');
+  await page.waitForFunction(()=>localStorage.getItem('orbit.web.role-list')==='tech');
   assert.deepEqual(asked,[null,null,'tech']);
 });
 
@@ -858,16 +860,17 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   const extensionId='a'.repeat(32),releaseId='0.11.9',day=ago=>new Date(Date.now()-ago*86400000).toLocaleDateString('en-CA'),real=process.env.TRACK_JOBS?JSON.parse(await readFile(process.env.TRACK_JOBS)):null;
   const uuid='0f8e8e1c-1111-4c4c-9d9d-123456789abc',role=(id,company,url,opens=day(20))=>({id,company,title:'Summer Analyst',group:'Boutique',locations:['New York'],places:['New York'],opens,closes:'',lastOpened:'',stage:'',cv:true,coverLetter:'',written:false,visa:'',note:'',url});
   const jobs=[role('1','Citi','https://citi.wd5.myworkdayjobs.com/en-US/2/job/New-York/Summer-Analyst_24001?source=T'),role('2','Evercore','https://job-boards.greenhouse.io/evercore/jobs/77'),
-    role('3','Lazard','https://lazard.example.test/careers'),role('4','Moelis','https://jobs.lever.co/moelis/'+uuid,day(-9))];
+    role('3','Lazard','https://lazard.example.test/careers'),role('4','Moelis','https://jobs.lever.co/moelis/'+uuid,day(-9)),
+    {...role('5','StepStone','https://www.stepstone.example.test/?gh_jid=8112319'),apply:'https://job-boards.greenhouse.io/embed/job_app?for=stepstone&token=8112319'}];
   const saved=[];let version='old',ready=false,queue=[],questions=[],denied=true;const sent=[];
   const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId},({path,method,body,reply})=>{
     if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
     if(path.startsWith('/api/workspace/application-tracker/')){saved.push([body.company,body.stage]);return reply({application:body});}
-    if(path==='/api/workspace/job-lists')return reply(real || {id:'fin',lists:[{id:'fin',label:'Finance'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},cities:{'New York':[-74,40.7]},jobs});
+    if(path==='/api/workspace/job-lists')return reply(real || {id:'fin',lists:[{id:'fin',label:'Finance'}],checkedAt:'2026-12-23T10:00:00Z',cities:{'New York':[-74,40.7]},jobs});
   });
   const page=await open('');
   await page.exposeFunction('extensionBridge',message=>{
-    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,...(version==='old'?{}:{applyQueue:1}),capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,...(version==='old'?{}:{applyQueue:1}),...(version==='forms'?{applyForms:1}:{}),capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
     if(message.type!=='orbit-apply-queue')return {checked:true,ready:true,answered:[]};
     const state=()=>({version:1,ready,missing:[],notice:'',questions,jobs:queue});
     if(message.action==='status')return state();
@@ -904,6 +907,9 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await sheet.waitFor();assert.ok(await start.isDisabled());
   // A link that leads to no single form, and a role that is not open yet, are not offered.
   assert.deepEqual([await box('Select Summer Analyst at Citi').isEnabled(),await box('Select Summer Analyst at Lazard').isEnabled()],[true,false]);
+  // Clicking such a box says why.
+  await box('Select Summer Analyst at Lazard').click({force:true});await page.getByText('Lazard: Orbit can’t fill this one in from the list.',{exact:false}).waitFor();
+  await sheet.getByText('StepStone',{exact:true}).click({force:true});await page.getByText('StepStone: Update Orbit for Chrome',{exact:false}).waitFor();
   await page.getByLabel('Role status').selectOption('all');assert.equal(await box('Select Summer Analyst at Moelis').isEnabled(),false);
   await box('Select every role shown').check();
   assert.equal(await start.innerText(),'Auto apply to 2 roles');
@@ -932,6 +938,13 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await mine.getByRole('heading',{name:/Ready/}).waitFor({state:'detached'});
   assert.equal(await box('Select Summer Analyst at Evercore').isEnabled(),true);
   assert.deepEqual(sent,['start','start','answer','open','remove']);
+  // The form behind the firm's own page: the newest extension fills it in, and the role keeps the firm's link.
+  version='forms';await show();await sheet.waitFor();
+  await box('Select Summer Analyst at StepStone').check();await start.click();await page.getByText('1 role added.',{exact:false}).waitFor();
+  assert.equal(queue[0].from,'https://job-boards.greenhouse.io/embed/job_app?for=stepstone&token=8112319');
+  for(let i=0;i<20 && saved.at(-1)[1]!=='applying';i++)await page.waitForTimeout(100);
+  assert.deepEqual(saved.slice(-2),[['StepStone','saved'],['StepStone','applying']]);
+  assert.equal(await box('Select Summer Analyst at StepStone').isDisabled(),true);
 });
 
 const oneCurrency={creditSystem:{version:2,unified:{person:10,opened:5,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,
@@ -944,7 +957,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
   const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId,auth:oneCurrency,account:()=>({plan:'free',credits:{remaining,included:200,used:200-remaining,reserved:0}})},({path,body,reply})=>{
     if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
     if(path.startsWith('/api/workspace/application-tracker/'))return reply({application:body});
-    if(path==='/api/workspace/job-lists')return reply({id:'fin',lists:[{id:'fin',label:'Finance'}],updatedAt:'2026-12-23T10:00:00Z',source:{name:'Trackr',url:'https://app.the-trackr.com/fin'},cities:{'New York':[-74,40.7]},jobs});
+    if(path==='/api/workspace/job-lists')return reply({id:'fin',lists:[{id:'fin',label:'Finance'}],checkedAt:'2026-12-23T10:00:00Z',cities:{'New York':[-74,40.7]},jobs});
     if(path==='/api/workspace/application-credits/hold'){calls.push(['hold',body.jobs]);if(refuse)return reply({code:'insufficient_credits',error:'There are not enough credits for these applications.',needed:5,available:0},402);remaining-=5*body.jobs.length;return reply({held:body.jobs.length});}
     if(path==='/api/workspace/application-credits/report'){calls.push(['report',Object.fromEntries(body.jobs.map(job=>[job.scope,job.outcome]))]);return reply({charged:1,released:0});}
   });

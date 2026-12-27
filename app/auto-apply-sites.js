@@ -14,4 +14,12 @@ const SITES=[
   /^https:\/\/(?:[a-z0-9-]+\.)*(?:successfactors|sapsf)\.(?:com|eu)\/(?=[^#]*[?&]company=[\w.-]+)(?=[^#]*[?&]career_job_req_id=\d+(?:[&#]|$))/i,
   /^https:\/\/(?:www\.)?optiver\.com\/join-us\/jobs\/events\/[a-z0-9-]+\/[a-z0-9-]+(?:\/apply)?\/?(?:[?#]|$)/i
 ];
-export const fillable=url=>SITES.some(site=>site.test(url || ''));
+// Greenhouse's form on its own page. Needs Orbit for Chrome 0.11.12.
+const FORM=/^https:\/\/job-boards(?:\.eu)?\.greenhouse\.io\/embed\/job_app\?for=[\w-]+&token=\d+$/i;
+export const formOnly=url=>FORM.test(url || '');
+export const fillable=url=>formOnly(url) || SITES.some(site=>site.test(url || ''));
+// Where to apply: the list's own link, or the form the server found behind it.
+export const applyUrl=job=>job.apply || job.url;
+// The same posting, whatever a link says about where it was found.
+const bare=url=>(url || '').replace(/([?&])(?:utm_\w+|source|src|gh_src)=[^&#]*/gi,'$1').replace(/[?&]+$/,'');
+export const isFor=(from,job)=>[job.url,applyUrl(job)].some(url=>url && bare(url)===bare(from));

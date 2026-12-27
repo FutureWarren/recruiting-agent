@@ -1,10 +1,10 @@
 import { extensionMessage } from './browser-connection.js';
-import { fillable } from './auto-apply-sites.js';
+import { applyUrl, fillable, formOnly, isFor } from './auto-apply-sites.js';
 import { el } from './ui.js';
 import { api } from './api.js';
 import { applicationOutcome, creditPrices, creditsLeft } from './credit-prices.js';
 
-export { fillable };
+export { applyUrl, fillable, formOnly };
 export const MOST=50;
 const GROUPS=[['attention','Needs you',['attention','stopped']],['review','Ready for you to submit',['review']],['filling','Filling in',['applying','advancing']],
   ['waiting','Waiting',['queued']],['applied','Applied',['submitted','confirming','uncertain']]];
@@ -17,7 +17,7 @@ const plural=(n,one,many)=>n+' '+(n===1?one:many);
 // this computer; the page only starts them, shows them and passes answers on.
 export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   const id=ctx.config.extensionId || '',watchers=new Set([changed]);
-  let state=null,support='checking',timer,shown='',asked='';
+  let state=null,support='checking',forms=false,timer,shown='',asked='';
   const send=(action,extra={})=>extensionMessage(id,'orbit-apply-queue',{action,expectedAccountId:ctx.owner,...extra});
 
   const status=el('p',{class:'auto-apply-status',role:'status'}),questions=el('div',{class:'auto-apply-questions'}),groups=el('div',{});
@@ -108,7 +108,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   // Older versions of the extension cannot take roles from this page.
   async function check(){
     await null;
-    try{support=(await extensionMessage(id,'orbit-installed-ping')).applyQueue===1?'ready':'old';}catch{support='none';}
+    try{const ping=await extensionMessage(id,'orbit-installed-ping');forms=ping.applyForms===1;support=ping.applyQueue===1?'ready':'old';}catch{support='none';}
     if(support==='ready')await refresh();
     if(!ctx.signal.aborted)for(const watch of watchers)watch();
   }
@@ -116,7 +116,9 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   document.addEventListener('visibilitychange',()=>void (support==='ready'?refresh():check()),{signal:ctx.signal});
   const checked=check();
   return {node,check,checked,watch:watch=>watchers.add(watch),support:()=>support,ready:()=>support==='ready' && state?.ready===true,jobs:()=>state?.jobs || [],
-    of:url=>state?.jobs.find(job=>job.from===url),
+    // Without the extension nothing is wrong yet: the setup installs the newest one.
+    takes:url=>!formOnly(url) || forms || !['ready','old'].includes(support),
+    of:role=>state?.jobs.find(job=>isFor(job.from,role)),
     // Called straight from a click: Chrome shows its question only then.
     async start(roles){
       let reply=await send('start',{roles});
@@ -158,7 +160,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
     // The setup takes over once; afterwards the ticked roles start by themselves.
     if(!queue.ready()){waiting=true;setup();return;}
     busy=true;
-    const running=queue.start(roles.map(role=>({url:role.url,title:(role.title+' at '+role.company).slice(0,300)})));
+    const running=queue.start(roles.map(role=>({url:applyUrl(role),title:(role.title+' at '+role.company).slice(0,300)})));
     draw();
     try{
       const reply=await running;
@@ -168,7 +170,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
         const added=reply.results.filter(item=>item.added),failed=reply.results.filter(item=>!item.added);
         note=[(added.length?plural(added.length,'role','roles')+' added. Orbit fills them in one after another. ':'')+
           (failed.length?plural(failed.length,'role was','roles were')+' not added: '+failed[0].reason+' ':''),...(added.length?[progress()]:[])];
-        clear();await started(roles.filter(role=>added.some(item=>item.from===role.url)));
+        clear();await started(roles.filter(role=>added.some(item=>item.from===applyUrl(role))));
       }
     }catch(error){if(!ctx.signal.aborted)note=/user gesture/i.test(error.message)?'Choose Auto apply once more to start.':error.message;}
     finally{busy=false;draw();}
@@ -181,5 +183,5 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
   },{signal:ctx.signal});
   for(const event of ['orbit:balance-updated','offline','online'])window.addEventListener(event,draw,{signal:ctx.signal});
   queue.watch(draw);draw();
-  return {node,draw,touched(){note='';draw();}};
+  return {node,draw,touched(){note='';draw();},tell(words){note=words;draw();}};
 }
