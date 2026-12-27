@@ -34,29 +34,17 @@ const release=node('button','Stop using my tabs');
 const hint=node('p');
 const error=node('p',null,'workspace-error');
 error.setAttribute('role','alert');
-const details=node('section',null,'workspace-settings');
 const foot=node('section',null,'workspace-settings');
 const version=node('span','Orbit '+chrome.runtime.getManifest().version);
 const disconnect=node('button','Disconnect this Chrome','workspace-disconnect');
-// Sent emails and answers, read on the person's own Gmail page. Chrome itself
-// asks for access to Gmail, and only this click can start that.
-const gmail=node('label',null,'check-label workspace-gmail');
-const gmailBox=node('input');
-gmailBox.type='checkbox';
-const gmailText=node('span','See who replied in Gmail ');
-gmailText.append(node('small','Orbit looks when you open Gmail and once a day. It keeps no email text.'));
-gmail.append(gmailText,gmailBox);
-const actions=node('div',null,'workspace-line');
-actions.append(open,take,release,disconnect);
-const group=node('div',null,'settings-group');
-group.append(gmail);
-details.append(group);
-foot.append(actions,version);
+const rows=[open,take,release,disconnect];
+for(const item of rows)item.classList.add('settings-row');
+foot.append(version);
 line.append(note,setup,retry);
 panel.append(line,hint,authorize,application,error);
-for(const item of [panel,setup,retry,open,authorize,take,application,release,gmail,disconnect,hint,error])item.hidden=true;
+for(const item of [panel,setup,retry,open,authorize,take,application,release,disconnect,hint,error])item.hidden=true;
 document.querySelector('.popup-content').prepend(panel);
-document.querySelector('#settings-browser').append(details);
+document.querySelector('#settings-browser').append(...rows);
 document.querySelector('#settings-foot').append(foot);
 const intro=document.querySelector('#apply-start p');
 if(intro)intro.textContent='Add your details and resume. Orbit fills in every form with them.';
@@ -112,8 +100,6 @@ async function refresh(){
     take.hidden=!online || !linkedIn || verification || s.selectedHere || !authorize.hidden;
     application.hidden=!online || !s.applicationHere || s.applicationSelectedHere;
     release.hidden=!s.paired || !s.selected;
-    gmail.hidden=!s.paired;
-    gmailBox.checked=s.gmailOn===true;
     if(!s.paired)present('idle','Connect Chrome to your Orbit account');
     else if(!online){
       present('waiting','Reconnecting…','Keep Chrome open.');
@@ -124,7 +110,7 @@ async function refresh(){
     else present('quiet','Connected');
   }catch{
     if(closed || ticket!==revision)return;
-    for(const item of [authorize,take,application,release,gmail,disconnect,open,setup])item.hidden=true;
+    for(const item of [authorize,take,application,release,disconnect,open,setup])item.hidden=true;
     retry.hidden=false;
     present('waiting','Orbit is not responding','Close this panel and open it again.');
     interval=6000;
@@ -139,7 +125,7 @@ async function act(command){
   busy=true;
   panel.setAttribute('aria-busy','true');
   error.hidden=true;
-  const buttons=[...panel.querySelectorAll('button'),...foot.querySelectorAll('button')];
+  const buttons=[...panel.querySelectorAll('button'),take,release,disconnect];
   buttons.forEach(button=>{button.disabled=true;});
   try{
     const result=await send(command);
@@ -158,27 +144,12 @@ async function act(command){
 authorize.onclick=()=>act('authorize');
 take.onclick=()=>act('authorize');
 application.onclick=()=>act('application');
-gmailBox.onchange=async()=>{
-  const on=gmailBox.checked;
-  error.hidden=true;
-  try{
-    // Asked for first: Chrome shows its question only right after a click.
-    if(on && !await chrome.permissions.request({origins:['https://mail.google.com/*']}))throw Error('Chrome did not get access to Gmail, so this stays off.');
-    const result=await chrome.runtime.sendMessage({type:'orbit-panel-gmail',on});
-    if(result?.on!==on)throw Error(result?.error || 'This could not be saved. Try again.');
-  }catch(e){
-    gmailBox.checked=!on;
-    panel.hidden=false;
-    error.textContent=e.message;
-    error.hidden=false;
-  }
-};
 release.onclick=()=>act('revoke');
 disconnect.onclick=()=>act('stop');
 retry.onclick=()=>{error.hidden=true;void refresh();};
 const update=(id,change,tab)=>{if(tab.active && (change.url || change.status==='complete'))void refresh();};
 const storage=(changes,area)=>{
-  if((area==='local' && (changes.grant || changes.gmailWatch)) || (area==='session' && (changes.selection || changes.applicationTab)))void refresh();
+  if((area==='local' && changes.grant) || (area==='session' && (changes.selection || changes.applicationTab)))void refresh();
 };
 chrome.tabs.onActivated.addListener(refresh);
 chrome.tabs.onUpdated.addListener(update);

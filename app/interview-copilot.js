@@ -1,11 +1,24 @@
 import { api } from './api.js';
 import { el } from './ui.js';
+import { extensionMessage } from './browser-connection.js';
 import { captureVoiceQuestion } from './voice-capture.js';
 import { LESSON, lesson } from './practice-interview.js';
 
 const API='/api/workspace/interview';
 const SHORTCUT='D';
 const LENGTHS=[[null,'Auto'],[30,'30s'],[60,'60s'],[90,'90s'],[120,'2 min']];
+// The small window opens in the size it was last given.
+const SIZE_KEY='orbit.web.hirevue-size.v1';
+function floatingSize(){
+  try{
+    const [width,height]=JSON.parse(localStorage.getItem(SIZE_KEY));
+    if([width,height].every(value=>Number.isInteger(value) && value>0 && value<4000))return {width,height};
+  }catch{}
+  return {width:360,height:520};
+}
+async function placeAtTop(extensionId){
+  await extensionMessage(extensionId,'orbit-place-window',{top:Math.round(screen.availTop ?? 0),center:Math.round((screen.availLeft ?? 0)+screen.availWidth/2)});
+}
 // The writer may wrap a detail in double brackets. The practice answer reads as plain speech.
 const plain=text=>String(text||'').replace(/\[\[([\s\S]*?)\]\]/g,'$1');
 
@@ -448,9 +461,14 @@ export function interviewCopilot(ctx) {
     opening=true;
     try{
       // Must be invoked synchronously from the navigation click's user activation.
-      const win=await window.documentPictureInPicture.requestWindow({width:400,height:600});
+      const win=await window.documentPictureInPicture.requestWindow({...floatingSize(),preferInitialWindowPlacement:true});
       if(signal.aborted){win.close();return false;}
       pip=win;
+      // Top middle, near the camera. Chrome opens it in a corner and only the extension can move it.
+      void placeAtTop(ctx.config?.extensionId || '').catch(()=>{});
+      win.addEventListener('resize',()=>{
+        try{if(win.innerWidth>0 && win.innerHeight>0)localStorage.setItem(SIZE_KEY,JSON.stringify([win.innerWidth,win.innerHeight]));}catch{}
+      },{signal});
       const doc=win.document;doc.title='HireVue';
       // Chromium can leave a new PiP document unstyled while its stylesheet request is pending.
       // Carry the exact Copilot rules already loaded by this version of the workspace.

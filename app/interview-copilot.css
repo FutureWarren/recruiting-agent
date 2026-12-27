@@ -203,6 +203,36 @@
   .script-head strong{font-size:13px}
   .orbit-script-mini .script-length button{padding-inline:5px}
 }
+/* Chrome's narrowest window is 240 pixels: one row each, nothing wraps. */
+.orbit-script-mini .script-length button{white-space:nowrap}
+@container copilot (max-width:300px) {
+  .script-length{justify-content:space-between}
+  .script-length>span{display:none}
+  .orbit-script-mini .script-length button{padding-inline:5px}
+  .orbit-script-mini .script-intro h2{font-size:19px}
+  .orbit-script-mini .script-intro p{font-size:13px}
+  .script-dock{gap:7px}
+  .script-reading .script-dock>.script-modes{grid-area:auto;grid-column:1/-1;grid-template-columns:repeat(3,1fr)}
+  .script-reading .script-dock>.script-length{grid-area:auto;grid-column:1/-1;justify-content:space-between}
+}
+/* Pulled small: the picture and the words go first, then the settings, never the answer or its button. */
+@container copilot (max-height:360px) {
+  .script-intro p{display:none}
+  .script-reading .script-dock>.script-length,.script-reading .script-dock>.script-modes{display:none}
+}
+@container copilot (max-height:270px) {
+  .script-intro h2{display:none}
+  .script-dock>.script-length{display:none}
+  .orbit-script-mini .script-answer{min-height:40px;font-size:15px;line-height:1.45}
+}
+@container copilot (max-height:170px) {
+  .script-dock>.script-modes{display:none!important}
+  .script-practice,.orbit-script-pip .script-practice{padding:5px 8px 6px;justify-content:center}
+}
+@container copilot (max-height:110px) {
+  .script-intro{display:none!important}
+  .orbit-script-mini.script-reading .script-dock{display:none}
+}
 @media(max-width:520px){.orbit-script-drawer{left:8px;right:8px;width:auto;bottom:8px;top:auto;height:min(560px,calc(100dvh - 16px))}}
 
 /* The sample interview: one line in the HireVue window and a ring around the next control. */

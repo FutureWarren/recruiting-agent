@@ -255,6 +255,14 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
       const pip=await opened;
       await pip.setViewportSize({width:390,height:490});
       await pip.getByRole('button',{name:'Share screen'}).waitFor({timeout:6000});
+      await page.waitForFunction(()=>localStorage.getItem('orbit.web.hirevue-size.v1')==='[390,490]',null,{timeout:4000});
+      for(const [width,height] of [[240,520],[240,240],[240,90]]){
+        await pip.setViewportSize({width,height});
+        assert.ok(await pip.getByRole('button',{name:'Share screen'}).isVisible());
+        assert.ok(await pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await pip.setViewportSize({width:390,height:490});
+      await pip.getByRole('button',{name:'Share screen'}).waitFor({timeout:6000});
       assert.equal(await pip.locator('.script-head').isVisible(),false);
       assert.equal(await pip.locator('.script-modes').evaluate(node=>getComputedStyle(node).display),'grid');
       await pip.getByRole('button',{name:'Text',exact:true}).click();

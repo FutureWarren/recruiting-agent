@@ -1,7 +1,8 @@
-import { releaseAccepted } from './release-compat.js';
 import { api } from './api.js';
 import { el } from './ui.js';
 import { notifyStoreExtension } from './chrome-account.js';
+import { extensionMessage } from './browser-connection.js';
+import { readFirstRun } from './first-run.js';
 import { AUTOFILL_FIELD_LABELS, AUTOFILL_FIELD_LIMITS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 
 // This is the shared account contract. Eligibility answers and local résumé files
@@ -47,23 +48,6 @@ export function group(title,rows,note) {
     title?el('h2',{class:'list-title'},title):null,
     el('div',{class:'list-rows'},...rows),
     note?el('p',{class:'list-note'},note):null);
-}
-
-function prepareInChrome(extensionId, expectedAccountId, expectedVersion) {
-  if (!/^[a-p]{32}$/.test(extensionId || '') || !window.chrome?.runtime?.sendMessage) {
-    throw Error('Open this page in desktop Chrome with the current Orbit extension installed.');
-  }
-  return new Promise((resolve,reject) => {
-    const timer=setTimeout(()=>reject(Error('Orbit did not respond. Check the extension and retry.')),15000);
-    chrome.runtime.sendMessage(extensionId,{
-      type:'orbit-application-profile-sync', expectedAccountId, expectedVersion
-    },result=>{
-      clearTimeout(timer);
-      if(chrome.runtime.lastError)return reject(Error('Orbit could not be reached. Reconnect Chrome in Settings.'));
-      if(result?.prepared!==true)return reject(Error(result?.message || result?.error || 'Orbit could not prepare the saved application details.'));
-      resolve(result);
-    });
-  });
 }
 
 /**
@@ -120,8 +104,9 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   });
   const save=el('button',{type:'submit',class:'primary pill'},'Save');
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
-  const sync=el('button',{type:'button',class:'text-button',hidden:!ctx.config.extensionId || ctx.config.extensionId===ctx.config.storeExtensionId || inPanel},'Review in Chrome');
-  const guided=el('button',{type:'button',class:'primary pill',hidden:sync.hidden},'Set up Apply');
+  const inChrome=Boolean(ctx.config.extensionId) && ctx.config.extensionId!==ctx.config.storeExtensionId && !inPanel;
+  const setUp=()=>readFirstRun(ctx,'apply-tutorial').completed===true;
+  const guided=el('button',{type:'button',class:'primary pill',hidden:!inChrome || setUp()},'Set up Apply');
   const share=el('button',{type:'button',class:'secondary',hidden:true},'Enable sharing with Chrome');
   share.onclick=async()=>{
     if(mutating || dirty || !snapshot || !form.reportValidity())return;
@@ -129,7 +114,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     try{
       const profile=reviewedFields();
       const result=await shareReviewedProfile(ctx,{...snapshot,profile});
-      if(!ctx.signal.aborted){accept(result);say('Sharing enabled. Continue in Chrome to review your profile.');}
+      if(!ctx.signal.aborted){accept(result);say('Sharing enabled.');}
     }catch(error){if(!ctx.signal.aborted){say(error.message,true);reload.hidden=false;}}
     finally{mutating=false;update();}
   };
@@ -140,11 +125,10 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     review.disabled=mutating;
     save.disabled=mutating || !snapshot;
     for(const control of controls.values())control.disabled=save.disabled;
-    sync.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
-    guided.disabled=sync.disabled;
+    guided.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
     share.hidden=inPanel || !snapshot || snapshot.profileSyncEnabled!==false || dirty;
     share.disabled=mutating;
-    if(embedded && !sync.hidden)guided.hidden=!share.hidden;
+    if(embedded && inChrome)guided.hidden=!share.hidden || setUp();
     remove.disabled=mutating || !snapshot;
   };
   function accept(result,{cleared=false}={}){
@@ -214,10 +198,14 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     mutating=true;update();say('Saving…');
     try {
       const profile=reviewedFields();
+      const cleared=ACCOUNT_APPLICATION_FIELDS.filter(key=>snapshot.profile[key] && profile[key]==='');
       const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:snapshot.version,consent:true},signal:ctx.signal});
       if(ctx.signal.aborted)return false;
       accept(result);say('Saved.');
       notifyStoreExtension(ctx);
+      // Chrome fills forms from its own copy. Before setup, setup hands it over.
+      if(inChrome && setUp())try{await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{expectedAccountId:ctx.owner,expectedVersion:result.version,answers:{},cleared});}
+        catch{if(!ctx.signal.aborted)say('Saved to your account. Chrome did not answer, so it still uses the old details. Open Apply and choose Review setup to update it.',true);}
       return true;
     }catch(error){
       if(ctx.signal.aborted)return false;
@@ -235,19 +223,6 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     try{await load();}
     finally{mutating=false;reload.disabled=false;update();}
   });
-  async function openInChrome(){
-    if(mutating || sync.disabled || !ctx.config.extensionId)return;
-    mutating=true;update();say('Opening your saved details in Chrome…');
-    try{
-      const result=await prepareInChrome(ctx.config.extensionId,ctx.owner,snapshot.version);
-      if(ctx.signal.aborted)return;
-      if(result.version!==snapshot.version || !releaseAccepted(ctx.config,result.releaseId))
-        throw Error('Orbit has different saved details or needs an update. Reload and reconnect Chrome.');
-      say('Ready in Chrome. Open Orbit → Profile to review and save.');
-    }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
-    finally{mutating=false;update();}
-  }
-  sync.addEventListener('click',()=>openInChrome());
   // The same short question flow as the Apply page, not a separate Chrome form.
   guided.addEventListener('click',async()=>{
     if(guided.disabled)return;
@@ -272,7 +247,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
-      :sync),
+      :null),
     embedded?null:el('div',{class:'list-danger'},remove));
   if(!embedded)save.addEventListener('click',event=>{event.preventDefault();void submit();});
   node.save=submit;

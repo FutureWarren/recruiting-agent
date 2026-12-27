@@ -26,6 +26,7 @@ export function extensionMessage(extensionId,type,extra={}) {
           return reject(Object.assign(Error('Orbit could not verify the extension in this profile.'),{missing:true}));
         }
         if(type==='orbit-connect' && response?.connected===true) return resolve();
+        if(type==='orbit-place-window') return resolve(response);
         if(type==='orbit-gmail') return typeof response?.on==='boolean'?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-apply-queue') return Array.isArray(response?.jobs)?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);
@@ -43,7 +44,7 @@ export function extensionMessage(extensionId,type,extra={}) {
         if(response?.error==='Orbit connection request failed (409).')return reject(Error('Update Orbit for Chrome and reconnect.'));
         if(response?.error==='Orbit connection request failed (410).')return reject(Error('That connection request expired. Choose Connect extension to try again.'));
         if(response?.error==='Disconnect this browser before pairing it again.') {
-          return reject(Error('This Chrome profile already has an Orbit connection. To switch accounts, open the Orbit side panel, expand Browser connection and choose Disconnect account, then connect here again.'));
+          return reject(Error('This Chrome profile already has an Orbit connection. To switch accounts, open Settings in the Orbit side panel and choose Disconnect this Chrome, then connect here again.'));
         }
         reject(Error('Chrome could not complete the connection. Open the extension to check its status, then try again.'));
       });
@@ -224,8 +225,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     connect.click();
   }
   const guidance={
-    mismatch:'This Chrome profile uses a different Orbit account. Switch Chrome profiles, or open Browser connection in the Orbit side panel and disconnect that account first.',
-    expired:'Your previous Chrome connection expired. Open Browser connection in the Orbit side panel, disconnect the old account and reconnect here.',
+    mismatch:'This Chrome profile uses a different Orbit account. Switch Chrome profiles, or open Settings in the Orbit side panel and choose Disconnect this Chrome first.',
+    expired:'Your previous Chrome connection expired. Open Settings in the Orbit side panel, choose Disconnect this Chrome and reconnect here.',
     unknown:'Check your internet connection and try again. Orbit could not verify which account this Chrome profile uses.'
   };
   async function pair(){
@@ -279,7 +280,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const warning=el('div',{class:'chrome-revoke-warning',role:'group','aria-label':'Disconnect all Chrome profiles?',hidden:true},
     el('strong',{},'Disconnect all Chrome profiles?'),
     el('p',{},'This revokes Chrome access on every device for this Orbit account and pauses queued or running browser tasks.'),
-    el('p',{},'To disconnect just one profile, open Browser connection in that profile’s Orbit side panel.'),
+    el('p',{},'To disconnect just one profile, open Settings in that profile’s Orbit side panel.'),
     el('div',{class:'actions'},cancel,confirm));
   closeWarning();
   disconnect.hidden=true;
@@ -417,7 +418,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
         compact?'Orbit will ask before using your LinkedIn tab.':grantSteps+' '+grantCheck;
     } else if(waiting || accountVerified){
       message='Reconnecting to Orbit for Chrome…';
-      help='Keep Chrome open. Orbit will check again automatically. If this continues, check Browser connection in the Orbit side panel.';
+      help='Keep Chrome open. Orbit will check again automatically. If this continues, open the Orbit side panel and see what it says.';
     } else if(active){
       message='This Chrome profile is not connected';
       help='Another browser is linked to your account. Connect this profile to work here.';

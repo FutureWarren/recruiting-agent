@@ -76,8 +76,6 @@ export function profileSetupModal(ctx,{returnHash=null}={}) {
     progress.setAttribute('aria-valuenow',String(step+1));
     progress.replaceChildren(el('span',{},'Step '+(step+1)+' of 4'),el('div',{class:'setup-modal-bars'},...Array.from({length:4},(_,i)=>el('i',{'data-complete':String(i<=step)}))));
     groups.forEach((group,i)=>group.hidden=step===0?i>1:i<2);
-    const sync=profile.querySelector('.list-actions .text-button:not([hidden])');
-    if(sync && sync.textContent==='Review in Chrome')sync.hidden=true;
     if(step<=1)modal.content.replaceChildren(profile,stepStatus);
     else if(step===2)modal.content.replaceChildren(resumePanel,stepStatus);
     else {

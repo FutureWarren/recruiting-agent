@@ -67,7 +67,7 @@ test('Connect Chrome turns sharing on first, then hands Chrome only a one-use co
   await f.page.getByRole('button',{name:'Save',exact:true}).click();
   await f.page.getByText(/^Saved\.$/).waitFor();
   assert.deepEqual(f.messages.at(-1).message,{type:'orbit-profile-changed'});
-  assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).isHidden(),true,'no review step for the store edition');
+  assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).count(),0,'no review step for the store edition');
 });
 
 test('The store extension is offered once its page is public; before that only a Chrome that already has it uses it',async t=>{
@@ -227,7 +227,7 @@ test('The side panel stays quiet while Chrome is connected and never takes a Lin
   // Connected: nothing at the top, the button for older tasks in Settings.
   await update({paired:true,connected:true});
   await status.waitFor({state:'hidden'});
-  await page.locator('#settings-foot').getByRole('button',{name:'Use this LinkedIn tab'}).waitFor();
+  await page.locator('#settings-browser').getByRole('button',{name:'Use this LinkedIn tab'}).waitFor();
   await update({state:'ready',selected:true,selectedHere:false});
   await page.getByRole('button',{name:'Stop using my tabs'}).waitFor();
   assert.equal(await status.isVisible(),false);

@@ -52,24 +52,27 @@ test('shared application details preserve conflicts and send only an account/ver
     return {json:snapshot};
   });
   const messages=[];
-  await f.page.exposeFunction('profileBridge',message=>{messages.push(message);return {prepared:true,version:3,releaseId,schemaVersion:1};});
+  await f.page.exposeFunction('profileBridge',message=>{messages.push(message);return {saved:true,ready:true,missing:[]};});
   await f.page.evaluate(async()=>{
     window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.profileBridge(message).then(done);}}});
     const {applicationProfileEditor}=await import('/app/application-profile.js');
+    const {writeFirstRun}=await import('/app/first-run.js');
+    writeFirstRun(window.testContext,'apply-tutorial',{completed:true});
     document.getElementById('root').append(applicationProfileEditor(window.testContext));
   });
-  const first=f.page.getByLabel('First name',{exact:true}),sync=f.page.getByRole('button',{name:'Review in Chrome'});
+  const first=f.page.getByLabel('First name',{exact:true});
   const save=f.page.getByRole('button',{name:'Save',exact:true});
   await first.waitFor();await f.page.waitForFunction(()=>document.querySelector('input[name=firstName]').value==='Alex');
-  await first.fill('Alex Reviewed');assert.equal(await sync.isDisabled(),true);
+  await first.fill('Alex Reviewed');
   await save.click();
   await f.page.getByText(/Changed somewhere else/).waitFor();
-  assert.equal(await first.inputValue(),'Alex Reviewed');assert.equal(await sync.isDisabled(),true);
+  assert.equal(await first.inputValue(),'Alex Reviewed');assert.deepEqual(messages,[]);
   conflict=false;await save.click();
   await f.page.getByText(/^Saved\.$/).waitFor();
-  await sync.click();
-  await f.page.getByText(/Ready in Chrome/).waitFor();
-  assert.deepEqual(messages,[{type:'orbit-application-profile-sync',expectedAccountId:'owner',expectedVersion:3}]);
+  // Saved once: Chrome takes it over, and no page of the extension opens.
+  for(let i=0;i<20 && !messages.length;i++)await f.page.waitForTimeout(50);
+  assert.deepEqual(messages,[{type:'orbit-application-setup',expectedAccountId:'owner',expectedVersion:3,answers:{},cleared:[]}]);
+  assert.equal(await f.page.getByRole('button',{name:'Review in Chrome'}).count(),0);
   // Reload appears after a conflict; it still verifies the account.
   conflict=true;await first.fill('Alex Again');await save.click();
   await f.page.getByText(/Changed somewhere else/).waitFor();
@@ -106,18 +109,16 @@ test('account deletion requires confirmation, pauses sharing and does not send a
     const {savedApplications}=await import('/app/saved-applications.js');
     document.getElementById('root').append(applicationProfileEditor(window.testContext),savedApplications(window.testContext));
   });
-  const clear=f.page.getByRole('button',{name:'Delete from account'}),sync=f.page.getByRole('button',{name:'Review in Chrome'});
+  const clear=f.page.getByRole('button',{name:'Delete from account'});
   await clear.waitFor();await f.page.waitForFunction(()=>!document.querySelector('.list-danger button').disabled);
   f.page.once('dialog',dialog=>dialog.dismiss());await clear.click();
   assert.equal(f.requests.filter(call=>call.method==='DELETE').length,0);
   f.page.once('dialog',dialog=>dialog.accept());await clear.click();
   await f.page.getByText(/Deleted from your account/).waitFor();
   assert.equal(await f.page.getByLabel('First name',{exact:true}).inputValue(),'');
-  assert.equal(await sync.isDisabled(),true);
   await f.page.getByLabel('First name',{exact:true}).fill('Reviewed again');
   await f.page.getByRole('button',{name:'Save',exact:true}).click();
   await f.page.getByText(/^Saved\.$/).waitFor();
-  assert.equal(await sync.isEnabled(),true);
   await f.page.getByText('Synced applications',{exact:true}).click();
   await f.page.getByRole('heading',{name:'Analyst',exact:true}).waitFor();
   await f.page.getByText('Manage history',{exact:true}).click();
