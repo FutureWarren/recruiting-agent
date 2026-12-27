@@ -354,7 +354,7 @@ export async function billing(ctx) {
     return el('div',{},el('dt',{},name),el('dd',{},el('strong',{},price),el('span',{},note)),spent);
   };
   const costs=prices?el('section',{class:'plan-details credit-prices'},el('h2',{},'What credits pay for'),el('dl',{},
-    tool('Networking',prices.person+' credits per person','3 when Orbit finds the address, '+(prices.person-3)+' when the email is ready. No address, no charge.','networking'),
+    tool('Networking',prices.person+' credits per person','3 when Orbit finds the address, '+(prices.person-3)+' when the email is ready. No address, no charge.'+(prices.opened?' From the side panel, for someone you found yourself: '+prices.opened+'.':''),'networking'),
     tool('Apply',prices.application+' credits per role','Once Orbit has filled in the form. Going back to the same role is free.','applications'),
     tool('HireVue','No credits',prices.hirevueMembers?'Included in every paid plan. '+prices.hirevueTrial+' free answers to try it.':'Use it as much as you like.'))):null;
   async function usage(){

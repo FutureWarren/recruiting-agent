@@ -934,7 +934,7 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   assert.deepEqual(sent,['start','start','answer','open','remove']);
 });
 
-const oneCurrency={creditSystem:{version:2,unified:{person:10,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,
+const oneCurrency={creditSystem:{version:2,unified:{person:10,opened:5,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,
   plans:[{id:'free',priceUsd:0,credits:200},{id:'pro',priceUsd:39,credits:6000},{id:'basic',priceUsd:19,credits:2000},{id:'jobpass',priceUsd:99,credits:20000},{id:'power',priceUsd:149,credits:30000}]};
 
 test('Auto Apply shows what it costs, holds credits for what it starts and reports how each application ended',async t=>{
@@ -999,7 +999,7 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   });
   const page=await open('billing'),prices=page.locator('.credit-prices');
   await prices.getByText('40 used').waitFor();await prices.getByText('25 used').waitFor();
-  assert.match(await prices.innerText(),/10 credits per person[\s\S]*5 credits per role[\s\S]*No credits[\s\S]*every paid plan\. 5 free answers/);
+  assert.match(await prices.innerText(),/10 credits per person[\s\S]*for someone you found yourself: 5\.[\s\S]*5 credits per role[\s\S]*No credits[\s\S]*every paid plan\. 5 free answers/);
   await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
   assert.deepEqual(await page.locator('.plan-list strong').allInnerTexts(),['Starter','Pro','Recruiting Season Pass','Power']);
   await page.getByText('About 200 people or 400 roles').waitFor();
