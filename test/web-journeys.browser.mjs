@@ -923,6 +923,8 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await start.click();
   await page.getByText('2 roles added.',{exact:false}).waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('.sheet tbody tr')].some(row=>/Citi/.test(row.textContent) && /Needs you/.test(row.textContent)));
+  // Applications under way are the first thing on the page, above the map.
+  assert.deepEqual(await page.evaluate(()=>{const list=document.querySelector('.auto-apply');return [Boolean(list.closest('.apply-under-way')),list.getBoundingClientRect().top<document.querySelector('.insight-header').getBoundingClientRect().top];}),[true,true]);
   assert.equal(await box('Select Summer Analyst at Citi').isDisabled(),true);assert.ok(await start.isDisabled());
   assert.deepEqual(saved,[['Citi','saved'],['Citi','applying'],['Evercore','saved'],['Evercore','applying']]);
   const mine=page.getByRole('region',{name:'Your applications'}),answer=mine.getByLabel('Answer to: What interests you about this firm?');
@@ -946,7 +948,7 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   assert.deepEqual(saved.slice(-2),[['StepStone','saved'],['StepStone','applying']]);
   assert.equal(await box('Select Summer Analyst at StepStone').isDisabled(),true);
   // Stopped: what it needs in plain words, and a question's own answers as buttons.
-  const asked='Have you ever been employed previously by TD Bank or any of its affiliates, or a company that was acquired by or merged…';
+  const asked='Have you ever been employed previously by TD Bank or any of its affiliates, or a company that was acquired by or merged with TD Bank, including a TD Co-op or Internship Program?';
   queue=[{scope:'t0',from:jobs[0].url,title:'Summer Analyst at Citi',status:'attention',waiting:false,reason:'This site asks you to sign in or create an account.',finishedAt:null,
       stop:{title:'Sign in to continue',text:'This site asks you to sign in or create an account. Do that on the application page. Orbit continues on its own once you’re in.',asks:[],auto:true}},
     {scope:'t1',from:jobs[1].url,title:'Summer Analyst at TD Securities',status:'attention',waiting:false,reason:asked+' · Passport number',finishedAt:null,
@@ -956,7 +958,11 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await mine.getByRole('button',{name:'Open to sign in: Summer Analyst at Citi'}).waitFor();
   await mine.getByText('2 questions for you. Orbit never enters ID numbers. Answer above or on its page.',{exact:false}).waitFor();
   assert.deepEqual(await mine.locator('.auto-apply-ask').allInnerTexts(),['Passport number']);
-  if(process.env.STOP_SHOT){await mine.evaluate(node=>node.scrollIntoView({block:'center'}));await page.waitForTimeout(400);await page.screenshot({path:process.env.STOP_SHOT+'.png'});
+  // “Orbit is continuing” is said only while it does.
+  const stopped=queue[1];queue[1]={...stopped,status:'applying',stop:undefined};questions=[];await mine.getByRole('button',{name:'Continue: Summer Analyst at Citi'}).click();
+  await mine.getByText('Orbit is continuing this application.').waitFor();queue[1]=stopped;questions=[{label:asked,count:1,options:['Yes','No']}];
+  await mine.getByText('Orbit is continuing this application.').waitFor({state:'detached'});await mine.getByRole('button',{name:'No',exact:true}).waitFor();
+  if(process.env.STOP_SHOT){await page.evaluate(()=>document.querySelector('.network-page-top').scrollIntoView());await page.waitForTimeout(400);await page.screenshot({path:process.env.STOP_SHOT+'.png'});
     await page.setViewportSize({width:390,height:900});await page.waitForTimeout(400);await mine.evaluate(node=>node.scrollIntoView());await page.screenshot({path:process.env.STOP_SHOT+'-phone.png'});}
   const answers=mine.getByRole('group',{name:'Answers to: '+asked});
   assert.deepEqual(await answers.getByRole('button').allInnerTexts(),['Yes','No']);

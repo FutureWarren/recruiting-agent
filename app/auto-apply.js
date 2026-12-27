@@ -102,12 +102,15 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     }catch{quietUntil=Date.now()+15000;/* told again with a later look */}
     finally{telling=false;}
   }
+  const working=()=>state?.jobs.some(job=>['queued','applying','advancing'].includes(job.status));
   function take(next){
     if(ctx.signal.aborted)return;
-    const before=JSON.stringify(state?.jobs.map(job=>[job.from,job.status]));
+    const was=working(),before=JSON.stringify(state?.jobs.map(job=>[job.from,job.status]));
     state=next;
     // The extension words this for plans; here it is about credits.
     if(creditPrices(ctx) && /paid plan/i.test(state.notice || ''))state={...state,notice:'You’re out of credits, so Orbit fills in only the simple questions. Add credits, then choose Continue.'};
+    // “Orbit is continuing” is over once Orbit has stopped.
+    if(was && !working())say('');
     draw();void report();
     for(const job of state.jobs)if(job.status==='submitted')submitted(job);
     if(before!==JSON.stringify(state.jobs.map(job=>[job.from,job.status])))for(const watch of watchers)watch();
@@ -128,7 +131,9 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   document.addEventListener('visibilitychange',()=>void (support==='ready'?refresh():check()),{signal:ctx.signal});
   const checked=check();
-  return {node,check,checked,watch:watch=>watchers.add(watch),support:()=>support,ready:()=>support==='ready' && state?.ready===true,jobs:()=>state?.jobs || [],
+  return {node,check,checked,watch:watch=>watchers.add(watch),
+    // Something is being filled in or waits for the person.
+    active:()=>state?.jobs.some(job=>!['submitted','confirming','uncertain'].includes(job.status))===true,support:()=>support,ready:()=>support==='ready' && state?.ready===true,jobs:()=>state?.jobs || [],
     // Without the extension nothing is wrong yet: the setup installs the newest one.
     takes:url=>!formOnly(url) || forms || !['ready','old'].includes(support),
     of:role=>state?.jobs.find(job=>isFor(job.from,role)),

@@ -71,12 +71,21 @@ export function chromeApplicationsPage(ctx) {
   const board=openRoles(ctx,{setup:()=>setup.click()});
   const part=(eyebrow,title,...content)=>el('div',{class:'apply-part'},el('header',{class:'insight-header'},
     el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
+  // Applications under way come first on the page; otherwise the map does.
+  const top=el('div',{class:'apply-under-way'}),place=el('div',{});
+  place.append(board.queue.node);
+  function arrange(){
+    const home=board.queue.active()?top:place,node=board.queue.node;
+    // Never moved from under the person's hands.
+    if(node.parentNode!==home && !node.contains(document.activeElement))home.append(node);
+  }
+  board.queue.watch(arrange);
   return el('div',{class:'network-page contacts-list applications-page chrome-applications-primary'},
     el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{},'Apply'),
       el('p',{},'See who is hiring. Orbit fills in the application, you review and submit it.'))),
-    board.map,
+    top,board.map,
     part('AUTO APPLY','Let Orbit fill in the form.',
-      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),board.queue.node),
+      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),place),
     part('ROLE LIST','Every role, in one sheet.',board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved);
