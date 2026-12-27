@@ -86,6 +86,9 @@ export const outOfCredits=task=>task.status==='paused_attention' && (isActionTas
 export const sendingLostGmail=task=>task.status==='paused_attention' && task.goalContract?.emailDelivery?.mode==='send' &&
   Array.isArray(task.agentState?.emailOutcomes) && task.agentState.emailOutcomes.at(-1)?.reason==='GMAIL_RECONNECT_REQUIRED';
 
+// Orbit's own daily limit. The task goes on by itself, so there is nothing to fix.
+export const waitsForLinkedIn=task=>task.status==='paused_attention' && task.errorCode==='LINKEDIN_DAILY_LIMIT';
+
 export function statusText(task) {
   const state=task.status;
   if(state==='stopped')return isActionTask(task) && task.errorCode==='GOAL_PARTIAL'?'Partial results':'Stopped';
@@ -99,6 +102,7 @@ export function statusText(task) {
   if(task.kind==='web_people_search' && state==='paused_attention' && task.errorCode?.startsWith('RESEARCH_'))return 'Research incomplete';
   if(outOfCredits(task))return 'Out of credits';
   if(sendingLostGmail(task))return 'Reconnect Gmail';
+  if(waitsForLinkedIn(task))return 'Paused until tomorrow';
   if(state==='paused_attention')return 'Action needed';
   if(state==='queued')return 'Queued';
   if(task.kind==='web_application') {
@@ -176,6 +180,7 @@ const linkedInRecovery={
   LINKEDIN_PAGE_CHANGED:'The selected LinkedIn page changed. Return to the page you want Orbit to use in Chrome, then resume.',
   LINKEDIN_PAGE_NOT_READY:'The LinkedIn page wasn’t ready. Wait for it to finish loading in Chrome, then resume.',
   LINKEDIN_VERIFICATION_REQUIRED:'LinkedIn needs you to sign in or complete verification. Finish that step in Chrome, then resume.',
+  LINKEDIN_DAILY_LIMIT:'Orbit opened 100 LinkedIn profiles in 24 hours and stopped, to help keep LinkedIn from restricting your account. Everything is saved. Orbit continues by itself when there’s room again, usually tomorrow, while Chrome is open.',
   LINKEDIN_PAGE_UNCONFIRMED:'Orbit couldn’t confirm the LinkedIn page. Check the selected tab in Chrome and reload it before resuming.'
 };
 

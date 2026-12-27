@@ -13,7 +13,7 @@ import { clearComposer, readComposer, writeComposer } from './composer-draft.js'
 import { jobTask } from './jobs.js';
 import { validTaskId } from './task-return.js';
 import { writingNow } from './draft-writing.js';
-import { draftConnection, submitted, statusText, statusDetail, outOfCredits, sendingLostGmail, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
+import { draftConnection, submitted, statusText, statusDetail, outOfCredits, sendingLostGmail, waitsForLinkedIn, productName, progressText, needsRefresh, personCount, preparingOutreach, isActiveTask, runResult } from './task-status.js';
 import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
@@ -822,7 +822,7 @@ export async function historyView(ctx) {
   let cursor,loadedOlder=false,signature;
   const seen=new Set();
   function draw(){
-    const needsAttention=task=>['paused_attention','paused_browser','failed'].includes(task.status) ||
+    const needsAttention=task=>['paused_attention','paused_browser','failed'].includes(task.status) && !waitsForLinkedIn(task) ||
       hasReview(task) || ['needs_input','manual_submit'].includes(task.stage) ||
       (task.stage==='submitted' && !submitted(task)) || task.approvedDraftCount>task.confirmedDraftCount ||
       ['failed','uncertain','awaiting_approval'].includes(task.outreachPreparation?.status) && !task.confirmedDraftCount;
@@ -1751,7 +1751,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
           location.hash='outreach';
         },true));
       }
-      const connection=draftConnection(task),unpaid=outOfCredits(task),lostGmail=sendingLostGmail(task);
+      const connection=draftConnection(task),unpaid=outOfCredits(task),lostGmail=sendingLostGmail(task),resting=waitsForLinkedIn(task);
       if(unpaid)controls.append(link('Review credits','#billing','primary'));
       if(lostGmail)controls.append(link('Reconnect Gmail','#settings/gmail','primary'));
       if(connection?.status==='reconnect')controls.append(link('Reconnect Gmail','#settings/'+encodeURIComponent(task.id)+'/gmail','primary'));
@@ -1766,12 +1766,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
           // Whoever resumes wants Orbit's window back too, if that is what's missing.
           if(verb==='resume')autoChromeTried.delete(task.id);
           return change(verb,controls);
-        },verb!=='resume' || task.status==='paused_browser' || unpaid || lostGmail);
+        },verb!=='resume' || task.status==='paused_browser' || unpaid || lostGmail || resting);
         if(verb==='resume')button.dataset.resume='';
         controls.append(button);
       }
       controls.append(chrome.stopButton);
-      const showChrome=!unpaid && !lostGmail && (!connection || connection.status==='confirm' && task.status==='paused_browser');
+      const showChrome=!unpaid && !lostGmail && !resting && (!connection || connection.status==='confirm' && task.status==='paused_browser');
       if(showChrome && ctx.config.extensionId && (task.status==='paused_browser' || (task.desktopResearch && task.status?.startsWith('paused_'))))info.append(browserStatus);
       if(showChrome && task.status==='paused_browser' && needsOutreachGrant(task)){
         const connectButton=oneClickChrome(controls);

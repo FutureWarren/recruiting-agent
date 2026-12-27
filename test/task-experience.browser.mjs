@@ -571,6 +571,7 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
     LINKEDIN_PAGE_CHANGED:/Return to the page/,
     LINKEDIN_PAGE_NOT_READY:/Wait for it to finish loading/,
     LINKEDIN_VERIFICATION_REQUIRED:/sign in or complete verification/,
+    LINKEDIN_DAILY_LIMIT:/100 LinkedIn profiles in 24 hours.*continues by itself/,
     LINKEDIN_PAGE_UNCONFIRMED:/reload it/
   })){
     const detail=statusDetail({...task,errorCode});
@@ -580,6 +581,23 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
   const waiting={...task,status:'paused_browser',agentState:{emailOutcomes:[{status:'uncertain',reason:'GMAIL_PAGE_UNSUPPORTED'}]}};
   assert.equal(statusDetail({...waiting,errorCode:'GOAL_BROWSER_AUTHORIZATION_REQUIRED'}),'Orbit needs its LinkedIn window in Chrome to continue.');
   assert.doesNotMatch(statusDetail({...waiting,errorCode:'BROWSER_DISCONNECTED'}),/Update Orbit/);
+});
+
+test('The daily LinkedIn limit reads as a rest, not as something to fix',async t=>{
+  const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',stage:'profile_read',people:[],status:'paused_attention',errorCode:'LINKEDIN_DAILY_LIMIT',
+    goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:60}},agentState:{plan:[],history:[],emailOutcomes:[]}};
+  const open=await workspace(t,({path,reply})=>{
+    if(path===base)return reply({tasks:[task]});
+    if(path===base+'/'+id)return reply({task});
+  });
+  const page=await open('task/'+id);
+  await page.getByRole('heading',{name:'Paused until tomorrow'}).waitFor();
+  await page.getByText('Orbit opened 100 LinkedIn profiles in 24 hours',{exact:false}).waitFor();
+  assert.equal(await page.getByText('Action needed').count(),0);
+  assert.equal(await page.getByRole('link',{name:'Review your browser connection'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Stop'}).count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.LIMIT_SHOT){await page.setViewportSize({width:1304,height:828});await page.waitForTimeout(400);await page.screenshot({path:process.env.LIMIT_SHOT});}
 });
 
 test('A sending task that Gmail holds back says so and offers to resume later',()=>{
