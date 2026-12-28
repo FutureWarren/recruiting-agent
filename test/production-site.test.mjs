@@ -92,8 +92,11 @@ test('built acquisition pages preserve examples and student resources', async ()
   for (const path of ['finance-recruiting','finance-internships','investment-banking-networking','business','business/lead-generation','business/personalized-outreach']) {
     const built = await read('dist/' + path + '/index.html');
     assert.ok(built.includes('class="example"'));
+    for (const marker of ['orbit-pages acquisition','shell topbar','page-hero featured','site-footer','/assets/orbit/pages.css?v=', '/assets/orbit/acquisition.css?v=']) assert.ok(built.includes(marker), path + ' ' + marker);
+    assert.ok(!built.includes('noindex'));
+    assert.ok(built.includes(path.startsWith('business') ? 'mailto:future@orbit-reaches.com' : 'https://app.orbit-reaches.com/app/'));
     assert.ok(built.includes('rel="canonical" href="https://orbit-reaches.com/' + path + '/"'));
   }
   assert.match(await read('dist/finance-internships/finance-internship-tracker.csv'), /Next action date/);
-  assert.match(await read('dist/acquisition.css'), /\.example/);
+  assert.match(await read('dist/assets/orbit/acquisition.css'), /\.example/);
 });
