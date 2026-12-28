@@ -32,7 +32,8 @@ export function jobBoard(ctx,{added,add,queue,started,setup}){
   const picked=new Set(),all=el('input',{type:'checkbox','aria-label':'Select every role shown'}),everyone=el('label',{class:'sheet-pick'},all,'Firm');
   const blocked=(job,status)=>queue.of(job)?'Already in Auto Apply.':status==='closed'?'This role is closed.':status==='later'?'This role is not open yet.':
     !fillable(applyUrl(job))?'Orbit can’t fill this one in from the list. Open the role, then choose Apply in Orbit for Chrome.':
-      queue.takes(applyUrl(job))?'':'Update Orbit for Chrome, and Orbit can fill this one in.';
+      queue.takes(applyUrl(job))?'':ctx.config.extensionId===ctx.config.storeExtensionId?'Orbit can fill this one in after its next update, which Chrome installs by itself.':
+        'Update Orbit for Chrome, and Orbit can fill this one in.';
   let offered=[];
   const chosen=()=>jobs.filter(job=>picked.has(job.id));
   const bar=autoApplyBar(ctx,queue,{selected:chosen,started,setup,clear(){picked.clear();render();}});

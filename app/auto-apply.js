@@ -176,7 +176,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
     note='';
     if(queue.support()==='old'){
       // The store updates Orbit by itself: nothing to download, and nothing to ask for.
-      note=id===ctx.config.storeExtensionId?'Open a role and click Orbit in Chrome’s toolbar to fill it in. Starting from this list comes with the next update, which Chrome installs by itself.':
+      note=ctx.config.extensionId && ctx.config.extensionId===ctx.config.storeExtensionId?'Open a role and click Orbit in Chrome’s toolbar to fill it in. Starting from this list comes with the next update, which Chrome installs by itself.':
         'Update Orbit for Chrome to start from this list. Until then, open a role and choose Apply in the extension.';
       return draw();
     }

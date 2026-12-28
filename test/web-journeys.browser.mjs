@@ -909,11 +909,11 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   assert.deepEqual([await box('Select Summer Analyst at Citi').isEnabled(),await box('Select Summer Analyst at Lazard').isEnabled()],[true,false]);
   // Clicking such a box says why.
   await box('Select Summer Analyst at Lazard').click({force:true});await page.getByText('Lazard: Orbit can’t fill this one in from the list.',{exact:false}).waitFor();
-  await sheet.getByText('StepStone',{exact:true}).click({force:true});await page.getByText('StepStone: Update Orbit for Chrome',{exact:false}).waitFor();
+  await sheet.getByText('StepStone',{exact:true}).click({force:true});await page.getByText('StepStone: Orbit can fill this one in after its next update',{exact:false}).waitFor();
   await page.getByLabel('Role status').selectOption('all');assert.equal(await box('Select Summer Analyst at Moelis').isEnabled(),false);
   await box('Select every role shown').check();
   assert.equal(await start.innerText(),'Auto apply to 2 roles');
-  await start.click();await page.getByText('Update Orbit for Chrome to start from this list.',{exact:false}).waitFor();assert.deepEqual(sent,[]);
+  await start.click();await page.getByText('Starting from this list comes with the next update',{exact:false}).waitFor();assert.deepEqual(sent,[]);
   version='new';await show();await sheet.waitFor();
   // Setup comes first, and the ticked roles start by themselves once it is done.
   await box('Select Summer Analyst at Citi').check();await box('Select Summer Analyst at Evercore').check();await start.click();
