@@ -3,7 +3,7 @@ import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
-import { pages } from './build-continuum-pages.mjs';
+import { pages, renderAcquisition } from './build-continuum-pages.mjs';
 import './build-continuum.mjs';
 import './build-signature.mjs';
 
@@ -29,10 +29,11 @@ const publicPath = html => html
 try {
   // Existing business services are copied unchanged. Admin is not redesigned.
   for (const dir of [...pages, ...acquisitionPages, 'admin', 'docs', 'apply']) await cp(dir, join(staging, dir), { recursive: true });
-  for (const file of ['CNAME', 'robots.txt', 'sitemap.xml', 'home.css', 'home.js', 'mobile.css', 'mobile.js', 'site.css', 'acquisition.css']) await copy(file);
+  for (const file of ['CNAME', 'robots.txt', 'sitemap.xml', 'home.css', 'home.js', 'mobile.css', 'mobile.js', 'site.css']) await copy(file);
   for (const file of await readdir('media')) {
     if (/\.(mp4|jpg|png|svg|webp)$/.test(file)) await copy(`media/${file}`);
   }
+  await copy('acquisition.css', 'assets/orbit/acquisition.css');
   await copy('preview/signature/signature.css', 'assets/orbit/signature.css');
   await copy('preview/continuum/continuum.css', 'assets/orbit/continuum.css');
   await copy('preview/continuum/pages.css', 'assets/orbit/pages.css');
@@ -60,6 +61,10 @@ try {
     html = html.replace('</head>', robots.join('\n') + '</head>');
     if (!robots.some(tag => /\bnoindex\b/i.test(tag)) && !html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
     await writeFile(join(staging, page, 'index.html'), await versionAssets(html));
+  }
+  for (const route of [...acquisitionPages, 'business/lead-generation', 'business/personalized-outreach']) {
+    const source = await readFile(route + '/index.html', 'utf8');
+    await writeFile(join(staging, route, 'index.html'), await versionAssets(renderAcquisition(source, route)));
   }
   const files = [];
   async function collect(dir, prefix = '') {

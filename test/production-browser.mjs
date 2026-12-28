@@ -63,6 +63,26 @@ try {
   for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) {
     const browser=await engine.launch({headless:true});
     try {
+      const landing = await browser.newPage();
+      await landing.route('**/*', r => new URL(r.request().url()).origin === server.base ? r.continue() : r.abort());
+      for (const path of ['finance-recruiting','finance-internships','investment-banking-networking','business','business/lead-generation','business/personalized-outreach']) {
+        await landing.goto(server.base + '/' + path + '/index.html');
+        assert.equal(await landing.locator('.orbit-pages .page-hero h1').count(),1);
+        for (const width of [320,390,768,1440]) {
+          await landing.setViewportSize({width,height:900});
+          const view = await landing.evaluate(() => ({
+            fits: document.documentElement.scrollWidth <= innerWidth,
+            color: getComputedStyle(document.body).backgroundColor,
+            button: document.querySelector('.topbar .primary').getBoundingClientRect().right
+          }));
+          assert.ok(view.fits && view.button <= width, name + ' ' + path + ' at ' + width);
+          assert.equal(view.color,'rgb(9, 10, 14)');
+          if (name === 'chromium' && [390,1440].includes(width) && ['business','finance-recruiting'].includes(path)) {
+            await landing.screenshot({path:'artifacts/production-review/'+path+'-'+width+'.png',fullPage:true});
+          }
+        }
+      }
+      await landing.close();
       for(const [device,width,height,ua,touch] of [['phone',390,844,UA.phone,1],['small-phone',320,568,UA.phone,1],['android',360,740,UA.android,1],['ipad',1024,768,UA.mac,5]]) {
         const t=await setup(browser,{ua,width,height,touch});
         await t.page.goto(server.base+'/?source=internal_test&utm_campaign=approved_design');

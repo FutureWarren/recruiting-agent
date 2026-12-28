@@ -52,3 +52,22 @@ export async function buildCompanionPages() {
     await writeFile(`preview/continuum/${page}/index.html`, html);
   }
 }
+
+// Share the production companion-page shell without changing indexing or content.
+export function renderAcquisition(html, route) {
+  const business = route === 'business' || route.startsWith('business/');
+  const action = html.match(/<a class="button small" href="([^"]+)">([^<]+)<\/a>/);
+  if (!action) throw new Error('Missing product CTA on ' + route);
+  const header = nav(route)
+    .replace('href="/#download">Get Orbit', 'href="' + action[1] + '">' + action[2])
+    .replace('<a href="/#demo">Demo</a><a href="/pricing/">Pricing</a>',
+      business ? '<a href="/business/">Business</a><a href="/business/lead-generation/">Research</a>' : '<a href="/finance-recruiting/">Finance</a><a href="/pricing/">Pricing</a>');
+  return html
+    .replace('<link rel="stylesheet" href="/acquisition.css">', '<meta name="theme-color" content="#090a0e"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/assets/orbit/pages.css"><link rel="stylesheet" href="/assets/orbit/acquisition.css">')
+    .replace(/<body[^>]*>[\s\S]*?<\/header>/, '<body class="orbit-pages acquisition">' + header)
+    .replace('<main class="wrap" id="main">', '<main class="shell" id="page-content" tabindex="-1">')
+    .replace('class="hero"', 'class="page-hero featured"')
+    .replace('class="intro"', 'class="eyebrow"')
+    .replaceAll('class="button"', 'class="cta"')
+    .replace(/<footer[\s\S]*?<\/footer>/, footer(route));
+}
