@@ -1,0 +1,17 @@
+<!-- Reused from Orbit desktop MaterialOrbit.tsx; provenance in docs/POPUP_UI_20261119.md. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 148" fill="none">
+      <defs>
+        <linearGradient id="orbit-material-metal" x1="35" y1="27" x2="128" y2="118" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#fff"/><stop offset=".23" stop-color="#f1f2f5"/><stop offset=".46" stop-color="#767c89"/><stop offset=".64" stop-color="#e5e8ef"/><stop offset=".84" stop-color="#9297a3"/><stop offset="1" stop-color="#414753"/>
+        </linearGradient>
+        <linearGradient id="orbit-material-edge" x1="40" y1="20" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#090b10" stop-opacity=".9"/></linearGradient>
+        <radialGradient id="orbit-material-dot" cx=".28" cy=".18" r=".82"><stop stop-color="#e4dfff"/><stop offset=".44" stop-color="#a89aef"/><stop offset="1" stop-color="#51418f"/></radialGradient>
+        <filter id="orbit-material-shadow" x="0" y="0" width="160" height="148" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="5"/></filter>
+      </defs>
+      <ellipse cx="80" cy="132" rx="34" ry="3" fill="#000" opacity=".24" filter="url(#orbit-material-shadow)"/>
+      <circle cx="80" cy="72" r="45" stroke="#080a10" stroke-opacity=".5" stroke-width="11" transform="translate(0 2)"/>
+      <circle cx="80" cy="70" r="45" stroke="url(#orbit-material-metal)" stroke-width="9"/>
+      <circle cx="80" cy="70" r="49.3" stroke="url(#orbit-material-edge)" stroke-width=".9"/>
+      <circle cx="80" cy="70" r="40.7" stroke="url(#orbit-material-edge)" stroke-width=".9"/>
+      <circle cx="102" cy="30.5" r="8.5" fill="url(#orbit-material-dot)" stroke="#dbd5ff" stroke-opacity=".35" stroke-width=".6"/>
+    </svg>

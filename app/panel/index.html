@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="robots" content="noindex">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Orbit</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="written-review.css">
+<link rel="stylesheet" href="workspace-panel.css"></head>
+<body>
+  <div class="popup-shell">
+    <header class="header">
+      <img class="wordmark" src="assets/orbit-logo.svg" alt="Orbit" width="96" height="26">
+      <div class="header-tools">
+        <button id="open-profile" class="icon-nav avatar-button" type="button" aria-label="Profile" title="Profile"><span class="avatar" id="you-avatar" data-empty="true" aria-hidden="true"></span></button>
+        <button id="nav-settings" class="icon-nav" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h7M16 6h1M3 14h1M10 14h7"/><circle cx="13" cy="6" r="2.2"/><circle cx="7" cy="14" r="2.2"/></svg></button>
+      </div>
+    </header>
+    <section class="connection" aria-label="Orbit connection">
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <div class="connection-copy" role="status" aria-live="polite" aria-atomic="true">
+        <strong id="status-title">Checking connection</strong>
+        <p id="status-detail">Getting the latest status from Orbit.</p>
+      </div>
+    </section>
+    <div class="mode-switch" role="group" aria-label="Orbit tools">
+      <button id="mode-autofill" type="button" aria-pressed="false">Apply</button>
+      <button id="mode-people" type="button" aria-pressed="false" hidden>Networking</button>
+      <button id="mode-cold" class="outreach-only" type="button" aria-pressed="true">Outreach</button>
+      <button id="mode-tracker" type="button" aria-pressed="false">Tracker</button>
+    </div>
+    <div class="popup-content">
+      <main>
+        <section id="error" class="notice notice-error" role="alert" hidden>
+          <div class="notice-heading"><strong>Something needs a second look</strong><button id="dismiss-error" class="icon-button" type="button" aria-label="Dismiss error">×</button></div>
+          <p id="error-detail"></p>
+        </section>
+        <div id="connection-recovery" class="recovery" hidden>
+          <p>We can’t verify the latest status yet.</p>
+          <button id="retry-status" class="button button-small" type="button">Retry connection</button>
+        </div>
+        <section id="connect-panel" class="welcome" hidden>
+          <div class="welcome-art" aria-hidden="true"><img src="assets/orbit-material.svg" alt="" width="128" height="118"></div>
+          <span class="eyebrow">YOUR NETWORK, WITHIN REACH</span>
+          <h1>Good connections<br>start here.</h1>
+          <p>Connect your Orbit account, then choose the browser tabs it can use.</p>
+          <button id="connect" class="button button-primary" type="button"><span>Connect to Orbit</span><span aria-hidden="true">↗</span></button>
+          <p class="welcome-note">Your account. Your browser. Your control.</p>
+        </section>
+        <section id="controls" aria-label="Orbit workspace">
+          <section id="attention" class="notice notice-attention" aria-labelledby="attention-title" hidden>
+            <strong id="attention-title">Finish LinkedIn verification</strong>
+            <p>Complete the login or verification in your LinkedIn tab, then continue here.</p>
+            <div class="inline-actions">
+              <button id="open-attention" class="button button-small" type="button">Open LinkedIn <span aria-hidden="true">↗</span></button>
+              <button id="resume" class="button button-small" type="button">Continue</button>
+            </div>
+          </section>
+          <section class="activity" id="activity" aria-labelledby="run-title">
+            <div class="activity-heading"><span class="eyebrow" id="run-heading">YOUR WORKSPACE</span><span class="badge" id="run-state">Checking</span></div>
+            <div class="activity-summary">
+              <h1 id="run-title">Checking in with Orbit.</h1>
+              <img class="activity-orbit" src="assets/orbit-material.svg" alt="" aria-hidden="true" width="78" height="72">
+            </div>
+            <p class="activity-detail" id="run-detail">Your latest task will appear here.</p>
+            <div class="inline-actions" id="task-controls" hidden>
+              <button id="task-pause" class="button button-small" type="button" hidden>Pause task</button>
+              <button id="task-resume" class="button button-small" type="button" hidden>Resume task</button>
+            </div>
+            <div id="run-progress-wrap" class="run-progress-wrap" hidden>
+              <div class="progress-caption"><span id="run-progress-label">Waiting for confirmed drafts</span><span id="run-percent" aria-hidden="true"></span></div>
+              <div id="run-progress" class="progress-track" role="progressbar" aria-label="Confirmed drafts" aria-valuemin="0" aria-valuemax="100"><div id="run-progress-fill" class="progress-fill"></div></div>
+            </div>
+          </section>
+          <section class="sites" aria-labelledby="sites-title">
+            <div class="section-heading"><h2 class="eyebrow" id="sites-title">BROWSER ACCESS</h2><span>Only tabs you approve</span></div>
+            <div class="site-row" id="row-linkedin">
+              <span class="site-icon" aria-hidden="true">in</span>
+              <div class="site-copy"><strong>LinkedIn</strong><span id="site-linkedin" class="site-state">Checking</span></div>
+              <span class="site-check" id="check-linkedin" aria-hidden="true" hidden>✓</span>
+              <button id="authorize-linkedin" class="button button-small" type="button" aria-label="Connect LinkedIn">Connect</button>
+            </div>
+            <div class="site-row" id="row-gmail">
+              <span class="site-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span>
+              <div class="site-copy"><strong>Gmail</strong><span id="site-gmail" class="site-state">Checking</span></div>
+              <span class="site-check" id="check-gmail" aria-hidden="true" hidden>✓</span>
+              <button id="authorize-gmail" class="button button-small" type="button" aria-label="Connect Gmail">Connect</button>
+            </div>
+            <details class="other-tab">
+              <summary>Use a tab that’s already open<span aria-hidden="true">⌄</span></summary>
+              <p>Switch to the LinkedIn or Gmail tab you want Orbit to use, then authorize it here.</p>
+              <button id="attach" class="button button-secondary" type="button">Authorize current tab</button>
+            </details>
+          </section>
+        </section>
+        <section id="pairing-panel" hidden aria-label="Internal development diagnostics">
+          <details>
+            <summary>Developer diagnostics</summary>
+            <p class="diagnostic-note">Stop &amp; disconnect before pairing another local session.</p>
+            <label for="relay">Internal Relay URL</label><input id="relay" type="url" autocomplete="off" spellcheck="false">
+            <label for="token">Internal pairing code</label><input id="token" type="password" autocomplete="off">
+            <button id="save" class="button button-secondary" type="button">Developer pairing</button>
+          </details>
+        </section>
+        <section id="autofill-mode" class="autofill-mode" data-view="home" aria-labelledby="autofill-title" hidden>
+          <div id="apply-home" class="apply-home">
+            <section id="apply-start" class="start" aria-labelledby="start-title" hidden>
+              <img src="assets/orbit-material.svg" alt="" aria-hidden="true" width="76" height="70">
+              <h2 id="start-title">Set up once.</h2>
+              <p>Then autofill any application.</p>
+              <button id="start-signin" class="button button-primary button-pill" type="button" hidden>Sign in</button>
+              <button id="start-profile" class="button button-primary button-pill" type="button">Get Started</button>
+              <button id="start-local" class="button-text" type="button" hidden>Set up without an account</button>
+              <p id="start-note" class="start-note" hidden>What you save stays in this Chrome unless you share it with your account or turn on AI help. <a data-privacy target="_blank" rel="noopener">Privacy</a></p>
+            </section>
+            <section class="fill-card" id="page-card" aria-labelledby="autofill-title">
+              <h1 id="autofill-title" class="visually-hidden">Apply</h1>
+              <p id="apply-kicker" class="card-kicker" hidden></p>
+              <p id="apply-site" class="apply-site">No application open</p>
+              <ol id="apply-how" class="how-steps" hidden>
+                <li>Open a job, or pick several on Orbit.</li>
+                <li>Orbit fills in every page for you.</li>
+                <li>You check it. Orbit submits when you confirm.</li>
+              </ol>
+              <button id="apply-pick" class="button button-primary" type="button" hidden>Pick jobs on Orbit</button>
+              <p id="apply-page-hint" class="apply-page-hint" role="status" hidden></p>
+              <div class="apply-actions" id="apply-actions">
+                <button id="apply-takeover" class="button button-primary button-pill" type="button" hidden>Start Autopilot</button>
+                <button id="autofill-fill" class="button button-secondary button-pill" type="button" title="Copilot is free: Orbit fills this page from your profile with its own rules, no AI.">Copilot: fill this page</button>
+                <button id="apply-queue-add" class="button button-secondary button-pill" type="button" hidden>Add to apply queue</button>
+                <button id="apply-save-job" class="button-text" type="button">Save job</button>
+              </div>
+              <p id="apply-takeover-status" class="apply-takeover-status" role="status" aria-live="polite" hidden><span id="apply-takeover-text"></span> <button id="apply-takeover-open" class="button-text" type="button" hidden>Open Autopilot</button></p>
+              <label class="check-label takeover-approval" id="takeover-approval-row" hidden><input id="takeover-approve-current" type="checkbox"><span>Let AI continue this application <small>This Fill only.</small></span></label>
+              <button id="apply-fill-anyway" class="button-text" type="button" hidden>Autofill anyway</button>
+              <p class="apply-promise" id="apply-promise">Orbit stops before Submit.</p>
+              <button id="apply-list" class="button-text apply-list" type="button">Apply to a list of jobs</button>
+            </section>
+            <p class="autofill-resume-line" id="autofill-resume-line" hidden><span id="autofill-resume-text"></span> <select id="autofill-resume-select" aria-label="Resume to attach" hidden></select> <button id="autofill-resume-choose" class="button-text" type="button">Choose resume</button></p>
+            <div class="profile-todo" id="profile-todo" hidden><button id="profile-todo-open" class="todo-row" type="button"><span id="profile-todo-text"></span><span class="chev" aria-hidden="true">›</span></button></div>
+            <div class="continuous-status" id="autofill-continuous-status" role="status" aria-live="polite" hidden>
+              <span id="autofill-continuous-text">Orbit will fill each new page of this application as you continue.</span>
+              <button id="autofill-continuous-stop" class="button button-small" type="button">Stop</button>
+            </div>
+            <section class="agent-status" id="autofill-agent-status" aria-live="polite" hidden></section>
+            <div class="autofill-feedback" id="autofill-feedback" role="status" aria-live="polite" hidden></div>
+            <button id="autofill-open-embedded" class="button button-secondary" type="button" hidden>Open the application form in a new tab</button>
+            <section id="written-review" class="written-review" hidden aria-labelledby="written-heading">
+              <div class="written-header"><h2 id="written-heading">Written questions</h2><button type="button" id="written-close" class="button button-small" hidden>Close draft</button></div>
+              <div id="written-detected">
+                <label for="written-question">Question on this page</label>
+                <select id="written-question"></select>
+              </div>
+              <div id="written-custom" hidden>
+                <label for="written-prompt">Your question</label>
+                <textarea id="written-prompt" rows="3" maxlength="500" placeholder="Paste the employer’s written question here."></textarea>
+              </div>
+              <label for="written-notes">Facts to use in a draft</label>
+              <textarea id="written-notes" rows="3" maxlength="3000" placeholder="For example, a project you led and what happened."></textarea>
+              <button id="written-draft" type="button" class="button button-secondary">Draft on this device</button>
+              <label for="written-answer">Your answer</label>
+              <textarea id="written-answer" rows="4" maxlength="4000" placeholder="Write an answer or edit a draft."></textarea>
+              <button id="written-insert" type="button" class="button button-primary" disabled>Use this answer</button>
+              <button id="written-copy" type="button" class="button button-primary" hidden>Copy answer</button>
+              <p id="written-status" class="profile-status" role="status"></p>
+            </section>
+            <button id="written-other" type="button" class="button-text" aria-controls="written-review">Write an answer</button>
+            <p id="apply-task" class="profile-status" role="status" aria-live="polite"></p>
+            <div class="resume-suggest account-only">
+              <button id="autofill-from-resume" type="button" class="button button-small">Fill blanks from my Orbit resume</button>
+              <p class="resume-suggest-note">Uses the resume in your connected Orbit account. Only empty fields change, and nothing is saved until you choose Save profile.</p>
+            </div>
+          </div>
+          <details id="apply-settings" class="apply-sub settings-card">
+            <summary class="sub-bar"><span class="sub-back">Back</span><strong>Settings</strong></summary>
+            <p class="apply-settings-title">Autofill</p>
+            <div class="settings-group">
+            <label class="check-label trusted-toggle" id="trusted-toggle-row"><input id="autofill-trusted" type="checkbox" checked><span>Pick dropdown options <small>Chrome may show “Orbit started debugging this browser.”</small></span></label>
+            <label class="check-label continuous-toggle"><input id="autofill-continuous" type="checkbox" checked><span>Fill each new page <small>For multi-page forms like Workday.</small></span></label>
+            <label class="check-label continuous-toggle"><input id="autofill-reuse-answers" type="checkbox" checked><span>Reuse past answers <small>Never demographic, ID, pay or consent answers.</small></span></label>
+            </div>
+            <p class="apply-settings-title">AI <span class="beta-tag">Beta</span></p>
+            <div class="settings-group">
+            <label class="check-label continuous-toggle"><input id="autofill-ai-matching" type="checkbox"><span>Match unknown questions <small>Sends only the question and its choices, never your answers, profile, resume or the page address.</small></span></label>
+            <div class="ai-takeover-consent" id="ai-matching-consent" role="group" aria-labelledby="ai-matching-consent-heading" hidden>
+              <p class="ai-takeover-consent-heading" id="ai-matching-consent-heading">Turn on AI matching?</p>
+              <ul>
+                <li>When Orbit doesn’t recognize a question, it sends that question’s text and its answer choices through Orbit’s server to Qwen (Alibaba Cloud). Qwen identifies which detail of your profile the question asks about.</li>
+                <li>Never sent: your answers, profile or resume, the page address, and questions about demographics, IDs, pay or consent.</li>
+                <li>Orbit fills each matched question from the profile saved on this device and lists it for you to check. Free during the beta.</li>
+              </ul>
+              <div class="ai-takeover-consent-actions">
+                <button id="ai-matching-accept" class="button button-small button-primary" type="button">Turn on</button>
+                <button id="ai-matching-cancel" class="button button-small" type="button">Cancel</button>
+              </div>
+            </div>
+            <label class="check-label continuous-toggle"><input id="autofill-ai-takeover" type="checkbox"><span>Finish pages with AI (Autopilot) <small>Continues to Review. Never clicks Submit.</small></span></label>
+            <label class="check-label continuous-toggle" id="auto-consent-row"><input id="autofill-auto-consent" type="checkbox"><span>Agree to application terms for me <small>Required terms, privacy, accuracy and signature statements. Lists each one.</small></span></label>
+            <div class="ai-takeover-consent" id="auto-consent-confirm" role="group" aria-labelledby="auto-consent-heading" hidden>
+              <p class="ai-takeover-consent-heading" id="auto-consent-heading">Let Orbit agree for you?</p>
+              <ul>
+                <li>When a page has a required box such as “I agree to the terms and conditions”, “I have read the privacy notice” or “I certify that my information is true and complete”, Orbit ticks it as if you had. Agreeing is your decision: read an employer’s terms when you are unsure.</li>
+                <li>Orbit never ticks marketing, job alert or text message sign-ups, background, credit or drug check authorizations, arbitration agreements or other waivers. Whether it signs with your name is set in your profile.</li>
+                <li>Every box Orbit ticks is listed after each page, so you can untick it before you submit.</li>
+              </ul>
+              <div class="ai-takeover-consent-actions">
+                <button id="auto-consent-accept" class="button button-small button-primary" type="button">Turn on</button>
+                <button id="auto-consent-cancel" class="button button-small" type="button">Cancel</button>
+              </div>
+            </div>
+            <label class="check-label continuous-toggle" id="ai-essay-row"><input id="autofill-ai-essay" type="checkbox"><span>Draft written answers with AI (Autopilot) <small>Drafted from your resume and notes; review before you submit.</small></span></label>
+            <div class="ai-takeover-consent" id="ai-essay-confirm" role="group" aria-labelledby="ai-essay-heading" hidden>
+              <p class="ai-takeover-consent-heading" id="ai-essay-heading">Turn on AI drafts?</p>
+              <ul>
+                <li>For a required written question Orbit cannot answer from your profile, it sends the question, the job’s title, employer and description, your education, your saved positions with their dates, your saved resume’s text and your writing notes through Orbit’s server to Qwen (Alibaba Cloud). Your contact details, saved answers, work eligibility and self-identification are never sent.</li>
+                <li>The draft uses only your resume, notes and profile. Orbit’s server rejects any draft with a number or link your materials do not contain. Questions about pay, eligibility, demographics, consent, referrals or dates are never drafted.</li>
+                <li>Orbit types the draft into the field. Autopilot continues when no facts are missing; otherwise it leaves the question for you. Read and edit the draft before submitting. Nothing is stored on Orbit’s server.</li>
+              </ul>
+              <div class="ai-takeover-consent-actions">
+                <button id="ai-essay-accept" class="button button-small button-primary" type="button">Turn on</button>
+                <button id="ai-essay-cancel" class="button button-small" type="button">Cancel</button>
+              </div>
+            </div>
+            <label class="check-label continuous-toggle" id="data-consent-row"><input id="autofill-data-consent" type="checkbox"><span>Tick data-processing consent boxes <small>Only for your application and demographic answers. Lists every box it ticks.</small></span></label>
+            <div class="ai-takeover-consent" id="data-consent-confirm" role="group" aria-labelledby="data-consent-heading" hidden>
+              <p class="ai-takeover-consent-heading" id="data-consent-heading">Consent to data processing for you?</p>
+              <ul>
+                <li>When a page has a required box such as “I consent to the company collecting, storing and processing my responses to the demographic survey” or “I consent to the processing of my personal data for this application”, Orbit ticks it as if you had.</li>
+                <li>Orbit never ticks terms of service or privacy policy agreements, statements that your information is true, background, credit or drug check authorizations, arbitration or other waivers, marketing, alert or text message sign-ups, keeping your data for other jobs, recordings, or signatures. Those stay with you.</li>
+                <li>Every box Orbit ticks is listed after each page, so you can untick it before you submit.</li>
+              </ul>
+              <div class="ai-takeover-consent-actions">
+                <button id="data-consent-accept" class="button button-small button-primary" type="button">Turn on</button>
+                <button id="data-consent-cancel" class="button button-small" type="button">Cancel</button>
+              </div>
+            </div>
+            <div class="ai-takeover-consent" id="ai-takeover-consent" role="group" aria-labelledby="ai-takeover-consent-heading" hidden>
+              <p class="ai-takeover-consent-heading" id="ai-takeover-consent-heading">Turn on AI takeover?</p>
+              <ul>
+                <li>On each page, after Orbit fills what it can, your application profile (name, contact details, address, education, links, current job and languages) and the page’s unanswered questions are sent through Orbit’s server to Qwen (Alibaba Cloud). Qwen answers only from your profile.</li>
+                <li>Never sent: your work eligibility answers, writing notes, saved answers, resume or the page address. Questions only you can answer (demographics, consent, how you heard about the job, start date, salary, previous employment) are left for you.</li>
+                <li>Orbit then clicks Save and Continue page by page and stops at Review. It never clicks Submit. Orbit does not save your profile from this AI request. Account profile storage is separate: shared details are saved only when you choose Save and share or confirm an upload. Free during the beta.</li>
+              </ul>
+              <div class="ai-takeover-consent-actions">
+                <button id="ai-takeover-accept" class="button button-small button-primary" type="button">Turn on</button>
+                <button id="ai-takeover-cancel" class="button button-small" type="button">Cancel</button>
+              </div>
+            </div>
+            </div>
+            <p class="saved-answers-line" id="saved-answers-line" hidden><span id="saved-answers-count"></span> <button id="saved-answers-clear" class="button-text" type="button">Clear</button></p>
+            <p class="settings-links"><a href="autofill-profile.html" target="_blank">Full-page editor</a><a href="autopilot.html" target="_blank">Autopilot</a><a data-privacy target="_blank" rel="noopener" hidden>Privacy</a></p>
+          </details>
+          <details id="autofill-profile" class="apply-sub profile-card">
+            <summary class="sub-bar"><span class="sub-back">Back</span><strong>Profile</strong><span id="profile-where">On this device</span></summary>
+            <div id="account-row" class="account-row" hidden>
+              <p id="account-text">Sign in to sync with your Orbit account.</p>
+              <div class="account-actions">
+                <button id="account-signin" class="button button-small button-primary button-pill" type="button">Sign in</button>
+                <button id="account-edit" class="button button-small button-pill" type="button" hidden>Edit on Orbit</button>
+                <button id="account-signout" class="button-text" type="button" hidden>Sign out</button>
+              </div>
+            </div>
+            <fieldset class="profile-section import-section"><legend>Import</legend>
+              <div class="import-actions">
+                <label class="button button-small file-button">From file<input id="profile-import" type="file" accept=".json,application/json"></label>
+              </div>
+              <small id="import-help">Import an Orbit profile file. You review before saving.</small>
+              <p id="import-signin" class="import-signin" hidden>Rather edit on Orbit’s website? <button id="import-signin-button" class="button-text" type="button">Sign in</button></p>
+              <div id="profile-import-conflicts" hidden></div>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Name and contact</legend>
+              <div class="profile-grid">
+                <label>First name<input id="profile-firstName" name="firstName" autocomplete="given-name" maxlength="100"></label>
+                <label>Middle name<input id="profile-middleName" name="middleName" autocomplete="additional-name" maxlength="100"></label>
+                <label>Last name<input id="profile-lastName" name="lastName" autocomplete="family-name" maxlength="100"></label>
+                <label>Preferred first name<input id="profile-preferredName" name="preferredName" autocomplete="nickname" maxlength="100"></label>
+                <label class="profile-wide">Email<input id="profile-email" name="email" autocomplete="email" maxlength="254" type="email"></label>
+                <label>Phone number<input id="profile-phone" name="phone" autocomplete="tel" maxlength="80" type="tel"></label>
+                <label>Phone extension<input id="profile-phoneExtension" name="phoneExtension" autocomplete="tel-extension" maxlength="16"></label>
+              </div>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Mailing address</legend>
+              <div class="profile-grid">
+                <label class="profile-wide">Street address<input id="profile-addressLine1" name="addressLine1" autocomplete="address-line1" maxlength="200"></label>
+                <label class="profile-wide">Apartment, suite or unit<input id="profile-addressLine2" name="addressLine2" autocomplete="address-line2" maxlength="200"></label>
+                <label>City<input id="profile-city" name="city" autocomplete="address-level2" maxlength="100"></label>
+                <label>State / province<input id="profile-state" name="state" autocomplete="address-level1" maxlength="100"></label>
+                <label>Postal code<input id="profile-postalCode" name="postalCode" autocomplete="postal-code" maxlength="24"></label>
+                <label>Country<input id="profile-country" name="country" autocomplete="country-name" maxlength="100"></label>
+              </div>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Work experience</legend>
+              <div class="profile-grid">
+                <label>Current employer<input id="profile-currentEmployer" name="currentEmployer" autocomplete="organization" maxlength="160"></label>
+                <label>Current job title<input id="profile-currentJobTitle" name="currentJobTitle" autocomplete="organization-title" maxlength="160"></label>
+              </div>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Education</legend>
+              <div class="profile-grid">
+                <label class="profile-wide">School<input id="profile-school" name="school" autocomplete="off" maxlength="150"></label>
+                <label>Degree<input id="profile-degree" name="degree" autocomplete="off" maxlength="100"></label>
+                <label>Major<input id="profile-major" name="major" autocomplete="off" maxlength="150"></label>
+                <label>Graduation year<input id="profile-graduationYear" name="graduationYear" autocomplete="off" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="2027"></label>
+                <label>GPA <small>(as on your transcript)</small><input id="profile-gpa" name="gpa" autocomplete="off" maxlength="8" inputmode="decimal" placeholder="3.8"></label>
+                <label>GPA scale <small>(optional)</small><input id="profile-gpaScale" name="gpaScale" autocomplete="off" maxlength="8" inputmode="decimal" placeholder="4.0"></label>
+              </div>
+            </fieldset>
+            <fieldset class="profile-section languages-section"><legend>Languages</legend>
+              <div id="language-list" class="language-list"></div>
+              <button id="language-add" type="button" class="button button-small">Add language</button>
+              <small class="language-note">Filled only when an option matches exactly.</small>
+              <datalist id="language-suggestions"><option value="English"><option value="Mandarin"><option value="Cantonese"><option value="Spanish"><option value="French"><option value="German"><option value="Japanese"><option value="Korean"><option value="Hindi"><option value="Arabic"><option value="Portuguese"><option value="Russian"><option value="Italian"></datalist>
+            </fieldset>
+            <fieldset class="profile-section eligibility-section"><legend>Work eligibility</legend>
+              <div class="profile-grid">
+                <label class="profile-wide">Are you authorized to work in the United States?<select id="profile-workAuthorizedUS" name="workAuthorizedUS"><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Will you now or in the future need visa sponsorship to work in the United States?<select id="profile-needsSponsorship" name="needsSponsorship"><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Are you a U.S. citizen or permanent resident?<select id="profile-usCitizenOrPR" name="usCitizenOrPR"><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label>Country of citizenship<input id="profile-citizenship" name="citizenship" autocomplete="off" maxlength="100" placeholder="United States"></label>
+                <label class="profile-wide">Are you 18 or older?<select id="profile-over18" name="over18"><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+              </div>
+              <small class="eligibility-note">Work authorization and sponsorship are used only for jobs in the United States. Add other countries in your full application profile.</small>
+            </fieldset>
+            <fieldset class="profile-section eligibility-section"><legend>Answers to common questions</legend>
+              <div class="profile-grid">
+                <label class="">Phone type<select id="profile-phoneType" name="phoneType"><option value="">Choose…</option><option value="mobile">Mobile</option><option value="home">Home</option><option value="work">Work</option></select></label>
+                <label class="profile-wide">Are you related to anyone who works there?<select id="profile-relativeEmployee" name="relativeEmployee"><option value="">Ask me each time</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Are you bound by a non-compete agreement?<select id="profile-nonCompete" name="nonCompete"><option value="">Ask me each time</option><option value="no">No</option><option value="yes">Yes</option></select></label>
+                <label class="profile-wide">Have you ever been convicted of a crime? <small>Answered wherever an application asks about criminal convictions.</small><select id="profile-criminalRecord" name="criminalRecord"><option value="">Ask me each time</option><option value="no">No</option><option value="yes">Yes</option></select></label>
+                <label class="profile-wide">Sign applications with my full name <small>Orbit types your full legal name in e-signature fields. You still review and press Submit yourself.</small><select id="profile-autoSign" name="autoSign"><option value="">Yes, sign for me</option><option value="yes">Yes, sign for me</option><option value="no">No, I will sign myself</option></select></label>
+                <label class="profile-wide">How did you hear about this job? <small>Your usual answer. Who referred you is always asked.</small><select id="profile-howHeard" name="howHeard"><option value="">Ask me each time</option><option value="linkedin">LinkedIn</option><option value="indeed">Indeed</option><option value="handshake">Handshake</option><option value="company-website">The employer’s careers site</option><option value="job-board">Job board</option><option value="career-fair">Career fair</option><option value="social-media">Social media</option></select></label>
+                <label class="profile-wide">Have you worked for this employer before? <small>Answered only when the employer is not your current one or in your saved work history.</small><select id="profile-pastEmployerDefault" name="pastEmployerDefault"><option value="">Ask me each time</option><option value="no">No, unless it is my current employer or in my saved work history</option></select></label>
+                <label class="profile-wide">Are you willing to relocate?<select id="profile-willingToRelocate" name="willingToRelocate"><option value="">Ask me each time</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Can you work in the office as the role requires?<select id="profile-inOfficeOk" name="inOfficeOk"><option value="">Ask me each time</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Can you work remotely?<select id="profile-remoteOk" name="remoteOk"><option value="">Ask me each time</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                <label class="profile-wide">Notice period / how soon you can start after an offer<select id="profile-noticePeriod" name="noticePeriod"><option value="">Ask me each time</option><option value="none">Immediately</option><option value="1-week">1 week</option><option value="2-weeks">2 weeks</option><option value="3-weeks">3 weeks</option><option value="1-month">1 month</option><option value="2-months">2 months</option><option value="3-months">3 months</option></select></label>
+              </div>
+              <small class="eligibility-note">Used wherever an application asks.</small>
+            </fieldset>
+            <fieldset class="profile-section eligibility-section"><legend>Self-identification (US)</legend>
+              <div class="profile-grid">
+                <label class="">Gender<select id="profile-gender" name="gender"><option value="">Leave for me</option><option value="female">Female</option><option value="male">Male</option><option value="nonbinary">Non-binary</option><option value="decline">I prefer not to answer</option></select></label>
+                <label class="">Hispanic or Latino<select id="profile-hispanicLatino" name="hispanicLatino"><option value="">Leave for me</option><option value="no">No</option><option value="yes">Yes</option><option value="decline">I prefer not to answer</option></select></label>
+                <label class="profile-wide">Race<select id="profile-race" name="race"><option value="">Leave for me</option><option value="american-indian">American Indian or Alaska Native</option><option value="asian">Asian</option><option value="black">Black or African American</option><option value="pacific-islander">Native Hawaiian or Other Pacific Islander</option><option value="white">White</option><option value="two-or-more">Two or more races</option><option value="decline">I prefer not to answer</option></select></label>
+                <label class="profile-wide">Veteran status<select id="profile-veteran" name="veteran"><option value="">Leave for me</option><option value="no">I am not a protected veteran</option><option value="yes">I am a protected veteran</option><option value="decline">I prefer not to answer</option></select></label>
+                <label class="profile-wide">Disability status<select id="profile-disability" name="disability"><option value="">Leave for me</option><option value="no">No, I do not have a disability</option><option value="yes">Yes, I have a disability (or had one)</option><option value="decline">I prefer not to answer</option></select></label>
+              </div>
+              <small class="eligibility-note">Optional. Stays on this device, never sent to Orbit or any AI.</small>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Links</legend>
+              <div class="profile-grid">
+                <label class="profile-wide">LinkedIn profile<input id="profile-linkedin" name="linkedin" autocomplete="off" maxlength="500" type="url" placeholder="https://…"></label>
+                <label>GitHub<input id="profile-github" name="github" autocomplete="off" maxlength="500" type="url" placeholder="https://…"></label>
+                <label class="profile-wide">Portfolio or website<input id="profile-portfolio" name="portfolio" autocomplete="off" maxlength="500" type="url" placeholder="https://…"></label>
+              </div>
+            </fieldset>
+            <fieldset class="profile-section resume-section"><legend>Resume</legend>
+              <p class="resume-status" id="resume-status" role="status" aria-live="polite">No resume saved on this device.</p>
+              <div id="resume-list" class="resume-list"></div>
+              <label class="button button-small file-button resume-picker">Add resume<input id="profile-resume" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+              <small class="resume-note">PDF or Word, up to 3 MB. Attached only to resume uploads.</small>
+            </fieldset>
+            <fieldset class="profile-section"><legend>Notes for written answers</legend>
+              <div class="profile-grid">
+                <label class="profile-wide"><span class="visually-hidden">Notes</span><textarea id="profile-applicationNotes" name="applicationNotes" autocomplete="off" maxlength="3000" rows="4" placeholder="Describe a project, your contribution and the result."></textarea></label>
+              </div>
+            </fieldset>
+            <div class="profile-actions"><button id="autofill-save" type="button" class="button button-small">Save</button><button id="autofill-clear" type="button" class="button button-small button-subtle">Clear all</button></div>
+            <button id="autofill-reload" type="button" class="button-text">Reload saved profile</button>
+            <p class="profile-status" id="autofill-profile-status" role="status" aria-live="polite"></p>
+          </details>
+        </section>
+        <section id="people-mode" class="autofill-mode" aria-label="Networking" hidden></section>
+        <section id="tracker-mode" class="autofill-mode" aria-labelledby="tracker-title" hidden>
+          <div class="autofill-hero">
+            <h1 id="tracker-title">Applications</h1>
+          </div>
+          <div class="inline-actions">
+            <button id="tracker-save-current" class="button button-small" type="button">Save current job</button>
+            <button id="tracker-refresh" class="button button-small" type="button">Refresh</button>
+          </div>
+          <section id="apply-queue" class="apply-queue" aria-labelledby="queue-title" hidden>
+            <div class="queue-head">
+              <h2 id="queue-title">Apply queue</h2>
+              <button id="queue-review" class="button button-small button-primary" type="button" hidden>Start review</button>
+            </div>
+            <div id="queue-walk" class="queue-walk" role="status" aria-live="polite" hidden>
+              <p id="queue-walk-text"></p>
+              <div class="queue-actions">
+                <span id="queue-walk-confirm"></span>
+                <button id="queue-walk-submitted" class="button button-small" type="button">I submitted it</button>
+                <button id="queue-walk-next" class="button button-small" type="button">Next</button>
+                <button id="queue-walk-done" class="button-text" type="button">Done</button>
+              </div>
+            </div>
+            <div id="queue-questions" class="queue-questions" hidden></div>
+            <div id="queue-groups" class="queue-groups"></div>
+            <p id="queue-status" class="profile-status" role="status" aria-live="polite"></p>
+          </section>
+          <h2 class="tracker-heading">Saved jobs</h2>
+          <p id="tracker-status" class="profile-status" role="status" aria-live="polite"></p>
+          <div id="tracker-list" class="tracker-list" aria-label="Saved applications"></div>
+          <details class="profile-card sync-card account-only" id="sync-card">
+            <summary><strong>Account sync</strong><span>Optional · you choose each transfer</span></summary>
+            <p>Preview the connected Orbit account before sharing. Your local profile and jobs stay on this Chrome profile until you choose a transfer below.</p>
+            <div class="inline-actions">
+              <button id="sync-preview" class="button button-small" type="button">Preview account sync</button>
+              <button id="sync-workspace" class="button button-small button-subtle" type="button">Open account ↗</button>
+            </div>
+            <p id="sync-status" class="profile-status" role="status" aria-live="polite"></p>
+            <div id="sync-options" hidden>
+              <fieldset>
+                <legend>Allow sharing with this account</legend>
+                <label class="check-label"><input id="sync-profile-enabled" type="checkbox">Application profile</label>
+                <label class="check-label"><input id="sync-applications-enabled" type="checkbox">Application tracker</label>
+                <button id="sync-settings" class="button button-small" type="button">Save sharing settings</button>
+              </fieldset>
+              <p class="autofill-hint">Disabling sharing stops transfers. It does not delete existing account data.</p>
+              <fieldset>
+                <legend>Choose data for this transfer</legend>
+                <label class="check-label"><input id="sync-transfer-profile" type="checkbox">Saved profile</label>
+                <label class="check-label"><input id="sync-transfer-applications" type="checkbox">Saved job records (no form answers)</label>
+                <label class="check-label"><input id="sync-replace-existing" type="checkbox">Replace matching local jobs with reviewed account versions</label>
+              </fieldset>
+              <p class="autofill-hint">A profile transfer replaces the destination profile. Uploading jobs updates matching account records. Copying jobs to Chrome preserves existing local statuses unless you select replacement above; replacement uses the reviewed account status, including any submission you confirmed there.</p>
+              <label class="check-label"><input id="sync-confirm" type="checkbox">I reviewed the connected account and approve this transfer.</label>
+              <div class="profile-actions">
+                <button id="sync-upload" class="button button-small" type="button">Upload selected local data</button>
+                <button id="sync-download" class="button button-small" type="button">Copy selected account data</button>
+              </div>
+            </div>
+          </details>
+        </section>
+      </main>
+      <footer id="cold-footer">
+        <p>Orbit runs its AI Agent in the cloud. Keep Chrome open while your task runs.</p>
+        <details><summary>About browser control<span aria-hidden="true">⌄</span></summary><p>Chrome shows a browser-control banner while Orbit operates your authorized tabs. Stop &amp; disconnect ends that connection at any time.</p></details>
+      </footer>
+    </div>
+    <div id="action-dock" class="action-dock">
+      <button id="account" class="button button-primary" type="button"><span>Open Orbit Workspace</span><span aria-hidden="true">↗</span></button>
+      <div id="stop-section" class="stop-section">
+        <button id="stop" class="button button-stop" type="button"><span class="stop-icon" aria-hidden="true"></span><span>Stop &amp; disconnect</span></button>
+      </div>
+    </div>
+  </div>
+  
+  
+<script type="module" src="/app/panel/start.js"></script></body>
+</html>

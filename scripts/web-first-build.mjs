@@ -68,6 +68,13 @@ export async function installWebWorkspace(staging) {
     external:['/app/vendor/*'],platform:'browser',format:'esm',target:'es2022',
     outdir:join(staging,'app/bundle')
   });
+  // The side panel of Orbit for Chrome, in one file: it opens at once.
+  await build({
+    entryPoints:{panel:'app/panel/start.js'},bundle:true,minify:true,platform:'browser',format:'esm',target:'es2022',
+    outdir:join(staging,'app/bundle')
+  });
+  const panel=join(staging,'app/panel/index.html');
+  await writeFile(panel,(await readFile(panel,'utf8')).replace('src="/app/panel/start.js"','src="/app/bundle/panel.js"'));
   const index=join(staging,'app/index.html');
   const html=await readFile(index,'utf8');
   const css=[...html.matchAll(/<link rel="stylesheet" href="(\/app\/[^"]+)">/g)];

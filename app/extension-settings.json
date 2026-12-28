@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "words": {
+    "oneDraft": "Check the AI draft",
+    "manyDrafts": "Check {n} AI drafts",
+    "addResume": "Add your resume",
+    "oneQuestion": "One question for you",
+    "manyQuestions": "{n} questions for you",
+    "idNumbers": "Orbit never enters ID numbers.",
+    "answerHere": "Answer here. Orbit continues on its own after that.",
+    "readFirst": "Check this on the page, then choose Continue.",
+    "checkPage": "Check this page",
+    "checkPageText": "Check this page, then choose Continue.",
+    "working": "Orbit is filling this in",
+    "workingText": "You can keep working. Orbit tells you here when it needs you.",
+    "ready": "Ready for you",
+    "readyText": "Orbit filled this in. Check it, then submit it yourself."
+  },
+  "stops": {
+    "login": {
+      "title": "Sign in to continue",
+      "text": "This site asks you to sign in or create an account. Do that on the application page. Orbit continues on its own once you’re in."
+    },
+    "register": {
+      "title": "Create your account",
+      "text": "This site needs an account first. Orbit filled in your name and contact details. Choose a password, read the terms and create the account. Orbit continues on its own after that."
+    },
+    "login_failed": {
+      "title": "Sign in to continue",
+      "text": "Your saved Workday login did not sign in on this site. Sign in or create an account on the application page. Orbit continues on its own once you’re in."
+    },
+    "account_create": {
+      "title": "Create your account",
+      "text": "Orbit filled this Workday site’s form with your saved email and password. If you agree to the terms, tick the box and choose Create Account. Orbit continues on its own after that."
+    },
+    "account_verify": {
+      "title": "Confirm your email",
+      "text": "Workday sent a verification email. Open it, confirm your account, then sign in on the application page. Orbit continues on its own once you’re in."
+    },
+    "away": {
+      "title": "Finish this step",
+      "text": "The tab left this posting, often to sign in. Finish that step there. Orbit continues on its own once the application is back."
+    },
+    "captcha": {
+      "title": "Show that you’re human",
+      "text": "This site asks you to prove you’re human. Do that on the application page. Orbit continues on its own after that."
+    },
+    "unreadable": {
+      "title": "Check this page",
+      "text": "Orbit could not read this page. Check it, then choose Continue."
+    },
+    "no_forward": {
+      "title": "Move on to the next page",
+      "text": "Orbit could not find this page’s Next or Continue button. Choose it yourself. Orbit continues on its own on the next page."
+    }
+  },
+  "limits": {
+    "waitingMs": 90000,
+    "loadMs": 120000,
+    "sameStepMs": 30000,
+    "drawMs": 20000,
+    "maxPages": 50
+  }
+}

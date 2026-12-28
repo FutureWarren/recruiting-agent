@@ -1,0 +1,19 @@
+.written-review {
+  padding: 16px;
+  border: 1px solid var(--line, rgba(21, 21, 26, .1));
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink, #15151a);
+}
+.written-review h2 { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
+.written-review label { display: block; margin: 12px 0 5px; font-weight: 600; font-size: 12px; color: var(--ink-2, #56565f); }
+.written-review select, .written-review textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong, rgba(21, 21, 26, .17));
+  background: white; color: var(--ink, #15151a); font: inherit; font-size: 13px; border-radius: 9px;
+}
+.written-review textarea { resize: vertical; line-height: 1.5; }
+.written-review button { margin-top: 8px; }
+
+.written-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.written-header h2 { margin-bottom: 0; }
+.written-header button { margin: 0; }
