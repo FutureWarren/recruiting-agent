@@ -32,8 +32,8 @@ export function personCount(task) {
 export function productName(task) {
   if(task.kind==='web_application')return 'Apply';
   if(task.kind==='web_job_search')return 'Job search';
-  if(task.kind==='web_goal')return 'Networking';
-  return task.outreachPreparation?'Networking':'People search';
+  if(task.kind==='web_goal')return 'Outreach';
+  return task.outreachPreparation?'Outreach':'People search';
 }
 
 export const submitted=task=>Boolean(task.stage==='submitted' && task.job?.url &&

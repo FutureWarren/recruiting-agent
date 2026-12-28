@@ -185,7 +185,7 @@ test('one intake keeps shared answers when switching products, reloading or reop
   const interests=f.page.getByLabel('Field or job title');
   await interests.fill('Service designer');
   await f.page.getByLabel('Your school (optional)').fill('Example University');
-  await f.page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking'}).click();
+  await f.page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
   assert.equal(await interests.inputValue(),'Service designer');
   assert.equal(await f.page.getByLabel('Your school',{exact:true}).inputValue(),'Example University');
   await f.page.reload();
@@ -261,7 +261,7 @@ test('returning without a deep link reopens the last actionable application or r
     await f.signIn('',tab);
     await tab.getByRole('heading',{name:'Review your application'}).waitFor();
     assert.equal(new URL(tab.url()).hash,'#task/'+jobId);
-    await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking',exact:true}).click();
+    await tab.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
     await tab.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     assert.equal(await tab.evaluate(() => localStorage.getItem('orbit.web.last-task.student')),null);
     f.data.task = {id:jobId,kind:'web_people_search',stage:'authorization',status:'paused_browser',goal:'Find an alum',people:[]};

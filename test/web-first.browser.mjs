@@ -116,7 +116,7 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.goto(server.base+'/app/');
     await page.getByRole('button',{name:'Test sign-in'}).click();
     assert.equal(googleReferrer,server.base+'/', 'Google receives the app origin without its path');
-    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking'}).click();
+    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Name',{exact:true}).fill('Test Student');
     await page.getByRole('button',{name:'Save',exact:true}).click();
@@ -264,7 +264,7 @@ test('running task survives product navigation; More options is keyboard accessi
     await running.waitFor();
     assert.equal(olderReads,0,'Active watcher requests only page one');
     assert.equal(await running.getAttribute('href'),'#task/'+taskId);
-    await nav.getByRole('link',{name:'Networking',exact:true}).click();
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     const recent=page.getByRole('region',{name:'Recent outreach',exact:true});
     const row=recent.getByRole('link',{name:/Find a synthetic recruiter/});
     await row.waitFor();

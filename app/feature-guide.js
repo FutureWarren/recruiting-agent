@@ -3,13 +3,18 @@ import { firstPrompt, firstPromptDone } from './first-email.js';
 import { readFirstRun } from './first-run.js';
 
 export const featureGuides=Object.freeze({
-  outreach:{label:'Networking',steps:[
+  home:{label:'Home',steps:[
+    {target:'.advisor-voice h1',title:'One thing at a time',body:'Orbit looks at your people, emails and deadlines and says what helps most today.'},
+    {target:'.advisor-acts, .advisor-curious',title:'Say yes, or not now',body:'Yes does exactly what it says. “Why this?” shows what it is based on.'},
+    {target:'.advisor-say',title:'Change it in your own words',body:'“Only alumni of my school, and no email yet.” The rest stays as it is.'},
+    {target:'.home-tracker .tracker-tabs, .home-tracker .network-empty',title:'Everything is written down here',body:'People you met and roles you applied to, always up to date.'}]},
+  outreach:{label:'Outreach',steps:[
     {target:'.native-task-part textarea',title:'Tell Orbit who to meet',body:'A school, a firm, a role or a city. Use your own words.'},
     {target:'.native-examples',title:'Or start from an example',body:'Click one and change the details to yours.'},
     {target:'.native-task-actions',title:'You review it first',body:'Choose how many people, and Draft or Send. Nothing starts before that.'},
     {target:'.native-recent',title:'Your tasks stay here',body:'Open one any time to see the people and their emails.'}]},
   contacts:{label:'Tracker',steps:[
-    {target:'.tracker-tabs, .contact-heading',title:'Two sheets, one place',body:'Networking is for people. Applications is for roles you applied to.'},
+    {target:'.tracker-tabs, .contact-heading',title:'Two sheets, one place',body:'People is for everyone you meet. Applications is for roles you applied to.'},
     {target:'.network-page .sheet, .network-empty, .contact-heading',title:'Orbit fills it in',body:'Everyone Orbit finds lands here with their company, title and email.'},
     {target:'.mail-check, .network-filters, .network-page .page-title',title:'Sent and answered',body:'Orbit marks an email once you send it and once they reply.'},
     {target:'.network-search-input, .network-page .page-title',title:'Find anyone',body:'Search by name or company. Blue cells are yours to edit.'}]},
@@ -42,13 +47,14 @@ const ownTask=example=>({label:'Your first task',steps:[
   {target:'.native-task-actions .primary',title:'Then click here',body:'Orbit shows you its plan first.',click:true},
   {target:'.review-actions .primary',title:'Start it',body:'Check the plan, then start. Orbit works in its own window.',click:true,waits:true}]});
 
-// The guided walk after sign-up: Networking, Tracker, Apply, HireVue. Each opens
+// The guided walk after sign-up: Outreach, Tracker or Home, Apply, HireVue. Each opens
 // by itself on the first visit, and its last step leads to the next one not seen yet.
-const WALK=[['outreach','Networking','#outreach'],['contacts','Tracker','#network'],['apply','Apply','#auto-apply'],['hirevue','HireVue',null]];
+const WALK=[['outreach','Outreach','#outreach'],['contacts','Tracker','#network'],['home','Home','#home'],['apply','Apply','#auto-apply'],['hirevue','HireVue',null]];
 
 /** Forms open without a card in front of their fields; their "?" explains them. */
 export const opensByItself=page=>!['profile','connections'].includes(page);
 export function featureGuidePage(name,product,section,id){
+  if(name==='home' && !product)return 'home';
   if(name==='network'||name==='contact')return 'contacts';
   if(name==='history')return 'history';
   if(name==='task')return 'task';
@@ -133,7 +139,7 @@ export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()
     const here=WALK.findIndex(([name])=>name===page);
     if(!walk || here<0)return null;
     // From wherever they started, once around.
-    return [...WALK.slice(here+1),...WALK.slice(0,here)].find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
+    return [...WALK.slice(here+1),...WALK.slice(0,here)].filter(([name])=>name!==(ctx.config?.nextStepEnabled===true?'contacts':'home')).find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);

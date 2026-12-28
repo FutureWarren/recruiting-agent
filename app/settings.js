@@ -155,7 +155,7 @@ async function chromeSetup(ctx,{taskId,product,fromSetup}){
   }
   const application=task?.kind==='web_application';
   if(task)ctx.rememberTask?.(task);
-  const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Apply':'Connect Chrome for Networking';
+  const title=task?'Chrome setup for your task':product==='auto-apply'?'Connect Chrome for Apply':'Connect Chrome for Outreach';
   return el('div',{class:'connection-page','data-product':task?(application?'auto-apply':'outreach'):product},h(title,task?.goal),
     el('div',{class:'card settings-card service-sheet'},browserConnection(ctx,{
       taskId,product:application?'auto-apply':product,goalTask:task?.kind==='web_goal' || Boolean(task?.goalContract?.firstResearch),

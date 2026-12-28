@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { rememberResume } from './application-stages.js';
 import { startFromApplication } from './application-handoff.js';
 import { choice, dateCell, dayText, sheet } from './sheet.js';
 import { action, announce, area, el, field, input, link, muted } from './ui.js';
@@ -13,12 +14,15 @@ const reached=person=>REACHED[person.state]+(person.at && person.state!=='draft'
 const jobName=job=>[job.title,job.company].filter(Boolean).join(' at ');
 
 // The two halves of Tracker share one heading and one switch.
-export function trackerHeading(current,...actions){
+export function trackerHeading(current,home,...actions){
   return el('header',{class:'network-page-top tracker-top'},
-    el('div',{class:'page-title'},el('h1',{},'Tracker'),el('p',{},'Your people, conversations and applications in one place.')),
+    el('div',{class:'page-title'},el(home?'h2':'h1',{},'Tracker'),el('p',{},'Your people, conversations and applications in one place.')),
     el('div',{class:'network-top-actions'},...actions),
-    el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network','Networking'],['applications','Applications']].map(([id,label])=>
-      el('a',{href:'#'+id,'aria-current':id===current?'page':null},label))));
+    el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network',home?'People':'Outreach'],['applications','Applications']].map(([id,label])=>
+      el('a',{href:home?'#home/'+id:'#'+id,'aria-current':id===current?'page':null,...(home?{onclick:event=>{
+        if(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+        event.preventDefault();if(id!==current)home(id);
+      }}:{})},label))));
 }
 
 // Deadlines still ahead of an unfinished application come first, the nearest on top.
@@ -36,7 +40,7 @@ const recordOf=({company,title,url,location,stage,deadline,appliedOn,notes})=>({
 // The day a stage first says applied is the day it was applied.
 const moved=(job,stage)=>({stage,appliedOn:job.appliedOn || (stage==='applied'?today():'')});
 
-export async function applicationTracker(ctx){
+export async function applicationTracker(ctx,{home=null}={}){
   let jobs=[],sharing=true,filter='all';
   const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter applications'});
   const table=sheet({label:'Applications sheet',columns:[['company','Company',150],['role','Role',196],['stage','Stage',112],['applied','Applied',100],['deadline','Deadline',100],['network','Network',176],
@@ -73,7 +77,8 @@ export async function applicationTracker(ctx){
       const saved=await put({...job,...values});
       Object.assign(job,values,saved.application,{updatedAt:new Date().toISOString()});
       table.replace(job.id,cells(job));
-      if('stage' in values)render();
+      if('stage' in values){rememberResume(ctx,job.id,values.stage);render();}
+      window.dispatchEvent(new Event('orbit:records-changed'));
     }catch(error){if(!ctx.signal.aborted)announce('This change was not saved. '+error.message,true);}
   }
   function cells(job){
@@ -99,15 +104,15 @@ export async function applicationTracker(ctx){
     const people=job?.people?.length?el('section',{class:'tracker-people'},el('h3',{},'People you know at '+job.company),
       ...job.people.map(person=>el('a',{href:'#contact/'+encodeURIComponent(person.id),onclick:()=>dialog.close()},el('span',{},el('strong',{},person.name),person.title?el('small',{},person.title):null),
         el('span',{class:'tracker-reached'},reached(person)+(person.at && person.state!=='draft' && job.appliedOn?person.at.slice(0,10)>=job.appliedOn?' · after applying':' · before applying':'')))),
-      job.peopleCount>job.people.length?muted('And '+(job.peopleCount-job.people.length)+' more in Networking.'):null):null;
+      job.peopleCount>job.people.length?muted('And '+(job.peopleCount-job.people.length)+' more under People.'):null):null;
     const next=job?.company?el('div',{class:'tracker-next'},
       el('button',{type:'button',class:'followup-quiet',onclick:()=>{dialog.close();startFromApplication(ctx,job);}},people?'Find more people at '+job.company:'Find people at '+job.company),
-      job.stage==='interview'?el('a',{class:'followup-quiet',href:'#prompter',onclick:()=>dialog.close()},'Practice the interview'):null):null;
+      job.stage==='interview'?el('a',{class:'followup-quiet',href:ctx.config.nextStepEnabled===true?'#prompter/'+job.id:'#prompter',onclick:()=>dialog.close()},'Practice the interview'):null):null;
     const remove=job?.source==='web'?action('Remove',async()=>{
       if(!confirm('Remove '+jobName(job)+' from Tracker?'))return;
       try{
         await api(PATH+'/'+job.id,{method:'DELETE',body:{},signal:ctx.signal});
-        jobs=jobs.filter(item=>item!==job);dialog.close();render();
+        jobs=jobs.filter(item=>item!==job);dialog.close();render();window.dispatchEvent(new Event('orbit:records-changed'));
       }catch(error){problem.textContent='Not removed. '+error.message;}
     },true):null;
     const form=el('form',{class:'followup-panel-body tracker-form',novalidate:true},
@@ -126,11 +131,13 @@ export async function applicationTracker(ctx){
       if(!record.company && !record.title){problem.textContent='Add a company or a role.';company.focus();return;}
       if(record.url && !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(record.url)){problem.textContent='This job link does not look right. Paste the whole address, or leave it empty.';url.focus();return;}
       save.disabled=true;problem.textContent='';
-      const before=job?.company;
+      const before=job?.company,stood=job?.stage;
       try{
         const saved=await put(record);
         Object.assign(draft,record,saved.application,{updatedAt:new Date().toISOString()});
         dialog.close();
+        if(record.stage!==stood)rememberResume(ctx,record.id,record.stage);
+        window.dispatchEvent(new Event('orbit:records-changed'));
         // Whom the person knows there is worked out again for a new or renamed company.
         if(!job || record.company!==before)await load();else render();
       }catch(error){if(!ctx.signal.aborted)problem.textContent='Not saved. '+error.message;}
@@ -142,8 +149,10 @@ export async function applicationTracker(ctx){
     if(!job)company.focus();
   }
 
-  const page=el('div',{class:'network-page contacts-list application-tracker'},link('‹ Home','#home','settings-back'),trackerHeading('applications',more,add),
+  const page=el('div',{class:'network-page contacts-list application-tracker'},home?null:link('‹ Home','#home','settings-back'),trackerHeading('applications',home,more,add),
     el('section',{'aria-label':'Applications'},pills,empty,table.node));
   await load();
+  page.reload=()=>load().catch(()=>{/* the next look brings it */});
+  page.openJob=id=>{const job=jobs.find(item=>item.id===id);if(job)edit(job);};
   return page;
 }

@@ -192,14 +192,14 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await page.evaluate(()=>{location.hash='history';});await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
-    await click('link','Tracker');await page.getByRole('heading',{name:'Start your networking sheet'}).waitFor();
-    await capture('network-empty');await click('link','Start a networking task');assert.equal(new URL(page.url()).hash,'#outreach');
+    await click('link','Tracker');await page.getByRole('heading',{name:'Your people will be listed here'}).waitFor();
+    await capture('network-empty');await click('link','Start an outreach task');assert.equal(new URL(page.url()).hash,'#outreach');
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await click('link','Tracker');await click('link','Review existing tasks');
     await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     showContacts=true;await click('link','Tracker');await page.getByRole('searchbox',{name:'Search your network'}).fill('unmatched');
     await page.getByRole('heading',{name:'No people match this view.'}).waitFor();await click('button','Clear filters');
-    await page.getByRole('table',{name:'Networking sheet'}).getByRole('cell',{name:'Check Gmail',exact:true}).waitFor();
+    await page.getByRole('table',{name:'People sheet'}).getByRole('cell',{name:'Check Gmail',exact:true}).waitFor();
     await page.getByText('Research leads',{exact:true}).waitFor();
     await capture('network-people');
     await page.getByText('Jordan Example',{exact:true}).click();
@@ -213,7 +213,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await click('button','Mark done');await page.getByText('Done',{exact:true}).waitFor();
     await click('button','View follow-up history');await page.getByText('No follow-ups recorded.').waitFor();
     await click('button','Read tracked conversation');await page.getByText('Happy to meet next week.').waitFor();
-    await click('link','← Networking');await page.getByRole('searchbox').waitFor();
+    await click('link','← Tracker');await page.getByRole('searchbox').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel(/^Account /).click();
     await click('link','Profile');
@@ -401,7 +401,7 @@ test('Apply checks local installation separately from the account and preserves 
     await page.goto(server.base+'/app/#settings/auto-apply/chrome/setup');
     assert.equal(await page.getByRole('link',{name:'Return to setup'}).getAttribute('href'),'#setup/auto-apply');
     await page.goto(server.base+'/app/#settings/outreach/chrome');
-    assert.equal(await page.getByRole('link',{name:'Back to Networking'}).getAttribute('href'),'#outreach');
+    assert.equal(await page.getByRole('link',{name:'Back to Outreach'}).getAttribute('href'),'#outreach');
     await page.goto(server.base+'/app/#settings/'+taskId+'/chrome');
     await page.getByText('Check this Chrome profile',{exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Open employer form'}).count(),0);

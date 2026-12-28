@@ -22,7 +22,7 @@ import { firstEmailControl, firstEmailOffered } from './first-email.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
-import { clearApplicationHandoff, readApplicationHandoff } from './application-handoff.js';
+import { clearApplicationHandoff, linkApplication, readApplicationHandoff, settleApplicationHandoff } from './application-handoff.js';
 import { h, el, card, field, area, input, link, action, muted, announce, personLink } from './ui.js';
 
 const taskBase='/api/workspace/tasks';
@@ -136,7 +136,10 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const saved=fromBookmark?oldGoal:readComposer(editorKey);
   const editor=!fromBookmark && saved?.unified?null:saved;
   const restored=editor || (!fromBookmark && (readEditor(key) || readEditor(oldKey)));
-  const initialGoal=reusedGoal || handoff || restored?.goal || (!fromBookmark && savedApplication?.goal) || '';
+  // Asked for from one application just now: that is what this page is about.
+  const asked=savedApplication?.fresh && !reusedGoal && !handoff?savedApplication:null;
+  if(asked)settleApplicationHandoff(owner);
+  const initialGoal=reusedGoal || handoff || asked?.goal || restored?.goal || (!fromBookmark && savedApplication?.goal) || '';
   const sameGoal=!reusedGoal && !handoff && restored?.goal===initialGoal ? restored : null;
   let receipt=restored?.requestId?restored:restored?.searchReceipt;
   const options=sameGoal?.goalOptions ?? (fromBookmark?sameGoal:null);
@@ -677,6 +680,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
         const task=await delivery.start(value,files.ids,count.value,requestOptions());
         if(signal.aborted || !task)return;
         if(fromBookmark)sessionStorage.removeItem(key+'.goal');
+        await linkApplication(ctx,value,task.requestId || delivery.snapshot().pending?.requestId);
         clearComposer(editorKey);balanceChanged();
         location.hash='task/'+task.id;
       }catch(error){
@@ -740,6 +744,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       verifyReviewedTask(task,body);
       balanceChanged();
       if(readEditor(oldKey)?.requestId===body.requestId)sessionStorage.removeItem(oldKey);
+      await linkApplication(ctx,value,body.requestId);
       sessionStorage.removeItem(key);clearComposer(editorKey);clearApplicationHandoff(owner);
       location.hash='task/'+encodeURIComponent(task.id);
     } catch(error){
@@ -757,11 +762,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     ['Build my network','Find NYU alumni in investment banking and draft a cold email asking for a coffee chat.','NYU investment banking'],
     ['Find boutique firms','Find partners at boutique investment banking firms in New York and draft an email asking about their work.','partner boutique investment banking New York']
   ];
-  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Networking examples'},
+  const choices=el('div',{class:'native-examples',role:'group','aria-label':'Outreach examples'},
     el('span',{},'Try an example'),...examples.map(([label,text,terms])=>
       el('button',{type:'button',onclick:()=>replaceGoal(text,config.plannerEnabled?'':terms)},label)),
     el('button',{type:'button',class:'write-own-task',onclick:()=>{if(!submitting)goal.focus();}},'Write my own'));
-  const useJob=savedApplication && restored?.goal && restored.goal!==savedApplication.goal
+  const useJob=asked?(restored?.goal?.trim() && restored.goal!==asked.goal?action('Use my earlier draft instead',()=>replaceGoal(restored.goal,restored.query || '',true),true):null):savedApplication && restored?.goal && restored.goal!==savedApplication.goal
     ?action('Use this job in my search',()=>replaceGoal(savedApplication.goal,savedApplication.query,true),true):null;
   const page=el('div',{class:'outreach-home outreach-page'});
   const intro=el('header',{class:'native-task-intro'},
@@ -769,11 +774,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     el('h1',{},'What should Orbit do?'),
     el('p',{id:'outreach-audience-help'},'Start with an example, or describe your goal in your own words.'));
   const contextRow=savedApplication?el('aside',{class:'application-context'},
-    muted('Saved in Orbit for Chrome · '+savedApplication.query),useJob):document.createTextNode('');
+    muted((savedApplication.from==='tracker'?'For your application · ':'Saved in Orbit for Chrome · ')+savedApplication.query),useJob):document.createTextNode('');
   const foot=el('div',{class:'composer-foot'},
     el('p',{class:'native-task-assurance'},'You’ll review your task before Orbit starts.'),
-    el('nav',{class:'apply-setup-links','aria-label':'Networking setup'},
-      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Networking setup','#setup/outreach')));
+    el('nav',{class:'apply-setup-links','aria-label':'Outreach setup'},
+      link(Number.isInteger(readFirstRun(ctx,'outreach').step)?'Continue your first alumni search':'Outreach setup','#setup/outreach')));
   showPrompt();
   if(sessionStorage.getItem(editorKey+'.returnReview')){
     sessionStorage.removeItem(editorKey+'.returnReview');
@@ -794,7 +799,7 @@ export async function historyView(ctx) {
   const jobsEnabled=false;
   const showSaved=()=>{
     savedList.replaceChildren(...(ctx.profile.savedGoals || []).map(value=>el('div',{class:'row'},el('strong',{},value),
-      el('div',{class:'actions'},action(jobsEnabled?'Use in Networking':'Use goal',()=>{
+      el('div',{class:'actions'},action(jobsEnabled?'Use in Outreach':'Use goal',()=>{
           sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,value);
           deferFirstRun(ctx,'outreach');
           location.hash='outreach';
@@ -813,7 +818,7 @@ export async function historyView(ctx) {
   showSaved();
   const search=input('',{type:'search',placeholder:'Search tasks','aria-label':'Search tasks'});
   const filter=el('select',{'aria-label':'Filter tasks'},
-    ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Networking'],
+    ...[['all','All tasks'],['active','In progress'],['paused','Paused'],['attention','Needs attention'],['completed','Completed'],['outreach','Outreach'],
       ['apply','Apply'],['jobs','Job searches'],['failed','Failed']].map(([value,label])=>el('option',{value},label)));
   const status=el('div',{class:'history-status',role:'status'},'Loading tasks…');
   const controls=el('div',{class:'history-controls'},search,filter);
@@ -1719,7 +1724,12 @@ export async function taskView(ctx, id, verifiedTask=null) {
         }
         const person=matches && firstEmailOffered(ctx)?task.people.find(p=>verifiedProfile(p,task.firstResearch)):null;
         if(person){controls.append(firstEmail.button(task,person));firstEmail.offer(task,person);}
-        controls.append(link('Finish for now','#outreach','secondary'));
+        controls.append(link('Finish for now',ctx.config.nextStepEnabled===true?'#home':'#outreach','secondary'));
+      }
+      // A search that only looked goes on here, or later from Home.
+      if(!task.firstResearch && task.kind==='web_people_search' && task.status==='completed' && !task.outreachPreparation && ctx.config.nextStepEnabled===true && firstEmailOffered(ctx)){
+        const person=(task.people || []).find(p=>p.company && verifiedProfile(p));
+        if(person)controls.append(firstEmail.button(task,person),link('Back to Home','#home','secondary'));
       }
       const preparation=task.outreachPreparation;
       if(preparation && !(['stopped','failed'].includes(task.status) && ['requested','preparing'].includes(preparation.status))){

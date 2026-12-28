@@ -41,7 +41,7 @@ function nextStep(label,href) {
 }
 function sampleGoalView() {
   return el('section',{class:'sample-composer','aria-label':'Search goal'},sampleOrb(132),
-    el('h1',{},'Networking'),el('p',{class:'sample-subtitle'},'Follow a sample search from a recruiting goal to a Gmail draft.'),
+    el('h1',{},'Outreach'),el('p',{class:'sample-subtitle'},'Follow a sample search from a recruiting goal to a Gmail draft.'),
     el('section',{class:'sample-editor'},el('div',{class:'sample-task-brief'},
       el('h2',{},'Search goal'),el('p',{},sampleGoal)),
       el('div',{class:'sample-actions'},nextStep('View profile evidence →','#preview/evidence'))));
@@ -104,7 +104,7 @@ export function sampleTask(signedIn=false) {
       el('main',{id:'content',class:'sample-layout',tabindex:'-1'},
         el('section',{class:'sample-composer'},sampleOrb(112),el('h1',{},'Explore the workspace'),el('p',{class:'muted'},'Follow a fictional task step by step. No account or extension required.'),
           el('div',{class:'native-guide-options sample-choices'},
-            el('a',{href:'#preview/goal'},el('strong',{},'Networking'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
+            el('a',{href:'#preview/goal'},el('strong',{},'Outreach'),el('span',{},'Find a person, review their experience, and write a coffee-chat email.')),
             el('a',{href:'#preview/jobs'},el('strong',{},'Apply'),el('span',{},'Find a posting, review the application, and decide whether to ask for a referral.'))),link('← '+back,'#home','sample-back'))));
   }
   const application=applicationSteps.some(step=>step.key===selected);

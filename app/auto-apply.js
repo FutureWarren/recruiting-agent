@@ -137,6 +137,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     // Without the extension nothing is wrong yet: the setup installs the newest one.
     takes:url=>!formOnly(url) || forms || !['ready','old'].includes(support),
     of:role=>state?.jobs.find(job=>isFor(job.from,role)),
+    open:job=>send('open',{scope:job.scope}).then(take),
     // Called straight from a click: Chrome shows its question only then.
     async start(roles){
       let reply=await send('start',{roles});

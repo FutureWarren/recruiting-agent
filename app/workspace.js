@@ -22,6 +22,7 @@ import { lesson, practiceInterviewPage, PRACTICE } from './practice-interview.js
 import { featureGuide, featureGuidePage, opensByItself } from './feature-guide.js';
 import { applicationTracker } from './application-tracker.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
+import { home as homePage, homeOffered } from './home.js';
 
 import { brand, welcome, sampleTask } from './welcome.js';
 
@@ -91,6 +92,7 @@ async function signOut() {
     localStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
+    sessionStorage.removeItem('orbit.web.application-handoff.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
     localStorage.removeItem('orbit.web.job-request.'+state.owner);
     localStorage.removeItem('orbit.web.job-search.'+state.owner);
@@ -305,11 +307,18 @@ async function route() {
   }
   // Saving a profile page returns to the page that sent the person there.
   if(name!=='profile')state.beforeProfile=name==='task' && validTaskId(id)?'task/'+id:
-    ['network','applications','outreach','auto-apply','history'].includes(name)?name:'settings';
+    ['home','network','applications','outreach','auto-apply','history'].includes(name)?name:'settings';
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
-  const home=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
+  // The Tracker is a part of Home. Its old addresses lead to the same sheets.
+  if(homeOffered(state) && ['network','applications'].includes(name)){
+    history.replaceState(history.state,'',location.pathname+location.search+'#home/'+name);
+    return route();
+  }
+  const going=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
+  const atHome=name==='home' && homeOffered(state) && going==='outreach' && !window.OrbitNetworkingBridge?.read()?.goal;
+  const home=atHome?null:going;
   if(home?.startsWith('setup/') || home?.startsWith('start')){
     history.replaceState(null,'',location.pathname+location.search+'#'+home);
     return route();
@@ -324,7 +333,7 @@ async function route() {
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
-  const active=['contact','applications'].includes(name)?'network':name;
+  const active=['contact','applications','network'].includes(name)?homeOffered(state)?'home':'network':name;
   const main=document.getElementById('content');
   root.querySelector('.workspace-feature-guide')?.remove();
   const menu=root.querySelector('.account-menu');
@@ -410,6 +419,7 @@ async function route() {
       if(ctx.config.capabilities?.job_search?.status==='Integrated')markProduct('auto-apply');
       content=await jobSearchPage(ctx);
     }
+    else if(atHome)content=homePage(ctx,{tab:id,show:Boolean(id)});
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
     else if(product==='outreach' || name==='onboarding'){
       // Old bookmarks enter the same composer. Never restore sending from a URL.
@@ -441,7 +451,7 @@ async function route() {
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
     else if(name==='plans'){await refreshAccount();if(signal.aborted)return;content=await plansPage(ctx);}
     else if(name==='settings') content=await settings(ctx,{page:id,taskId:validTaskId(id)?id:null,section,product:productKeys.includes(id)?id:null,fromSetup:origin==='setup'});
-    else if(name==='prompter') content=await interviewCopilot(ctx);
+    else if(name==='prompter') content=await interviewCopilot(ctx,{application:validTaskId(id) && homeOffered(state)?(await api('/api/workspace/next/applications/'+id,{signal})).application:null});
     else if(name==='script') content=await prompter(ctx);
     else if('#'+name===PRACTICE) content=practiceInterviewPage(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
@@ -541,15 +551,16 @@ async function route() {
       observer.observe(content,{attributes:true,attributeFilter:['data-orbit-state','data-product']});
       signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
     }
-    document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
+    document.title=(content.dataset?.title || content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     if(!modal?.dialog.open)main.focus({preventScroll:true});
     window.scrollTo(0,0);
+    void content.arrive?.();
     // The mailbox is the second service on its page.
     if(name==='settings' && (id==='gmail' || section==='gmail' && validTaskId(id)))main.querySelector('#mailbox')?.scrollIntoView({block:'center'});
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
-    const back=name==='task'?link('Open task history','#history'):name==='contact'?link('Open Contacts','#network'):null;
+    const back=name==='task'?link('Open task history','#history'):name==='contact'?link('Open Tracker','#network'):null;
     main.replaceChildren(card(h('This page could not load'),muted(error.message),el('div',{class:'actions'},action('Try again',route,true),back)));
     if(!watchingTasks)watchActiveTasks(signal,routeState);
   }
@@ -599,9 +610,10 @@ async function boot(providerSignIn=false) {
       history.replaceState(null,'',location.pathname+location.search+'#outreach');
     }
     if(!location.hash){
-      let task=await resumableTask(owner,true) || await resumableTask(owner);
+      // Home says itself what is still running. Only a task connected in Chrome opens directly.
+      let task=await resumableTask(owner,true) || (homeOffered(state)?null:await resumableTask(owner));
       const intake=readFirstRun(state,'opportunity');
-      if(!task && validTaskId(intake.taskId)){
+      if(!task && !homeOffered(state) && validTaskId(intake.taskId)){
         try {
           const result=await api('/api/workspace/tasks/'+intake.taskId);
           if(result.task?.id===intake.taskId)task=result.task;
@@ -620,7 +632,7 @@ async function boot(providerSignIn=false) {
     if(self===top && unfinished && !reloaded && !new URLSearchParams(location.search).has('gmail') &&
       ['#network','#applications','#history','#tools','#settings','#profile'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search+'#outreach');
     if(!location.hash){
-      history.replaceState(null,'',location.pathname+location.search+'#'+homeDestination());
+      const to=homeDestination();history.replaceState(null,'',location.pathname+location.search+'#'+(homeOffered(state) && to==='outreach'?'home':to));
     }
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);

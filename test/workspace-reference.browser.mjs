@@ -125,9 +125,9 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
   assert.ok(card.y >= bottom(heading), 'Editor follows the question');
   assert.ok(history.y > bottom(card), 'Product history follows all controls');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow');
-  if (!apply) assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Networking' ? '30px' : '29px');
+  if (!apply) assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), mobile ? '27px' : active === 'Outreach' ? '30px' : '29px');
   assert.equal(await nav.getByRole('link', { name: search ? 'Apply' : active, exact: true }).getAttribute('aria-current'), 'page');
-  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Networking','Apply','HireVue','Tracker']);
+  assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Outreach','Apply','HireVue','Tracker']);
   assert.equal(await page.getByRole('banner').getByText(/^(Go to|Recruiting tools|Activity|Interview & more)$/).count(), 0);
   for (const tab of await nav.getByRole('link').all()) {
     const box = await rect(tab);
@@ -167,7 +167,7 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
       assert.ok(button.y >= card.y && bottom(button) <= input.y, 'Search modes precede filters');
     }
   } else {
-    const examples = await rect(main.getByRole('group', { name: 'Networking examples' }));
+    const examples = await rect(main.getByRole('group', { name: 'Outreach examples' }));
     near(examples.x, heading.x, 'Examples align with heading');
     assert.ok(examples.y >= bottom(heading) && card.y >= bottom(examples));
     const save = await rect(editor.getByRole('button', { name: 'Save as quick pick' }));
@@ -260,10 +260,10 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       await checkComposition(page, view, 'Search employer job boards');
       await checkApplicationModes(page);
       const nav = page.getByRole('navigation', { name: 'Workspace tools' });
-      await nav.getByRole('link', { name: 'Networking', exact: true }).focus();
+      await nav.getByRole('link', { name: 'Outreach', exact: true }).focus();
       await page.keyboard.press('Enter');
       await page.waitForURL('**/#outreach');
-      await checkComposition(page, view, 'Networking');
+      await checkComposition(page, view, 'Outreach');
       await page.getByRole('button', { name: 'Build my network' }).click();
       const goal = page.locator('#outreach-goal');
       const copy = await goal.inputValue();

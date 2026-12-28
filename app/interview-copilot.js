@@ -24,7 +24,7 @@ const plain=text=>String(text||'').replace(/\[\[([\s\S]*?)\]\]/g,'$1');
 
 // Explicit practice sessions only. No background audio recording or upload.
 // The displayed answer and controls are the same DOM in the native PiP or fallback.
-export function interviewCopilot(ctx) {
+export function interviewCopilot(ctx,{application=null}={}) {
   const {signal}=ctx;
   let pip=null,stream=null,request=null,busy=false,ready=false,opening=false;
   let statusText='Connecting…',inputMode='screen',voiceAvailable=false;
@@ -37,7 +37,8 @@ export function interviewCopilot(ctx) {
   let answerSeconds=null,job={company:'',role:'',description:''};
   try{if(ctx.owner){
     const seconds=Number(localStorage.getItem(lengthKey));if(LENGTHS.some(([value])=>value===seconds))answerSeconds=seconds;
-    const saved=JSON.parse(localStorage.getItem(jobKey)||'{}');
+    // Practicing for one application uses that one only, never the role typed in last.
+    const saved=application?{company:application.company,role:application.title,description:application.description}:JSON.parse(localStorage.getItem(jobKey)||'{}');
     for(const [key,max] of [['company',160],['role',180],['description',4000]])if(typeof saved[key]==='string')job[key]=saved[key].slice(0,max);
   }}catch{}
   // premium stays true until plans are switched on. freeRemaining is only set for accounts with a daily limit.
@@ -95,7 +96,10 @@ export function interviewCopilot(ctx) {
   const role=el('input',{type:'text',maxlength:180,'aria-label':'Role',placeholder:'e.g. Summer analyst',autocomplete:'off'});
   const description=el('textarea',{'aria-label':'Job description',placeholder:'Paste the job description…',maxlength:4000,rows:3});
   const jobPlan=el('p',{class:'script-style-note',hidden:true},'Company answers are part of paid plans. ',el('button',{type:'button',class:'script-inline',onclick:()=>openPlans()},'See what’s included'));
-  const jobFields=el('fieldset',{class:'script-job'},el('div',{class:'script-job-row'},el('label',{},'Company',company),el('label',{},'Role',role)),el('label',{},'Job description (optional)',description));
+  const notes=new Map((application?.people || []).filter(one=>one.notes).map(one=>[one.id,el('input',{type:'checkbox'})]));
+  if(application)company.readOnly=role.readOnly=true;
+  const jobFields=el('fieldset',{class:'script-job'},el('div',{class:'script-job-row'},el('label',{},'Company',company),el('label',{},'Role',role)),el('label',{},'Job description (optional)',description),
+    ...[...notes].map(([id,box])=>el('label',{class:'script-notes'},box,'Use my notes on '+application.people.find(one=>one.id===id).name)));
   const upload=el('input',{type:'file',accept:'.txt,.md,text/plain,text/markdown','aria-label':'Upload example'});
   const styleStatus=el('p',{class:'script-style-status',role:'status'});
   const saveStyle=el('button',{type:'button',class:'script-style-save'},'Save');
@@ -149,7 +153,11 @@ export function interviewCopilot(ctx) {
     try{if(ctx.owner)localStorage.setItem(styleKey,JSON.stringify({mode:answerStyle,example:styleExample}));}catch{say('Style saved for this session only.');}
     if(premium){
       job={company:company.value.trim(),role:role.value.trim(),description:description.value.trim()};
-      try{if(ctx.owner)localStorage.setItem(jobKey,JSON.stringify(job));}catch{}
+      if(!application)try{if(ctx.owner)localStorage.setItem(jobKey,JSON.stringify(job));}catch{}
+      if(application && job.description!==application.description){
+        const text=application.description=job.description;
+        void api('/api/workspace/next/applications/'+application.id,{method:'PUT',body:{description:text}}).catch(()=>say('The job description was not saved. Try again.',true));
+      }
     }
     closeStyle();
     if(premium&&!busy&&ready)say(job.company?'Ready · '+job.company:'Ready');
@@ -171,6 +179,7 @@ export function interviewCopilot(ctx) {
   const introTitle=el('h2'),introText=el('p');
   const intro=el('div',{class:'script-intro'},orb(),introTitle,introText);
   const header=el('header',{class:'script-head'},el(ctx.onClose?'strong':'h1',{},'HireVue'),
+    application?el('span',{class:'script-for'},[application.title,application.company].filter(Boolean).join(' at ')):null,
     el('a',{href:'#script',onclick:()=>ctx.onClose?.()},'Script Prompter'));
   const dock=el('div',{class:'script-dock'},modes,lengths,voiceNotice,signalHint,transcript,micControl,typed,controls);
   const fee=el('span',{class:'script-free',hidden:true});
@@ -290,7 +299,9 @@ export function interviewCopilot(ctx) {
       });
     });
   }
-  const settings=()=>({mode:'practice',permission:true,...(premium?job:{company:'',role:'',description:''}),background:'',answerStyle,styleExample,answerSeconds});
+  // Notes about people stay out unless the person ticks them for this practice.
+  const noted=()=>(application?.people || []).filter(one=>notes.get(one.id)?.checked).map(one=>'My notes on '+one.name+': '+one.notes).join('\n').slice(0,2000);
+  const settings=()=>({mode:'practice',permission:true,...(premium?job:{company:'',role:'',description:''}),...(application?{applicationId:application.id}:{}),background:premium?noted():'',answerStyle,styleExample,answerSeconds});
   // 402 always means the plan: a used-up day or a paid part.
   function refused(error){
     if(error?.status!==402)return false;

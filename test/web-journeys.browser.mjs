@@ -194,7 +194,7 @@ test('The composer only opens review. Keyboard shortcuts, edits, changing outcom
   assert.ok(await button(page,'Review task').isDisabled());
   assert.ok(await button(page,'Save as quick pick').isDisabled());
   assert.equal(await page.locator('a[href="#outreach/action"]').count(),0);
-  assert.equal(await page.getByRole('link',{name:'Back to Networking'}).count(),0);
+  assert.equal(await page.getByRole('link',{name:'Back to Outreach'}).count(),0);
   await prompt(page).fill(testGoal);
   assert.ok(await button(page,'Save as quick pick').isEnabled());
   assert.deepEqual(writes,[]);
@@ -743,11 +743,11 @@ test('The Networking sheet lists everyone written to, keeps calls and referrals,
   });
   // An older extension cannot look into Gmail, so nothing is offered.
   await page.evaluate(()=>{location.hash='network';});
-  await page.getByRole('table',{name:'Networking sheet'}).waitFor();await page.waitForTimeout(400);
+  await page.getByRole('table',{name:'People sheet'}).waitFor();await page.waitForTimeout(400);
   assert.equal(await page.getByRole('button',{name:'Turn on'}).isVisible(),false);
-  reads=true;await page.evaluate(()=>{location.hash='';});await page.getByRole('table',{name:'Networking sheet'}).waitFor({state:'detached'});
+  reads=true;await page.evaluate(()=>{location.hash='';});await page.getByRole('table',{name:'People sheet'}).waitFor({state:'detached'});
   await page.evaluate(()=>{location.hash='network';});
-  const sheet=page.getByRole('table',{name:'Networking sheet'});
+  const sheet=page.getByRole('table',{name:'People sheet'});
   await page.waitForFunction(()=>document.querySelectorAll('.sheet tbody tr').length===134);
   assert.match(await sheet.locator('tfoot').innerText(),/134 people/);
   assert.match(await sheet.locator('tfoot').innerText(),/89 · 66%/);

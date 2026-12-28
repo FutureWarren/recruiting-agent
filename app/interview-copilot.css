@@ -54,6 +54,7 @@
 .script-head strong{font-size:14px;letter-spacing:-.03em}
 .script-head a{color:var(--hint);text-decoration:none;font-size:12px;font-weight:500}
 .script-head a:hover{text-decoration:underline}
+.script-for{flex:1;min-width:0;margin:0 14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--hint)}
 .script-head h1{font-size:17px;font-weight:650;line-height:1.2;letter-spacing:-.035em}
 .script-intro{
   flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;

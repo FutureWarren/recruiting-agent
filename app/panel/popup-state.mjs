@@ -50,7 +50,7 @@ export function popupView(snapshot, { loading = false, stale = false } = {}) {
       : confirmed > requested ? `${confirmed} drafts confirmed · target ${requested}` : `${confirmed} of ${requested} drafts confirmed`,
     confirmed, requested
   } : null
-  let task = { title: 'Ready when you are.', detail: 'Create a networking task in your Orbit workspace.', label: 'Ready', tone: 'neutral', active: false }
+  let task = { title: 'Ready when you are.', detail: 'Create an outreach task in your Orbit workspace.', label: 'Ready', tone: 'neutral', active: false }
   if (run) {
     const detail = issues[run.errorCode]
     switch (run.status) {

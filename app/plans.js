@@ -145,7 +145,7 @@ export async function plansPage(ctx){
     el('header',{class:'plans-head'},el('h1',{},'Choose your orbit.'),el('p',{},'One balance for the people you reach and the roles you apply to.')),
     el('figure',{class:'plans-stage'},orbit.field,el('figcaption',{},figure,roles,el('p',{class:'plans-key'},'Each dot is one person you can reach.'))),
     el('div',{class:'plans-buy'},choices,go,note,status),
-    el('dl',{class:'plans-costs'},cost('Networking',prices.person+' credits a person'),cost('Apply',prices.application+' credits a role'),
+    el('dl',{class:'plans-costs'},cost('Outreach',prices.person+' credits a person'),cost('Apply',prices.application+' credits a role'),
       cost('HireVue',prices.hirevueMembers?'Included, no credits':'No credits')),
     link('See your balance and usage','#billing','plans-back'));
 }

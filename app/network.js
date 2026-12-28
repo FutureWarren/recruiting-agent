@@ -50,7 +50,7 @@ const LOADED=2000;
 const COLUMNS=[['name','Name',156,'name'],['firm','Firm',138,'company'],['title','Title',148],['emailed','Emailed',104,'recent'],['replied','Replied',168],
   ['call','Call',164],['referral','Referral',118],['next','Next step',170],['email','Email',210],['task','Task',220]];
 
-// One line of the Networking sheet. save(field,value,on) keeps a cell the person filled in.
+// One line of the people sheet. save(field,value,on) keeps a cell the person filled in.
 function contactCells(c,save){
   const p=c.progress || {},dates=c.dates || {},about=' for '+c.name,origin=taskOrigins(c.task_origins)[0],closed=Boolean(c.archived_at);
   const emailed=p.suppressed?{content:'Do not contact',tone:'muted'}:!p.sent && (p.sendUnconfirmed || p.stage==='Send unconfirmed')?{content:'Check Gmail',tone:'warn'}
@@ -93,14 +93,15 @@ async function exportContacts(ctx){
 // Keep the last search for a trip into a contact and back, without writing
 // names or email addresses into the URL or persistent browser storage.
 const searches=new WeakMap();
-export async function network(ctx) {
+export async function network(ctx,{home=null}={}) {
   const premium=ctx.account?.features?.networkPremium!==false;
   const state={...EMPTY,...(ctx.account && searches.get(ctx.account))};
   const remember=()=>{if(ctx.account)searches.set(ctx.account,{...state});};
   const rows=new Map();
-  let summary=null,cursor='',pending,typing;
+  // On Home, people Orbit has only found show up until the first conversation begins.
+  let summary=null,cursor='',pending,typing,early=false;
 
-  const listing=sheet({label:'Networking sheet',columns:COLUMNS.map(([id,label,width,order])=>({id,label,width,...(order?{sort:()=>order==='recent'?reorder(state.sort==='recent'?'oldest':'recent'):reorder(order)}:{})})),
+  const listing=sheet({label:'People sheet',columns:COLUMNS.map(([id,label,width,order])=>({id,label,width,...(order?{sort:()=>order==='recent'?reorder(state.sort==='recent'?'oldest':'recent'):reorder(order)}:{})})),
     note:[el('span',{class:'is-yours'},'Blue'),' is yours to fill in. Black is what Orbit recorded.']});
   const next=el('div',{class:'network-next'}),empty=el('div',{}),feedback=el('div',{role:'status',class:'network-feedback'});
   const query=input(state.term,{type:'search',class:'network-search-input',maxlength:160,placeholder:'Search people or companies','aria-label':'Search your network'});
@@ -111,7 +112,7 @@ export async function network(ctx) {
   const active=el('div',{class:'ux-active-filters',hidden:true});
   const archived=el('button',{type:'button',class:'followup-quiet',onclick:()=>{state.archived=!state.archived;void fetchPage();}});
   const advanced=el('div',{class:'network-filter-controls'},el('label',{},'Company',company),el('label',{},'Sort',sort),el('label',{},'More views',more),archived);
-  const controls=el('div',{class:'network-contact-controls'},pills,task,query,found),gmail=mailCheck(ctx,()=>void fetchPage());
+  const controls=el('div',{class:'network-contact-controls'},pills,task,query,found),gmail=mailCheck(ctx,()=>{void fetchPage();window.dispatchEvent(new Event('orbit:records-changed'));});
   const toolbar=el('div',{class:'network-people-toolbar'},controls,gmail,active,advanced);
   const exportButton=premium?action('Export',async button=>{
     button.textContent='Preparing Excel…';
@@ -137,9 +138,9 @@ export async function network(ctx) {
     const counts=summary?.viewCounts || {},total=counts.all??summary?.contacts??0;
     const focused=pills.contains(document.activeElement)?document.activeElement.dataset.view:null;
     pills.replaceChildren(...VIEWS.filter(([id])=>!['following_up','unconfirmed'].includes(id) || counts[id]>0 || state.filter===id).map(([id,label])=>
-      el('button',{type:'button','data-view':id,'aria-pressed':String(state.filter===id),onclick:()=>choose(id)},label+' ',el('span',{},counts[id]===undefined?'—':counts[id].toLocaleString()))));
+      el('button',{type:'button','data-view':id,'aria-pressed':String(state.filter===id && !early),onclick:()=>choose(id)},label+' ',el('span',{},counts[id]===undefined?'—':counts[id].toLocaleString()))));
     if(focused)pills.querySelector('[data-view="'+focused+'"]')?.focus();
-    found.hidden=state.filter==='all' || !total;
+    found.hidden=state.filter==='all' || early || !total;
     found.replaceChildren('All found ',el('span',{},total.toLocaleString()+' ↗'));
   }
   function render(){
@@ -165,7 +166,7 @@ export async function network(ctx) {
   async function save(c,field,value,on){
     try{
       const result=await api('/api/tracker/contacts/'+encodeURIComponent(c.id)+'/progress',{method:'PUT',body:{field,value,on},signal:ctx.signal});
-      Object.assign(c,result);listing.replace(c.id,cellsOf(c));listing.total(totals());
+      Object.assign(c,result);listing.replace(c.id,cellsOf(c));listing.total(totals());window.dispatchEvent(new Event('orbit:records-changed'));
       api('/api/tracker/summary?'+new URLSearchParams(scope()),{signal:ctx.signal}).then(next=>{summary=next;renderPills();}).catch(()=>{});
     }catch(error){if(!ctx.signal.aborted)announce('This change was not saved. '+error.message,true);}
   }
@@ -184,9 +185,9 @@ export async function network(ctx) {
     for(const node of [toolbar,insights,workspace,advancedButton,...(exportButton?[exportButton]:[])])node.hidden=first;
     if(rows.size)return;
     const orb=()=>el('orbit-native-orb',{size:first?56:42,'aria-hidden':'true'});
-    if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Start your networking sheet'),
+    if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Your people will be listed here'),
       muted('Everyone Orbit writes an email for is added here on its own.'),
-      el('div',{class:'actions'},link('Start a networking task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
+      el('div',{class:'actions'},link('Start an outreach task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
     const people=summary?.viewCounts?.all??summary?.contacts??0,plain=!state.term && !state.taskId && !state.company;
     empty.append(el('section',{class:'network-empty'},orb(),
       el('h2',{},state.archived?'No archived contacts.':state.filter==='engaged' && plain?'No conversations yet.':'No people match this view.'),
@@ -201,14 +202,16 @@ export async function network(ctx) {
     const request=pending=new AbortController(),signal=AbortSignal.any([ctx.signal,request.signal]);
     listing.node.setAttribute('aria-busy','true');next.hidden=true;feedback.textContent=from?'Loading more contacts…':'Updating contacts…';
     remember();
-    if(!from){rows.clear();empty.replaceChildren();render();}
-    const params=new URLSearchParams({limit:'100',...(state.archived?{archived:'true'}:{...scope(),...(state.filter==='all'?{}:{view:state.filter})}),...(from?{cursor:from}:{})});
+    if(!from){early=Boolean(home) && !filtered() && !state.archived && summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0;rows.clear();empty.replaceChildren();render();}
+    const params=new URLSearchParams({limit:'100',...(state.archived?{archived:'true'}:{...scope(),...(state.filter==='all' || early?{}:{view:state.filter})}),...(from?{cursor:from}:{})});
     try{
       const [reply,totals]=await Promise.all([api('/api/tracker/contacts?'+params,{signal}),
         from || state.archived?summary:api('/api/tracker/summary?'+new URLSearchParams(scope()),{signal})]);
       if(signal.aborted)return;
       if(!Array.isArray(reply.contacts))throw Error('Could not read the contact list.');
-      summary=totals;cursor=reply.nextCursor && reply.nextCursor!==from?reply.nextCursor:'';
+      summary=totals;
+      if(!from && home && !filtered() && !state.archived && early!==(summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0))return void fetchPage();
+      cursor=reply.nextCursor && reply.nextCursor!==from?reply.nextCursor:'';
       for(const c of reply.contacts)rows.set(c.id,c);
       if(Array.isArray(reply.taskOrigins))options(task,[['','All tasks'],...reply.taskOrigins.map(origin=>[origin.id,origin.name+' · '+(date(origin.createdAt)||'Date not recorded')]),
         ['unassigned','Task not recorded']],state.taskId);
@@ -243,9 +246,12 @@ export async function network(ctx) {
   query.addEventListener('input',()=>{clearTimeout(typing);typing=setTimeout(search,250);});
   query.addEventListener('keydown',event=>{if(event.key==='Enter' && !event.isComposing)search();});
   void fetchPage();
-  return el('div',{class:'network-page contacts-list'},link('‹ Home','#home','settings-back'),
-    trackerHeading('network',exportButton,advancedButton),
-    insights,workspace,el('section',{'aria-label':'Networking'},toolbar,feedback,empty,listing.node,next));
+  const page=el('div',{class:'network-page contacts-list'},home?null:link('‹ Home','#home','settings-back'),
+    trackerHeading('network',home,exportButton,advancedButton),
+    insights,workspace,el('section',{'aria-label':'People'},toolbar,feedback,empty,listing.node,next));
+  page.reload=()=>fetchPage();
+  page.people=()=>summary?.viewCounts?.all;
+  return page;
 }
 
 export async function contactView(ctx,id) {
@@ -269,7 +275,7 @@ export async function contactView(ctx,id) {
     if(ctx.signal.aborted || requested!==revision)return;
     if(contact?.id!==id || ![events,notes,tasks].every(Array.isArray))throw Error('Orbit could not verify this contact. Try again.');
     const meta=[contact.title,contact.company,contact.email].filter(Boolean).join(' · ');
-    const details=el('header',{class:'page-title'},link('← Networking','#network','settings-back'),
+    const details=el('header',{class:'page-title'},link('← Tracker','#network','settings-back'),
       el('div',{class:'contact-heading'},avatar(contact.name),el('div',{},el('h1',{},contact.name),meta?muted(meta):null)));
     const source=personLink(contact.linkedin_url);
     const state=status({...contact,progress:progress || contact.progress});
@@ -377,11 +383,11 @@ export async function contactView(ctx,id) {
     else returnTo?.querySelector('input,textarea')?.focus({preventScroll:true});
   };
   async function open(){
-    content.replaceChildren(link('← Networking','#network','settings-back'),el('p',{role:'status'},'Opening contact…'));
+    content.replaceChildren(link('← Tracker','#network','settings-back'),el('p',{role:'status'},'Opening contact…'));
     try{await refresh();}
     catch(error){
       if(ctx.signal.aborted)return;
-      content.replaceChildren(link('← Networking','#network','settings-back'),h('Contact unavailable',error.message),action('Retry contact',open,true));
+      content.replaceChildren(link('← Tracker','#network','settings-back'),h('Contact unavailable',error.message),action('Retry contact',open,true));
     }
   }
   void open();return content;

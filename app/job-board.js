@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { action, announce, el, input } from './ui.js';
 import { dayText, isoDay, sheet } from './sheet.js';
 import { usMap } from './us-map.js';
+import { stageMover } from './application-stages.js';
 import { autoApply, applyUrl, autoApplyBar, fillable, MOST, STATE as FILLING } from './auto-apply.js';
 
 const PATH='/api/workspace/job-lists',LIST='orbit.web.role-list',SHOWN=500,DAY=86400000;
@@ -82,7 +83,7 @@ export function jobBoard(ctx,{added,add,queue,started,setup}){
     feedback.textContent=!jobs.length?'':!found.length?'No roles match. Try another status or search.':found.length>SHOWN?'Showing the first '+SHOWN+'. Search to narrow the list.':'';
   }
 
-  // The map card, built like the results above the Networking sheet.
+  // The map card, built like the results above the people sheet.
   const map=usMap(name=>choose(name===last.city?'':name)),panel=el('aside',{class:'map-side','aria-live':'polite'}),metrics=el('div',{class:'insight-metrics'}),elsewhere=el('div',{class:'map-elsewhere'});
   const when=el('span',{}),play=el('button',{type:'button',class:'map-play',onclick:()=>playing?stop():start()}),slide=el('input',{type:'range',min:'0',step:'1','aria-label':'Date shown on the map'});
   const time=el('div',{class:'map-time'},play,slide,when),credit=el('p',{class:'map-credit'}),figure=el('figure',{},el('figcaption',{},el('h3',{},'Where roles are open')),map.node,time,elsewhere),stage=el('div',{class:'map-stage'},figure,panel);
@@ -188,17 +189,7 @@ export function jobBoard(ctx,{added,add,queue,started,setup}){
 export function openRoles(ctx,{setup}){
   const own='/api/workspace/application-tracker';
   let jobs=null;
-  // A role Orbit fills in moves along in Tracker by itself, never backwards.
-  const ORDER=['saved','applying','applied'],moving=new Set();
-  async function move(job,stage,day=''){
-    const from=ORDER.indexOf(job.stage);
-    if(from<0 || from>=ORDER.indexOf(stage) || moving.has(job.id))return;
-    moving.add(job.id);
-    try{
-      const {company,title,url='',location='',deadline='',appliedOn='',notes=''}=job,body={company,title,url,location,deadline,appliedOn:day || appliedOn,notes,stage};
-      await api(own+'/'+job.id,{method:'PUT',body,signal:ctx.signal});Object.assign(job,body);
-    }catch{/* tried again with the next look */}finally{moving.delete(job.id);}
-  }
+  const move=stageMover(ctx);
   const queue=autoApply(ctx,{changed:()=>board?.refresh(),submitted:job=>{
     const known=jobs?.find(item=>item.title+' at '+item.company===job.title);
     if(known)void move(known,'applied',isoDay(job.finishedAt || undefined));

@@ -11,15 +11,26 @@ export function readApplicationHandoff(owner){
   }catch{return null;}
 }
 export const clearApplicationHandoff=owner=>sessionStorage.removeItem(key(owner));
+// Opened once. After that an edited text is the person's own again.
+export function settleApplicationHandoff(owner){
+  const saved=readApplicationHandoff(owner);
+  if(saved)sessionStorage.setItem(key(owner),JSON.stringify({...saved,fresh:false}));
+}
+// The search belongs to this application as long as it still is about its company.
+export async function linkApplication(ctx,goal,requestId){
+  const saved=readApplicationHandoff(ctx.owner);
+  if(!saved?.applicationId || !requestId || ctx.config.nextStepEnabled!==true || saved.company && !goal.toLowerCase().includes(saved.company.toLowerCase()))return;
+  await api('/api/workspace/next/link',{method:'POST',body:{requestId,applicationId:saved.applicationId,company:saved.company || ''}}).catch(()=>{/* the search runs, only this note is missing */});
+}
 const jobGoal=(company,title)=>company?'Find people working at '+company+(title?' to discuss the '+title+' role':''):'Find professional contacts related to '+title;
-const remember=(ctx,query,goal,applicationId)=>{
-  sessionStorage.setItem(key(ctx.owner),JSON.stringify({query,goal:goal.slice(0,500),applicationId,expires:Date.now()+30*60000}));
+const remember=(ctx,query,goal,applicationId,more={})=>{
+  sessionStorage.setItem(key(ctx.owner),JSON.stringify({query,goal:goal.slice(0,500),applicationId,...more,expires:Date.now()+30*60000}));
   deferFirstRun(ctx,'outreach');
 };
 // From a job in Tracker to a search the person still reviews and starts.
 export function startFromApplication(ctx,job){
   const company=clean(job.company),title=clean(job.title);
-  remember(ctx,[company,title].filter(Boolean).join(' ').slice(0,300),jobGoal(company,title),null);
+  remember(ctx,[company,title].filter(Boolean).join(' ').slice(0,300),jobGoal(company,title),job.id || null,{company,from:'tracker',fresh:true});
   location.hash='outreach';
 }
 function redeemSeed(extensionId,seed){
@@ -51,7 +62,7 @@ export async function consumeApplicationHandoff(ctx){
       if(!app || app.source!=='extension_saved_application' || app.id!==applicationId)throw Error('This saved application is unavailable for your Orbit account.');
       const company=clean(app.company),title=clean(app.title);
       query=[company,title].filter(Boolean).join(' ').slice(0,300);
-      if(!query)throw Error('Add a company or job title in Tracker before opening Networking.');
+      if(!query)throw Error('Add a company or job title in Tracker before opening Outreach.');
       goal=jobGoal(company,title);
     }else{
       if(!/^[A-Za-z0-9_-]{32,64}$/.test(seed))throw Error('This saved job handoff is invalid.');

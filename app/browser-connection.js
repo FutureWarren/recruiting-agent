@@ -141,7 +141,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const apply=product==='auto-apply';
   const posting=apply && applicationUrl ? leverPostingUrl(applicationUrl) : null;
   const scoped=Boolean(taskId || product);
-  const nextLabel=taskId?'Return to this task':fromSetup?'Return to setup':apply?'Return to Apply':product==='outreach'?'Return to Networking':'Open workspace';
+  const nextLabel=taskId?'Return to this task':fromSetup?'Return to setup':apply?'Return to Apply':product==='outreach'?'Return to Outreach':'Open workspace';
   const returnHash=taskId?'#task/'+taskId:fromSetup && product?'#setup/'+product:product?'#'+product:'#home';
   const icon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},glyph('chrome'));
   const section=el('section',{class:'service-section orbit-chrome'},el('div',{class:'service-heading'},icon,el('h2',{},'Chrome extension')));

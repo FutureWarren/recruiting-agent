@@ -3,6 +3,7 @@ import { statusText, productName } from './task-status.js';
 import { brand } from './welcome.js';
 
 const paths = {
+  home:'M4 11l8-7 8 7 M6 10v10h12V10 M10 20v-6h4v6',
   outreach:'M3 5h18v14H3z M3 6l9 7 9-7',
   check:'M5 13l5 5L19 7',
   apply:'M4 7h16v13H4z M9 7V4h6v3 M4 12q8 4 16 0 M12 13v3',
@@ -29,7 +30,7 @@ export function glyph(name) {
 
 const item=(label,href,icon,extra={})=>el('a',{href,...extra},glyph(icon),label);
 const destinations=[
-  ['Networking','#outreach','outreach','outreach cold email people search action mode gmail drafts send'],
+  ['Outreach','#outreach','outreach','networking outreach cold email people search action mode gmail drafts send'],
   ['Apply','#auto-apply','apply','auto apply application job'],
   ['Task history','#history','history','activity running paused results'],
   ['Tracker','#network','network','contacts my network follow-ups'],
@@ -50,7 +51,7 @@ const destinations=[
 
 function commandMenu(config) {
   let recent=[];
-  const pages=destinations.slice();
+  const pages=config.nextStepEnabled===true?[['Home','#home','home','today next step advisor suggestion'],...destinations]:destinations.slice();
   const input=el('input',{type:'search',placeholder:'Find a page, action or recent task…','aria-label':'Find a page or action',autocomplete:'off'});
   const list=el('nav',{'aria-label':'Matching destinations'});
   const dialog=el('dialog',{class:'quick-switch','aria-label':'Go to'},el('div',{},glyph('search'),input,
@@ -93,9 +94,10 @@ export function navigation(state,toggleInterviewDrawer) {
     e.preventDefault();void toggleInterviewDrawer(script);
   });
   const nav=el('nav',{'aria-label':'Workspace tools',class:'workspace-nav product-nav'},
-    item('Networking','#outreach','outreach',{'data-product':'outreach'}),
+    state.config.nextStepEnabled===true?item('Home','#home','home'):null,
+    item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
     item('Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
-    script,item('Tracker','#network','network'));
+    script,state.config.nextStepEnabled===true?null:item('Tracker','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'));
   const identity=state.profile.name || state.account.email || 'Orbit member';

@@ -1,0 +1,61 @@
+/* Home: one thing worth doing, said out loud, and the records it rests on. */
+.orbit-shell .body #content:has(>.home-page){max-width:calc(1120px + 2*var(--gutter))}
+#workspace .advisor{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:30px;padding:clamp(6px,3vh,30px) 0 clamp(40px,7vh,68px);color:var(--ink)}
+.advisor>orbit-native-orb{grid-row:1/3;margin-top:2px}
+.advisor-voice{min-width:0;min-height:172px;max-width:720px}
+.advisor-voice:not(:has(.advisor-acts,.advisor-curious)){min-height:0}
+#workspace .orbit-shell main .advisor h1{margin:0;font-size:clamp(28px,3.1vw,38px);font-weight:640;line-height:1.14;letter-spacing:-.038em;text-wrap:balance;outline:0}
+#workspace .advisor p{margin:0}
+#workspace .advisor .advisor-context{margin-bottom:12px;font-size:14px;line-height:1.5;color:var(--ink-3)}
+.advisor-context a{color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
+.advisor-context a:hover{color:var(--ink);text-decoration-color:currentColor}
+#workspace .advisor .advisor-heard{margin-bottom:10px;font-size:14px;line-height:1.5;color:var(--accent-ink)}
+#workspace .advisor .advisor-does{margin-top:14px;max-width:62ch;font-size:16px;line-height:1.55;color:var(--ink-2);text-wrap:pretty}
+.advisor-does span{color:var(--ink)}
+.advisor-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px;margin-top:24px}
+#workspace .orbit-shell .advisor-acts :is(.primary,.secondary){min-height:44px;margin-right:8px;padding:0 20px;border-radius:10px;font-size:15px;font-weight:600}
+#workspace .orbit-shell .advisor-acts .primary{background:var(--ink);border:1px solid var(--ink);color:var(--ink-contrast)}
+#workspace .orbit-shell .advisor-acts .secondary{background:none;border:1px solid var(--border-strong);color:var(--ink)}
+.advisor-quiet{min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink-2);font:inherit;font-size:14px;cursor:pointer}
+.advisor-quiet:hover:not(:disabled){background:var(--rail-bg);color:var(--ink)}
+.advisor-unsure{margin:10px 0 0 -10px;color:var(--ink-3)}
+.advisor-voice>.advisor-acts:last-child{margin-top:10px}.advisor-voice>.advisor-acts:last-child .advisor-quiet{margin-left:-10px}
+.advisor-why{margin:16px 0 0;padding:2px 0 2px 16px;border-left:2px solid var(--border-strong);list-style:none;font-size:14.5px;line-height:1.5;color:var(--ink)}
+.advisor-why[hidden]{display:none}
+.advisor-why li+li{margin-top:8px}.advisor-why small{display:block;font-size:12.5px;color:var(--ink-3)}
+#workspace .advisor .advisor-problem{margin-top:14px;font-size:14px;line-height:1.5;color:var(--danger)}
+#workspace .advisor .advisor-problem:empty{display:none}
+.advisor-problem a{color:var(--accent-ink)}
+.advisor-say{position:relative;margin-top:22px;max-width:560px}
+#workspace .orbit-shell main .advisor-say input{width:100%;height:46px;box-sizing:border-box;padding:0 52px 0 16px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);color:var(--ink);font-size:15px}
+#workspace .orbit-shell main .advisor-say input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
+.advisor-say button{position:absolute;top:6px;right:6px;width:34px;height:34px;border:0;border-radius:8px;background:var(--ink);color:var(--ink-contrast);font-size:17px;line-height:1;cursor:pointer}
+.advisor-say button:disabled{background:var(--rail-bg);color:var(--ink-3);cursor:default}
+.advisor-curious{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;margin-top:22px}
+.advisor-curious button{min-height:50px;padding:12px 16px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;line-height:1.35;text-align:left;cursor:pointer}
+.advisor-curious button:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+#workspace .advisor .advisor-reading{margin-top:16px;font-size:14px;color:var(--ink-3)}
+.advisor-more{grid-column:2;max-width:720px}
+#workspace .orbit-shell main .advisor-more h2{margin:34px 0 4px;font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink-3)}
+.advisor-more ul{margin:0;padding:0;list-style:none}
+.advisor-more li{border-bottom:1px solid var(--border)}
+.advisor-more :is(button,a){display:block;width:100%;box-sizing:border-box;padding:12px 26px 12px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.4;text-align:left;text-decoration:none;cursor:pointer}
+.advisor-more :is(button,a):hover{color:var(--accent-ink)}
+.advisor-more .is-working a{color:var(--ink-2)}
+.advisor :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.home-tracker{min-height:340px;scroll-margin-top:12px}
+#workspace .home-tracker .network-page{max-width:none;margin:0}
+#workspace .orbit-shell main .home-tracker .tracker-top h2{margin:0;font-size:22px;font-weight:620;letter-spacing:-.025em}
+#workspace .home-tracker .tracker-top .page-title p{margin-top:4px;font-size:14px}
+#workspace .note-panel textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:14px;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;line-height:1.55;resize:vertical}
+#workspace .note-panel .advisor-problem{margin:10px 0 0;font-size:13.5px;color:var(--ink-2)}
+#workspace .note-panel .tracker-actions{align-items:end;flex-wrap:wrap;margin-top:16px}
+.note-after{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.note-after[hidden]{display:none}
+.note-after label{display:grid;gap:4px;font-size:12.5px;color:var(--ink-2)}
+.script-style-panel .script-notes{flex-direction:row;align-items:center;gap:8px;font-weight:450}
+@media(max-width:700px){
+  #workspace .advisor{grid-template-columns:minmax(0,1fr);row-gap:16px}
+  .advisor>orbit-native-orb{grid-row:auto;zoom:.72;justify-self:start}
+  .advisor-more{grid-column:1}
+  #workspace .orbit-shell .advisor-acts .primary{flex:1 0 100%;margin-right:0}
+}

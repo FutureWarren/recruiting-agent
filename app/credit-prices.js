@@ -1,5 +1,5 @@
 // The website's own prices, once the server uses them: one balance for
-// Networking and Apply. Null while the earlier prices are in force.
+// Outreach and Apply. Null while the earlier prices are in force.
 export const creditPrices=ctx=>ctx?.auth?.creditSystem?.unified || null;
 export const creditsLeft=ctx=>navigator.onLine && !ctx.balanceUnavailable?.() && Number.isFinite(ctx.account?.credits?.remaining)?ctx.account.credits.remaining:null;
 

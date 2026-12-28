@@ -15,7 +15,7 @@ export const firstEmailOffered=ctx=>ctx.config.firstEmailEnabled===true;
 /** The search of the guided start ends here instead of on its result page. */
 export const guideFirstEmail=(ctx,taskId)=>writeFirstRun(ctx,KEY,{taskId});
 export const guidesFirstEmail=(ctx,taskId)=>{const saved=readFirstRun(ctx,KEY);return saved.taskId===taskId && !saved.done;};
-/** Networking then points at the prompt and the two buttons after it. */
+/** Outreach then points at the prompt and the two buttons after it. */
 export const firstPrompt=ctx=>readFirstRun(ctx,'first-prompt').open===true;
 export const firstPromptDone=ctx=>writeFirstRun(ctx,'first-prompt',{});
 export const promptExample=({school='',industry=''}={})=>'Reach out by email to one alum of '+(school || 'my school')+' who works in '+(industry || 'investment banking')+'.';
@@ -42,8 +42,10 @@ function markedBody(body,touches){
   return el('div',{class:'first-email-body'},...parts);
 }
 
-export function firstEmailModal(ctx,task,person){
-  const modal=dialogShell(ctx,'Your first email',()=>writeFirstRun(ctx,KEY,{taskId:task.id,done:true}));
+/** With home(), the way out leads back there instead of on to the first own task. */
+export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
+  const label=home?'Your email':'Your first email',done=()=>home?home():writeFirstRun(ctx,KEY,{taskId:task.id,done:true});
+  const modal=dialogShell(ctx,label,done);
   modal.dialog.classList.add('outreach-onboarding-modal','first-email-modal');
   modal.dialog.setAttribute('aria-labelledby','first-run-title');
   modal.heading.hidden=true;modal.sub.hidden=true;
@@ -54,7 +56,7 @@ export function firstEmailModal(ctx,task,person){
 
   function show(options){
     view++;
-    const section=firstRunStep({product:'Your first email',total:TOTAL,...options,content:(options.content || []).filter(Boolean)});
+    const section=firstRunStep({product:label,total:TOTAL,...options,content:(options.content || []).filter(Boolean)});
     const old=section.querySelector(':scope > header > orbit-native-orb');old?.remove();
     if(options.orb)section.querySelector('.first-progress').after(el('orbit-native-orb',{size:76,state:options.orb,'aria-hidden':'true'}));
     if(options.next===false)section.querySelector('.first-run-actions').remove();
@@ -65,6 +67,7 @@ export function firstEmailModal(ctx,task,person){
   }
   // The guided start ends with the person's own first task.
   function ownTask(){
+    if(home){modal.finish();home();return;}
     writeFirstRun(ctx,KEY,{taskId:task.id,done:true});
     writeFirstRun(ctx,'first-prompt',{open:true,example:promptExample(task.firstResearch)});
     modal.finish();
@@ -73,19 +76,19 @@ export function firstEmailModal(ctx,task,person){
 
   function ask(){
     const price=creditPrices(ctx)?.person,work=[person.title,person.company].filter(Boolean).join(' at ');
-    if(!person.company)return show({step:1,orb:'success',kicker:'Your first connection',title:'Orbit found '+name,
-      description:'Their profile names no employer, so Orbit can’t look up an email address. The next person will.',nextLabel:'Find someone else',onNext:ownTask});
-    show({step:1,orb:'success',kicker:'Your first connection',title:'Write '+name+' an email?',
+    if(!person.company)return show({step:1,orb:'success',kicker:home?'Orbit found somebody':'Your first connection',title:'Orbit found '+name,
+      description:'Their profile names no employer, so Orbit can’t look up an email address. The next person will.',nextLabel:home?'Back to Home':'Find someone else',onNext:ownTask});
+    show({step:1,orb:'success',kicker:home?'Orbit found somebody':'Your first connection',title:'Write '+name+' an email?',
       description:(work?work+'. ':'')+(task.firstResearch?.school?name+' went to '+task.firstResearch.school+' too.':''),
       content:[el('p',{class:'muted'},'Orbit writes a draft in your Gmail. It sends nothing.'+(price?' A finished draft costs '+price+' credits.':''))],
-      nextLabel:'Yes, write it',onNext:()=>about(),onSkip:ownTask,skipLabel:'No, find someone else'});
+      nextLabel:'Yes, write it',onNext:()=>about(),onSkip:ownTask,skipLabel:home?'Not now':'No, find someone else'});
   }
 
   async function about(){
     const details=await readDetails(local),saved=details?.profile || {};
     if(local.signal.aborted)return;
     // Without a place to keep them there is nothing to ask.
-    if(!details)return write();
+    if(!details || agreed && (saved.degree || saved.major))return write();
     const values=Object.fromEntries(Object.entries(saved).filter(([,value])=>typeof value==='string' && value.trim()));
     let used=Boolean(values.degree || values.major),reading=false;
     const fields=el('div',{class:'first-email-fields'}),note=el('p',{class:'list-note'});
@@ -190,9 +193,9 @@ export function firstEmailModal(ctx,task,person){
     }
   }
   function stopped({title,text,retry,link:to}){
-    show({step:3,orb:retry?'waiting':'idle',kicker:'Your first email',title,description:text,
+    show({step:3,orb:retry?'waiting':'idle',kicker:label,title,description:text,
       content:[to?el('a',{href:to.url,target:'_blank',rel:'noopener noreferrer',class:'secondary button'},to.label):null],
-      nextLabel:retry || 'Find someone else',busyLabel:retry?'One moment…':undefined,onNext:retry?write:ownTask,
+      nextLabel:retry || (home?'Back to Home':'Find someone else'),busyLabel:retry?'One moment…':undefined,onNext:retry?write:ownTask,
       onSkip:retry?ownTask:undefined,skipLabel:'Go on without it'});
   }
 
@@ -210,7 +213,7 @@ export function firstEmailModal(ctx,task,person){
             el('ul',{},...touches.filter(touch=>touch.from===key).map(touch=>el('li',{},el('strong',{},touch.text),el('small',{},touch.label))))))):null),
         email.guessed?el('p',{class:'muted'},'Orbit worked out this address from the company’s usual pattern. Check it before you send.'):null,
         el('a',{href:email.url,target:'_blank',rel:'noopener noreferrer',class:'first-email-open'},'Open it in Gmail ↗')],
-      nextLabel:'Start your own first task',onNext:ownTask});
+      nextLabel:home?'Back to Home':'Start your own first task',onNext:ownTask});
   }
 
   // Coming back continues where the email stands.
@@ -218,18 +221,19 @@ export function firstEmailModal(ctx,task,person){
     let answer={state:'none'};
     try{answer=await api(path,{signal:local.signal});}catch{/* ask as usual */}
     if(local.signal.aborted)return;
-    if(answer.state==='none')ask();else void follow(answer);
-    modal.show();
+    if(answer.state==='none'){if(agreed && person.company)await about();else ask();}else void follow(answer);
+    if(!local.signal.aborted)modal.show();
   })();
   return modal;
 }
 
 /** The button on the result page, and the guide that opens by itself after the guided search. */
 export function firstEmailControl(ctx,container){
+  const back=ctx.config.nextStepEnabled===true?()=>{location.hash='home';}:null;
   let modal=null,offered='';
   const open=(task,person)=>{
     if(modal?.dialog.isConnected || ctx.signal.aborted)return;
-    modal=firstEmailModal(ctx,task,person);
+    modal=firstEmailModal(ctx,task,person,{home:guidesFirstEmail(ctx,task.id)?null:back});
     (container.closest('#workspace main') || container).append(modal.dialog);
   };
   return {

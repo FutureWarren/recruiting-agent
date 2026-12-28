@@ -12,7 +12,7 @@ async function reviewOutreach(page) {
 
 async function checkMobileNavigation(page) {
   const products=page.getByRole('navigation',{name:'Workspace tools'});
-  for(const name of ['Apply','Networking']) {
+  for(const name of ['Apply','Outreach']) {
     const link=products.getByRole('link',{name,exact:true});
     const visible=await link.evaluate(node=>{
       const bounds=node.getBoundingClientRect();
@@ -55,7 +55,7 @@ test('neutral and product links show the same sign-in and open the two sample jo
       await samples.waitFor();
       assert.equal(await page.locator('orbit-native-demo').count(),0);
       assert.equal(await page.getByRole('link',{name:'Apply',exact:true}).count(),0);
-      assert.equal(await page.getByRole('link',{name:'Networking',exact:true}).count(),0);
+      assert.equal(await page.getByRole('link',{name:'Outreach',exact:true}).count(),0);
       const example = page.getByRole('complementary',{name:'Product example',includeHidden:true});
       const destination = ['#jobs','#auto-apply'].includes(hash) ? '#preview/jobs' : '#preview/goal';
       assert.equal(await example.locator('a').getAttribute('href'),destination);
@@ -68,7 +68,7 @@ test('neutral and product links show the same sign-in and open the two sample jo
       }
     }
     await page.getByRole('link',{name:'Explore sample tasks'}).click();
-    for(const [label,hash] of [['Apply','#preview/jobs'],['Networking','#preview/goal']]) {
+    for(const [label,hash] of [['Apply','#preview/jobs'],['Outreach','#preview/goal']]) {
       const sample=page.getByRole('link',{name:new RegExp('^'+label)});
       assert.equal(await sample.getAttribute('href'),hash);
       await sample.click();
@@ -113,7 +113,7 @@ test('product navigation on mobile preserves separate editors and filters recent
     const people=page.getByRole('radio',{name:'Research',exact:true});
     const review=page.getByRole('radio',{name:'Draft',exact:true});
     const products=page.getByRole('navigation',{name:'Workspace tools'});
-    const outreach=products.getByRole('link',{name:'Networking',exact:true});
+    const outreach=products.getByRole('link',{name:'Outreach',exact:true});
     const apply=products.getByRole('link',{name:'Apply',exact:true});
     const role=page.getByLabel('Job title',{exact:true});
     const personRow=page.getByRole('link',{name:/Meet a climate researcher/});
@@ -222,7 +222,7 @@ test('Apply searches structured roles, confirms a reviewed application and resto
     page.setDefaultTimeout(6500);
     await page.goto(server.base+'/app/#job-search');
     const apply=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Apply',exact:true});
-    const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking',exact:true});
+    const outreach=page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true});
     await page.getByRole('heading',{name:'Search employer job boards',exact:true}).waitFor();
     await page.getByLabel('Job title',{exact:true}).fill('finance intern');
     await page.getByLabel('Location',{exact:true}).fill('New York');
@@ -311,7 +311,7 @@ test('cold outreach reviews the search before starting and keeps email preparati
     await page.getByRole('heading',{name:'Waiting for Chrome',exact:true}).waitFor();
     assert.equal(created[0].prepareOutreach,undefined);
     assert.equal(created[0].goal,personGoal+'.');
-    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking',exact:true}).click();
+    await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Outreach',exact:true}).click();
     await goal.fill(personGoal);
     await reviewOutreach(page);
     await review.check();
@@ -322,7 +322,7 @@ test('cold outreach reviews the search before starting and keeps email preparati
     assert.deepEqual(created[1].qualificationCriteria,criteria);assert.equal(created[1].sourceApplicationId,undefined);
     assert.deepEqual(operations,[]);
     await page.goto(server.base+'/app/#preview/start');
-    await page.getByRole('link',{name:/^Networking/}).click();
+    await page.getByRole('link',{name:/^Outreach/}).click();
     await page.getByRole('link',{name:/View profile evidence/}).click();await page.getByRole('link',{name:/View Gmail review/}).click();
     await page.getByRole('heading',{name:'Review this email'}).waitFor();
     await page.getByRole('link',{name:'Explore both workflows'}).click();
@@ -452,7 +452,7 @@ test('structured search preserves draft filters and clean posting URLs without o
 
     // The retired free-form application brief is no longer a goal parser.
     // Saved goals live in Outreach. Reusing one must not start either workflow.
-    await nav.getByRole('link',{name:'Networking',exact:true}).click();
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     const brief=page.locator('#outreach-goal');
     await brief.fill(searchGoal);
     await page.getByRole('button',{name:'Save as quick pick',exact:true}).click();
@@ -479,7 +479,7 @@ test('structured search preserves draft filters and clean posting URLs without o
     await page.getByRole('button',{name:'Paste a job link'}).click();
     const target=page.getByLabel('Lever job URL');
     await target.fill(posting+'/apply?ref=campus');
-    await nav.getByRole('link',{name:'Networking',exact:true}).click();
+    await nav.getByRole('link',{name:'Outreach',exact:true}).click();
     await page.getByRole('heading',{name:'What should Orbit do?'}).waitFor();
     await page.goto(server.base+'/app/#job-search');
     assert.equal(await target.inputValue(),posting+'/apply?ref=campus');
