@@ -101,15 +101,9 @@
 #workspace .credit-prices dt{font-weight:600}
 #workspace .credit-prices dd>span{display:block;margin-top:2px;font-size:13px;color:var(--ink-2)}
 #workspace .credit-prices .credit-used{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-#workspace .plan-list{list-style:none;margin:20px 0 0;padding:0}
-#workspace .plan-list li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:4px 14px;align-items:baseline;padding:12px 0;border-top:1px solid var(--border);font-size:14px}
-#workspace .plan-list small{color:var(--ink-2);font-size:13px;text-align:right}
 @media(max-width:640px){
   #workspace .credit-prices dl>div{grid-template-columns:minmax(0,1fr) auto}
   #workspace .credit-prices dd:nth-of-type(1){grid-column:1/-1;grid-row:2}
-  #workspace .plan-list li{grid-template-columns:minmax(0,1fr) auto}
-  #workspace .plan-list li>:nth-child(even){text-align:right}
-  #workspace .plan-list small{text-align:left}
 }
 #workspace .billing-page .billing-handoff{font-size:14px;margin:16px 0 0;color:var(--ink-2)}
 @media(max-width:1050px){

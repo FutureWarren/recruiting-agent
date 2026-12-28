@@ -1008,7 +1008,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
   assert.match(await bar.innerText(),/for 5 credits/);
   for(const name of ['Evercore','Lazard','Moelis'])await box(name).check();
   assert.match(await bar.innerText(),/3 roles cost 15 credits, and you have 12\./);assert.ok(await start.isDisabled());
-  assert.equal(await bar.getByRole('link',{name:'Get credits'}).getAttribute('href'),'#billing');
+  assert.equal(await bar.getByRole('link',{name:'Get credits'}).getAttribute('href'),'#plans');
   if(process.env.CREDIT_SHOT)await bar.screenshot({path:process.env.CREDIT_SHOT+'-short.png'});
   await box('Moelis').uncheck();
   assert.match(await bar.innerText(),/Up to 10 credits/);
@@ -1029,7 +1029,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
   assert.deepEqual(sent,['start','start','remove']);assert.equal(queue.length,2);
 });
 
-test('Billing shows one balance, the price of each tool, what it was used for and the plans',async t=>{
+test('Billing shows one balance, the price of each tool, what it was used for and the way to the plans',async t=>{
   const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',starterIntroEligible:true,credits:{remaining:135,included:200,used:65,reserved:0}}},({path,reply})=>{
     if(path==='/api/workspace/application-credits')return reply({enabled:true,networking:40,applications:25});
   });
@@ -1037,13 +1037,7 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   await prices.getByText('40 used').waitFor();await prices.getByText('25 used').waitFor();
   assert.match(await prices.innerText(),/10 credits per person[\s\S]*for someone you found yourself: 5\.[\s\S]*5 credits per role[\s\S]*No credits[\s\S]*every paid plan\. 5 free answers/);
   await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
-  assert.deepEqual(await page.locator('.plan-list strong').allInnerTexts(),['Starter','Pro','Recruiting Season Pass','Power']);
-  await page.getByText('About 200 people or 400 roles').waitFor();
-  // The first-month discount belongs to Starter alone.
-  const plans=page.locator('.plan-list li');
-  assert.match(await plans.nth(0).innerText(),/\$9\.99 first month, then \$19 a month/);
-  assert.doesNotMatch((await plans.allInnerTexts()).slice(1).join(),/9\.99/);
-  assert.match(await page.getByLabel('Choose a plan').locator('option[value=basic]').innerText(),/^Starter · \$9\.99 first month, then \$19 \/ month · /);
+  assert.equal(await page.getByRole('link',{name:'Choose a plan'}).getAttribute('href'),'#plans');
   assert.equal(await page.getByRole('link',{name:'Compare plans'}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CREDIT_SHOT){
@@ -1053,10 +1047,55 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   }
 });
 
-test('Billing leaves the first-month price out for someone who already had a plan',async t=>{
-  const {open}=await workspace(t,{...desktopFlags,auth:oneCurrency,account:{plan:'free',starterIntroEligible:false,credits:{remaining:0,included:200,used:200,reserved:0}}});
-  const page=await open('billing'),row=page.locator('.plan-list li').first();await row.waitFor();
-  assert.match(await row.innerText(),/\$19 a month/);assert.doesNotMatch(await row.innerText(),/9\.99/);
+const plansFor=(t,account,handle)=>workspace(t,{...desktopFlags,auth:oneCurrency,account:()=>({plan:'free',credits:{remaining:0,included:200,used:200,reserved:0},...account})},handle);
+
+test('Plans shows what each plan reaches and starts checkout for the one chosen',async t=>{
+  const {open,writes}=await plansFor(t,{starterIntroEligible:true},({path,reply})=>path==='/api/billing/checkout'?reply({url:'https://unexpected.example.test/'}):undefined);
+  const page=await open('plans'),rows=page.locator('.plans-choices label'),stage=page.locator('.plans-stage');
+  await page.getByRole('heading',{name:'Choose your orbit.'}).waitFor();
+  assert.deepEqual(await rows.locator('b').allInnerTexts(),['Starter','$9.99','Pro','$39','Recruiting Season Pass','$99','Power','$149']);
+  // The first-month discount belongs to Starter alone.
+  assert.match(await rows.nth(0).innerText(),/first month, then \$19/);
+  assert.doesNotMatch((await rows.allInnerTexts()).slice(1).join(),/9\.99|first month/);
+  await stage.getByText('200 people',{exact:true}).waitFor();
+  await page.getByText('$9.99 today, then $19 a month until you cancel.',{exact:false}).waitFor();
+  await rows.nth(2).click();
+  await stage.getByText('2,000 people',{exact:true}).waitFor();
+  await stage.getByText('or 4,000 applications, over three months.').waitFor();
+  await page.getByText('$99 every three months until you cancel.',{exact:false}).waitFor();
+  await page.keyboard.press('ArrowDown');
+  await stage.getByText('3,000 people',{exact:true}).waitFor();
+  await page.keyboard.press('ArrowUp');
+  await page.getByRole('button',{name:'Continue with Recruiting Season Pass'}).click();
+  await page.getByText(/unexpected provider address/).waitFor();
+  assert.deepEqual(writes.filter(w=>w.path.startsWith('/api/billing/')).map(w=>[w.path,w.body]),[['/api/billing/checkout',{plan:'jobpass'}]]);
+  for(const [width,height,name] of [[390,844,'phone'],[820,1100,'tablet'],[1088,760,'small'],[1440,900,'desktop']]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(process.env.CREDIT_SHOT?1800:50);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
+    if(process.env.CREDIT_SHOT)await page.screenshot({path:process.env.CREDIT_SHOT+'-plans-'+name+'.png',fullPage:true});
+  }
+  if(process.env.CREDIT_SHOT){
+    for(const [i,name] of [[0,'starter'],[1,'pro'],[3,'power']]){await rows.nth(i).click();await page.waitForTimeout(1800);await page.screenshot({path:process.env.CREDIT_SHOT+'-plans-'+name+'.png'});}
+    await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.waitForTimeout(400);await page.screenshot({path:process.env.CREDIT_SHOT+'-plans-dark.png'});
+  }
+});
+
+test('Plans leaves the first-month price out for someone who already had a plan',async t=>{
+  const {open}=await plansFor(t,{starterIntroEligible:false});
+  const page=await open('plans'),row=page.locator('.plans-choices label').first();await row.waitFor();
+  assert.match(await row.innerText(),/\$19\s+a month/);assert.doesNotMatch(await page.locator('.plans-page').innerText(),/9\.99/);
+});
+
+test('Plans opens on the plan someone has, never sells it twice and leaves a paying member to Stripe',async t=>{
+  const account={plan:'pro',hasBilling:false,billingProvider:'stripe'};
+  const {open,writes}=await plansFor(t,account,({path,reply})=>path==='/api/billing/portal'?reply({url:'https://unexpected.example.test/'}):undefined);
+  let page=await open('plans');
+  await page.getByText('600 people',{exact:true}).waitFor();
+  assert.ok(await page.getByRole('button',{name:'You have Pro'}).isDisabled());
+  account.hasBilling=true;page=await open('plans');
+  await page.getByRole('button',{name:'Manage subscription'}).click();
+  await page.getByText(/unexpected provider address/).waitFor();
+  assert.deepEqual(writes.filter(w=>w.path.startsWith('/api/billing/')).map(w=>w.path),['/api/billing/portal']);
 });
 
 test('A finished run asks how Orbit did, saves one tap, and adds details to the same record',async t=>{

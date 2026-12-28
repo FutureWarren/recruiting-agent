@@ -114,7 +114,7 @@ export function interviewCopilot(ctx) {
     el('ul',{class:'script-plans-list'},...[['Unlimited questions','No daily limit.'],['Answers for each company','Add the company, role and job description.']]
       .map(([title,text])=>el('li',{},el('strong',{},title),el('span',{},text)))),
     el('div',{class:'script-style-actions'},el('button',{type:'button',class:'script-style-cancel',onclick:()=>closePanel()},'Not now'),
-      el('button',{type:'button',class:'script-style-save',onclick:()=>{closePanel();const main=originalDocument.defaultView;main.location.hash='#billing';main.focus();}},'View plans')));
+      el('button',{type:'button',class:'script-style-save',onclick:()=>{closePanel();const main=originalDocument.defaultView;main.location.hash='#plans';main.focus();}},'View plans')));
   // styleOpen covers every panel laid over the practice view.
   let styleOpen=false,openPanel=null,panelTrigger=null,uploadVersion=0;
   function showPanel(panel,trigger,first){

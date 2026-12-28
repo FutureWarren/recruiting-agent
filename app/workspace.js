@@ -13,6 +13,7 @@ import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
 import { profileView, settings, billing } from './account.js';
+import { plansPage } from './plans.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
 import { lesson, practiceInterviewPage, PRACTICE } from './practice-interview.js';
@@ -26,7 +27,7 @@ const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['outreach','auto-apply'];
 const pages={history:['Task history',historyView],network:['Tracker',network],applications:['Tracker',applicationTracker],profile:['Profile',profileView],
-  tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],settings:['Settings',settings]};
+  tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],plans:['Plans',plansPage],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false, sessionExpired=false;
 let interviewDrawer=null;
 
@@ -217,7 +218,7 @@ async function refreshAccount(event){
 window.addEventListener('orbit:balance-changed',refreshAccount);
 window.addEventListener('orbit:verify-session',refreshAccount);
 function restoreBalance(){
-  if(!document.hidden && state && (state.balanceStale || ['#billing','#history'].includes(location.hash)
+  if(!document.hidden && state && (state.balanceStale || ['#billing','#plans','#history'].includes(location.hash)
       || /^#settings(?:\/[^/]+)?\/chrome$/.test(location.hash)))void refreshAccount();
 }
 document.addEventListener('visibilitychange',restoreBalance);
@@ -357,7 +358,7 @@ async function route() {
   };
   markProduct(introProduct || setupProduct || product);
   for(const a of root.querySelectorAll('.workspace-nav a:not([data-product]),.account-menu nav a,.rail-bottom a')) {
-    if(a.hash==='#'+active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    if(a.hash==='#'+(active==='plans'?'billing':active))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   announce('');
   main.replaceChildren(el('div',{class:'route-loading',role:'status'},el('span',{},'Loading…'),el('i'),el('i'),el('i')));
@@ -428,6 +429,7 @@ async function route() {
       content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Click Orbit in the toolbar and choose Apply. Choose “Autofill anyway”, then “Copilot: fill this page”. Nothing is submitted.'),form,link('Return to Apply','#auto-apply','secondary'));
     }
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
+    else if(name==='plans'){await refreshAccount();if(signal.aborted)return;content=await plansPage(ctx);}
     else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
     else if(name==='prompter') content=await interviewCopilot(ctx);
     else if(name==='script') content=await prompter(ctx);

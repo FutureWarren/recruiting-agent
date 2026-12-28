@@ -5,6 +5,7 @@ import { applicationContact, readFirstRun, saveFirstRunProfile } from './first-r
 import { browserConnection } from './browser-connection.js';
 import { applicationProfileEditor, group, row } from './application-profile.js';
 import { creditPrices } from './credit-prices.js';
+import { firstMonth, paidPlans, planName, stripeDoor } from './plans.js';
 import { h, el, card, field, area, input, link, action, muted, announce, navigateProvider } from './ui.js';
 
 export async function profileView(ctx,applicationId=null,section=null) {
@@ -332,8 +333,6 @@ export async function settings(ctx,taskId,section,productKey,fromSetup=false) {
 export async function billing(ctx) {
   const acct=ctx.account;
   const amount=value=>Number.isFinite(value)?value.toLocaleString():'—';
-  const planName=id=>({basic:'Starter',jobpass:'Recruiting Season Pass'})[id] ||
-    (id || 'Plan unavailable').replace(/^./,s=>s.toUpperCase());
   const balances=el('section',{class:'plan-balance','aria-label':'Credit balance'});
   const details=el('div',{class:'billing-snapshot'});
   const status=el('p',{class:'balance-check',role:'status'});
@@ -364,20 +363,8 @@ export async function billing(ctx) {
       for(const [key,node] of Object.entries(used))node.textContent=Number.isFinite(spent[key])?amount(spent[key])+' used':'';
     }catch{/* the total above still stands */}
   }
-  // Stripe takes the first-month discount off by itself, for a first plan only.
-  const price=(p,each)=>(p.id==='basic' && p.priceUsd===19 && acct.starterIntroEligible?'$9.99 first month, then ':'')+'$'+p.priceUsd+each;
-  let managing,opening=false;
-  async function checkout(path,body){
-    if(opening || ctx.signal.aborted)return;
-    opening=true;options.inert=true;
-    handoff.textContent='Opening billing…';
-    try{
-      const receipt=await api('/api/billing/'+path,{method:'POST',body,signal:ctx.signal});
-      if(!ctx.signal.aborted)navigateProvider(receipt.url,['checkout.stripe.com','billing.stripe.com']);
-    }catch(error){
-      if(!ctx.signal.aborted)handoff.textContent=error.message+' Check your subscription before retrying.';
-    }finally{options.inert=false;opening=false;}
-  }
+  const checkout=stripeDoor(ctx,options,handoff);
+  let managing;
   function subscription(){
     // A balance refresh may also change subscription eligibility. Keep an
     // existing plan selection intact when only the balance has changed.
@@ -388,18 +375,16 @@ export async function billing(ctx) {
     else if(managing){
       if(acct.billingProvider==='stripe')options.append(muted('Open Stripe to review invoices and manage your subscription.'));
       options.append(action('Manage subscription',()=>checkout('portal',{}),true));
-    }else if(ctx.auth.stripeCheckoutEnabled){
+    }else if(prices)options.append(link('Choose a plan','#plans','primary'));
+    // A server with the earlier prices has no plans page of its own.
+    else if(ctx.auth.stripeCheckoutEnabled){
       const select=el('select',{});
-      for(const p of (ctx.auth.plans || []).filter(p=>p.id!=='free'))
-        select.append(el('option',{value:p.id},planName(p.id)+' · '+price(p,p.id==='jobpass'?' / 3 months':' / month')+' · '+amount(p.credits)+' credits'));
+      for(const p of paidPlans(ctx))
+        select.append(el('option',{value:p.id},planName(p.id)+' · '+(firstMonth(ctx,p)?firstMonth(ctx,p)+' first month, then ':'')+'$'+p.priceUsd+(p.id==='jobpass'?' / 3 months':' / month')+' · '+amount(p.credits)+' credits'));
       if(select.options.length)options.append(field('Choose a plan',select),action('Continue to Stripe',()=>checkout('checkout',{plan:select.value})));
     }
     if(!options.childElementCount)options.append(muted('Plan changes are currently unavailable.'));
-    if(!prices){options.append(link('Compare plans','/pricing/'));return;}
-    const plans=(ctx.auth.plans || []).filter(p=>p.id!=='free' && p.priceUsd>0).sort((a,b)=>a.priceUsd-b.priceUsd);
-    if(plans.length)box.append(el('ul',{class:'plan-list',role:'list'},...plans.map(p=>el('li',{'data-current':p.id===acct.plan || null},el('strong',{},planName(p.id)),
-      el('span',{},price(p,p.id==='jobpass'?' for 3 months':' a month')),el('span',{},amount(p.credits)+' credits'),
-      el('small',{},'About '+amount(Math.floor(p.credits/prices.person))+' people or '+amount(Math.floor(p.credits/prices.application))+' roles')))));
+    if(managing || !prices)options.append(link('Compare plans',prices?'#plans':'/pricing/'));
   }
   function render(){
     const credits=acct.credits || {};
@@ -425,5 +410,5 @@ export async function billing(ctx) {
   window.addEventListener('orbit:balance-updated',()=>{render();void usage();},{signal:ctx.signal});
   window.addEventListener('offline',render,{signal:ctx.signal});
   render();void usage();
-  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,costs,box,link('Questions about a charge? Contact support','/support/'));
+  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,box,costs,link('Questions about a charge? Contact support','/support/'));
 }

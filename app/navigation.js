@@ -39,7 +39,8 @@ const destinations=[
   ['Upload résumé','#profile/resume','profile','resume'],
   ['Connect Chrome','#settings/outreach/chrome','chrome','extension'],
   ['Settings','#settings','settings','preferences gmail sign out'],
-  ['Billing and credits','#billing','credits','plan subscription'],
+  ['Billing and credits','#billing','credits','balance subscription invoices'],
+  ['Plans','#plans','credits','pricing upgrade starter pro power season pass'],
   ['Choose a goal','#onboarding','outreach','getting started onboarding']
 ];
 

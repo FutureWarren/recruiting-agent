@@ -123,6 +123,6 @@ test('A free account sees what is left and can open the plans',async()=>{
     await plans.getByText('You have used your 5 free answers for today.').waitFor();await f.shot('9-plans');
     assert.equal(f.last('coach').company,'');
     await plans.getByRole('button',{name:'View plans'}).click();
-    await page.waitForFunction(()=>location.hash==='#billing');
+    await page.waitForFunction(()=>location.hash==='#plans');
   }finally{await f.close();}
 });

@@ -166,7 +166,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
     const count=selected().length,each=creditPrices(ctx)?.application,left=creditsLeft(ctx),short=Boolean(each && left!==null && count*each>left);
     go.textContent=busy?'Starting…':count?'Auto apply to '+plural(count,'role','roles'):'Auto apply';
     go.disabled=busy || !count || short;none.hidden=!count || busy;
-    text.replaceChildren(...(note?[].concat(note):short?[plural(count,'role costs','roles cost')+' '+count*each+' credits, and you have '+left.toLocaleString()+'. ',el('a',{class:'sheet-link',href:'#billing'},'Get credits')]:
+    text.replaceChildren(...(note?[].concat(note):short?[plural(count,'role costs','roles cost')+' '+count*each+' credits, and you have '+left.toLocaleString()+'. ',el('a',{class:'sheet-link',href:'#plans'},'Get credits')]:
       each?[count?(count>=MOST?'That is the most at a time. ':'')+'Up to '+count*each+' credits. You pay only for forms Orbit fills in. It stops before Submit.':
         'Tick the roles you want. Orbit fills in each form for '+each+' credits, and you check and submit it.']:[count?(count>=MOST?'That is the most at a time. ':'')+'Orbit fills in the forms and stops before Submit.':'Tick the roles you want. Orbit fills in each form, and you check and submit it.']));
   }
