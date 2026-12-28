@@ -56,6 +56,13 @@
 #workspace .orbit-rail .active-task-nav{white-space:normal;overflow-wrap:anywhere;padding:8px 11px;border-radius:7px}
 #workspace .orbit-rail .rail-bottom{margin-top:auto;padding-top:28px}
 .orbit-rail .rail-credits{font-variant-numeric:tabular-nums}
+.rail-status{display:flex;align-items:center;gap:7px;flex:1 0 100%;margin-left:29px;font-size:12px;font-weight:500;color:var(--ink-3);white-space:nowrap}
+.rail-status[hidden]{display:none}
+.rail-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--border-strong)}
+.rail-status[data-tone=on]::before{background:var(--success)}
+.rail-status:is([data-tone=act],[data-tone=wait])::before{background:#d98a1c}
+.rail-status[data-tone=act]{color:var(--ink);font-weight:600}
+#workspace .orbit-rail .rail-bottom .rail-chrome:has(.rail-status:not([hidden])){flex-wrap:wrap;row-gap:1px}
 .orbit-rail .account-menu{padding-top:12px;border-top:1px solid var(--border);margin-top:6px}
 .orbit-rail .account-menu summary{display:flex;align-items:center;text-align:left;gap:10px;width:100%;height:auto;background:none;border-radius:8px;color:var(--ink);font-size:13px;padding:7px}
 .rail-avatar{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:var(--ink);color:var(--surface);font-size:12px}

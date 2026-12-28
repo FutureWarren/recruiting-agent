@@ -1,3 +1,4 @@
+import { extensionStatus } from './browser-connection.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
 import { network, contactView } from './network.js';
 import { api, setSession, session } from './api.js';
@@ -159,7 +160,18 @@ async function toggleInterviewDrawer(trigger) {
 }
 function shell() {
   root.replaceChildren(navigation(state,toggleInterviewDrawer));
-  connectionNotice();
+  connectionNotice();chromeSeen=0;void chromeStatus();
+}
+// Whether the extension works is visible from every page. Looking again costs one small request.
+let chromeSeen=0;
+async function chromeStatus(){
+  const current=state;
+  if(!current || !session() || document.hidden || !navigator.onLine || Date.now()-chromeSeen<4000)return;
+  chromeSeen=Date.now();
+  const seen=await extensionStatus({...current,signal:AbortSignal.timeout(15000)}),mark=root.querySelector('.rail-status');
+  if(state!==current || !mark)return;
+  mark.hidden=!seen;mark.dataset.tone=seen?.tone || '';mark.textContent=seen?.label || '';
+  if(seen?.tone==='wait')setTimeout(chromeStatus,6000);
 }
 function connectionNotice(){
   const alert=root.querySelector('.service-alert');
@@ -227,6 +239,9 @@ function restoreBalance(){
 }
 document.addEventListener('visibilitychange',restoreBalance);
 window.addEventListener('focus',restoreBalance);
+document.addEventListener('visibilitychange',()=>void chromeStatus());
+window.addEventListener('focus',()=>void chromeStatus());
+window.addEventListener('hashchange',()=>void chromeStatus());
 function renderSample() {
   root.replaceChildren(sampleTask(Boolean(state)));
   document.title='Sample task · Orbit';

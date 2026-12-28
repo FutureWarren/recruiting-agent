@@ -1,5 +1,8 @@
 import { api } from './api.js';
 import { action, area, el, input, link } from './ui.js';
+import { glyph } from './navigation.js';
+import { orbitMap } from './orbit-map.js';
+import { resumeUpload } from './profile-pages.js';
 import { dialogShell } from './setup-modal.js';
 import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
 import { applyUrl, autoApply, fillable } from './auto-apply.js';
@@ -11,7 +14,10 @@ import { network } from './network.js';
 import { applicationTracker } from './application-tracker.js';
 
 const NEXT='/api/workspace/next',TRACKER='/api/workspace/application-tracker';
-const FROM={gmail:'Seen in your Gmail',you:'You told Orbit',orbit:'Orbit’s own record',profile:'From your profile'};
+const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your profile'};
+// Which of the three tools a step belongs to.
+const toolOf=({kind,action})=>['practice','interview'].includes(kind)?'copilot':action.type==='apply' || kind==='role'?'apply':'outreach';
+const DIRECTIONS=['start','goal','own'];
 const TABS=['network','applications'];
 export const homeOffered=ctx=>ctx.config.nextStepEnabled===true;
 /** Something in the Tracker changed: what is worth doing next may have changed with it. */
@@ -19,11 +25,11 @@ export const recordsChanged=()=>window.dispatchEvent(new Event('orbit:records-ch
 
 /** One thing worth doing now, and below it everything it is based on. */
 export function home(ctx,{tab='network',show=false}={}){
-  const orb=el('orbit-native-orb',{size:72,state:'thinking','aria-hidden':'true'}),voice=el('div',{class:'advisor-voice'}),more=el('div',{class:'advisor-more'});
-  const advisor=el('section',{class:'advisor','aria-label':'What to do next','aria-busy':'true'},orb,voice,more);
+  const map=orbitMap(),orb=map.orb,voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'}),more=el('div',{class:'advisor-more'});
+  const advisor=el('section',{class:'advisor','aria-label':'Your agent','aria-busy':'true'},voice,el('div',{class:'advisor-side'},map.node,know));
   const sheets=el('div',{class:'home-tracker'}),page=el('div',{class:'home-page','data-title':'Home'},advisor,sheets);
   const tasks={};
-  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,people=null,timer,opened=null,openedTab='';
+  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,people=null,timer,opened=null,openedTab='';
   const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:job=>void submitted(job)}),move=stageMover(ctx);
 
   // ---- Reading -------------------------------------------------------------
@@ -48,90 +54,121 @@ export function home(ctx,{tab='network',show=false}={}){
     }catch(error){
       if(turn!==asked || ctx.signal.aborted || state)return;
       orb.setAttribute('state','error');advisor.removeAttribute('aria-busy');
-      voice.replaceChildren(el('h1',{},'Orbit can’t look at your next step right now.'),el('p',{},error.message),el('div',{class:'advisor-acts'},action('Try again',refresh,true)));
+      voice.replaceChildren(el('h1',{},'I can’t look at your next step right now.'),el('p',{},error.message),el('div',{class:'advisor-acts'},action('Try again',refresh,true)));
     }
   }
   function take(next){
-    const before=JSON.stringify([state?.suggestion,state?.quiet,state?.lost,state?.last]);
+    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you]),before=told(state);
     state=next;
     // Somebody Orbit has just found belongs in the sheet below at once.
     if(people!==next.people){people=next.people;void opened?.then(node=>{if(node?.people && node.people()!==people)node.reload();});}
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
-    if(before===JSON.stringify([next.suggestion,next.quiet,next.lost,next.last]) && voice.childElementCount){drawMore();return;}
+    if(before===told(next) && voice.childElementCount){drawMore();drawMap();return;}
     shown=next.suggestion;exploring=false;draw();
-    if(next.canPropose && !shown)void propose();
+    advise();
+    if(next.canPropose)void propose();
   }
   async function propose(){
     const mine=state;
-    mine.canPropose=false;orb.setAttribute('state','thinking');
-    const wait=el('p',{class:'advisor-reading',role:'status'},'Orbit is reading your résumé for a place to start…');
-    voice.append(wait);
-    const {suggestion}=await api(NEXT+'/propose',{method:'POST',body:{},signal:ctx.signal}).catch(()=>({suggestion:null}));
+    mine.canPropose=false;
+    const wait=voice.querySelector('.advisor-reading');
+    if(wait)wait.hidden=false;
+    const {directions}=await api(NEXT+'/propose',{method:'POST',body:{},signal:ctx.signal}).catch(()=>({}));
     if(ctx.signal.aborted || state!==mine)return;
-    wait.remove();
-    if(suggestion && !shown && !busy){shown=suggestion;draw();}else orb.setAttribute('state','idle');
+    if(wait)wait.hidden=true;
+    if(!directions?.length)return;
+    state.directions=directions;
+    // Nothing moves under somebody who has already chosen.
+    if(choosing() && !busy && !path)draw();
   }
 
   // ---- Drawing -------------------------------------------------------------
   const quietButton=(label,run,extra={})=>el('button',{type:'button',class:'advisor-quiet',onclick:run,...extra},label);
-  function context(){
-    if(!state.goal && !state.last)return null;
-    return el('p',{class:'advisor-context'},state.goal?'You’re exploring '+state.goal.text+'.':'',state.goal && state.last?' ':'',
-      state.last?el('a',{href:state.last.href},state.last.text+'.'):'');
-  }
+  const choosing=()=>exploring || state.lost && (!shown || shown.id.startsWith('idea:'));
+  const focusMove=()=>voice.querySelector('.move-title')?.focus({preventScroll:true});
   function draw(){
     advisor.removeAttribute('aria-busy');
     const focused=voice.contains(document.activeElement);
-    orb.setAttribute('state',shown?'idle':state.working.length?'working':'idle');
-    if(exploring || state.lost && !shown)drawStart();
-    else if(shown)drawSuggestion();
-    else voice.replaceChildren(...[context(),el('h1',{tabindex:'-1'},state.quiet),state.working.length?null:say(),
-      state.working.length?null:el('div',{class:'advisor-acts'},quietButton('I’m not sure what I want to do',explore))].filter(Boolean));
-    drawMore();
-    if(focused)voice.querySelector('h1')?.focus({preventScroll:true});
+    orb.setAttribute('state',state.working.length?'working':'idle');
+    voice.replaceChildren(...[el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
+      el('p',{class:'advisor-brief'},...state.brief.flatMap(({text,href})=>[href?el('a',{href},text):text,' '])),
+      heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
+      choosing()?drawPaths():shown?drawMove():null,more,say()].filter(Boolean));
+    drawKnow();drawMore();drawMap();
+    if(focused)focusMove();
   }
-  function drawSuggestion(){
-    const now=shown,why=el('ul',{class:'advisor-why',id:'advisor-why',hidden:true},...now.why.map(item=>el('li',{},item.text,' ',el('small',{},FROM[item.source]))));
-    const reasons=quietButton('Why this?',()=>{why.hidden=!why.hidden;reasons.setAttribute('aria-expanded',String(!why.hidden));},{'aria-expanded':'false','aria-controls':'advisor-why'});
-    const yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
-    voice.replaceChildren(...[context(),heard?el('p',{class:'advisor-heard',role:'status'},heard):null,el('h1',{tabindex:'-1'},now.title),
-      el('p',{class:'advisor-does'},now.does+' ',el('span',{},now.after)),
+  function drawMap(){
+    const move=choosing()?path || state.directions[0]:shown;
+    map.show(state.orbit,move,choosing()?move?.title || '':move?.action.type==='outreach'?'Next person':move?.kind==='role'?move.action.company:'');
+  }
+  function drawMove(){
+    const now=shown,yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
+    return el('article',{class:'move','aria-label':'What I suggest'},el('span',{class:'move-tool','aria-hidden':'true'},glyph(toolOf(now))),
+      el('h2',{class:'move-title',tabindex:'-1'},now.title),
+      el('ul',{class:'move-why',role:'list'},...now.why.map(item=>el('li',{},item.text,FROM[item.source]?el('small',{},FROM[item.source]):null))),
+      el('p',{class:'move-does'},now.does+' ',el('span',{},now.after)),
       el('div',{class:'advisor-acts'},yes,now.fact?el('button',{type:'button',class:'secondary',onclick:()=>void answer(now,now.fact.value)},now.fact.label):null,
-        quietButton('Not now',()=>void answer(now,'later')),quietButton('Something else',()=>void answer(now,'no')),reasons),
-      why,el('p',{class:'advisor-problem',role:'alert'}),say(),['start','goal','own'].includes(now.kind)?quietButton('I’m not sure what I want to do',explore,{class:'advisor-quiet advisor-unsure'}):null].filter(Boolean));
+        el('button',{type:'button',class:'secondary',onclick:()=>void answer(now,'later')},'Not now'),
+        quietButton('Something else',()=>DIRECTIONS.includes(now.kind)?explore():void answer(now,'no'))),
+      el('p',{class:'advisor-problem',role:'alert'}));
   }
   // Nobody has to know the name of a job to find out what it is like.
-  function explore(){exploring=true;heard='';draw();voice.querySelector('h1').focus({preventScroll:true});}
-  function drawStart(){
-    voice.replaceChildren(...[el('h1',{tabindex:'-1'},'What would you like to know more about?'),
-      el('p',{class:'advisor-does'},'You don’t need a plan. Pick what sounds interesting, and Orbit finds one person who does it every day. You can change your mind afterwards.'),
-      el('div',{class:'advisor-curious',role:'group','aria-label':'What sounds interesting'},...state.curious.map(({id,label})=>el('button',{type:'button',onclick:event=>void curious(event.currentTarget,id)},label))),
-      el('p',{class:'advisor-problem',role:'alert'}),say('Or say what you’re curious about'),
-      exploring && !state.lost?quietButton('Back',()=>{exploring=false;draw();}):null].filter(Boolean));
-  }
-  async function curious(button,id){
-    if(busy)return;
-    await work(button,async()=>{
-      const {suggestion}=await api(NEXT+'/curious',{method:'POST',body:{id},signal:ctx.signal});
-      exploring=false;heard='';shown=suggestion;state.lost=false;draw();voice.querySelector('h1').focus({preventScroll:true});
+  function explore(){exploring=true;heard='';path=null;draw();focusMove();}
+  function drawPaths(){
+    const {you,goal}=state,go=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(path || state.directions[0])},'Find me someone');
+    const basis=[state.directions.some(({why})=>why[0].text.startsWith('Your résumé')) && 'your résumé',you.major && 'your '+you.major+' studies',goal && 'your interest in '+goal.text].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
+    const chosen=path || state.directions[0],shownFor=el('p',{class:'move-does'}),rows=state.directions.map(item=>{
+      const radio=el('input',{type:'radio',name:'direction',value:item.id,checked:item===chosen});
+      radio.addEventListener('change',()=>{path=item;tell();drawMap();});
+      return el('label',{},radio,el('span',{class:'path-name'},el('b',{},item.title),item.what?el('small',{class:'path-what'},item.what):null,el('small',{class:'path-why'},item.why[0].text)),
+        item.open?el('span',{class:'path-open'},item.open+(item.open===1?' open role':' open roles')):null);
     });
+    const tell=()=>{const item=path || state.directions[0];shownFor.replaceChildren(item.does+' ',el('span',{},item.after));};
+    tell();
+    return el('article',{class:'move is-choice','aria-label':'What I suggest'},
+      el('h2',{class:'move-title',tabindex:'-1'},goal?'Where should I look next?':'Which of these could be you?'),
+      el('p',{class:'move-does'},basis?'I picked these from '+basis+'.':'You don’t need a plan. Pick one, and I find somebody who does it every day.'),
+      el('p',{class:'advisor-reading',role:'status',hidden:true},'I’m reading your résumé to make these fit you better…'),
+      el('fieldset',{class:'paths'},el('legend',{},'Direction'),...rows),shownFor,
+      el('div',{class:'advisor-acts'},go,exploring && shown?quietButton('Back',()=>{exploring=false;path=null;draw();focusMove();}):null),
+      el('p',{class:'advisor-problem',role:'alert'}));
   }
-  function say(placeholder=''){
-    const text=input('',{maxlength:400,autocomplete:'off',placeholder:placeholder || (shown?.action.type==='outreach'?'Change it: “only alumni of my school, no email yet”':'Or tell Orbit what you’d rather do'),'aria-label':'Tell Orbit in your own words'});
-    const send=el('button',{type:'submit','aria-label':'Tell Orbit',disabled:true},'↑'),form=el('form',{class:'advisor-say'},text,send);
+  // What the suggestions rest on, and the one thing that would make them better.
+  function drawKnow(){
+    const {you,goal,ask}=state,facts=[[you.school,'#profile'],[you.major,'#profile'],[you.graduationYear && 'Class of '+you.graduationYear,'#profile'],[you.city,'#profile'],[goal?.text.replace(/^./,letter=>letter.toUpperCase()),'#profile/goals']].filter(([text])=>text);
+    const next=JSON.stringify([facts,ask]);
+    if(know.dataset.told===next)return;
+    know.dataset.told=next;
+    let question=null;
+    if(ask){
+      const later=quietButton('Later',()=>void tell(later,NEXT+'/answer',{id:ask.id,answer:'later',view:view()}));
+      if(ask.options)question=el('div',{class:'know-ask'},el('p',{},ask.text),el('div',{class:'know-options',role:'group','aria-label':ask.text},
+        ...ask.options.map(year=>{const pick=el('button',{type:'button',onclick:()=>void tell(pick,NEXT+'/know',{graduationYear:year,view:view()})},year);return pick;})),later);
+      else{
+        const upload=resumeUpload(ctx,{onUploaded:()=>{know.dataset.told='';void refresh();}});
+        question=el('div',{class:'know-ask'},el('p',{},ask.text),el('div',{class:'know-upload'},upload.row,later),upload.review);
+      }
+    }
+    know.replaceChildren(...[facts.length?el('h2',{},'What I know about you'):null,
+      facts.length?el('ul',{role:'list'},...facts.map(([text,href])=>el('li',{},link(text,href)))):null,question].filter(Boolean));
+  }
+  const tell=(button,path,body)=>work(button,async()=>{const next=await api(path,{method:'POST',body,signal:ctx.signal});if(ctx.signal.aborted)return;const stay=exploring;take(next);if(stay && !exploring){exploring=true;draw();}});
+  function say(){
+    const text=input('',{maxlength:400,autocomplete:'off',placeholder:choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change it: “only alumni of my school, no email yet”':'Or tell me what you’d rather do','aria-label':'Tell your agent in your own words'});
+    const send=el('button',{type:'submit','aria-label':'Send',disabled:true},'↑'),form=el('form',{class:'advisor-say'},text,send);
     text.addEventListener('input',()=>{send.disabled=!text.value.trim();});
     form.addEventListener('submit',async event=>{
       event.preventDefault();
-      const words=text.value.trim(),about=exploring?null:shown;
+      const words=text.value.trim(),about=choosing()?null:shown;
       if(!words || busy)return;
       await work(send,async()=>{
         const result=await api(NEXT+'/say',{method:'POST',signal:ctx.signal,body:{text:words,title:about?.title || '',view:view(),
           ...(about?{id:about.id}:{}),...(about?.action.type==='outreach'?{scope:about.action.scope}:{})}});
         if('working' in result){state=null;heard='';take(result);return;}
         if(!result.suggestion){problem(result.answer);return;}
-        exploring=false;state.lost=false;shown=result.suggestion;heard=result.changed?.length?'Got it: '+result.changed.join(', ')+'.':'';draw();
+        exploring=false;path=null;state.lost=false;shown=result.suggestion;heard=result.changed?.length?'Got it: '+result.changed.join(', ')+'.':'';draw();
         const now=shown;
         if(result.go){busy=false;await accept(now);}else voice.querySelector('.advisor-yes')?.focus({preventScroll:true});
       });
@@ -154,21 +191,25 @@ export function home(ctx,{tab='network',show=false}={}){
       }
     }
   }
-  // What else has a date or waits for the person, one line each.
+  function pick(item){shown=item;heard='';exploring=false;path=null;draw();focusMove();advisor.scrollIntoView({block:'nearest'});}
+  // What else has a date, waits for the person or is prepared, one line each.
   function drawMore(){
     if(!state)return;
-    const rows=state.others.filter(item=>item.id!==shown?.id).map(item=>el('li',{},el('button',{type:'button',onclick:()=>{shown=item;heard='';exploring=false;draw();voice.querySelector('h1').focus();advisor.scrollIntoView({block:'nearest'});}},item.title)));
-    if(shown && state.suggestion && shown.id!==state.suggestion.id && !state.others.some(item=>item.id===state.suggestion.id))rows.unshift(el('li',{},el('button',{type:'button',onclick:()=>{shown=state.suggestion;heard='';exploring=false;draw();}},state.suggestion.title)));
+    const row=item=>el('li',{},el('button',{type:'button',onclick:()=>pick(item)},glyph(toolOf(item)),el('span',{},item.title)));
+    const now=choosing()?null:shown,items=state.others.filter(item=>item.id!==now?.id);
+    if(state.suggestion && now?.id!==state.suggestion.id && !items.some(item=>item.id===state.suggestion.id) && !(choosing() && DIRECTIONS.includes(state.suggestion.kind)))items.unshift(state.suggestion);
+    const rows=items.map(row),running=(text,href)=>el('li',{class:'is-working'},el('a',{href},el('i',{'aria-hidden':'true'}),el('span',{},text)));
     const jobs=queue.jobs(),count=status=>jobs.filter(job=>status.includes(job.status)).length,forms=n=>n===1?'One form':n+' forms';
     const ready=count(['review']),stuck=count(['attention','stopped']),filling=count(['queued','applying','advancing']);
-    if(ready)rows.push(el('li',{},link(forms(ready)+(ready===1?' is':' are')+' filled in. Check and submit.','#auto-apply')));
-    if(stuck)rows.push(el('li',{},link(forms(stuck)+(stuck===1?' needs':' need')+' an answer from you.','#auto-apply')));
-    if(filling)rows.push(el('li',{class:'is-working'},link('Orbit is filling in '+forms(filling).toLowerCase()+'.','#auto-apply')));
-    for(const task of state.working)rows.push(el('li',{class:'is-working'},link(shown?'Orbit is working on: '+task.name:task.name,'#task/'+encodeURIComponent(task.taskId))));
+    if(ready)rows.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(ready)+(ready===1?' is':' are')+' filled in. Check and submit.'))));
+    if(stuck)rows.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(stuck)+(stuck===1?' needs':' need')+' an answer from you.'))));
+    if(filling)rows.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
+    for(const task of state.working)rows.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
+    if(!choosing())rows.push(el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))));
     const next=rows.map(row=>row.textContent).join('\n');
     if(more.dataset.rows===next)return;
     more.dataset.rows=next;
-    more.replaceChildren(...(rows.length?[el('h2',{},shown?'Also waiting':'In progress'),el('ul',{role:'list'},...rows)]:[]));
+    more.replaceChildren(...(rows.length?[el('h2',{},items.some(item=>item.rank>=50)?'Also waiting for you':'Also ready for you'),el('ul',{role:'list'},...rows)]:[]));
   }
 
   // ---- Doing ---------------------------------------------------------------
@@ -178,7 +219,7 @@ export function home(ctx,{tab='network',show=false}={}){
       // Said in this conversation only: the next best thing is already known.
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
       if(ctx.signal.aborted)return;
-      state=null;take(next);voice.querySelector('h1')?.focus({preventScroll:true});
+      state=null;take(next);focusMove();
       if(['sent','replied'].includes(value))reloadSheet();
     });
   }
@@ -215,7 +256,7 @@ export function home(ctx,{tab='network',show=false}={}){
   async function apply(item){
     const {running,known,action:{applicationId,url,company,title}}=item;
     delete item.running;delete item.known;
-    if(!url && applicationId){const sheet=await openSheet('applications');sheet?.openJob?.(applicationId);throw Error('There is no link to this application yet. Add it here, then Orbit can open it.');}
+    if(!url && applicationId){const sheet=await openSheet('applications');sheet?.openJob?.(applicationId);throw Error('There is no link to this application yet. Add it here, then I can open it.');}
     const reply=await running;
     if(running && !known){
       if(reply.denied)throw Error('Chrome needs your OK to open the employer’s site. Choose “'+item.yes+'” again, then Allow.');
@@ -231,9 +272,9 @@ export function home(ctx,{tab='network',show=false}={}){
     await move(job,'applying');
     reloadSheet();
     const name=company || title;
-    heard=running?'Orbit is on the form for '+name+'. It stops before Submit.':'The form for '+name+' is open in a new tab. Click the Orbit icon there and choose Apply to fill it in.';
+    heard=running?'I’m on the form for '+name+'. I stop before Submit.':'The form for '+name+' is open in a new tab. Click the Orbit icon there and choose Apply to fill it in.';
     await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'later',view:view()},signal:ctx.signal}).then(next=>{
-      const words=heard;state=null;shown=null;take(next);if(!voice.querySelector('.advisor-heard'))voice.prepend(el('p',{class:'advisor-heard',role:'status'},words));heard='';
+      state=null;shown=null;take(next);heard='';
     });
   }
   async function submitted(job){
@@ -276,10 +317,12 @@ export function home(ctx,{tab='network',show=false}={}){
     openedTab=next;
     const choose=to=>{history.replaceState(history.state,'',location.pathname+location.search+'#home/'+to);openSheet(to);};
     const work=next==='applications'?applicationTracker(ctx,{home:choose}):network(ctx,{home:choose});
-    opened=Promise.resolve(work).then(node=>{if(openedTab===next && !ctx.signal.aborted)sheets.replaceChildren(node);return node;})
+    opened=Promise.resolve(work).then(node=>{if(openedTab===next && !ctx.signal.aborted)sheets.replaceChildren(node);node.advise?.(state?.rows || [],pick);return node;})
       .catch(error=>{if(!ctx.signal.aborted)sheets.replaceChildren(el('div',{class:'network-page contacts-list'},el('p',{role:'alert'},'Your Tracker could not load. '+error.message),action('Try again',()=>openSheet(next),true)));});
     return opened;
   }
+  // Each person's next step stands in their own line of the sheet too.
+  const advise=()=>{void opened?.then(node=>node?.advise?.(state?.rows || [],pick));};
   const reloadSheet=()=>{void opened?.then(node=>node?.reload?.());};
 
   let soon;

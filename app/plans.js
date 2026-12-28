@@ -27,12 +27,12 @@ const TURN=Math.PI*(3-Math.sqrt(5)),DOTS=4000;
 
 // One dot for each person the plan reaches, inside the Orbit ring. All plans
 // share one scale, so a larger plan is a larger orbit by exactly that much.
-function orbitField(ctx,sizes,onCount){
+export function orbitField(ctx,sizes,onCount){
   const canvas=el('canvas',{'aria-hidden':'true'}),moon=el('i',{class:'orbit-moon','aria-hidden':'true'});
   const field=el('div',{class:'orbit-field'},canvas,moon);
   const still=matchMedia('(prefers-reduced-motion:reduce)'),paint=canvas.getContext('2d');
   const largest=Math.sqrt(Math.max(1,...sizes));
-  let size=0,unit=1,gap=0,front=0,speed=0,goal=0,count=0,frame=0,last=0,pointer=null,reach=0,shades=[],line='';
+  let size=0,unit=1,gap=0,front=0,speed=0,goal=0,count=0,frame=0,last=0,rings=sizes,pointer=null,reach=0,shades=[],line='';
   const rgb=name=>{paint.fillStyle='#000';paint.fillStyle=getComputedStyle(field).getPropertyValue(name).trim();return paint.fillStyle.match(/[\da-f]{2}/gi).map(x=>parseInt(x,16));};
   function colours(){
     const ink=rgb('--ink'),accent=rgb('--accent');
@@ -44,10 +44,10 @@ function orbitField(ctx,sizes,onCount){
     const middle=size/2,ratio=canvas.width/size,ring=front*unit+gap;
     paint.setTransform(ratio,0,0,ratio,0,0);paint.clearRect(0,0,size,size);
     paint.strokeStyle=line;paint.lineWidth=1;paint.globalAlpha=.1;
-    for(const n of sizes.filter(n=>Math.sqrt(n)>front+.5)){paint.beginPath();paint.arc(middle,middle,Math.sqrt(n)*unit+gap,0,7);paint.stroke();}
+    for(const n of rings.filter(n=>Math.sqrt(n)>front+.5)){paint.beginPath();paint.arc(middle,middle,Math.sqrt(n)*unit+gap,0,7);paint.stroke();}
     const total=Math.min(DOTS,Math.ceil(front*front));
     for(let i=0;i<total;i++){
-      const far=Math.sqrt(i+.5),grown=Math.min(1,(front-far)/1.6);if(grown<=0)continue;
+      const far=Math.sqrt(i+.5),grown=Math.min(1,(front*front-i)/Math.min(3.2*front,front*front*.35));if(grown<=0)continue;
       let x=middle+Math.cos(i*TURN)*far*unit,y=middle+Math.sin(i*TURN)*far*unit,scale=grown;
       if(reach>.01){
         const dx=x-pointer.x,dy=y-pointer.y,near=Math.max(0,1-Math.hypot(dx,dy)/64);
@@ -91,7 +91,7 @@ function orbitField(ctx,sizes,onCount){
   });
   field.addEventListener('pointerleave',()=>{if(pointer){pointer.inside=false;run();}});
   ctx.signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);watch.disconnect();theme.disconnect();},{once:true});
-  return {field,show(n){count=n;goal=Math.sqrt(Math.min(DOTS,n));run();}};
+  return {field,show(n,outlines=sizes){count=n;rings=outlines;goal=Math.sqrt(Math.min(DOTS,n));run();}};
 }
 
 export async function plansPage(ctx){

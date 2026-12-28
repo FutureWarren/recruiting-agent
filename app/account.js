@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { creditPrices } from './credit-prices.js';
-import { firstMonth, paidPlans, planName, stripeDoor } from './plans.js';
+import { firstMonth, orbitField, paidPlans, planName, stripeDoor } from './plans.js';
 import { h, el, field, link, action, muted } from './ui.js';
 
 export async function billing(ctx) {
@@ -29,6 +29,34 @@ export async function billing(ctx) {
     tool('Outreach',prices.person+' credits per person','3 when Orbit finds the address, '+(prices.person-3)+' when the email is ready. No address, no charge.'+(prices.opened?' From the side panel, for someone you found yourself: '+prices.opened+'.':''),'networking'),
     tool('Apply',prices.application+' credits per role','Once Orbit has filled in the form. Going back to the same role is free.','applications'),
     tool('HireVue','No credits',prices.hirevueMembers?'Included in every paid plan. '+prices.hirevueTrial+' free answers to try it.':'Use it as much as you like.'))):null;
+  // What the balance still reaches, in the same orbit as on the plans page.
+  let stage=null,reach=()=>{};
+  if(prices){
+    const tools=[['Outreach','people','person',prices.person],['Apply','applications','application',prices.application]],figure=el('strong',{}),key=el('p',{class:'plans-key'}),full=el('p',{class:'plans-roles'});
+    const count=(price,credits=acct.credits?.remaining)=>Math.max(0,Math.floor((Number.isFinite(credits)?credits:0)/price)),most=()=>Math.max(count(prices.application),count(prices.application,acct.credits?.included),24);
+    // A very large balance draws one dot for several.
+    const each=Math.max(1,Math.ceil(most()/2500));
+    let at=0,orbit;
+    const say=dots=>{const [,many,one]=tools[at],n=Math.min(count(tools[at][3]),Math.round(dots*each));figure.textContent=amount(n)+' '+(n===1?one:many);};
+    orbit=orbitField(ctx,[most()/each],say);
+    const left=tools.map(()=>el('b',{}));
+    const choices=el('fieldset',{class:'plans-choices billing-reach'},el('legend',{},'What your balance reaches'),el('i',{class:'plans-thumb','aria-hidden':'true'}),
+      ...tools.map(([name,,one,price],n)=>{
+        const radio=el('input',{type:'radio',name:'reach',value:name,checked:n===at});
+        radio.addEventListener('change',()=>{at=n;reach();});
+        return el('label',{},radio,el('span',{class:'plans-name'},el('b',{},name),el('small',{},price+' credits '+(one==='person'?'a person':'a role'))),el('span',{class:'plans-price'},left[n]));
+      }));
+    choices.style.setProperty('--of',tools.length);
+    reach=()=>{
+      choices.style.setProperty('--at',at);
+      tools.forEach(([,many,one,price],n)=>{const all=count(price);left[n].textContent=amount(all)+' '+(all===1?one:many);});
+      const [,,one,price]=tools[at],whole=count(price,acct.credits?.included);
+      orbit.show(count(price)/each,whole>count(price)?[whole/each]:[]);
+      full.textContent=whole>count(price)?'still within reach. The thin ring is your full '+(acct.plan==='free'?'free balance.':'plan.'):'within reach right now.';
+      key.textContent=each>1?'Each dot is '+each+' '+tools[at][1]+'.':'Each dot is one '+(one==='person'?'person you can still write to.':'application Orbit can still fill in.');
+    };
+    stage={figure:el('figure',{class:'plans-stage'},orbit.field,el('figcaption',{},figure,full,key)),choices};
+  }
   async function usage(){
     if(!prices)return;
     try{
@@ -78,10 +106,10 @@ export async function billing(ctx) {
     status.dataset.stale=String(stale);
     status.textContent=stale?(navigator.onLine?'Balance unavailable':'Offline · Balance unavailable'):
       'Checked at '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'});
-    subscription();
+    subscription();reach();
   }
   window.addEventListener('orbit:balance-updated',()=>{render();void usage();},{signal:ctx.signal});
   window.addEventListener('offline',render,{signal:ctx.signal});
   render();void usage();
-  return el('div',{class:'billing-page'},h('Billing and credits',acct.email),balances,box,costs,link('Questions about a charge? Contact support','/support/'));
+  return el('div',{class:'billing-page'+(stage?' has-orbit':'')},stage?.figure,el('div',{class:'billing-now'},h('Billing and credits',acct.email),balances,stage?.choices,box),costs,link('Questions about a charge? Contact support','/support/'));
 }

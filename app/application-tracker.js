@@ -16,7 +16,7 @@ const jobName=job=>[job.title,job.company].filter(Boolean).join(' at ');
 // The two halves of Tracker share one heading and one switch.
 export function trackerHeading(current,home,...actions){
   return el('header',{class:'network-page-top tracker-top'},
-    el('div',{class:'page-title'},el(home?'h2':'h1',{},'Tracker'),el('p',{},'Your people, conversations and applications in one place.')),
+    el('div',{class:'page-title'},el(home?'h2':'h1',{},home?'Everyone in your orbit':'Tracker'),el('p',{},home?'I keep this up to date. Anything blue is yours to change.':'Your people, conversations and applications in one place.')),
     el('div',{class:'network-top-actions'},...actions),
     el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network',home?'People':'Outreach'],['applications','Applications']].map(([id,label])=>
       el('a',{href:home?'#home/'+id:'#'+id,'aria-current':id===current?'page':null,...(home?{onclick:event=>{

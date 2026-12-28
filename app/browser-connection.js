@@ -88,6 +88,14 @@ export function outreachDownload(config){
   return store?link('Update Orbit in the Chrome Web Store','https://chromewebstore.google.com/detail/'+config.storeExtensionId):
     link('Download the updated Chrome extension','/app/assets/orbit-apply-preview.zip');
 }
+/** The few words next to “Chrome extension” in the menu. Only looks, never connects. */
+export async function extensionStatus(ctx){
+  if(handheld() || !ctx.config.extensionId)return null;
+  let state;
+  try{state=await outreachConnection(ctx);}catch{return null;}
+  return !state.installed?{tone:'off',label:'Add'}:!state.compatible?{tone:'act',label:'Update'}:state.local==='mismatch'?{tone:'act',label:'Other account'}:
+    state.online?{tone:'on',label:'Connected'}:state.waiting?{tone:'wait',label:'Reconnecting'}:state.local==='unknown'?null:{tone:'act',label:'Connect'};
+}
 export async function outreachConnection(ctx,goalTask=false) {
   // A read-only check. Never claim a pairing code or switch tabs on submit.
   const {config,signal}=ctx;

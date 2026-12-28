@@ -12,15 +12,19 @@ const test=(name,run)=>nodeTest(name,{timeout:45000},run);
 const shots=process.env.ORBIT_SCREENSHOT_DIR,EXTENSION='a'.repeat(32);
 const uuid=n=>'c498deab-361a-4c7b-aba2-'+String(n).padStart(12,'0'),TASK=uuid(1),ANN=uuid(2),BANK=uuid(3),FUND=uuid(4);
 const scope={aim:'conversation',field:'investment banking',role:'analyst',firm:'boutique investment bank',company:'',place:'New York',people:'any',school:'New York University',count:2,delivery:'draft',applicationId:null,note:''};
-const advice=(id,kind,title,action,more={})=>({id,kind,rank:50,title,why:[{text:'You marked the reply yourself.',source:'you'}],does:'Orbit has a short answer ready.',after:'You send it yourself in Gmail.',yes:'Show me the answer',action,...more});
-const LOOK=advice('goal:x:1','goal','Look for two analysts in investment banking?',{type:'outreach',scope,goal:'Find two analysts.'},{why:[{text:'You told Orbit you are interested in investment banking.',source:'you'}],
-  does:'Orbit looks for two analysts and writes the drafts into your Gmail.',after:'It sends nothing. Each finished draft costs 10 credits.',yes:'Yes, look'});
-const REPLY=advice('reply:'+ANN+':2026-12-27','reply','Ann is open to talk. Answer now?',{type:'write',contactId:ANN,mode:'reply'},{why:[{text:'Orbit saw the reply in your Gmail on Dec 27.',source:'gmail'}]});
+const advice=(id,kind,title,action,more={})=>({id,kind,rank:50,title,why:[{text:'You marked the reply yourself.',source:'you'}],does:'I have a short answer ready.',after:'You send it yourself in Gmail.',yes:'Show me the answer',action,...more});
+const LOOK=advice('goal:x:1','goal','Look for two analysts in investment banking?',{type:'outreach',scope,goal:'Find two analysts.'},{why:[{text:'You told me you are interested in investment banking.',source:'you'}],
+  does:'I look for two analysts and write the drafts into your Gmail.',after:'I send nothing. Each finished draft costs 10 credits.',yes:'Yes, look',about:null,to:1});
+const REPLY=advice('reply:'+ANN+':2026-12-27','reply','Ann is open to talk. Answer now?',{type:'write',contactId:ANN,mode:'reply'},{why:[{text:'I saw the reply in your Gmail on Dec 27.',source:'gmail'}],about:ANN,to:3,short:'Answer'});
 const DRAFT=advice('draft:'+ANN,'draft','Your email to Ann is waiting in Gmail. Send it?',{type:'gmail',contactId:ANN,url:'https://mail.google.com/mail/u/0/#drafts'},{yes:'Open the draft',fact:{label:'I sent it',value:'sent'}});
-const DUE=advice('deadline:'+BANK+':2026-12-29','deadline','Example Bank closes tomorrow. Finish that application first?',{type:'apply',applicationId:BANK,url:'https://jobs.lever.co/example/'+uuid(9),company:'Example Bank',title:'Summer Analyst'},{due:'2026-12-29',yes:'Finish it'});
-const CURIOUS=[['sell','Helping an owner sell their company'],['buy','Deciding if an established company is worth buying'],['startups','Judging a start-up team at the very beginning'],['fix','Working out why a business is stuck'],
-  ['product','Deciding what an app should do next'],['brand','Understanding why people love a brand'],['health','Making a hospital run better']].map(([id,label])=>({id,label}));
-const view=more=>({suggestion:null,others:[],last:null,goal:{text:'investment banking',scope},working:[],quiet:null,lost:false,canPropose:false,curious:CURIOUS,gmail:{reads:true},...more});
+const DUE=advice('deadline:'+BANK+':2026-12-29','deadline','Example Bank closes tomorrow. Finish that application first?',{type:'apply',applicationId:BANK,url:'https://jobs.lever.co/example/'+uuid(9),company:'Example Bank',title:'Summer Analyst'},{due:'2026-12-29',yes:'Finish it',about:BANK,to:2});
+const toward=(id,title,why,open)=>({...advice('toward:'+id,'start',title,{type:'outreach',scope:{...scope,field:title.toLowerCase(),people:'alumni',count:1,delivery:'find'},goal:'g'}),why:[why],what:'What one does all day.',does:'I look on LinkedIn for an NYU alum and show you what they do.',after:'I only look. Nothing is written and no credits are used.',yes:'Find me someone',about:null,to:1,open});
+const PATHS=[toward('equity','Private equity',{text:'Close to investment banking, which you already have in mind.',source:'orbit'},12),toward('consulting','Consulting',{text:'Close to investment banking, which you already have in mind.',source:'orbit'},31),toward('trading','Sales and trading',{text:'Builds on your economics studies.',source:'profile'},1),toward('assets','Asset management',{text:'Builds on your economics studies.',source:'profile'},0)];
+const body=(id,name,detail,level,kind='person')=>({id,kind,name,detail,level,href:kind==='person'?'#contact/'+id:'#home/applications'});
+const ORBIT={bodies:[body(ANN,'Ann Lee','Analyst, Example Partners',2),body(uuid(5),'Ben Ode','Associate, Example Capital',1),body(BANK,'Example Bank','Summer Analyst',1,'role'),body(FUND,'Example Fund','Intern',3,'role')],counts:{found:2,reached:1,talking:1},people:2,roles:2};
+const NOBODY={bodies:[],counts:{found:0,reached:0,talking:0},people:0,roles:0};
+const view=more=>({you:{name:'Sam',school:'New York University',major:'Economics',city:'New York',graduationYear:'2029'},brief:[{text:'You want to find out about investment banking.'},{text:'Here’s what I’d do next.'}],suggestion:null,others:[],rows:[],ask:null,orbit:ORBIT,directions:PATHS,goal:{text:'investment banking',scope},working:[],lost:false,canPropose:false,people:1,gmail:{reads:true},...more});
+const QUIET={brief:[{text:'You wrote to Ann today.',href:'#contact/'+ANN},{text:'Nothing needs you today.'}]};
 const jobs=[{id:BANK,company:'Example Bank',title:'Summer Analyst',url:DUE.action.url,location:'New York',stage:'applying',deadline:'2026-12-29',appliedOn:'',notes:'',source:'web',updatedAt:'2026-12-28T10:00:00Z',people:[],peopleCount:0},
   {id:FUND,company:'Example Fund',title:'Intern',url:'',location:'Boston',stage:'interview',deadline:'',appliedOn:'2026-12-01',notes:'',source:'web',updatedAt:'2026-12-20T10:00:00Z',people:[],peopleCount:0}];
 
@@ -74,19 +78,25 @@ async function start(t,{home,hash='',extension={},viewport={width:1280,height:90
   return {page,calls,errors,db,shot,button:name=>page.getByRole('button',{name}),heading:name=>page.getByRole('heading',{name}),fits:()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)};
 }
 
-test('coming back opens Home with one suggestion, its reasons and the Tracker',async t=>{
-  const {page,errors,shot,button,heading,fits,db}=await start(t,{home:view({suggestion:REPLY,others:[DUE],last:{text:'Ann wrote back',at:'2026-12-27',href:'#contact/'+ANN}})});
+test('Home greets by name, suggests one step with its reasons, and shows it in the orbit and the sheet',async t=>{
+  const {page,errors,shot,button,heading,fits,db}=await start(t,{home:view({suggestion:REPLY,others:[DUE],rows:[REPLY],brief:[{text:'Ann wrote back yesterday.',href:'#contact/'+ANN},{text:'Here’s what I’d do next.'}]})});
   await heading('Ann is open to talk. Answer now?').waitFor();
   assert.equal(new URL(page.url()).hash,'#home');
   assert.deepEqual(await page.locator('.product-nav a').allTextContents(),['Home','Outreach','Apply','HireVue']);
   assert.equal(await page.title(),'Home · Orbit');
-  await page.getByText('Ann wrote back.').waitFor();
+  await heading('Hi, Sam.').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Ann wrote back yesterday.'}).getAttribute('href'),'#contact/'+ANN);
+  // The person the step is about stands out in the orbit, with the way it takes them.
+  assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Ann Lee, Analyst, Example Partners');
+  assert.deepEqual([await page.locator('.sky-way').count(),await page.locator('.sky-legend').innerText()],[1,'In conversation\n1\nReached out\n1\nOn my list\n2']);
   await page.locator('.home-tracker').getByText('Ann Lee').waitFor();
-  assert.equal(await page.getByText('Seen in your Gmail').isVisible(),false);
-  await button('Why this?').click();await page.getByText('Seen in your Gmail').waitFor();
+  await page.getByText('Seen in your Gmail').waitFor();
   await shot('home-reply');
   // The other thing with a date is one click away and can take the first place.
   await button(DUE.title).click();await heading(DUE.title).waitFor();await button(REPLY.title).waitFor();
+  assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Example Bank, Summer Analyst');
+  // The same step stands in the person’s own line and leads back up.
+  await page.locator('.home-tracker').getByRole('button',{name:'Answer',exact:true}).click();await heading(REPLY.title).waitFor();await button(DUE.title).click();
   // The sheets switch without losing the suggestion.
   await page.getByRole('link',{name:'Applications',exact:true}).click();
   await page.locator('.home-tracker').getByRole('button',{name:'Open Summer Analyst at Example Bank'}).waitFor();
@@ -99,24 +109,24 @@ test('coming back opens Home with one suggestion, its reasons and the Tracker',a
 });
 test('a yes with conditions keeps the goal and starts the narrower search once',async t=>{
   const narrow={...scope,people:'alumni',delivery:'find'},requestId=uuid(20);
-  let made=0,looks=0;
+  let made=0,looks=0,agreed=false;
   const {page,calls,errors,button,heading}=await start(t,{home:view({suggestion:LOOK}),extension:{
     'orbit-installed-ping':{installed:true,extensionId:EXTENSION,releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}},
     'orbit-apply-readiness':{checked:true,ready:true},'orbit-outreach-window':{authorized:true}},api:{
     'next/say':{move:'yes',go:true,changed:['only alumni of New York University','no email, only looking'],suggestion:{...LOOK,id:'own:y',action:{type:'outreach',scope:narrow,goal:'g'}}},
-    'next/start':()=>({requestId,taskId:made?TASK:null,goal:'Find two alumni. Research only: do not draft or send anything.',name:'Two alumni'}),
+    'next/start':()=>(agreed=true,{requestId,taskId:made?TASK:null,goal:'Find two alumni. Research only: do not draft or send anything.',name:'Two alumni'}),
     plan:body=>({goal:body.goal,query:'NYU analyst',qualificationCriteria:[],planSignature:'sig',requestedAction:'people_research',targetCount:2}),
     // The first answer gets lost: the same request finds the task that is already there.
     tasks:(body,db)=>body?(made++,[{error:'Exists'},409]):{tasks:[]},
     ['tasks/'+TASK]:{task:{id:TASK,kind:'web_people_search',status:'queued',goal:'g',people:[]}},
     'application-profile':{accountId:'member',profile:{},version:0},
     // Orbit's LinkedIn window is not open yet. The yes opens it.
-    '/api/extension-beta/state':()=>({status:'Connected',releaseId:'0.10.1',agentReady:true,...(looks++?{browserReady:true,goalBrowserReady:true,authorizedTabs:{linkedin:1,browser:1}}:{})})
+    '/api/extension-beta/state':()=>({status:'Connected',releaseId:'0.10.1',agentReady:true,...(agreed && looks++?{browserReady:true,goalBrowserReady:true,authorizedTabs:{linkedin:1,browser:1}}:{})})
   }});
   await heading(LOOK.title).waitFor();
   await page.evaluate(()=>{window.ready=true;});
-  await page.getByLabel('Tell Orbit in your own words').fill('好，但只找我们学校的校友，先别发邮件');
-  await button('Tell Orbit').click();
+  await page.getByLabel('Tell your agent in your own words').fill('好，但只找我们学校的校友，先别发邮件');
+  await button('Send').click();
   const said=calls.find(call=>call.path==='next/say').body;
   assert.deepEqual([said.id,said.scope],[LOOK.id,scope]);
   await page.waitForFunction(()=>location.hash.startsWith('#task'));
@@ -138,26 +148,61 @@ test('a draft search is one request, also after a lost answer',async t=>{
   assert.equal(rest.length,0);
   assert.deepEqual(sent.body,{goal:'Find two. Do not send.',requestId:uuid(21),name:'Two analysts',emailDelivery:{mode:'draft',targetCount:2},outreach:{emailTemplate:null,attachResume:false},releaseId:'0.10.1'});
 });
-test('somebody without a direction starts from what sounds interesting',async t=>{
-  const pick={...LOOK,id:'curious:sell',kind:'start',title:'Meet an alum who works as an analyst at a boutique investment bank?',action:{type:'outreach',scope:{...scope,count:1,delivery:'find',people:'alumni'},goal:'g'}};
-  const {page,errors,shot,button,heading,fits}=await start(t,{home:view({lost:true,goal:null,quiet:'Nothing needs you today.'}),api:{'next/curious':{suggestion:pick}},viewport:{width:390,height:844}});
-  await heading('What would you like to know more about?').waitFor();
-  assert.equal(await page.locator('.advisor-curious button').count(),7);
+test('somebody without a direction chooses one that fits them, and the yes starts exactly that',async t=>{
+  const intro=[{text:'I’m your recruiting agent. I find people worth talking to, fill in applications and practice interviews with you.'}];
+  const {page,calls,errors,shot,button,heading,fits}=await start(t,{home:view({lost:true,goal:null,brief:intro,orbit:NOBODY}),viewport:{width:390,height:844},extension:{'orbit-installed-ping':{installed:false}},api:{'next/start':()=>[{error:'Later.'},409]}});
+  await heading('Which of these could be you?').waitFor();
+  assert.equal(await page.locator('.paths label').count(),4);
   await shot('home-start-phone');
-  await button('Helping an owner sell their company').click();
-  await heading(pick.title).waitFor();
-  await button('I’m not sure what I want to do').click();await button('Back').click();await heading(pick.title).waitFor();
+  await page.locator('.paths label').filter({hasText:'Consulting'}).click();
+  assert.equal(await page.locator('.sky-body.is-open').innerText(),'+\nConsulting');
+  await button('Find me someone').click();await page.getByRole('alert').getByText('Later.').waitFor();
+  assert.deepEqual(calls.find(call=>call.path==='next/start').body,{id:'toward:consulting',scope:PATHS[1].action.scope});
   assert.ok(await fits());assert.deepEqual(errors,[]);
 });
-test('the résumé offers the first step while the choices are already there',async t=>{
-  const idea={...LOOK,id:'idea:z',kind:'start',title:'You have researched retail companies. Meet an analyst who advises consumer brands.',why:[{text:'Your résumé says: “Researched three retail companies”',source:'profile'}],yes:'Yes, look'};
-  const {page,shot,button,heading}=await start(t,{home:view({lost:true,canPropose:true,goal:null}),api:{'next/propose':{suggestion:idea}}});
-  await heading(idea.title).waitFor();await button('Why this?').click();await page.getByText('From your profile').waitFor();
+test('another direction is one click away and leads back',async t=>{
+  const {page,errors,button,heading,shot}=await start(t,{home:view({suggestion:LOOK})});
+  await heading(LOOK.title).waitFor();await button('Something else').click();
+  await heading('Where should I look next?').waitFor();await page.getByText('12 open roles').waitFor();
+  await page.getByText('I picked these from your Economics studies and your interest in investment banking.').waitFor();
+  await shot('home-directions');
+  await button('Back').click();await heading(LOOK.title).waitFor();
+  await button('Look into another direction').click();await heading('Where should I look next?').waitFor();
+  assert.deepEqual(errors,[]);
+});
+test('the résumé makes the directions fit better while the choice is already there',async t=>{
+  const own={...toward('banking','Investment banking',{text:'Your résumé says: “Researched three retail companies”',source:'profile'},109)};
+  const {page,shot,heading}=await start(t,{home:view({lost:true,canPropose:true,goal:null,orbit:NOBODY}),api:{'next/propose':{suggestion:null,directions:[own,...PATHS.slice(0,3)]}}});
+  await heading('Which of these could be you?').waitFor();await page.getByText('Your résumé says: “Researched three retail companies”').waitFor();
+  assert.equal(await page.locator('.paths :checked').inputValue(),'toward:banking');
   await shot('home-idea');
+});
+test('one question at a time makes Home more personal',async t=>{
+  const ask={id:'ask:year',text:'When do you graduate? Then I only show you roles you can apply for.',options:['2027','2028','2029']},known={...view({}).you,graduationYear:''};
+  const {page,calls,errors,button}=await start(t,{home:view({suggestion:LOOK,you:known,ask}),api:{'next/know':view({suggestion:LOOK})}});
+  await button('2029').click();await page.getByRole('link',{name:'Class of 2029'}).waitFor();
+  assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2029');
+  assert.equal(await page.getByText(ask.text).count(),0);assert.deepEqual(errors,[]);
+});
+test('without a résumé it can be added on the spot, or later',async t=>{
+  const ask={id:'ask:resume',text:'I haven’t seen your résumé yet.'};
+  const {page,calls,button,errors}=await start(t,{home:view({suggestion:LOOK,ask}),api:{'next/answer':view({suggestion:LOOK})}});
+  await page.getByLabel('Choose a résumé').waitFor({state:'attached'});await button('Later').click();
+  await page.getByText(ask.text).waitFor({state:'detached'});
+  assert.deepEqual([calls.find(call=>call.path==='next/answer').body.id,errors],['ask:resume',[]]);
+});
+test('the menu says whether the extension is connected, and when it needs an update',async t=>{
+  const ping={installed:true,extensionId:EXTENSION,releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}},ready={checked:true,ready:true};
+  for(const [label,extension,device] of [['Connected',{'orbit-installed-ping':ping,'orbit-apply-readiness':ready},{status:'Connected',releaseId:'0.10.1'}],['Update',{'orbit-installed-ping':ping,'orbit-apply-readiness':ready},{status:'Connected',releaseId:'0.10.1',updateRequired:true}],
+    ['Add',{'orbit-installed-ping':{installed:false}},{status:'Not connected'}],['Connect',{'orbit-installed-ping':ping,'orbit-apply-readiness':ready},{status:'Not connected'}]])
+    await t.test(label,async t=>{
+      const {page,errors,shot}=await start(t,{home:view({suggestion:LOOK}),extension,api:{'/api/extension-beta/state':()=>device}});
+      await page.locator('.rail-status').getByText(label,{exact:true}).waitFor();await shot('rail-'+label.toLowerCase());assert.deepEqual(errors,[]);
+    });
 });
 test('a reply is answered by hand, and a date goes into the Tracker',async t=>{
   const {page,calls,errors,shot,button,heading}=await start(t,{home:view({suggestion:REPLY}),api:{'next/message':{name:'Ann Lee',email:'ann@example.test',subject:'',text:'Hi Ann,\n\nI would be glad to talk.',note:'Put in two times that really suit you.',url:'https://mail.google.com/mail/u/0/#search/x'},
-    'next/answer':view({quiet:'Nothing needs you today.',last:{text:'You set a call with Ann',at:'x',href:'#contact/'+ANN}})}});
+    'next/answer':view(QUIET)}});
   await heading(REPLY.title).waitFor();await button('Show me the answer').click();
   const text=page.getByLabel('Your message to Ann Lee',{exact:true}).locator('textarea').or(page.locator('.note-panel textarea'));
   await text.first().fill('Hi Ann, Tuesday at 4 suits me.');
@@ -167,17 +212,17 @@ test('a reply is answered by hand, and a date goes into the Tracker',async t=>{
   assert.deepEqual(await page.evaluate(()=>window.opened),['https://mail.google.com/mail/u/0/#search/x']);
   assert.equal(calls.some(call=>call.path==='next/answer'),false,'opening Gmail is not an answer yet');
   await page.getByLabel('Did you agree on a day?').fill('2027-01-05');await button('I sent it').click();
-  await heading('Nothing needs you today.').waitFor();
+  await page.getByText('Nothing needs you today.').waitFor();
   assert.ok(calls.some(call=>call.path.endsWith('/progress') && call.body.on==='2027-01-05' && call.body.field==='call'));
   await shot('home-quiet');assert.deepEqual(errors,[]);
 });
 test('a deadline opens exactly that form and moves exactly that application',async t=>{
-  const {page,calls,errors,button,heading}=await start(t,{home:view({suggestion:DUE}),api:{'next/answer':view({others:[DUE],quiet:'Nothing needs you today.'})}});
+  const {page,calls,errors,button,heading}=await start(t,{home:view({suggestion:DUE}),api:{'next/answer':view({others:[DUE],...QUIET})}});
   await heading(DUE.title).waitFor();await page.waitForFunction(()=>window.sent.some(message=>message.type==='orbit-apply-queue'));
   await page.waitForTimeout(100);await button('Finish it').click();
-  await page.getByText('Orbit is on the form for Example Bank. It stops before Submit.').waitFor();
+  await page.getByText('I’m on the form for Example Bank. I stop before Submit.').waitFor();
   assert.deepEqual(await page.evaluate(()=>window.sent.filter(message=>message.action==='start').map(message=>message.roles)),[[{url:DUE.action.url,title:'Summer Analyst at Example Bank'}]]);
-  await page.getByText('Orbit is filling in one form.').waitFor();
+  await page.getByText('I’m filling in one form.').waitFor();
   // Already on the form: a second yes goes back to it and starts nothing.
   await button(DUE.title).click();await button('Finish it').click();
   await page.waitForFunction(()=>window.sent.some(message=>message.action==='open'));

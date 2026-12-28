@@ -51,7 +51,7 @@ const COLUMNS=[['name','Name',156,'name'],['firm','Firm',138,'company'],['title'
   ['call','Call',164],['referral','Referral',118],['next','Next step',170],['email','Email',210],['task','Task',220]];
 
 // One line of the people sheet. save(field,value,on) keeps a cell the person filled in.
-function contactCells(c,save){
+function contactCells(c,save,advice){
   const p=c.progress || {},dates=c.dates || {},about=' for '+c.name,origin=taskOrigins(c.task_origins)[0],closed=Boolean(c.archived_at);
   const emailed=p.suppressed?{content:'Do not contact',tone:'muted'}:!p.sent && (p.sendUnconfirmed || p.stage==='Send unconfirmed')?{content:'Check Gmail',tone:'warn'}
     :p.sent?{content:dayText(dates.emailed) || 'Sent',title:'Emailed '+date(dates.emailed)}
@@ -64,7 +64,7 @@ function contactCells(c,save){
     replied:seen?{content:[dayText(dates.replied) || 'Replied',dates.answer].filter(Boolean).join(' · '),tone:['Declined','Not now'].includes(dates.answer)?'warn':'good',title:'Replied '+date(dates.replied)}:{content:mark('reply',REPLIES,p.reply?'replied':'none'),tone:p.reply?'good':null},
     call:{content:call==='none' || closed?mark('call',CALLS,call):el('span',{class:'sheet-pair'},mark('call',CALLS,call),dateCell(dates.call,'Call date'+about,on=>save('call',call,on))),tone:call==='completed'?'good':call==='scheduled'?'accent':null},
     referral:{content:mark('referral',REFERRALS,referral),tone:referral==='submitted'?'good':referral==='none'?null:'accent'},
-    next:due?[due.title,dayText(due.due_at)].filter(Boolean).join(' · '):c.following_up?'Following up':'',email:c.email || '',task:origin?.name || ''};
+    next:advice?{content:el('button',{type:'button',class:'sheet-advice',title:advice.item.title,onclick:()=>advice.pick(advice.item)},advice.item.short),tone:'accent'}:due?[due.title,dayText(due.due_at)].filter(Boolean).join(' · '):c.following_up?'Following up':'',email:c.email || '',task:origin?.name || ''};
 }
 
 function sorted(contacts,sort){
@@ -99,7 +99,7 @@ export async function network(ctx,{home=null}={}) {
   const remember=()=>{if(ctx.account)searches.set(ctx.account,{...state});};
   const rows=new Map();
   // On Home, people Orbit has only found show up until the first conversation begins.
-  let summary=null,cursor='',pending,typing,early=false;
+  let summary=null,cursor='',pending,typing,early=false,advice=new Map();
 
   const listing=sheet({label:'People sheet',columns:COLUMNS.map(([id,label,width,order])=>({id,label,width,...(order?{sort:()=>order==='recent'?reorder(state.sort==='recent'?'oldest':'recent'):reorder(order)}:{})})),
     note:[el('span',{class:'is-yours'},'Blue'),' is yours to fill in. Black is what Orbit recorded.']});
@@ -124,7 +124,7 @@ export async function network(ctx,{home=null}={}) {
     if(!state.advanced && state.archived){state.archived=false;void fetchPage();}
     remember();render();
   }});
-  const insights=el('div',{},contactInsights(ctx)),workspace=el('div',{},followupEntry(ctx));
+  const insights=el('div',{},contactInsights(ctx,Boolean(home))),workspace=el('div',{},followupEntry(ctx));
 
   const filtered=()=>Boolean(state.term || state.taskId || state.company || state.filter!=='engaged');
   function choose(filter){state.filter=filter;void fetchPage();}
@@ -162,7 +162,7 @@ export async function network(ctx,{home=null}={}) {
     listing.node.hidden=!rows.size;gmail.hidden=state.archived;
   }
   function reorder(sortBy){state.sort=sort.value=sortBy;remember();render();}
-  const cellsOf=c=>contactCells(c,(field,value,on)=>save(c,field,value,on));
+  const cellsOf=c=>contactCells(c,(field,value,on)=>save(c,field,value,on),advice.get(c.id));
   async function save(c,field,value,on){
     try{
       const result=await api('/api/tracker/contacts/'+encodeURIComponent(c.id)+'/progress',{method:'PUT',body:{field,value,on},signal:ctx.signal});
@@ -185,6 +185,8 @@ export async function network(ctx,{home=null}={}) {
     for(const node of [toolbar,insights,workspace,advancedButton,...(exportButton?[exportButton]:[])])node.hidden=first;
     if(rows.size)return;
     const orb=()=>el('orbit-native-orb',{size:first?56:42,'aria-hidden':'true'});
+    // On Home the agent above already offers the first step.
+    if(first && home)return empty.append(el('p',{class:'network-first'},'Everyone I find for you is listed here, with what they wrote back.'));
     if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Your people will be listed here'),
       muted('Everyone Orbit writes an email for is added here on its own.'),
       el('div',{class:'actions'},link('Start an outreach task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
@@ -250,6 +252,11 @@ export async function network(ctx,{home=null}={}) {
     trackerHeading('network',home,exportButton,advancedButton),
     insights,workspace,el('section',{'aria-label':'People'},toolbar,feedback,empty,listing.node,next));
   page.reload=()=>fetchPage();
+  page.advise=(items,pick)=>{
+    const before=JSON.stringify([...advice].map(([id,{item}])=>[id,item.id]));
+    advice=new Map(items.map(item=>[item.about,{item,pick}]));
+    if(before!==JSON.stringify([...advice].map(([id,{item}])=>[id,item.id])))for(const c of rows.values())listing.replace(c.id,cellsOf(c));
+  };
   page.people=()=>summary?.viewCounts?.all;
   return page;
 }

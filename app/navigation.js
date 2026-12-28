@@ -100,6 +100,8 @@ export function navigation(state,toggleInterviewDrawer) {
     script,state.config.nextStepEnabled===true?null:item('Tracker','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'));
+  const chrome=item('Chrome extension','#settings/outreach/chrome','chrome',{class:'rail-chrome'});
+  chrome.append(el('span',{class:'rail-status',hidden:true}));
   const identity=state.profile.name || state.account.email || 'Orbit member';
   const trigger=el('summary',{'aria-label':accountLabel(identity),title:identity},
     el('span',{class:'rail-avatar','aria-hidden':'true'},initialsFor(identity)),' ',el('span',{class:'rail-name','aria-hidden':'true'},identity));
@@ -113,7 +115,7 @@ export function navigation(state,toggleInterviewDrawer) {
   const status=el('a',{id:'route-state',class:'topbar-state active-task-nav',hidden:true});
   const bar=el('header',{class:'product-topbar orbit-rail'},brand('#home'),
     el('span',{class:'rail-label'},'Workspace'),nav,status,
-    el('div',{class:'rail-bottom'},item('Chrome extension','#settings/outreach/chrome','chrome'),credits),menu);
+    el('div',{class:'rail-bottom'},chrome,credits),menu);
   const body=el('div',{class:'body'},el('div',{class:'service-alert',role:'status',hidden:true}),
     el('p',{id:'notice',role:'status','aria-live':'polite'}),el('main',{id:'content',tabindex:'-1'}));
   return el('div',{class:'shell orbit-shell'},bar,body,search);

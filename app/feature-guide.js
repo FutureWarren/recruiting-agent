@@ -4,10 +4,11 @@ import { readFirstRun } from './first-run.js';
 
 export const featureGuides=Object.freeze({
   home:{label:'Home',steps:[
-    {target:'.advisor-voice h1',title:'One thing at a time',body:'Orbit looks at your people, emails and deadlines and says what helps most today.'},
-    {target:'.advisor-acts, .advisor-curious',title:'Say yes, or not now',body:'Yes does exactly what it says. “Why this?” shows what it is based on.'},
-    {target:'.advisor-say',title:'Change it in your own words',body:'“Only alumni of my school, and no email yet.” The rest stays as it is.'},
-    {target:'.home-tracker .tracker-tabs, .home-tracker .network-empty',title:'Everything is written down here',body:'People you met and roles you applied to, always up to date.'}]},
+    {target:'.move, .advisor-voice h1',title:'Your next step, made for you',body:'I look at your profile, emails and deadlines and pick what helps most.'},
+    {target:'.advisor-acts',title:'Say yes, or not now',body:'Yes does exactly what the card says and nothing more.'},
+    {target:'.advisor-say',title:'Or say it in your own words',body:'“Only alumni of my school, and no email yet.” The rest stays as it is.'},
+    {target:'.sky',title:'Everyone in your orbit',body:'The closer to the middle, the further along. Click one to open it.'},
+    {target:'.home-tracker .tracker-tabs, .home-tracker',title:'The details are below',body:'What was sent, who answered and when things are due.'}]},
   outreach:{label:'Outreach',steps:[
     {target:'.native-task-part textarea',title:'Tell Orbit who to meet',body:'A school, a firm, a role or a city. Use your own words.'},
     {target:'.native-examples',title:'Or start from an example',body:'Click one and change the details to yours.'},

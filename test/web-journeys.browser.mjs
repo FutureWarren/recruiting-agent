@@ -1039,10 +1039,14 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Choose a plan'}).getAttribute('href'),'#plans');
   assert.equal(await page.getByRole('link',{name:'Compare plans'}).count(),0);
+  // The orbit counts whole people and applications, never more than the balance pays for.
+  const reach=page.locator('.plans-stage strong');
+  await reach.getByText('13 people',{exact:true}).waitFor();
+  await page.locator('.billing-reach label').filter({hasText:'Apply'}).click();await reach.getByText('27 applications',{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CREDIT_SHOT){
     await page.screenshot({path:process.env.CREDIT_SHOT+'-billing-phone.png',fullPage:true});
-    await page.setViewportSize({width:1304,height:1000});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing.png',fullPage:true});
+    await page.setViewportSize({width:1304,height:1000});await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(1500);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing.png',fullPage:true});
     await page.evaluate(()=>{document.documentElement.dataset.theme='dark';});await page.waitForTimeout(300);await page.screenshot({path:process.env.CREDIT_SHOT+'-billing-dark.png',fullPage:true});
   }
 });
