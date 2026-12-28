@@ -19,6 +19,7 @@ test('Hero and business copy remain intact around approved light-mode demo',()=>
       .replace('/mobile.js?v=resume-inline-20261117','/mobile.js?v=mobile-first-20261013-1');
   };
   const normalized=normalize(after)
+    .replace("<a href=\"/finance-recruiting/\">Finance recruiting</a><a href=\"/investment-banking-networking/\">Investment banking networking</a><a href=\"/finance-internships/\">Finance internships</a><a href=\"/business/\">Orbit for Business</a>",'')
     .replace('<h2>The proof is in the browser.</h2>', '<h2>Watch Orbit get to work.</h2>')
     .replace('Watch Orbit research LinkedIn profiles, find work emails, and prepare personalized Gmail drafts—not just deliver a list.', 'Your brief becomes research, work-email discovery, and a personalized introduction. See the full walkthrough.');
   assert.equal(normalized,normalize(before));
@@ -32,7 +33,8 @@ test('Existing download and mobile handoff entrypoints remain intact',async()=>{
     const original=execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
     assert.equal(await read(file),original,file);
   }
-  assert.equal((after.match(/data-orbit-download/g)||[]).length,(before.match(/data-orbit-download/g)||[]).length);
+  assert.deepEqual([...after.matchAll(/id="([^"]+)" data-orbit-download/g)].map(m => m[1]), ['dl-btn','dl-btn-final']);
+  assert.ok(after.includes('id="nav-download" href="https://app.orbit-reaches.com/app/"'));
   assert.ok(after.includes('id="resume-embed-frame"'));
   assert.ok(!after.includes('class="resume-first"'));
 });
@@ -45,8 +47,8 @@ test('Preview is guarded against external writes and does not load the rejected 
 });
 test('Original ring and satellite identity, with no unrequested typewriter or orange palette',async()=>{
   assert.match(after,/class="orbit-mark"/);
-  assert.match(after, /<h1>Your Personal AI<br><span>for Cold Emailing\.<\/span><\/h1>/);
-  assert.match(after, /PERSONAL AI COLD EMAILING · BUILT FOR STUDENTS/);
+  assert.match(after, /<h1>Your AI for<br><span>Finance Recruiting\.<\/span><\/h1>/);
+  assert.match(after, /BUILT FOR COLLEGE STUDENTS · FINANCE RECRUITING/);
   const model=await read('src/signature-model.js');
   assert.match(model,/#5c5cf2/);
   assert.match(model,/Orbit brand satellite/);

@@ -19,7 +19,7 @@ html = html.replace('<body>', '<body class="continuum continuum-dark"><div class
   .replace('<div class="kicker">Think beyond your circle</div>', '')
   .replace('<section class="final" id="download">', '<section class="final closing-section" id="download">')
   .replace('<span class="orbit-mark" aria-hidden="true"></span><h2>Put Orbit to work.</h2>', `${closingMark}<h2>Your next cold email<br><span>starts here.</span></h2>`)
-  .replace('A little more time for everything else.', 'Mac + Windows. 100 free Orbit Credits to start.');
+  .replace('A little more time for everything else.', 'Students can <a href="https://app.orbit-reaches.com/app/">open Orbit Web</a>. For the desktop app, explore <a href="/business/">Orbit for Business</a>.');
 
 // Keep the signature Hero composition and 3D scene; the source now carries the
 // approved sharper networking positioning. Company examples follow the Hero.

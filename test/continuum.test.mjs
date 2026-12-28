@@ -16,20 +16,20 @@ test('Reversing input converges without overshoot', () => {
   for (let i = 0; i < 120; i++) { const next = damp(value, .1, MOTION.follow, 1 / 60); assert.ok(next <= value && next >= .1); value = next; }
   assert.ok(value - .1 < .00001);
 });
-test('Approved Hero positioning keeps the signature scene and product controls intact', async () => {
+test('Finance recruiting Hero positioning keeps the signature scene and product controls intact', async () => {
   const sha = value => createHash('sha256').update(value).digest('hex');
   const hero = html.match(/<header class="hero signature-hero">[\s\S]*?<\/header>/)?.[0];
   assert.ok(hero, 'Hero exists');
-  assert.match(hero, /<h1>Your Personal AI<br><span>for Cold Emailing\.<\/span><\/h1>/);
-  for (const phrase of ['PERSONAL AI COLD EMAILING · BUILT FOR STUDENTS', 'personalized cold email drafts in Gmail', 'You review and approve before sending.', 'data-orbit-download', 'data-continuum-scene']) assert.ok(hero.includes(phrase), phrase);
+  assert.match(hero, /<h1>Your AI for<br><span>Finance Recruiting\.<\/span><\/h1>/);
+  for (const phrase of ['BUILT FOR COLLEGE STUDENTS · FINANCE RECRUITING', 'personalized cold email drafts in Gmail', 'You review and approve before sending.', 'data-orbit-download', 'data-continuum-scene']) assert.ok(hero.includes(phrase), phrase);
   assert.doesNotMatch(hero,/resume-first|FREE RESUME EVALUATION/);
   assert.match(await read('mobile.js'),/copy\.insertBefore\(resumeSection, copy\.querySelector\('\.actions'\)\)/);
   assert.doesNotMatch(await read('mobile.js'),/orbit-task-school|orbit-mobile-task/);
   assert.match(await read('mobile.js'),/Value first: no automatic email sheet on landing/);
   assert.doesNotMatch(await read('mobile.css'),/orbit-mobile-pending #mobile-handoff-modal\[hidden\]/);
-  assert.match(html, /<title>Orbit — Your Personal AI for Cold Emailing<\/title>/);
-  assert.match(html, /property="og:title" content="Orbit — Your Personal AI for Cold Emailing"/);
-  assert.match(html, /name="twitter:title" content="Orbit — Your Personal AI for Cold Emailing"/);
+  assert.match(html, /<title>Orbit \| AI Recruiting Agent for College Students &amp; Finance<\/title>/);
+  assert.match(html, /property="og:title" content="Orbit \| AI Recruiting Agent for College Students &amp; Finance"/);
+  assert.match(html, /name="twitter:title" content="Orbit \| AI Recruiting Agent for College Students &amp; Finance"/);
   assert.match(html, /Cold emailing\.<br><span>Without the busywork\.<\/span>/);
   assert.match(html, /Cold emails\.<br><span>Still personal\.<\/span>/);
   for (const [file, expected] of [
@@ -61,7 +61,7 @@ test('Commercial and mobile services are byte-identical to the original prefix',
 });
 test('Original legal, limitations, mobile handoff and native looping approved demo retained', () => {
   for (const text of ['not endorsements or verified offer outcomes', 'not a performance guarantee', 'not confirmed sends', 'Prepared for your review. Not sent.', 'Windows installer is currently unsigned', '/privacy/', '/terms/', '/unsubscribe/', '/media/orbit-demo-light-20261108.mp4', 'id="mobile-handoff-form"', 'id="mobile-handoff-success"']) assert.ok(html.includes(text), text);
-  assert.equal((html.match(/<a\b[^>]*\bdata-orbit-download\b/g) || []).length, 3);
+  assert.equal((html.match(/<a\b[^>]*\bdata-orbit-download\b/g) || []).length, 2);
   assert.equal((html.match(/id="hero-demo"/g) || []).length, 1);
   assert.match(html, /id="hero-demo"[^>]*muted autoplay loop playsinline/);
   assert.doesNotMatch(html, /share\.descript\.com|<iframe[^>]*id="hero-demo"/);
