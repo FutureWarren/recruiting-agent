@@ -2,7 +2,8 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 // Local design routes only. Source content, form endpoints and service scripts
 // remain authoritative; this renderer neither publishes nor changes billing.
-export const pages = ['pricing', 'support', 'recruiting-guide', 'recruiting-news', 'privacy', 'terms', 'refunds', 'unsubscribe', 'start', 'continue', 'resume-score', 'face-match'];
+// 'chrome/privacy' is the Chrome Web Store privacy policy URL for Orbit for Chrome.
+export const pages = ['pricing', 'support', 'recruiting-guide', 'recruiting-news', 'privacy', 'terms', 'refunds', 'unsubscribe', 'start', 'continue', 'resume-score', 'face-match', 'chrome/privacy'];
 export const prefix = '/preview/continuum';
 export function previewLinks(html) {
   return html.replace(/(<a\b[^>]*\bhref=")([^"\s]+)(")/g, (match, before, href, after) => {
@@ -30,7 +31,7 @@ export async function buildCompanionPages() {
       .replace(/<meta name="robots"[^>]*>/g, '')
       .replace('</head>', `<meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="${prefix}/pages.css"></head>`)
       .replace(/(<meta name="theme-color" content=")[^"]+/, '$1#090a0e')
-      .replace('<body>', `<body class="orbit-pages page-${page}">`);
+      .replace('<body>', `<body class="orbit-pages page-${page.replaceAll('/', '-')}">`);
     if (page.startsWith('recruiting-')) {
       html = html.replace(/<nav>[\s\S]*?<\/nav>/, nav(page));
     } else {

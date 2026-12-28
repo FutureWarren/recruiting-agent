@@ -84,6 +84,7 @@ body.orbit-pages { background:var(--bg); color:var(--ink); font:16px/1.65 var(--
 .orbit-pages .updated { font:400 12px/1.6 var(--font); margin:22px 0 48px; }
 .orbit-pages .legal-card { border:0; border-top:1px solid var(--line); border-radius:0; background:none; padding:36px 0 0; }
 .orbit-pages .legal-card h2 { font-size:21px; font-weight:500; line-height:1.4; margin-top:42px; }
+.orbit-pages .legal-card h3 { font-size:17px; font-weight:500; line-height:1.4; margin-top:30px; }
 .orbit-pages .legal-card p,.orbit-pages .legal-card li { font-size:15px; line-height:1.85; color:var(--ink-2); }
 .orbit-pages .contact-card { background:var(--paper); border-color:var(--line-strong); padding:30px; border-radius:18px; }
 .orbit-pages .contact-card strong { font-weight:500; }

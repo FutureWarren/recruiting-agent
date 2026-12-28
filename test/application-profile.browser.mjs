@@ -20,7 +20,7 @@ test('production page is linked, supports explicit transfer and sends no persona
   await page.locator('#add-language').click();await page.locator('.language-name').fill('English');await page.locator('.skill-reading').selectOption('advanced')
   assert.equal(await page.locator('#orbit-application-profile-transfer').inputValue(),'')
   await page.locator('#use-in-orbit').click()
-  assert.ok((await page.locator('#status').innerText()).includes('0.9.1 or newer')); assert.ok((await page.locator('#status').innerText()).includes('test build'))
+  assert.ok((await page.locator('#status').innerText()).includes('0.9.1 or newer')); assert.ok((await page.locator('#status').innerText()).includes('Import from this page'))
   const expected={format:'orbit-application-profile',version:1,profile:{firstName:'Ada',gpa:'3.8',needsSponsorship:'no'},languages:[{language:'English',fluent:false,comprehension:'',reading:'advanced',speaking:'',writing:''}]}
   assert.deepEqual(JSON.parse(await page.locator('#orbit-application-profile-transfer').inputValue()),expected)
   await page.locator('#profile-city').fill('Boston');assert.equal(await page.locator('#orbit-application-profile-transfer').inputValue(),'')
@@ -31,6 +31,16 @@ test('production page is linked, supports explicit transfer and sends no persona
 test('saved draft is local, and another tab cannot overwrite it silently',async t=>{
   const ctx=await browser.newContext();t.after(()=>ctx.close());const first=await ctx.newPage(),second=await ctx.newPage()
   await first.goto(origin+'/apply/profile/');await second.goto(origin+'/apply/profile/');await first.locator('#profile-firstName').fill('Ada');await first.locator('#save-draft').click();await second.locator('#profile-firstName').fill('Grace');await second.locator('#save-draft').click();assert.match(await second.locator('#status').innerText(),/changed in another tab/);await first.reload();assert.equal(await first.locator('#profile-firstName').inputValue(),'Ada')
+})
+test('saved draft can be deleted from this browser only after confirmation',async t=>{
+  const ctx=await browser.newContext();t.after(()=>ctx.close());const page=await ctx.newPage(),key='orbitApplicationProfileConsoleDraftV1',stored=()=>page.evaluate(k=>localStorage.getItem(k),key)
+  await page.goto(origin+'/apply/profile/');await page.locator('#delete-draft').click();assert.match(await page.locator('#status').innerText(),/no saved draft/)
+  await page.locator('#profile-firstName').fill('Ada');await page.locator('#add-language').click();await page.locator('.language-name').fill('English');await page.locator('#save-draft').click();await page.reload();assert.equal(await page.locator('#profile-firstName').inputValue(),'Ada')
+  page.once('dialog',dialog=>dialog.dismiss());await page.locator('#delete-draft').click();assert.equal(await page.locator('#profile-firstName').inputValue(),'Ada');assert.ok(await stored(),'cancel keeps the draft')
+  await page.locator('#use-in-orbit').click();assert.notEqual(await page.locator('#orbit-application-profile-transfer').inputValue(),'')
+  page.once('dialog',dialog=>dialog.accept());await page.locator('#delete-draft').click();assert.match(await page.locator('#status').innerText(),/Draft deleted from this browser/)
+  assert.equal(await stored(),null);assert.equal(await page.locator('#profile-firstName').inputValue(),'');assert.equal(await page.locator('.language').count(),0);assert.equal(await page.locator('#orbit-application-profile-transfer').inputValue(),'','nothing is left for the extension to import')
+  await page.reload();assert.equal(await page.locator('#profile-firstName').inputValue(),'')
 })
 test('mobile layout exposes the transfer action without horizontal overflow',async t=>{
   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true});t.after(()=>ctx.close());const page=await ctx.newPage();await page.goto(origin+'/apply/profile/');assert.ok(await page.locator('#use-in-orbit').isVisible());assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
