@@ -87,3 +87,13 @@ test('Artifact excludes source, prototypes, private QA and credentials; release 
     assert.doesNotMatch(entry.path,/\.env|secret|\.pem|\.key|^artifacts\//i);
   }
 });
+
+test('built acquisition pages preserve examples and student resources', async () => {
+  for (const path of ['finance-recruiting','finance-internships','investment-banking-networking','business','business/lead-generation','business/personalized-outreach']) {
+    const built = await read('dist/' + path + '/index.html');
+    assert.ok(built.includes('class="example"'));
+    assert.ok(built.includes('rel="canonical" href="https://orbit-reaches.com/' + path + '/"'));
+  }
+  assert.match(await read('dist/finance-internships/finance-internship-tracker.csv'), /Next action date/);
+  assert.match(await read('dist/acquisition.css'), /\.example/);
+});

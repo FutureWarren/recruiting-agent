@@ -68,3 +68,23 @@ test('finance and business acquisition pages have distinct metadata, canonical U
   assert.ok(!xml.includes('/start/'));
   assert.match(file('scripts/build-production.mjs'), /acquisitionPages/);
 });
+
+test('student Web entry and Business desktop demo stay distinct', () => {
+  const home = file('preview/signature/index.html');
+  const nav = home.match(/<nav .*?<\/nav>/)[0];
+  assert.ok(nav.includes('href="https://app.orbit-reaches.com/app/"'));
+  assert.ok(!nav.includes('data-orbit-download'));
+  assert.ok(home.includes('class="btn btn-secondary" href="#demo"'));
+  for (const path of ['business','business/lead-generation','business/personalized-outreach']) {
+    const html = file(path + '/index.html');
+    assert.match(html, /desktop app/i);
+    assert.ok(!html.includes('app.orbit-reaches.com'));
+    assert.match(html, /class="example"/);
+  }
+  const data = JSON.parse(file('business/index.html').match(/application\/ld\+json">([^<]+)/)[1]);
+  assert.equal(data['@graph'][0].mainEntity.name, 'Orbit for Business');
+  const tracker = 'finance-internships/finance-internship-tracker.csv';
+  assert.ok(file('finance-internships/index.html').includes('download href="/' + tracker + '"'));
+  assert.equal(file(tracker).trim().split(',').length,12);
+  assert.match(file('investment-banking-networking/index.html'),/coffee chat email template/);
+});

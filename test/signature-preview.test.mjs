@@ -33,7 +33,8 @@ test('Existing download and mobile handoff entrypoints remain intact',async()=>{
     const original=execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
     assert.equal(await read(file),original,file);
   }
-  assert.equal((after.match(/data-orbit-download/g)||[]).length,(before.match(/data-orbit-download/g)||[]).length);
+  assert.deepEqual([...after.matchAll(/id="([^"]+)" data-orbit-download/g)].map(m => m[1]), ['dl-btn','dl-btn-final']);
+  assert.ok(after.includes('id="nav-download" href="https://app.orbit-reaches.com/app/"'));
   assert.ok(after.includes('id="resume-embed-frame"'));
   assert.ok(!after.includes('class="resume-first"'));
 });
