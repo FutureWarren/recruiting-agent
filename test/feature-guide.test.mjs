@@ -4,6 +4,9 @@ import { featureGuidePage, featureGuideKey, featureGuides, hasSeenFeatureGuide, 
 test('contextual guides cover actual web routes without intercepting activation',()=>{
   for(const [name,expected] of [['network','contacts'],['contact','contacts'],['history','history'],['task','task'],['profile','profile'],['settings','settings'],['outreach','outreach'],['auto-apply','apply']])assert.equal(featureGuidePage(name),expected);
   assert.equal(featureGuidePage('settings',null,'chrome'),'connections');
+  assert.equal(featureGuidePage('settings',null,undefined,'connections'),'connections');
+  for(const id of ['appearance','account'])assert.equal(featureGuidePage('settings',null,undefined,id),null);
+  for(const id of ['goals','resume','writing','template'])assert.equal(featureGuidePage('profile',null,undefined,id),null);
   assert.equal(featureGuidePage('home','auto-apply'),'apply');
   for(const name of ['start','setup','setup-profile','prompter','demo-application','preview'])assert.equal(featureGuidePage(name),null);
   for(const guide of Object.values(featureGuides)){assert.ok(guide.steps.length>=2);for(const step of guide.steps){assert.ok(step.target);assert.ok(step.body.split(/\s+/).length<=15);}}

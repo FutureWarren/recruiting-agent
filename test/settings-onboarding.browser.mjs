@@ -189,6 +189,13 @@ test('Every section explains itself once after sign-up, and leads to the next on
   await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   await page.waitForTimeout(300);
   assert.equal(await panel.isVisible(),false);
+  // A form never opens behind a card.
+  for(const hash of ['settings/connections','profile','profile/goals','settings/account']){
+    await page.evaluate(hash=>{location.hash=hash;},hash);
+    await page.locator('.settings-topic h1').waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await panel.isVisible(),false,hash);
+  }
   // Each opens by itself only once.
   await page.evaluate(()=>{location.hash='network';});
   await page.locator('.network-page, .network-empty').first().waitFor();

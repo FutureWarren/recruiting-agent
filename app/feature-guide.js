@@ -24,8 +24,8 @@ export const featureGuides=Object.freeze({
   settings:{label:'Settings',steps:[
     {target:'.orbit-profile-guide, .settings-identity',title:'Make Orbit yours',body:'A fuller profile means better emails. Nothing here is required.'},
     {target:'.settings-overview [href="#settings/connections"], .settings-topic .page-title',title:'Connect Chrome and Gmail',body:'Both are on one page, one button each.'}]},
-  connections:{label:'Chrome connection',steps:[
-    {target:'.connection-page .service-sheet',title:'Connect Orbit',body:'Install or open Orbit for Chrome.'},
+  connections:{label:'Connections',steps:[
+    {target:'.connection-page .service-section',title:'Connect Orbit',body:'Install or open Orbit for Chrome.'},
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
   apply:{label:'Apply',steps:[
     {target:'.job-map',title:'See who is hiring',body:'Click a city to see its open roles.'},
@@ -38,12 +38,14 @@ export const featureGuides=Object.freeze({
 // by itself on the first visit, and its last step leads to the next one not seen yet.
 const WALK=[['outreach','Networking','#outreach'],['contacts','Tracker','#network'],['apply','Apply','#auto-apply'],['hirevue','HireVue',null]];
 
-export function featureGuidePage(name,product,section){
+/** Forms open without a card in front of their fields; their "?" explains them. */
+export const opensByItself=page=>!['profile','connections'].includes(page);
+export function featureGuidePage(name,product,section,id){
   if(name==='network'||name==='contact')return 'contacts';
   if(name==='history')return 'history';
   if(name==='task')return 'task';
-  if(name==='profile')return 'profile';
-  if(name==='settings')return section==='chrome'?'connections':'settings';
+  if(name==='profile')return !id || id==='application' || /^[\da-f-]{36}$/i.test(id) && !section?'profile':null;
+  if(name==='settings')return !id && !section?'settings':['appearance','account'].includes(id)?null:'connections';
   if(name==='home'||name==='outreach'||name==='cold-email'||name==='auto-apply'||name==='jobs')return product==='auto-apply'||name==='auto-apply'||name==='jobs'?'apply':'outreach';
   return null;
 }

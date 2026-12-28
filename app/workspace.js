@@ -19,7 +19,7 @@ import { plansPage } from './plans.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
 import { lesson, practiceInterviewPage, PRACTICE } from './practice-interview.js';
-import { featureGuide, featureGuidePage } from './feature-guide.js';
+import { featureGuide, featureGuidePage, opensByItself } from './feature-guide.js';
 import { applicationTracker } from './application-tracker.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 
@@ -518,12 +518,12 @@ async function route() {
     const walking=()=>{const start=readFirstRun(ctx,'unified-onboarding');return Boolean(start.choice) && !start.dismissed;};
     const setupClosed=()=>product==='outreach'?isFirstRunDeferred(ctx,'outreach') && Number.isInteger(readFirstRun(ctx,'outreach').step):
       product==='auto-apply' && isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed;
-    const guidePage=featureGuidePage(name,product,section);
+    const guidePage=featureGuidePage(name,product,section,id);
     if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
       const nav=root.querySelector('.workspace-nav');
       if(nav){
         const script=nav.querySelector('[aria-controls="orbit-script-drawer"]');
-        const guide=featureGuide(ctx,guidePage,{autoOpen:!modal && walking() && !setupClosed(),walk:walking(),
+        const guide=featureGuide(ctx,guidePage,{autoOpen:!modal && opensByItself(guidePage) && walking() && !setupClosed(),walk:walking(),
           seenElsewhere:()=>!lesson.possible() || lesson.seen(ctx.owner),openHireVue:script?()=>script.click():null});
         nav.before(guide);
         // Not while the answer to the dialog is already opening another page.
