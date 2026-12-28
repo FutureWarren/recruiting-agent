@@ -2,32 +2,41 @@ import { el } from './ui.js';
 
 export const featureGuides=Object.freeze({
   outreach:{label:'Networking',steps:[
-    {target:'.native-task-part textarea',title:'Give Orbit a goal',body:'Say who you want to meet and why.'},
-    {target:'.native-task-actions',title:'Ready when you are',body:'Review your task before starting.'}]},
+    {target:'.native-task-part textarea',title:'Tell Orbit who to meet',body:'A school, a firm, a role or a city. Use your own words.'},
+    {target:'.native-examples',title:'Or start from an example',body:'Click one and change the details to yours.'},
+    {target:'.native-task-actions',title:'You review it first',body:'Choose how many people, and Draft or Send. Nothing starts before that.'},
+    {target:'.native-recent',title:'Your tasks stay here',body:'Open one any time to see the people and their emails.'}]},
   contacts:{label:'Tracker',steps:[
-    {target:'.network-contact, .network-empty, .contact-heading',title:'Meet your network',body:'Open a person to see their activity.'},
-    {target:'.network-search-input, .contact-heading, .network-page .page-title',title:'Find anyone',body:'Search by name, company or email.'},
-    {target:'.network-next, .network-page .page-title',title:'Keep in touch',body:'Review notes and suggested next steps.'}]},
+    {target:'.tracker-tabs, .contact-heading',title:'Two sheets, one place',body:'Networking is for people. Applications is for roles you applied to.'},
+    {target:'.network-page .sheet, .network-empty, .contact-heading',title:'Orbit fills it in',body:'Everyone Orbit finds lands here with their company, title and email.'},
+    {target:'.mail-check, .network-filters, .network-page .page-title',title:'Sent and answered',body:'Orbit marks an email once you send it and once they reply.'},
+    {target:'.network-search-input, .network-page .page-title',title:'Find anyone',body:'Search by name or company. Blue cells are yours to edit.'}]},
   history:{label:'Task history',steps:[
     {target:'.outreach-history .task-row, .outreach-history .page-title',title:'Pick up where you left off',body:'Open a task to see its saved work.'},
     {target:'.outreach-history h2',title:'Reuse a favorite',body:'Find prompts you have saved.'}]},
   task:{label:'Task progress',steps:[
-    {target:'.task-progress',title:'Watch Orbit work',body:'See your status and results in real time.'},
-    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause, resume or stop your Networking task. More options has additional controls.'},
-    {target:'.person-actions, .task-progress',title:'Build your network',body:'Save relevant people to Contacts.'}]},
+    {target:'.task-progress',title:'Watch Orbit work',body:'See who Orbit is looking at and how far it is.'},
+    {target:'.task-option-trigger, .task-progress',title:'Stay in control',body:'Pause, resume or stop at any time. Finished work stays.'},
+    {target:'.person-actions, .task-progress',title:'Everyone is saved',body:'People Orbit finds also appear in your Tracker.'}]},
   profile:{label:'Profile',steps:[
-    {target:'.profile-hero',title:'Make Orbit yours',body:'Keep your profile and goals up to date.'},
-    {target:'.profile-page input[type="file"], .profile-page form',title:'Add your background',body:'Add a résumé for more personal results.'}]},
+    {target:'.settings-topic .page-title',title:'What Orbit knows about you',body:'Your setup answers are already here. Change them any time.'},
+    {target:'.settings-topic .profile-save, .settings-topic .page-title',title:'Save when you’re done',body:'New emails and applications use it right away.'}]},
   settings:{label:'Settings',steps:[
-    {target:'.connection-page .service-sheet',title:'Connect your tools',body:'Manage Chrome and Gmail permissions.'},
-    {target:'.connection-page .settings-card:not(.service-sheet)',title:'Your account, your way',body:'Manage account and appearance.'}]},
+    {target:'.orbit-profile-guide, .settings-identity',title:'Make Orbit yours',body:'A fuller profile means better emails. Nothing here is required.'},
+    {target:'.settings-overview [href="#settings/connections"], .settings-topic .page-title',title:'Connect Chrome and Gmail',body:'Both are on one page, one button each.'}]},
   connections:{label:'Chrome connection',steps:[
     {target:'.connection-page .service-sheet',title:'Connect Orbit',body:'Install or open Orbit for Chrome.'},
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
   apply:{label:'Apply',steps:[
-    {target:'.chrome-start-card',title:'Get ready to apply',body:'Set up your application profile in Chrome.'},
-    {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'Practice autofill before a real application.'}]}
+    {target:'.job-map',title:'See who is hiring',body:'Click a city to see its open roles.'},
+    {target:'.chrome-start-card',title:'Set up once',body:'Your details and résumé go into every form after that.'},
+    {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills in the forms one after another. You check and submit.'},
+    {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'The practice form is never submitted.'}]}
 });
+
+// The guided walk after sign-up: Networking, Tracker, Apply, HireVue. Each opens
+// by itself on the first visit, and its last step leads to the next one not seen yet.
+const WALK=[['outreach','Networking','#outreach'],['contacts','Tracker','#network'],['apply','Apply','#auto-apply'],['hirevue','HireVue',null]];
 
 export function featureGuidePage(name,product,section){
   if(name==='network'||name==='contact')return 'contacts';
@@ -67,7 +76,7 @@ function bringIntoView(selector){
   if(!r||(r.top<innerHeight-80&&r.bottom>80))return;
   node.scrollIntoView({block:r.height<innerHeight*.7?'center':'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
-export function featureGuide(ctx,page,{autoOpen=true}={}){
+export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()=>false,openHireVue}={}){
   const info=featureGuides[page],signal=ctx.signal;
   let storage;try{storage=window.localStorage;}catch{}
   let open=Boolean(autoOpen&&ctx.owner&&!hasSeenFeatureGuide(storage,ctx.owner,page)),index=0,timer=0,frame=0;
@@ -99,7 +108,13 @@ export function featureGuide(ctx,page,{autoOpen=true}={}){
     copy.replaceChildren(el('h2',{},step.title),el('p',{},step.body));
     copy.classList.remove('step-enter');void copy.offsetWidth;copy.classList.add('step-enter');
     dots.replaceChildren(...info.steps.map((_,i)=>el('i',{class:i===index?'current':''})));
-    back.hidden=index===0;next.textContent=index===info.steps.length-1?'Done':'Next →';bringIntoView(step.target);schedule();
+    const following=nextStop();
+    back.hidden=index===0;next.textContent=index<info.steps.length-1?'Next →':following?'Next: '+following[1]+' →':'Done';bringIntoView(step.target);schedule();
+  }
+  function nextStop(){
+    const here=WALK.findIndex(([name])=>name===page);
+    if(!walk || here<0)return null;
+    return WALK.slice(here+1).find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);
@@ -109,11 +124,18 @@ export function featureGuide(ctx,page,{autoOpen=true}={}){
   trigger.addEventListener('click',()=>setOpen(!open),{signal});
   skip.addEventListener('click',()=>setOpen(false,true),{signal});
   back.addEventListener('click',()=>{if(index>0){index--;render();}},{signal});
-  next.addEventListener('click',()=>{if(index===info.steps.length-1)setOpen(false,true);else{index++;render();}},{signal});
+  next.addEventListener('click',()=>{
+    if(index<info.steps.length-1){index++;render();return;}
+    const following=nextStop();
+    setOpen(false,!following);
+    if(following)following[2]?location.hash=following[2]:openHireVue();
+  },{signal});
   document.addEventListener('pointerdown',event=>{if(open&&!root.contains(event.target)&&!panel.contains(event.target))setOpen(false);},{signal});
   document.addEventListener('keydown',event=>{if(open&&event.key==='Escape'){event.stopPropagation();setOpen(false,true);}},{signal});
   window.addEventListener('resize',schedule,{signal});document.addEventListener('scroll',schedule,{signal,capture:true});
   signal.addEventListener('abort',()=>{clearInterval(timer);cancelAnimationFrame(frame);root.remove();layer.remove();},{once:true});
   if(open){render();timer=setInterval(schedule,160);}
+  // After a setup dialog on the same page has been finished.
+  root.offer=()=>{if(!open && ctx.owner && !signal.aborted && !hasSeenFeatureGuide(storage,ctx.owner,page))setOpen(true);};
   return root;
 }

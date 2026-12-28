@@ -459,7 +459,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
     const missing=[];
     if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
-    if(!route?.page && (mailbox?.status!=='connected' || !mailbox.compose_authorized))missing.push(['connect the latest Orbit for Chrome',link('Open Chrome settings','#settings')]);
+    if(!route?.page && (mailbox?.status!=='connected' || !mailbox.compose_authorized))missing.push(['connect the latest Orbit for Chrome',link('Open Chrome settings','#settings/connections')]);
     readiness.hidden=!missing.length;
     readiness.replaceChildren(...(missing.length?['To save Gmail drafts, '+missing.map(m=>m[0]).join(' and ')+'. ',...missing.flatMap(m=>[m[1],' ']),
       'Or choose Research to find people first.']:[]));
@@ -679,7 +679,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
         location.hash='task/'+task.id;
       }catch(error){
         if(signal.aborted)return;
-        problem.append(error.message+' ',/Orbit for Chrome/.test(error.message)?link('Open Chrome settings','#settings'):
+        problem.append(error.message+' ',/Orbit for Chrome/.test(error.message)?link('Open Chrome settings','#settings/connections'):
           /in Profile/.test(error.message)?link('Open Profile','#profile'):/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
           error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
         recheckResume(error);

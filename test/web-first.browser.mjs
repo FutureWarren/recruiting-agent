@@ -119,14 +119,21 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.getByRole('navigation',{name:'Workspace tools'}).getByRole('link',{name:'Networking'}).click();
     await page.getByRole('link',{name:'Add your background'}).click();
     await page.getByLabel('Name',{exact:true}).fill('Test Student');
-    await page.getByLabel('Goal',{exact:true}).fill('Build a network');
-    const resumeInput=page.getByLabel('Upload',{exact:true});
+    await page.getByRole('button',{name:'Save',exact:true}).click();
+    // Saving returns to the page that asked for the background.
+    await page.waitForURL('**/#outreach');
+    await page.evaluate(()=>{location.hash='profile/goals';});
+    await page.getByLabel('Roles or teams you want').fill('Build a network');
+    await page.getByRole('button',{name:'Save goals',exact:true}).click();
+    await page.waitForURL('**/#outreach');
+    await page.evaluate(()=>{location.hash='profile/resume';});
+    const resumeInput=page.getByLabel('Choose a résumé');
     assert.equal(await resumeInput.getAttribute('accept'),'.pdf,.doc,.docx');
     await page.getByText(/PDF or Word, up to 5 MB/).waitFor();
     // Choosing a file uploads it; there is no separate Upload button.
     await resumeInput.setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test')});
     await page.getByText('On file · resume.pdf').waitFor();
-    await page.getByRole('button',{name:'Save',exact:true}).click();
+    await page.evaluate(()=>{location.hash='outreach';});
     await page.locator('#outreach-goal').fill('Meet a recruiter at Test Co');
     await page.getByRole('button',{name:'Save as quick pick'}).click();
     await page.getByText('Goal saved to Task history.').waitFor();
@@ -166,7 +173,8 @@ test('website journey on isolated HTTP fixtures covers sign-in, profile, researc
     await page.setViewportSize({width:360,height:760});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await page.getByRole('link',{name:'Settings',exact:true}).click();
-    await page.getByRole('button',{name:'Sign out'}).click();
+    await page.getByRole('link',{name:/^Account & app/}).click();
+    await page.locator('main').getByRole('button',{name:'Sign out'}).click();
     await page.getByRole('button',{name:'Test sign-in'}).waitFor();
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('orbit.web.session.v1')),null);
     assert.ok(!requests.some(r=>/send$/.test(r.path)));

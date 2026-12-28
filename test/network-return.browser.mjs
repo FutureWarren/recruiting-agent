@@ -129,10 +129,12 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
       if(path==='/api/workspace/migration')return respond({enabled:false,imports:[]});
       if(path==='/api/tracker/workspace-session')return respond({ok:true});
       if(path==='/api/tracker/gmail/start'){
-        startIntent=req.postDataJSON().returnIntent;
+        const {returnIntent,...access}=req.postDataJSON();
+        startIntent=returnIntent;
+        assert.deepEqual(access,{expectedEmail:'member@example.test',consent:true,allowRead:true,allowCompose:true,allowScheduledSend:false},'One button asks for everything Orbit uses');
         return respond({url:'https://accounts.google.com/o/oauth2/v2/auth'});
       }
-      if(path==='/api/tracker/gmail/status')return respond(connected?{status:'connected',email:'member@example.test',compose_authorized:true}:{status:'not_connected'});
+      if(path==='/api/tracker/gmail/status')return respond(connected?{status:'connected',email:'member@example.test',compose_authorized:true,read_authorized:true}:{status:'not_connected'});
       if(path==='/api/workspace/tasks')return respond({tasks:[]});
       if(path==='/api/workspace/tasks/'+taskId)return respond({task:{id:taskId,goal:'Find research managers',status:'completed',stage:'results',people:[{name:'Jordan Example',profileUrl:'https://www.linkedin.com/in/example',title:'Research Manager',company:'Sample Studio'}]}});
       if(path==='/api/tracker/gmail-agent/capability')return connected?respond({available:true,email:'member@example.test'}):respond({error:'Gmail could not be checked.'},503);
@@ -160,9 +162,13 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.equal(new URL(page.url()).hash,'#task/'+taskId);
     assert.equal(await page.getByLabel('Message',{exact:true}).inputValue(),'Draft in progress');
     await click('link','Open Gmail settings');
-    if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await click('link','Settings');decision='connected';
+    if (!await page.locator('.account-menu').evaluate(node=>node.open)) await page.locator('.account-menu summary').click();await click('link','Settings');
+    await page.getByRole('link',{name:/^Connected services/}).click();await page.waitForURL('**/#settings/connections');decision='connected';
+    assert.equal(await page.locator('#mailbox input[type=checkbox]').count(),0,'Nothing to tick');
     await click('button','Connect Gmail');await page.getByRole('link',{name:'Complete fixture consent'}).waitFor();assert.deepEqual(startIntent,{view:'settings'});connected=true;
     await click('link','Complete fixture consent');await page.getByRole('heading',{name:'Gmail connected'}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#settings/connections');
+    await page.getByText('Connected · member@example.test',{exact:true}).waitFor();
     await capture('gmail-return-settings');
     await page.evaluate(()=>{
       window.chrome??={};
@@ -170,6 +176,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
         callback(msg.type==='orbit-installed-ping'?{installed:true,extensionId:id}:{connected:true});
       }}});
     });
+    await click('link','Manage');await page.waitForURL('**/#settings/chrome');
     await click('button','Refresh connection');
     await click('button','Connect extension');await page.getByText('Reconnecting to Orbit for Chrome…',{exact:true}).waitFor();
     browserStatus='Connected';
@@ -182,7 +189,7 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await page.getByText('Ready · LinkedIn tab authorized',{exact:true}).waitFor();
     await page.getByText(/It may be in another Chrome profile/).waitFor();
     assert.equal(writes.filter(([path])=>path.endsWith('/offers')).length,1);
-    await click('link','Open task history');await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
+    await page.evaluate(()=>{location.hash='history';});await page.getByRole('heading',{name:'Task history',exact:true}).waitFor();
     const leftAt=stateReads;await page.clock.runFor(13000);assert.equal(stateReads,leftAt);
 
     await click('link','Tracker');await page.getByRole('heading',{name:'Start your networking sheet'}).waitFor();
@@ -210,13 +217,41 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel(/^Account /).click();
     await click('link','Profile');
-    await page.locator('.profile-hero h1').waitFor();
+    await page.getByRole('heading',{name:'Personal details'}).waitFor();
+    await page.evaluate(()=>{location.hash='profile/resume';});
     await page.getByText('On file · Recruiting resume.pdf',{exact:true}).waitFor();
     await capture('profile-mobile');
     await page.setViewportSize({width:1280,height:860});await capture('profile-desktop');
     assert.equal(new URL(page.url()).pathname,'/app/');assert.ok(clicks.length>=18);
     assert.deepEqual(errors,[]);assert.ok(!writes.some(([path])=>path.endsWith('/send')));
   }finally{await browser.close();await server.close();}
+});
+
+test('a plan without Gmail drafts still connects the mailbox with the same one click',async t=>{
+  const server=await serve(),browser=await chromium.launch();
+  t.after(async()=>{await browser.close();await server.close();});
+  const page=await browser.newPage(),asked=[];
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(value=>sessionStorage.setItem('orbit.web.session.v1',value),token);
+  await page.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url()),reply=(json,status=200)=>route.fulfill({status,json});
+    if(url.origin==='https://accounts.google.com')return route.fulfill({contentType:'text/html',body:'<p>Google consent</p>'});
+    if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/workspace/config')return reply({enabled:true,gmailSendEnabled:true});
+    if(url.pathname==='/api/auth/config')return reply({accountsEnabled:true});
+    if(url.pathname==='/api/me')return reply({account:{email:'member@example.test',onboardingCompleted:true}});
+    if(url.pathname==='/api/workspace/profile')return reply({profile:{name:'Preview member',goal:'',preferences:'',savedGoals:[]}});
+    if(url.pathname==='/api/tracker/gmail/status')return reply({status:'not_connected'});
+    if(url.pathname==='/api/tracker/gmail/start'){
+      asked.push(req.postDataJSON());
+      return asked.at(-1).allowCompose?reply({error:'my_network_requires_paid'},402):reply({url:'https://accounts.google.com/o/oauth2/v2/auth'});
+    }
+    return reply({});
+  });
+  await page.goto(server.base+'/app/#settings/gmail');
+  await page.getByRole('button',{name:'Connect Gmail',exact:true}).click();
+  await page.getByText('Google consent').waitFor();
+  assert.deepEqual(asked.map(body=>[body.allowRead,body.allowCompose,body.allowScheduledSend]),[[true,true,true],[true,false,true]]);
 });
 
 test('the packaged extension is offered only to its matching workspace and device status guides setup',async()=>{
@@ -234,9 +269,10 @@ test('the packaged extension is offered only to its matching workspace and devic
         <meta name="viewport" content="width=device-width,initial-scale=1"><script src="/app/native-appearance.js"></script>
         <link rel="stylesheet" href="/app/native-ui.css"><link rel="stylesheet" href="/app/workspace.css">
         <link rel="stylesheet" href="/app/connections.css"><main></main><script type="module">
-        import {settings} from '/app/account.js';
+        import {settings} from '/app/settings.js';
         document.querySelector('main').append(await settings({config:{extensionId:${JSON.stringify(extensionId)}},
-          account:{email:'member@example.test'},signOut(){},signal:new AbortController().signal}));
+          account:{email:'member@example.test'},profile:{},owner:'member',signOut(){},signal:new AbortController().signal},
+          {page:new URLSearchParams(location.search).get('page')}));
         </script>`});
       if(pathname==='/api/extension-beta/state')return route.fulfill({json:connection});
       if(pathname==='/api/tracker/gmail/status')return route.fulfill({json:mailbox});
@@ -246,14 +282,17 @@ test('the packaged extension is offered only to its matching workspace and devic
       }
       return route.abort();
     });
-    await page.goto(workspaceOrigin+'/settings-fixture');
+    const show=page_=>page.goto(workspaceOrigin+'/settings-fixture?page='+page_);
+    await show('connections');
     const guide=page.getByText('Install in this Chrome profile',{exact:true});
     const download=page.getByRole('link',{name:'Download Orbit for Chrome'});
     await download.waitFor();
     assert.equal(await download.getAttribute('href'),'/app/assets/orbit-apply-preview.zip');
     assert.equal(await page.locator('.extension-guide ol li').count(),3);
-    await page.getByText('Gmail is not connected.',{exact:true}).waitFor();
+    await page.getByText('Not connected',{exact:true}).last().waitFor();
+    await page.getByRole('button',{name:'Connect Gmail',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await show('appearance');
     const scheme=()=>page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme);
     await page.emulateMedia({colorScheme:'dark'});
     assert.equal(await page.getByRole('radio',{name:'Light'}).isChecked(),true);
@@ -274,7 +313,7 @@ test('the packaged extension is offered only to its matching workspace and devic
       await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'appearance-system-dark.png'),fullPage:true});
     }
     await page.getByText('Light',{exact:true}).click();
-    await page.evaluate(()=>scrollTo(0,0));
+    await show('connections');await download.waitFor();
     if(process.env.ORBIT_SCREENSHOT_DIR){
       await mkdir(process.env.ORBIT_SCREENSHOT_DIR,{recursive:true});
       await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'extension-install-mobile.png'),fullPage:true});
@@ -289,18 +328,21 @@ test('the packaged extension is offered only to its matching workspace and devic
     assert.equal(await page.getByText('Ready · LinkedIn tab authorized').count(),0);
     assert.equal(await guide.isVisible(),true);
     assert.equal(await download.isVisible(),true,'An account-level connection does not install the extension in this browser');
-    await page.getByText(/Extension not detected in this browser/).waitFor();
     await page.getByText('Connected · different@example.test',{exact:true}).waitFor();
-    assert.equal(await page.getByLabel('Mailbox to connect').inputValue(),'different@example.test');
-    assert.equal(await page.getByLabel('Read conversation history for replies').isChecked(),true);
-    assert.equal(await page.getByLabel('Create drafts I approve').isChecked(),false);
+    // Drafts are written on Gmail's own page, so a mailbox without that permission is complete.
+    assert.equal(await page.getByLabel('Mailbox to connect').isVisible(),false);
+    assert.equal(await page.getByRole('button',{name:/^(Connect|Reconnect) Gmail$/}).count(),0);
+    assert.equal(await page.locator('input[type=checkbox]').count(),0);
     await page.getByRole('button',{name:'Check for replies'}).waitFor();
+    await show('chrome');
+    await page.getByText(/Extension not detected in this browser/).waitFor();
+    await show('connections');
 
     extensionId='a'.repeat(32);
     await page.reload();await page.getByRole('heading',{name:'Chrome extension'}).waitFor();
     assert.equal(await guide.count(),0);
     extensionId=id;
-    await page.goto('https://another-workspace.example.test/settings-fixture');
+    await page.goto('https://another-workspace.example.test/settings-fixture?page=connections');
     await page.getByRole('heading',{name:'Chrome extension'}).waitFor();
     assert.equal(await guide.count(),0);
     assert.deepEqual(errors,[]);
@@ -603,7 +645,7 @@ test('billing shows stale reads, keeps plan selection across balance updates, an
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 
-test('two profile tabs merge untouched fields, preserve conflicts on retry and recheck them after clearing details',async t=>{
+test('profile pages in several tabs change only their own field, ask before overwriting and never restore deleted details',async t=>{
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext();
@@ -641,45 +683,53 @@ test('two profile tabs merge untouched fields, preserve conflicts on retry and r
     if(path==='/api/workspace/tasks')return reply({tasks:[]});
     return reply({});
   });
-  const open=async()=>{
+  const open=async(section,label)=>{
     const page=await context.newPage();
-    await page.goto(server.base+'/app/#profile/application');
-    await page.locator('#application-profile [name=school]').waitFor();
+    await page.goto(server.base+'/app/#profile'+section);
+    await page.getByLabel(label,{exact:true}).waitFor();
     return page;
   };
   const save=page=>page.locator('.profile-save button').click();
-  const goal=page=>page.getByLabel('Goal',{exact:true});
-  const [a,b,c,d]=await Promise.all([open(),open(),open(),open()]);
-  await b.locator('#application-profile [name=school]').fill('A new school');
-  await b.getByLabel('Preferences',{exact:true}).fill('Prefer remote');
+  const goal=page=>page.getByLabel('Roles or teams you want',{exact:true});
+  const style=page=>page.getByLabel('Your instructions',{exact:true});
+  const [a,b,c,school,d]=await Promise.all([open('/goals','Roles or teams you want'),open('/writing','Your instructions'),
+    open('/goals','Roles or teams you want'),open('','School'),open('/writing','Your instructions')]);
+  await school.waitForFunction(()=>!document.querySelector('[name=school]').disabled);
+  await school.getByLabel('School',{exact:true}).fill('A new school');
+  await style(b).fill('Keep it short');
   await goal(c).fill('Third tab goal');
   await goal(a).fill('First tab goal');
-  await save(a);await a.waitForURL('**/#home');
-  await save(b);await b.waitForURL('**/#home');
+  await save(a);await a.waitForURL('**/#settings');
+  await save(b);await b.waitForURL('**/#settings');
+  await save(school);await school.waitForURL('**/#settings');
   assert.equal(details.profile.school,'A new school');
   assert.equal(profile.goal,'First tab goal');
-  assert.equal(profile.preferences,'Prefer remote');
+  assert.equal(profile.preferences,'Keep it short');
   assert.equal(writes[1].expectedProfile.goal,'First tab goal');
   await save(c);
-  await c.getByText('Goal changed in another session.').waitFor();
+  await c.getByText('Interests & goals changed in another session.').waitFor();
   await save(c);
   assert.equal(await goal(c).inputValue(),'Third tab goal');
   assert.equal(writes.length,2,'retry alone never authorizes overwrite');
-  await c.getByRole('button',{name:'Keep my Goal'}).click();
-  await save(c);await c.waitForURL('**/#home');
+  await c.getByRole('button',{name:'Keep my Interests & goals'}).click();
+  await save(c);await c.waitForURL('**/#settings');
   assert.equal(profile.goal,'Third tab goal');
-  assert.equal(profile.preferences,'Prefer remote');
-  // Reload the application snapshot in a fourth tab, then create a fresh
-  // workspace-only conflict before deleting the application details.
-  await d.reload();
-  await d.getByLabel('Preferences',{exact:true}).fill('My local preference');
-  profile.preferences='A newer saved preference';
-  d.once('dialog',dialog=>dialog.accept());
-  await d.getByRole('button',{name:'Delete from account'}).click();
-  await d.getByText('Preferences changed in another session.').waitFor();
-  assert.equal(await d.getByLabel('Preferences',{exact:true}).inputValue(),'My local preference');
-  await d.getByRole('button',{name:'Use saved Preferences'}).click();
-  assert.equal(await d.getByLabel('Preferences',{exact:true}).inputValue(),'A newer saved preference');
+  assert.equal(profile.preferences,'Keep it short');
+  // The other choice takes the saved text and writes nothing by itself.
+  await style(d).fill('My local style');
+  await save(d);
+  await d.getByText('Writing style changed in another session.').waitFor();
+  await d.getByRole('button',{name:'Use saved Writing style'}).click();
+  assert.equal(await style(d).inputValue(),'Keep it short');
+  assert.equal(writes.length,3);
+  // Deleting the details in one tab: another tab cannot bring the name back.
+  const e=await open('','School');
+  e.once('dialog',dialog=>dialog.accept());
+  await e.getByRole('button',{name:'Delete from account'}).click();
+  await e.getByText(/Deleted from your account/).waitFor();
   assert.equal(profile.name,'');
+  await style(d).fill('A last change');
+  await save(d);
+  await d.getByText(/Add your name in/).waitFor();
   assert.equal(writes.length,3);
 });

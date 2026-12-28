@@ -4,6 +4,7 @@ import { brand } from './welcome.js';
 
 const paths = {
   outreach:'M3 5h18v14H3z M3 6l9 7 9-7',
+  check:'M5 13l5 5L19 7',
   apply:'M4 7h16v13H4z M9 7V4h6v3 M4 12q8 4 16 0 M12 13v3',
   history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
   network:'M15 20v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a3 3 0 0 1 0 6 M17 13q4 1 4 5v2',
@@ -16,7 +17,7 @@ const paths = {
   settings:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
 };
 
-function glyph(name) {
+export function glyph(name) {
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
   svg.setAttribute('viewBox','0 0 24 24');
@@ -35,10 +36,13 @@ const destinations=[
   ['Applications','#applications','apply','tracker applied stage deadline interview offer'],
   ['HireVue','#prompter','copilot','script copilot interview video'],
   ['Recruiting tools','#tools','tools','resume evaluation face match prompter'],
-  ['Application profile','#profile/application','profile','education'],
-  ['Upload résumé','#profile/resume','profile','resume'],
+  ['Personal details','#profile','profile','application profile name education links'],
+  ['Interests and goals','#profile/goals','profile','industries career roles'],
+  ['Résumé','#profile/resume','profile','resume upload attach'],
+  ['Writing style','#profile/writing','profile','tone voice email preferences'],
   ['Connect Chrome','#settings/outreach/chrome','chrome','extension'],
-  ['Settings','#settings','settings','preferences gmail sign out'],
+  ['Connected services','#settings/connections','chrome','gmail mailbox chrome'],
+  ['Settings','#settings','settings','preferences appearance theme sign out'],
   ['Billing and credits','#billing','credits','balance subscription invoices'],
   ['Plans','#plans','credits','pricing upgrade starter pro power season pass'],
   ['Choose a goal','#onboarding','outreach','getting started onboarding']

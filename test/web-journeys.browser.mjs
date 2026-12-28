@@ -432,7 +432,7 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
   await startDrafts(page).click();
   const refused=page.getByText(/^Install the latest Orbit for Chrome in this browser/);
   await refused.waitFor();
-  assert.equal(await refused.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings');
+  assert.equal(await refused.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings/connections');
   assert.deepEqual(starts.map(body=>[body.releaseId,body.emailDelivery.mode]),[['0.11.2','draft']]);
 });
 
@@ -448,7 +448,7 @@ test('An older Orbit for Chrome is asked to update in words the review screen sh
   const notice=page.getByText(/^To save Gmail drafts, connect the latest Orbit for Chrome\./);
   await notice.waitFor();
   assert.match(await notice.textContent(),/Or choose Research to find people first\.$/);
-  assert.equal(await notice.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings');
+  assert.equal(await notice.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings/connections');
   await outcome(page,'Research').waitFor({state:'attached'});
 });
 
@@ -480,14 +480,14 @@ test('An expired sign-in says so and returns to the same page after signing in',
 test('A busy campus network gets a plain explanation, and the page opens on its own a moment later',async t=>{
   const {open}=await workspace(t,{...flags});
   const page=await open('settings');
-  await page.getByRole('heading',{name:'Account & app'}).waitFor();
+  await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
   let refusals=1;
   await page.route('**/api/auth/config',route=>refusals-->0?route.fulfill({status:429,headers:{'Retry-After':'1'},
     json:{error:'rate limit exceeded, try again shortly'}}):route.fallback());
   await page.reload();
   await page.getByRole('heading',{name:'Orbit is busy right now'}).waitFor();
   await page.getByText('This page tries again on its own in a second.',{exact:false}).waitFor();
-  await page.getByRole('heading',{name:'Account & app'}).waitFor();
+  await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
   assert.equal(new URL(page.url()).hash,'#settings');
 });
 
@@ -496,7 +496,7 @@ test('Desktop data appears in Settings only where the server offers the import, 
   const {open}=await workspace(t,{...flags},({path,reply})=>{
     if(path==='/api/workspace/migration')return reply({enabled,imports:[]});
   });
-  const page=await open('settings');
+  const page=await open('settings/account');
   const section=page.locator('summary',{hasText:'Desktop data'});
   const answered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/workspace/migration');
   await page.reload();await answered;
@@ -539,13 +539,13 @@ test('The page guide scrolls to and marks the thing each step talks about',async
     if(path==='/api/profile/resume')return reply({resume:null});
   });
   for(const [hash,title,target] of [['network','Find anyone','.network-search-input'],['auto-apply','Try it first','[href="#demo-application"]'],
-    ['settings','Your account, your way','.connection-page .settings-card:not(.service-sheet)']]){
+    ['settings','Connect Chrome and Gmail','.settings-overview [href="#settings/connections"]']]){
     const page=await open(hash);
     await page.locator(target).first().waitFor({state:'attached'});
     if(hash==='auto-apply')await button(page,'Set up later').click();
     const panel=page.locator('.workspace-feature-panel');
     if(!await panel.isVisible())await page.getByRole('button',{name:/^How to use /}).click();
-    await panel.getByRole('button',{name:/^Next/}).click();
+    while(await panel.getByRole('heading',{name:title}).count()===0)await panel.getByRole('button',{name:'Next →'}).click();
     await panel.getByRole('heading',{name:title}).waitFor();
     await page.waitForFunction(selector=>{
       const at=el=>el.getBoundingClientRect(),ring=document.querySelector('.workspace-feature-ring'),card=at(document.querySelector('.workspace-feature-panel'));
@@ -1285,13 +1285,14 @@ test('Profile defaults are account settings, task overrides are local, and missi
     if(path===goals)return reply({message:'No receipt'},503);
   });
   const profile=await open('profile/outreach');
-  await profile.getByText('Use my own email template',{exact:true}).click();
   await profile.getByLabel('Subject',{exact:true}).fill('From the profile');
-  await attachment(profile).check();
   await button(profile,'Save').click();
-  await profile.waitForURL('**/#home');
-  assert.deepEqual(writes[0],{path:defaultsPath,method:'PUT',body:{outreach:{attachResume:true,
-    emailTemplate:{subject:'From the profile',body:''}},resumeVersion:resume.version}});
+  await profile.waitForURL('**/#settings');
+  await profile.evaluate(()=>{location.hash='profile/resume';});
+  await profile.getByRole('switch',{name:/Attach it to my emails/}).check();
+  await profile.getByText('New emails carry your résumé.').waitFor();
+  assert.deepEqual(writes.map(w=>[w.path,w.method,w.body.outreach.attachResume,w.body.outreach.emailTemplate.subject,w.body.resumeVersion]),
+    [[defaultsPath,'PUT',false,'From the profile',resume.version],[defaultsPath,'PUT',true,'From the profile',resume.version]]);
   const page=await open('outreach');
   await prompt(page).fill('Find analysts at NYU');
   await review(page);
@@ -1305,7 +1306,7 @@ test('Profile defaults are account settings, task overrides are local, and missi
   await startDrafts(page).click();
   await page.getByText(/No receipt/).waitFor();
   assert.deepEqual(writes.at(-1).body.outreach,{emailTemplate:null,attachResume:false});
-  assert.equal(writes.filter(w=>w.path===defaultsPath).length,1);
+  assert.equal(writes.filter(w=>w.path===defaultsPath).length,2);
   failed=true;
   await page.reload();
   await review(page);
@@ -1888,7 +1889,8 @@ test('A rejected alumni signature is re-planned on request without changing the 
   assert.equal(plans.length,2);
   assert.equal(submissions[0].requestId,submissions[1].requestId);
   assert.notEqual(submissions[0].planSignature,submissions[1].planSignature);
-  assert.deepEqual(writes.map(w=>w.path),['/api/workspace/plan',tasks,'/api/workspace/plan',tasks]);
+  // An unfinished setup from before answers were kept brings them along first.
+  assert.deepEqual(writes.map(w=>w.path),['/api/workspace/profile','/api/workspace/plan',tasks,'/api/workspace/plan',tasks]);
 });
 
 test('Outreach can start 25 drafts without enabling other browser tasks or sending',async t=>{

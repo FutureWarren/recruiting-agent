@@ -453,7 +453,9 @@ test('Apply setup asks everything in one dialog, reviews it once and never opens
   await d.getByRole('heading',{name:'Are you Hispanic or Latino?'}).waitFor();
   await d.getByRole('button',{name:'Skip these questions'}).click();
   await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
-  assert.equal(f.requests.filter(r=>r.method==='PUT').length,0,'Nothing is saved before Review');
+  const early=f.requests.filter(r=>r.method==='PUT');
+  assert.ok(early.length && early.every(r=>r.body.consent===undefined),'Answers are kept in the account, but nothing is shared before Review');
+  assert.ok(early.every(r=>!Object.keys(r.body.profile).some(key=>/authorized|sponsor|gender|relocate/i.test(key))),'Private answers are never sent to the account');
   assert.equal(messages.some(x=>x.type==='orbit-application-setup'),false);
   // Edit one answer and come straight back.
   await d.getByRole('button',{name:'Edit Willing to relocate'}).click();
@@ -461,8 +463,8 @@ test('Apply setup asks everything in one dialog, reviews it once and never opens
   await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
   await d.getByRole('button',{name:/Save and finish/}).click();
   await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
-  const put=f.requests.find(r=>r.method==='PUT');
-  assert.deepEqual(put.body,{expectedVersion:1,consent:true,profile:{firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',
+  const put=f.requests.filter(r=>r.method==='PUT').at(-1);
+  assert.deepEqual(put.body,{expectedVersion:2,consent:true,profile:{firstName:'Alex',lastName:'Kim',email:'alex@example.test',phone:'2125550100',
     city:'New York',school:'New York University',major:'Economics',graduationYear:'2027',degree:'BS',country:'United States'}});
   const setup=messages.filter(x=>x.type==='orbit-application-setup');
   assert.equal(setup.length,1);
@@ -529,7 +531,7 @@ for(const [label,hash] of [['Fill a job application','#auto-apply'],['Find peopl
   });
 }
 
-test('sharing a new profile preserves visible identity and omitted ambiguous names',async t=>{
+test('sharing a new profile fills in the name the account already has, last word last',async t=>{
   for(const name of ['Alex Rivera','Alex J Rivera']){
     let snapshot={accountId:'owner',version:0,profile:{},profileSyncEnabled:false};
     const f=await fixture(t,call=>{
@@ -555,8 +557,8 @@ test('sharing a new profile preserves visible identity and omitted ambiguous nam
     assert.equal(snapshot.version,2);
     for(const {body:{profile}} of f.requests.filter(r=>r.method==='PUT')){
       assert.equal(profile.email,'alex@example.test');
-      assert.equal(profile.firstName,name==='Alex Rivera'?'Alex':undefined);
-      assert.equal(profile.lastName,name==='Alex Rivera'?'Rivera':undefined);
+      assert.equal(profile.firstName,name==='Alex Rivera'?'Alex':'Alex J');
+      assert.equal(profile.lastName,'Rivera');
       for(const field of Object.keys(profile))assert.ok(profileFields.includes(field));
     }
   }

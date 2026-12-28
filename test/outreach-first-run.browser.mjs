@@ -38,7 +38,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   const token='header.'+Buffer.from(JSON.stringify({sub:'first-user'})).toString('base64url')+'.fixture';
   await context.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
   let page=await context.newPage();
-  const calls=[], planRequests=[], taskRequests=[], unexpected=[];
+  const calls=[], profileWrites=[], planRequests=[], taskRequests=[], unexpected=[];
   const firstRunEligibleByProduct={'auto-apply':true,outreach:true};
   let profile={name:'',goal:'',preferences:'',savedGoals:[]},task;
   await context.route('**/*',async route=>{
@@ -59,8 +59,12 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
         if(Object.keys(profile).some(key=>JSON.stringify(expectedProfile[key])!==JSON.stringify(profile[key]))) {
           return send({error:'The profile has changed.'},409);
         }
-        assert.equal(onboardingProduct,'outreach');
-        firstRunEligibleByProduct[onboardingProduct]=false;
+        // Answers are kept as they are given. Only the final click finishes onboarding.
+        if(onboardingProduct){
+          assert.equal(onboardingProduct,'outreach');
+          firstRunEligibleByProduct[onboardingProduct]=false;
+        }
+        profileWrites.push({onboardingProduct,...values});
         Object.assign(profile,values);
       }
       return send({profile,firstRunEligible:!profile.name,firstRunEligibleByProduct});
@@ -114,7 +118,11 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await page.getByLabel('Or type your own').fill('Industrial design');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('heading',{name:'Ready to meet your first connection?'}).waitFor();
-  assert.deepEqual(calls,[]);
+  for(let i=0;i<50 && profile.goal!=='Industrial design';i++)await page.waitForTimeout(50);
+  assert.ok(calls.every(path=>path==='/api/workspace/profile'),'Only the profile is written before the final click');
+  assert.ok(profileWrites.length && profileWrites.every(write=>write.onboardingProduct===undefined));
+  assert.deepEqual([profile.name,profile.goal,profile.preferences],['Sam Example','Industrial design','School: Example University'],'Corrected answers replace the earlier ones');
+  const kept=calls.length;
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   // A second tab can already be reviewing the same saved answers.
   const other=await context.newPage();
@@ -130,7 +138,8 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   assert.equal(taskRequests.length,2);
   assert.deepEqual(taskRequests[0],taskRequests[1]);
   assert.equal(taskRequests[0].prepareOutreach,undefined);
-  assert.deepEqual(calls,['/api/workspace/profile','/api/workspace/plan','/api/workspace/tasks','/api/workspace/tasks']);
+  assert.deepEqual(calls.slice(kept),['/api/workspace/profile','/api/workspace/plan','/api/workspace/tasks','/api/workspace/tasks']);
+  assert.equal(profileWrites.at(-1).onboardingProduct,'outreach');
   assert.deepEqual(unexpected,[]);
   assert.equal(profile.name,'Sam Example');
   assert.equal(profile.goal,'Industrial design');
@@ -152,7 +161,7 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   assert.equal(new URL(page.url()).hash,'#auto-apply');
   await page.getByRole('link',{name:'Your profile',exact:true}).click();
-  await page.getByRole('heading',{name:'Sam Example'}).waitFor();
+  await page.getByRole('heading',{name:'Personal details'}).waitFor();
   assert.equal(await page.getByLabel('Name',{exact:true}).inputValue(),'Sam Example');
   await page.goto(server.base+'/app/#outreach');
   await page.goto(server.base+'/app/#details/outreach');

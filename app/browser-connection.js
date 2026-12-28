@@ -1,3 +1,4 @@
+import { glyph } from './navigation.js';
 import { acceptsExtension, accountIssue, connectionSnapshot, supportsAccountCheck } from './chrome-state.js';
 import { markBrowserHandoff } from './task-return.js';
 import { api } from './api.js';
@@ -124,7 +125,7 @@ export async function outreachConnection(ctx,goalTask=false) {
   return {...state,message};
 }
 
-export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,goalTask=false,desktopResearch=false,fromSetup=false,compact=false,embeddedSetup=false,onConnectionChange}={}) {
+export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,goalTask=false,desktopResearch=false,fromSetup=false,compact=false,embeddedSetup=false,row=false,onConnectionChange}={}) {
   if(ctx.config.desktopOutreachEnabled===true && product==='outreach' && !taskId)desktopResearch=true;
   if(desktopResearch)goalTask=true;
   if(self!==top && new URLSearchParams(location.search).get('panel')==='1') {
@@ -142,7 +143,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   const scoped=Boolean(taskId || product);
   const nextLabel=taskId?'Return to this task':fromSetup?'Return to setup':apply?'Return to Apply':product==='outreach'?'Return to Networking':'Open workspace';
   const returnHash=taskId?'#task/'+taskId:fromSetup && product?'#setup/'+product:product?'#'+product:'#home';
-  const icon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},'↗');
+  const icon=el('span',{class:'settings-connection-icon','aria-hidden':'true'},glyph('chrome'));
   const section=el('section',{class:'service-section orbit-chrome'},el('div',{class:'service-heading'},icon,el('h2',{},'Chrome extension')));
   const accountState=el('p',{class:'connection-state',role:'status'},'Checking account connection…');
   const installation=el('p',{class:'muted',role:'status'},'Checking for the Orbit extension…');
@@ -437,9 +438,11 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     // Nor before Orbit comes from the store: the page looks again on its own.
     if(embeddedSetup)refreshButton.hidden=advanced.hidden=ready || mobile || Boolean(storeUrl && !installed && !probeError);
     if(hint.textContent!==help)hint.textContent=help;
+    // As one row of Settings there is nothing to do once Chrome is connected. The rest is on its own page.
+    if(row){advanced.hidden=true;refreshButton.hidden=online || mobile || Boolean(storeUrl && !installed && !probeError);}
     if(failedAction==='connect' && accountVerified)failure.hidden=true;
     accountState.dataset.phase=ready || (apply && online)?'ready':active || !compatible || guidance[local]?'waiting':'idle';
-    icon.textContent=online?'✓':'↗';
+    icon.replaceChildren(glyph(online?'check':'chrome'));
     icon.classList.toggle('connected',online);
     onConnectionChange?.(snapshot);
     maybeOpenOutreach(snapshot,ping);
@@ -476,7 +479,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       resume.hidden=connect.hidden=disconnect.hidden=true;
       closeWarning();
       next.hidden=compact || !scoped;next.className='secondary';
-      icon.textContent='↗';icon.classList.remove('connected');
+      icon.replaceChildren(glyph('chrome'));icon.classList.remove('connected');
       if(manage)manage.hidden=true;
     }).finally(()=>{
       checking=undefined;
@@ -502,6 +505,7 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
   if(!compact && !manage)section.append(warning);
   if(compact){
     refreshButton.textContent='Check again';
+    if(row)refreshButton.after(link('Manage','#settings/chrome','secondary'));
     section.append(advanced);
   }
   if(manage){manage.hidden=true;manage.append(disconnect,warning);section.append(manage);}

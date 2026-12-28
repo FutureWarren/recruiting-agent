@@ -548,7 +548,7 @@ test('retired job search and profile setup links resolve to canonical workspace 
   assert.equal(await f.page.getByRole('button',{name:'Search roles',exact:true}).count(),0);
   await f.page.evaluate(()=>{location.hash='setup-profile';});
   await f.page.waitForURL('**/#profile/application');
-  await f.page.locator('.profile-page').waitFor();
+  await f.page.locator('.settings-details').waitFor();
   assert.equal(await f.page.getByRole('link',{name:'Profile setup',exact:true}).count(),0);
   assert.equal(f.writes.filter(call=>call.path==='/api/workspace/tasks').length,0);
 });

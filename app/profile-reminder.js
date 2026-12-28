@@ -1,21 +1,8 @@
 import { api } from './api.js';
 import { el } from './ui.js';
+import { completion } from './profile-completion.js';
 
-// Match Desktop's five equally weighted fields. Web onboarding stores the
-// career interest in Goal and, for a new profile, the school in Preferences.
 const filled=value=>typeof value==='string' && Boolean(value.trim());
-function completion(profile,application,resume){
-  const items=[
-    ['Name',filled(profile.name) || filled(application.firstName) || filled(application.lastName)],
-    ['University',filled(application.school) || filled(profile.school) ||
-      filled(profile.preferences?.match(/^School: ([^\n]+)$/m)?.[1])],
-    ['Career interests',Array.isArray(profile.fields)?profile.fields.some(filled):filled(profile.goal)],
-    ['Graduation year',filled(application.graduationYear) || filled(profile.graduationYear)],
-    ['Résumé (optional)',Boolean(resume) || filled(profile.resumeText) || Boolean(profile.studentContext)]
-  ];
-  const missing=items.filter(([,complete])=>!complete).map(([label])=>label);
-  return {missing,percent:Math.round((items.length-missing.length)*100/items.length)};
-}
 
 // Use Desktop's owner + mission identity. Never put the prompt in the key.
 const seen=new Set();

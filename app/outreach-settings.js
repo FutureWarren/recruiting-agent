@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { action, area, el, field, input, link } from './ui.js';
+import { action, announce, area, el, field, input, link } from './ui.js';
 
 const endpoint='/api/workspace/outreach-defaults';
 const subjectMax=200, bodyMax=2000;
@@ -24,7 +24,7 @@ export function reviewedOutreach(value,resumeVersion){
   return {outreach,resumeVersion};
 }
 
-export function outreachEditor({signal,profile=false,saved,onChange=()=>{}}){
+export function outreachEditor({signal,saved,onChange=()=>{}}){
   const title=el('span',{class:'tos-state'});
   const subject=input('',{maxlength:subjectMax,placeholder:'NYU student interested in {{company}}'});
   const body=area('',{rows:6,maxlength:bodyMax,placeholder:'Hi Sarah,\n\nI’m a junior at NYU studying Economics…'});
@@ -42,8 +42,7 @@ export function outreachEditor({signal,profile=false,saved,onChange=()=>{}}){
   },true);
   const done=action('Done',()=>{expand(false);(invite.hidden?edit:invite).focus();});
   const editor=el('div',{class:'tos-editor'},
-    el('p',{},profile?'Use these defaults for new tasks. You can change them when reviewing a task.':
-      'Saved with this task only. Leave it empty and Orbit writes each email from your task.'),
+    el('p',{},'Saved with this task only. Leave it empty and Orbit writes each email from your task.'),
     field('Subject',subject),field('Email body',body),el('div',{class:'tos-compose-foot'},clear,count,done));
   const controls=el('fieldset',{class:'tos',disabled:true,'aria-label':'Email template and résumé'},
     el('div',{class:'tos-head'},el('strong',{},'Email'),title),invite,summary,editor,
@@ -68,7 +67,7 @@ export function outreachEditor({signal,profile=false,saved,onChange=()=>{}}){
   function render(){
     controls.disabled=locked || !defaults || loading || failed;
     const template=value().emailTemplate;
-    const usingProfile=!custom && !profile;
+    const usingProfile=!custom;
     invite.hidden=expanded || !!template;
     summary.hidden=expanded || !template;
     clear.disabled=!template;
@@ -79,7 +78,7 @@ export function outreachEditor({signal,profile=false,saved,onChange=()=>{}}){
     if(loading || failed || !defaults)return;
     if(!attach.checked)note.textContent='No résumé will be attached.';
     else if(resume)note.textContent=resume.filename+' · Uses the latest file on your profile.';
-    else note.append('No résumé file is on your profile yet. ',profile?'Upload one above.':link('Upload a résumé','#profile/resume'));
+    else note.append('No résumé file is on your profile yet. ',link('Upload a résumé','#profile/resume'));
   }
   function changed(){
     custom=true;
@@ -132,30 +131,75 @@ export function outreachEditor({signal,profile=false,saved,onChange=()=>{}}){
       if(this.issue)throw Error(this.issue);
       return reviewedOutreach(value(),resume?.version);
     },
-    reset(){custom=false;if(defaults)populate(defaults);},
-    async save(){
-      if(!profile || !custom)return;
-      const outreach=normalizeOutreach(value());
-      if(this.issue)throw Error(this.issue);
-      const body={outreach,...(resume?{resumeVersion:resume.version}:{})};
-      const result=await api(endpoint,{method:'PUT',body,signal}).catch(async error=>{
-        if(error.status===409)await load();
-        throw error;
-      });
-      if(signal.aborted)return;
-      defaults=normalizeOutreach(result.outreach);
-      custom=false;
-      populate(defaults);
-    }
+    reset(){custom=false;if(defaults)populate(defaults);}
   };
 }
 
-export function profileOutreach(ctx){
+const saveDefaults=async(ctx,outreach,resume)=>api(endpoint,{method:'PUT',signal:ctx.signal,body:{outreach,...(resume?{resumeVersion:resume.version}:{})}});
+const readDefaults=async ctx=>{
+  const data=await api(endpoint,{signal:ctx.signal});
+  return {outreach:normalizeOutreach(data.outreach),resume:data.resume};
+};
+
+/** The email Orbit starts from. Nothing but the example is on this page. */
+export function emailTemplatePage(ctx,page,onSaved){
+  const subject=input('',{maxlength:subjectMax,placeholder:'NYU student interested in {{company}}',disabled:true});
+  const body=area('',{rows:12,maxlength:bodyMax,disabled:true,placeholder:'Hi Sarah,\n\nI’m a junior at NYU studying Economics…'});
+  const status=el('p',{class:'list-status',role:'status'},'Loading…'),count=el('span',{class:'tos-count'});
+  const save=el('button',{type:'button',class:'primary',disabled:true},'Save');
+  const clear=action('Clear and let Orbit write',()=>{subject.value=body.value='';counted();subject.focus();},true);
+  const counted=()=>{count.textContent=body.value.length+'/'+bodyMax;clear.disabled=!(subject.value || body.value);};
+  subject.addEventListener('input',counted);body.addEventListener('input',counted);counted();
+  const say=(message,error=false)=>{status.replaceChildren(message);status.dataset.error=String(error);};
+  async function load(){
+    say('Loading…');
+    try{
+      const {outreach}=await readDefaults(ctx);
+      if(ctx.signal.aborted)return;
+      subject.value=outreach.emailTemplate?.subject || '';body.value=outreach.emailTemplate?.body || '';
+      subject.disabled=body.disabled=save.disabled=false;counted();say('');
+    }catch{if(!ctx.signal.aborted)say(el('span',{},'Could not load your email example. ',action('Try again',load,true)),true);}
+  }
+  save.addEventListener('click',async()=>{
+    if(save.disabled)return;
+    save.disabled=true;say('Saving…');
+    try{
+      const next=normalizeOutreach({emailTemplate:{subject:subject.value,body:body.value},attachResume:false}).emailTemplate;
+      // Only the example changes here. The résumé choice is read again, never guessed.
+      const {outreach,resume}=await readDefaults(ctx);
+      await saveDefaults(ctx,{emailTemplate:next,attachResume:outreach.attachResume && Boolean(resume)},resume);
+      if(!ctx.signal.aborted)onSaved();
+    }catch(error){if(!ctx.signal.aborted)say(error.message,true);}
+    finally{save.disabled=false;}
+  });
+  void load();
+  return page(el('section',{class:'card settings-card'},el('h2',{},'Your email'),
+    el('p',{class:'muted'},'Paste one you already send. Orbit keeps its shape and writes the facts about each person itself.'),
+    field('Subject',subject),field('Email body',body),el('div',{class:'tos-compose-foot'},clear,count)),
+    el('div',{class:'profile-save'},status,save));
+}
+
+/** "Attach it to my emails", saved the moment it is switched. */
+export function resumeAttachment(ctx){
   if(ctx.config.desktopOutreachEnabled!==true)return null;
-  const editor=outreachEditor({signal:ctx.signal,profile:true});
-  const element=el('section',{class:'list-group',id:'profile-outreach'},
-    el('h2',{class:'list-title'},'Email preferences'),el('div',{class:'list-rows'},editor.element),
-    el('p',{class:'list-note'},'These defaults apply to new outreach tasks. Tasks you already started keep their own settings.'));
-  void editor.load();
-  return {element,editor};
+  const box=input('',{type:'checkbox',role:'switch',disabled:true}),note=el('small',{},'New emails go out with this file.');
+  const element=el('label',{class:'list-row settings-switch',hidden:true},el('span',{},el('strong',{},'Attach it to my emails'),note),box);
+  async function load(){
+    try{
+      const {outreach,resume}=await readDefaults(ctx);
+      if(ctx.signal.aborted)return;
+      element.hidden=!resume;box.checked=outreach.attachResume;box.disabled=false;
+    }catch{if(!ctx.signal.aborted)element.hidden=true;}
+  }
+  box.addEventListener('change',async()=>{
+    const attachResume=box.checked;box.disabled=true;
+    try{
+      const {outreach,resume}=await readDefaults(ctx);
+      await saveDefaults(ctx,{...outreach,attachResume:attachResume && Boolean(resume)},resume);
+      if(!ctx.signal.aborted)announce(attachResume?'New emails carry your résumé.':'New emails go out without your résumé.');
+    }catch(error){if(!ctx.signal.aborted){box.checked=!attachResume;announce(error.message,true);}}
+    finally{box.disabled=false;}
+  });
+  void load();
+  return {element,load};
 }

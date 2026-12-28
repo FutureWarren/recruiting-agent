@@ -2,6 +2,7 @@ import { validTaskId } from './task-return.js';
 import { api, resultKey } from './api.js';
 import { firstRunStep, leaveFirstRun, readFirstRun, saveFirstRunProfile, writeFirstRun } from './first-run.js';
 import { el, field, input } from './ui.js';
+import { keepAnswers, savedSchool } from './profile-answers.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
 
 const industries = [
@@ -18,7 +19,6 @@ const product = 'outreach';
 export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   const host = el('div', {class:'alumni-first-run'});
   const restored = readFirstRun(ctx, product);
-  let expectedProfile = structuredClone(ctx.profile);
   let needsCompletion = ctx.firstRunEligibleByProduct?.[product] === true;
   // Only use saved, account-verified fields. Free-form recruiting goals are not industries.
   let shared={};
@@ -29,8 +29,8 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     }catch{ctx.signal.throwIfAborted();}
   }
   const known={
-    name:expectedProfile.name || [shared.firstName,shared.lastName].filter(Boolean).join(' ') || readFirstRun(ctx,'auto-apply').name || '',
-    school:shared.school || expectedProfile.school || expectedProfile.preferences?.match(/^School: ([^\n]+)$/)?.[1] || '',
+    name:ctx.profile.name || [shared.firstName,shared.lastName].filter(Boolean).join(' ') || readFirstRun(ctx,'auto-apply').name || '',
+    school:shared.school || ctx.profile.school || savedSchool(ctx.profile),
     industry:''
   };
   const answers = {};
@@ -45,8 +45,10 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   const missing=firstUnknown();
   let step=Number.isInteger(restored.step)?Math.max(0,Math.min(restored.step,missing)):missing;
   if(guided && !restored.draftId)step=missing;
+  // The sign-in already said a name. It is offered, and still asked.
+  answers.name ||= (ctx.account?.name || ctx.account?.displayName || '').slice(0,100);
   const draftId = restored.draftId || crypto.randomUUID();
-  let pending = restored.pending || null;
+  let pending = restored.pending || null, kept = restored.kept || {};
   let working = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
   let launchButton;
@@ -57,10 +59,29 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     connectionPanel??=browserConnection(ctx,{product:'outreach',goalTask:desktopSearch,compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
     return connectionPanel;
   }
-  const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId});
+  const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId,kept});
   if (!restored.draftId) persist();
+  // Each answer goes into the profile as it is given, so leaving halfway loses
+  // nothing. A failed save is repeated with the next answer and before the search.
+  let saving = Promise.resolve();
+  function keep(upTo) {
+    const given = Object.fromEntries(questions.slice(0,upTo).filter(({key})=>answers[key].trim()).map(({key})=>[key,answers[key].trim()]));
+    saving = saving.catch(()=>{}).then(async()=>{
+      if (Object.entries(given).every(([key,value])=>kept[key]===value)) return;
+      await keepAnswers(ctx,given,kept).catch(error => {
+        // Another tab saved in between. Read again, once.
+        if (error.status !== 409 || ctx.signal.aborted) throw error;
+        return keepAnswers(ctx,given,kept);
+      });
+      kept = {...kept,...given};
+      if (!ctx.signal.aborted) persist();
+    });
+    saving.catch(()=>{});
+    return saving;
+  }
   function move(next) {
     if (working) return;
+    if (next>step) void keep(next);
     step = next;
     persist();
     render();
@@ -82,25 +103,17 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
     const disabled=host.querySelectorAll('button:enabled');
     for(const button of disabled)button.disabled=true;
     try {
-      const name = answers.name.trim(), school = answers.school.trim(), industry = answers.industry.trim();
-      const emptyProfile = !expectedProfile.name && !expectedProfile.goal && !expectedProfile.preferences;
-      const values = { name, goal:emptyProfile ? industry : expectedProfile.goal,
-        preferences:emptyProfile ? 'School: '+school : expectedProfile.preferences };
-      if (needsCompletion || Object.entries(values).some(([key,value]) => ctx.profile[key] !== value)) {
-        const save = expected => saveFirstRunProfile(ctx,values,expected,product);
-        try { expectedProfile = await save(expectedProfile); }
+      const school = answers.school.trim(), industry = answers.industry.trim();
+      await keep(questions.length);
+      if (needsCompletion && !ctx.signal.aborted) {
+        const finish = saved => saveFirstRunProfile(ctx,{name:saved.name || answers.name.trim(),goal:saved.goal,preferences:saved.preferences},saved,product);
+        try { await finish(structuredClone(ctx.profile)); }
         catch (error) {
           if (error.status !== 409) throw error;
-          // Another tab may already have saved these same confirmed answers.
+          // Another tab may already have finished these same questions.
           const latest = await api('/api/workspace/profile',{signal:ctx.signal});
-          if (Object.entries(values).some(([key,value]) => latest.profile[key] !== value)) throw error;
-          if (latest.firstRunEligibleByProduct?.[product] === true) {
-            expectedProfile = await save(latest.profile);
-          } else {
-            expectedProfile = latest.profile;
-            Object.assign(ctx.profile,latest.profile);
-            ctx.profileSaved?.(latest);
-          }
+          if (latest.firstRunEligibleByProduct?.[product] === true) await finish(latest.profile);
+          else { Object.assign(ctx.profile,latest.profile); ctx.profileSaved?.(latest); }
         }
         needsCompletion = false;
       }

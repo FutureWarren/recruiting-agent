@@ -49,14 +49,14 @@ async function fixture(t){
   return {page,writes,base:server.base};
 }
 
-test('Apply opens résumé review without a connection, keeps confirmed fields and shares only on Save',async t=>{
+test('Personal details open résumé review without a connection, keeps confirmed fields and shares only on Save',async t=>{
   const {page,writes,base}=await fixture(t);
   await page.goto(base+'/app/#auto-apply');
   await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
-  await page.evaluate(()=>{location.hash='profile/resume';});
+  await page.evaluate(()=>{location.hash='profile';});
   const input=name=>page.locator('#application-profile [name='+name+']');
   const file=page.locator('#profile-resume input[type=file]');
-  assert.equal(await page.locator('details.profile-optional[open]').count(),0);
+  assert.equal(await page.locator('.settings-page details').count(),0,'Nothing to unfold');
   await input('school').fill('My school');
   await file.setInputFiles(resumeFile('lee@example.test'));
   await page.getByRole('button',{name:'Review résumé suggestions'}).click();
@@ -74,20 +74,31 @@ test('Apply opens résumé review without a connection, keeps confirmed fields a
   assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume','/api/profile/resume']);
   assert.equal(writes[0].body.attachToOutreach,'preserve');
   await input('github').fill('http://github.com/invalid');
-  await page.locator('.profile-optional[open] summary').click();
   const save=page.getByRole('button',{name:'Save',exact:true});
   await save.click();
   assert.equal(await input('github').isVisible(),true);
   assert.equal(writes.length,2);
   await input('github').fill('https://github.com/leepark');
   await save.click();
-  await page.waitForURL(url=>url.hash==='#home');
+  await page.waitForURL(url=>url.hash==='#auto-apply');
   const changes=writes.filter(call=>call.path==='/api/workspace/application-profile');
   assert.equal(changes.length,1);
   assert.equal(changes[0].body.consent,true);
   assert.equal(changes[0].body.profile.major,'My correction');
   assert.equal(changes[0].body.profile.school,'My school');
   assert.equal(changes[0].body.profile.citizenship,undefined);
+});
+
+test('a résumé added on its own page carries what Orbit found into Personal details',async t=>{
+  const {page,writes,base}=await fixture(t);
+  await page.goto(base+'/app/#profile/resume');
+  await page.locator('#profile-resume input[type=file]').setInputFiles(resumeFile('lee@example.test'));
+  await page.getByText(/Orbit also found \d+ details for your profile/).waitFor();
+  await page.getByRole('button',{name:'Review and add'}).click();
+  await page.getByRole('heading',{name:'Personal details'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[name=email]')?.value==='lee@example.test');
+  assert.equal(await page.locator('[name=firstName]').inputValue(),'Saved');
+  assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume'],'Found details are saved only by the person');
 });
 
 test('deletion cannot silently restore application identity from the previous account snapshot',async t=>{
@@ -107,9 +118,7 @@ test('a text PDF can be reviewed from an existing profile without losing an unsa
   const buffer=await page.pdf();
   await page.goto(base+'/app/#profile/application');
   await page.locator('[name=phone]').fill('212-555-0123');
-  await page.getByRole('button',{name:'Review résumé',exact:true}).click();
   const file=page.locator('#profile-resume input[type=file]');
-  assert.ok(await file.evaluate(input=>input===document.activeElement));
   await file.setInputFiles({name:'review.pdf',mimeType:'application/pdf',buffer});
   await page.getByRole('button',{name:'Review résumé suggestions',exact:true}).waitFor();
   assert.equal(await page.locator('[name=phone]').inputValue(),'212-555-0123');

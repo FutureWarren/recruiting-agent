@@ -3,6 +3,7 @@ import { el } from './ui.js';
 import { notifyStoreExtension } from './chrome-account.js';
 import { extensionMessage } from './browser-connection.js';
 import { readFirstRun } from './first-run.js';
+import { savedSchool, splitName } from './profile-answers.js';
 import { AUTOFILL_FIELD_LABELS, AUTOFILL_FIELD_LIMITS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 
 // This is the shared account contract. Eligibility answers and local résumé files
@@ -53,9 +54,10 @@ export function group(title,rows,note) {
 /**
  * The account's application details as a grouped list. With `embedded`, the
  * page shows one Save for everything, calls `editor.save()`, and places
- * `editor.removeButton` itself.
+ * `editor.removeButton` itself. `plain` leaves out the introduction: the page
+ * says what saving does.
  */
-export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressive=false}={}) {
+export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressive=false,plain=false}={}) {
   const inPanel=self!==top;
   const status=el('p',{role:'status',class:'list-status'},'Loading application details…');
   const controls=new Map();
@@ -72,7 +74,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     });
     return row(AUTOFILL_FIELD_LABELS[key],control);
   })));
-  const compact=embedded && !progressive;
+  const compact=embedded && !progressive && !plain;
   const optional=(title,group)=>{
     const details=el('details',{class:'profile-optional'},el('summary',{},title),group);
     group.querySelector('h2').hidden=true;
@@ -136,9 +138,9 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
       throw Error('Orbit could not verify these application details for your signed-in account.');
     const profile=validateAutofillProfile(result.profile);
     if(!cleared && !Object.hasOwn(result.profile,'firstName') && !Object.hasOwn(result.profile,'lastName') && ctx.profile?.name){
-      const parts=ctx.profile.name.trim().split(/\s+/);
-      if(parts.length===2)[profile.firstName,profile.lastName]=parts;
+      Object.assign(profile,splitName(ctx.profile.name));
     }
+    if(!cleared && !Object.hasOwn(result.profile,'school'))profile.school=savedSchool(ctx.profile);
     if(!cleared && !Object.hasOwn(result.profile,'email') && ctx.applicationEmail)profile.email=ctx.applicationEmail;
     snapshot=result;
     imported.clear();touched.clear();lastSuggestion=undefined;
@@ -158,7 +160,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
       const result=await api('/api/workspace/application-profile',{signal:ctx.signal});
       if(ctx.signal.aborted)return;
       accept(result);
-      say(result.profileSyncEnabled===false?'Sharing is off. Review your details before enabling it.':'');
+      say(result.profileSyncEnabled===false && !plain?'Sharing is off. Review your details before enabling it.':'');
     }catch(error){
       if(!ctx.signal.aborted){say(error.status===404?'Application details aren’t available here.':error.message,true);reload.hidden=false;}
     }
@@ -179,7 +181,8 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   /** Saves if there is anything to save. Resolves true when saved or unchanged. */
   async function submit(){
     if(!snapshot || mutating)return false;
-    if(!dirty)return true;
+    // On the profile page Save also says yes to using these details in Chrome.
+    if(!dirty && !(plain && snapshot.profileSyncEnabled===false))return true;
     for(const [key,control] of controls){
       const value=control.value.trim();
       if(TYPES[key]==='url' && value){
@@ -244,7 +247,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     finally{mutating=false;update();}
   });
   const node=el('div',{class:'application-profile',id:'application-profile'},
-    el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
+    plain?el('div',{class:'list-actions'},status,reload,review,source):el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
       :null),

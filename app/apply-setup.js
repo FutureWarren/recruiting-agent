@@ -11,7 +11,8 @@ import { chromeInstallGuide } from './chrome-install-guide.js';
 // Apply setup as one conversation in one dialog: Orbit starts from the
 // résumé, the account and what Chrome already holds, asks only for what is
 // missing, shows everything once on Review, and never sends anyone to another
-// page. Shared details are saved to the account with explicit consent on Review.
+// page. Each answer is kept in the account as it is given, so leaving halfway
+// loses nothing. Chrome may use the shared details only after Review.
 // Private answers never go to the account: they are held in this dialog and
 // handed straight to Orbit for Chrome.
 const KEY='apply-tutorial';
@@ -185,7 +186,21 @@ export function applyTutorialModal(ctx){
     resume=result.resume;
   }
 
+  let keeping=Promise.resolve();
+  function keep(keys){
+    const given=Object.fromEntries(keys.filter(key=>ACCOUNT_APPLICATION_FIELDS.includes(key) && String(answers[key] || '').trim()).map(key=>[key,answers[key].trim()]));
+    keeping=keeping.catch(()=>{}).then(async()=>{
+      if(!account || Object.entries(given).every(([key,value])=>account.profile[key]===value))return;
+      const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile:{...account.profile,...given},expectedVersion:account.version},signal:local.signal});
+      if(result.accountId!==ctx.owner || !Number.isSafeInteger(result.version) || !result.profile)return;
+      account=result;
+      if(ctx.profile && given.firstName)ctx.profile.name=[result.profile.firstName,result.profile.lastName].filter(Boolean).join(' ');
+    });
+    // Review saves everything again and says so if it cannot.
+    keeping.catch(()=>{});
+  }
   async function save(){
+    await keeping.catch(()=>{});
     const reviewed=validateAutofillProfile(Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.map(key=>[key,answers[key] || ''])));
     const profile=Object.fromEntries(ACCOUNT_APPLICATION_FIELDS.filter(key=>reviewed[key]).map(key=>[key,reviewed[key]]));
     const result=await api('/api/workspace/application-profile',{method:'PUT',body:{profile,expectedVersion:account.version,consent:true},signal:local.signal});
@@ -276,6 +291,7 @@ export function applyTutorialModal(ctx){
           try{validateAutofillProfile({[key]:control.value});}
           catch(error){control.setCustomValidity(error.message);control.reportValidity();return;}
         }
+        keep(question.keys);
         advance();
       },
       onSkip:(question.optional || []).length===question.keys.length?()=>advance():undefined};

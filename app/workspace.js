@@ -12,7 +12,9 @@ import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeF
 import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
-import { profileView, settings, billing } from './account.js';
+import { billing } from './account.js';
+import { profileView } from './profile-pages.js';
+import { settings } from './settings.js';
 import { plansPage } from './plans.js';
 import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
@@ -296,6 +298,14 @@ async function route() {
     history.replaceState(null,'',location.pathname+location.search+'#auto-apply');
     return route();
   }
+  // Google sends people back to Settings. Show them the connection they just made.
+  if(name==='settings' && !id && new URLSearchParams(location.search).has('gmail')){
+    history.replaceState(null,'',location.pathname+location.search+'#settings/connections');
+    return route();
+  }
+  // Saving a profile page returns to the page that sent the person there.
+  if(name!=='profile')state.beforeProfile=name==='task' && validTaskId(id)?'task/'+id:
+    ['network','applications','outreach','auto-apply','history'].includes(name)?name:'settings';
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
@@ -417,7 +427,7 @@ async function route() {
     }
     else if(name==='contact' && /^[\da-f-]{36}$/i.test(id||'')) content=await contactView(ctx,id);
     else if(name==='profile' && /^[\da-f-]{36}$/i.test(id||'')) content=await profileView(ctx,id,section);
-    else if(name==='profile' && ['resume','application'].includes(id))content=await profileView(ctx,null,id);
+    else if(name==='profile' && ['resume','application','goals','writing','template','outreach'].includes(id))content=await profileView(ctx,null,id);
     else if(standaloneChrome){
       content=await (id==='auto-apply'?chromeApplicationsPage(ctx):outreachPage(ctx));
       modal=chromeSetupModal(ctx,id);
@@ -430,7 +440,7 @@ async function route() {
     }
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
     else if(name==='plans'){await refreshAccount();if(signal.aborted)return;content=await plansPage(ctx);}
-    else if(name==='settings') content=await settings(ctx,validTaskId(id)?id:null,section,['auto-apply','outreach'].includes(id)?id:null,origin==='setup');
+    else if(name==='settings') content=await settings(ctx,{page:id,taskId:validTaskId(id)?id:null,section,product:productKeys.includes(id)?id:null,fromSetup:origin==='setup'});
     else if(name==='prompter') content=await interviewCopilot(ctx);
     else if(name==='script') content=await prompter(ctx);
     else if('#'+name===PRACTICE) content=practiceInterviewPage(ctx);
@@ -503,12 +513,25 @@ async function route() {
       modal??=applyTutorialModal(ctx);
     }
     if(modal){main.append(modal.dialog);modal.show();}
-    // Existing Outreach/Apply first-run flows remain the primary onboarding.
-    // Contextual help is independent of task state and never opens over a setup modal.
+    // Someone who just signed up is walked through every section, one per first
+    // visit. "Set up later" or closing the setup ends that; "?" is always there.
+    const walking=()=>{const start=readFirstRun(ctx,'unified-onboarding');return Boolean(start.choice) && !start.dismissed;};
+    const setupClosed=()=>product==='outreach'?isFirstRunDeferred(ctx,'outreach') && Number.isInteger(readFirstRun(ctx,'outreach').step):
+      product==='auto-apply' && isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed;
     const guidePage=featureGuidePage(name,product,section);
     if(self===top && !signal.aborted && !intro && !setupProduct && guidePage){
       const nav=root.querySelector('.workspace-nav');
-      if(nav)nav.before(featureGuide(ctx,guidePage,{autoOpen:false}));
+      if(nav){
+        const script=nav.querySelector('[aria-controls="orbit-script-drawer"]');
+        const guide=featureGuide(ctx,guidePage,{autoOpen:!modal && walking() && !setupClosed(),walk:walking(),
+          seenElsewhere:()=>!lesson.possible() || lesson.seen(ctx.owner),openHireVue:script?()=>script.click():null});
+        nav.before(guide);
+        // Not while the answer to the dialog is already opening another page.
+        const here=location.hash;
+        modal?.dialog.addEventListener('close',()=>setTimeout(()=>{
+          if(!signal.aborted && location.hash===here && walking() && !setupClosed())guide.offer();
+        }),{signal});
+      }
     }
     if(name==='settings' && section==='chrome' && content.dataset.product)markProduct(content.dataset.product,true);
     if(name==='task'){
@@ -521,8 +544,8 @@ async function route() {
     document.title=(content.querySelector('h1')?.textContent || 'Workspace')+' · Orbit';
     if(!modal?.dialog.open)main.focus({preventScroll:true});
     window.scrollTo(0,0);
-    const jump=name==='profile'?({resume:'#profile-resume',application:'#application-profile',goals:'#profile-goals',outreach:'#profile-outreach'})[id]:name==='settings' && (id==='gmail' || section==='gmail' && validTaskId(id))?'#mailbox':null;
-    if(jump)main.querySelector(jump)?.scrollIntoView({block:'start'});
+    // The mailbox is the second service on its page.
+    if(name==='settings' && (id==='gmail' || section==='gmail' && validTaskId(id)))main.querySelector('#mailbox')?.scrollIntoView({block:'center'});
   } catch(error) {
     if(signal.aborted)return;
     if(name==='task' && [403,404].includes(error.status)){forgetTask(state.owner,id);clearBrowserHandoff(state.owner,id);}
@@ -590,6 +613,12 @@ async function boot(providerSignIn=false) {
         history.replaceState(null,'',location.pathname+location.search+'#task/'+task.id);
       }
     }
+    // Coming back in the middle of the first questions continues with them.
+    const unfinished=readFirstRun(state,'unified-onboarding').choice==='outreach' && hasGuideDraft('outreach') && shouldOpenGuide('outreach') &&
+      state.firstRunEligibleByProduct?.outreach!==false;
+    const reloaded=performance.getEntriesByType('navigation')[0]?.type==='reload';
+    if(self===top && unfinished && !reloaded && !new URLSearchParams(location.search).has('gmail') &&
+      ['#network','#applications','#history','#tools','#settings','#profile'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search+'#outreach');
     if(!location.hash){
       history.replaceState(null,'',location.pathname+location.search+'#'+homeDestination());
     }

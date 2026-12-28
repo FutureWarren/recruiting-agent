@@ -21,6 +21,7 @@ export async function verifyArchivedContactInNetwork(page,{
       const accountMenu=page.locator('.account-menu');
       if(await accountMenu.count() && !await accountMenu.evaluate(node=>node.open)) await accountMenu.locator('summary').click();
       await page.getByRole('link',{name:'Settings',exact:true}).click();
+      await page.getByRole('link',{name:/^Account & app/}).click();
       await page.getByText('Desktop data',{exact:true}).click();
       const summary=snapshot ? page.locator('details[data-snapshot="'+snapshot+'"] > summary')
         : page.locator('details > summary').filter({hasText:/^\d+ records? ·/});
