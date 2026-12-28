@@ -18,6 +18,7 @@ import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
+import { firstEmailControl, firstEmailOffered } from './first-email.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
@@ -34,6 +35,7 @@ export function goalAsksForEmail(text){
   return String(text||'').normalize('NFKC').replace(/[‘’]/g,"'").split(/[,.;!?\n，。；！？]+|\s+(?:but|instead|rather than)\s+/iu)
     .some(clause=>!NO_EMAIL.test(clause) &&
       (/\b(?:cold[- ]?e-?mails?|e-?mail (?:them|him|her|each|every|all)|draft\b[^.;!?]{0,40}\be-?mails?|send\b[^.;!?]{0,40}\be-?mails?|write\b[^.;!?]{0,40}\be-?mails?|reach out\b[^.;!?]{0,40}\b(?:by|via|over) e-?mail|(?:gmail|e-?mail) drafts?|drafts?\b[^.;!?]{0,20}\b(?:in|to|into) (?:my )?gmail)\b/iu.test(clause) ||
+       /^\s*(?:please\s+)?reach out\b(?!.*\b(?:linkedin|messages?|dms?|invit\w*|connect\w*)\b)/iu.test(clause) ||
        /(?:发|写|起草|草拟|撰写|发送).{0,12}(?:邮件|冷邮件)|冷邮件|(?:存|写|保存).{0,12}草稿/u.test(clause)));
 }
 function taskDate(value,short=false){
@@ -1336,6 +1338,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
   const title=el('span',{class:'task-context'});
   const refresh=action('Refresh status',()=>poll(true),true);
   chrome.toolbar.prepend(title,refresh);
+  const firstEmail=firstEmailControl(ctx,container);
   const browserStatus=el('p',{class:'task-browser-status',role:'status'});
   const budget=emailBudget(ctx);
   let current,version,timer,readController,changing=false,failures=0,chromeButton;
@@ -1714,6 +1717,8 @@ export async function taskView(ctx, id, verifiedTask=null) {
           else info.append(muted('Orbit could not verify attendance at '+task.firstResearch.school+' from the available LinkedIn education details. Try another school name or search.'));
           controls.append(link('Try another research task','#setup/outreach','primary'));
         }
+        const person=matches && firstEmailOffered(ctx)?task.people.find(p=>verifiedProfile(p,task.firstResearch)):null;
+        if(person){controls.append(firstEmail.button(task,person));firstEmail.offer(task,person);}
         controls.append(link('Finish for now','#outreach','secondary'));
       }
       const preparation=task.outreachPreparation;

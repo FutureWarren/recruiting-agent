@@ -380,8 +380,7 @@ test('guided Outreach cannot create first research before the compatible extensi
   installed=true;online=true;
   await f.page.getByRole('button',{name:'Check again'}).click();
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks').length,0);
-  // A real connection is necessary, but never creates a task without the final click.
-  await start.click();
+  // The connection was the last thing missing, so the search starts by itself, once.
   await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
   assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[{type:'orbit-research-window',accountId:'owner'}]);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);
@@ -667,7 +666,6 @@ test('desktop first research requires the tab grant and starts once without crea
   assert.equal(await start.isDisabled(),true);
   ready=true;
   await f.page.getByRole('button',{name:'Check again'}).click();
-  await start.click();
   await f.page.waitForURL(url=>url.hash==='#task/'+taskId);
   assert.deepEqual(messages.filter(x=>x.type==='orbit-research-window'),[]);
   assert.equal(f.requests.filter(r=>r.path==='/api/workspace/tasks'&&r.method==='POST').length,1);

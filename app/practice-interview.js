@@ -1,4 +1,5 @@
 import { el } from './ui.js';
+import { readFirstRun } from './first-run.js';
 
 // The first time someone opens HireVue, a sample interview opens behind it and
 // each step waits for the real click in the real window. Nothing is recorded.
@@ -43,11 +44,13 @@ export function practiceInterviewPage(ctx){
       const state=done || now>index+1?'done':ready && now===index+1?'now':'next';
       return el('li',{'data-state':state,'aria-current':state==='now'?'step':null},el('strong',{},title),state==='now'?el('p',{},text):null);
     }));
-    const skip=el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
+    // Whoever chose HireVue when signing up came for this practice.
+    const chosen=readFirstRun(ctx,'unified-onboarding').choice==='hirevue' && !lesson.seen(ctx.owner);
+    const skip=chosen?null:el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
     actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share the window with your question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
       el('button',{type:'button',class:'primary',onclick:finish},'Finish')]:
-      ready?[el('p',{},'Use the small HireVue window. This page follows along.'),skip]:
-        [el('p',{},'HireVue opens in a small window next to this page.'),skip,el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
+      ready?[el('p',{},'Use the small HireVue window. This page follows along.'),...(skip?[skip]:[])]:
+        [el('p',{},'HireVue opens in a small window next to this page.'),...(skip?[skip]:[]),el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
   }
   lesson.watch(draw,ctx.signal);draw();
   ctx.signal.addEventListener('abort',()=>{clearInterval(ticking);lesson.end();},{once:true});

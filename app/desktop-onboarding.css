@@ -171,3 +171,63 @@
 #workspace .opportunity .first-run-actions {border:none;padding:8px 0}
 #workspace .opportunity .first-run-actions .primary {background:var(--ink);color:var(--surface);min-height:44px}
 #workspace .opportunity .first-run-fields .field input {min-height:54px;padding:12px 16px;font-size:17px}
+
+/* The second half of the guided start: one email to the person Orbit found. */
+#workspace .first-email .alumni-progress {margin-bottom:clamp(24px,4vh,40px)}
+#workspace .first-email .desktop-question > header > orbit-native-orb {float:none;margin:0 0 15px}
+#workspace .first-email h1 {font-size:clamp(30px,3.9vw,44px)}
+#workspace .first-email .setup-description {margin:12px 0 22px}
+#workspace .first-email .first-run-fields > .muted {margin:0;font-size:14px}
+#workspace .first-email-sources {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+#workspace .first-email-source {display:flex;flex-direction:column;min-width:0;padding:18px;border:1px solid var(--border);border-radius:15px;background:var(--rail-bg)}
+#workspace .first-email-source > strong {font-size:16px;font-weight:650;letter-spacing:-.02em}
+#workspace .first-email-source > p {margin:4px 0 14px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+#workspace .first-email-source .list-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;min-height:0;margin-top:auto;padding:0;border:0;background:none;box-shadow:none}
+#workspace .first-email-source .list-row::before {display:none}
+#workspace .first-email-source .list-value {margin:0;min-width:0;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+#workspace .first-email-source .list-value:empty {display:none}
+#workspace .first-email-source .text-button {margin:0;min-height:40px;padding:8px 15px;border:1px solid var(--border-strong,var(--border));border-radius:10px;background:var(--surface);color:var(--ink);font:600 13.5px/1.4 var(--font-sans);text-decoration:none}
+#workspace .first-email-source .text-button:hover {border-color:var(--accent);color:var(--accent-ink)}
+#workspace .first-email-source .text-button:disabled {opacity:.6;cursor:default}
+#workspace .first-email-source .file-pick:focus-within {outline:2px solid var(--focus-ring,var(--accent));outline-offset:2px}
+#workspace .first-email-source .resume-feedback {margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink-2)}
+#workspace .first-email-source .resume-feedback:empty {display:none}
+#workspace .first-email-details .list-note {margin:20px 0 10px;font-size:13px;color:var(--ink-2)}
+#workspace .first-email-details .list-note:empty {display:none}
+#workspace .first-email-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 14px}
+#workspace .first-email-fields .field {display:grid;gap:5px;margin:0;min-width:0;font-size:13px;color:var(--ink-2)}
+#workspace .first-email-fields input {width:100%;height:42px;padding:0 12px;border:1px solid var(--border-strong,var(--border));border-radius:10px;background:var(--surface);color:var(--ink);font:500 14.5px/1.4 var(--font-sans)}
+#workspace .first-email-fields input:focus {outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#workspace .first-email .first-run-fields > .setup-skip {margin-top:10px}
+
+#workspace .first-email-stages {display:grid;gap:14px;margin:6px 0 24px;padding:0;list-style:none}
+#workspace .first-email-stages li {display:flex;align-items:center;gap:12px;font-size:16px;color:var(--ink-3)}
+#workspace .first-email-stages li::before {content:'';flex:none;width:9px;height:9px;border-radius:50%;background:var(--border-strong,var(--border))}
+#workspace .first-email-stages li[data-state=now] {color:var(--ink);font-weight:600}
+#workspace .first-email-stages li[data-state=now]::before {background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+#workspace .first-email-stages li[data-state=done] {color:var(--ink-2)}
+#workspace .first-email-stages li[data-state=done]::before {background:var(--success)}
+
+#workspace .first-email-result {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:26px;align-items:start}
+#workspace .first-email-result[data-alone=true] {grid-template-columns:minmax(0,1fr)}
+#workspace .first-email-paper {overflow:hidden;border:1px solid var(--border-strong,var(--border));border-radius:14px;background:var(--surface);box-shadow:0 6px 20px rgba(21,21,26,.06)}
+#workspace .first-email-paper > p {display:flex;gap:10px;margin:0;padding:10px 16px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.5;color:var(--ink)}
+#workspace .first-email-paper > p b {flex:0 0 50px;font-weight:450;color:var(--ink-3)}
+#workspace .first-email-paper > p span {min-width:0;overflow-wrap:anywhere}
+#workspace .first-email-body {padding:16px;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+#workspace .first-email {--them:color-mix(in srgb,var(--accent) 22%,transparent);--you:color-mix(in srgb,#2e9e6b 22%,transparent);--both:color-mix(in srgb,#d98a1f 26%,transparent)}
+#workspace .first-email-body mark {padding:1px 3px;border-radius:4px;color:inherit;background:var(--them);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#workspace .first-email-body mark[data-from=you] {background:var(--you)}
+#workspace .first-email-body mark[data-from=both] {background:var(--both)}
+#workspace .first-email-why h2 {margin:0 0 14px;font-size:15px;font-weight:650;letter-spacing:-.02em}
+#workspace .first-email-why section + section {margin-top:16px}
+#workspace .first-email-why h3 {display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--ink-2)}
+#workspace .first-email-why h3::before {content:'';width:12px;height:12px;border-radius:4px;background:var(--them)}
+#workspace .first-email-why [data-from=you] h3::before {background:var(--you)}
+#workspace .first-email-why [data-from=both] h3::before {background:var(--both)}
+#workspace .first-email-why ul {display:grid;gap:8px;margin:0;padding:0 0 0 20px;list-style:none}
+#workspace .first-email-why strong {display:block;font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+#workspace .first-email-why small {font-size:12.5px;color:var(--ink-3)}
+#workspace .first-email .first-email-open {display:inline-block;margin-top:16px;font-size:14px;font-weight:600;color:var(--accent-ink)}
+@media(max-width:700px) {#workspace .first-email-result {grid-template-columns:minmax(0,1fr);gap:20px}}
+.workspace-feature-copy .text-button {display:block;margin:-6px 0 16px;padding:0;font-size:14px;font-weight:600;color:var(--accent-ink);background:none;border:0;cursor:pointer}

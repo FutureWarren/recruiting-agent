@@ -215,7 +215,8 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   await page.getByLabel('Your name',{exact:true}).fill('  ');
   assert.equal(await dialog.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);
   await page.getByLabel('Your name',{exact:true}).fill('Taylor');
-  await page.getByRole('button',{name:'Finish setup later'}).click();
+  assert.equal(await page.getByRole('button',{name:/later|Skip/}).count(),0);
+  await page.getByRole('button',{name:'Close setup'}).click();
   await page.waitForURL(server.base+'/app/#outreach');
   const tab=await context.newPage();
   await tab.goto(installed);

@@ -4,6 +4,7 @@ import { firstRunStep, leaveFirstRun, readFirstRun, saveFirstRunProfile, writeFi
 import { el, field, input } from './ui.js';
 import { keepAnswers, savedSchool } from './profile-answers.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
+import { firstEmailOffered, guideFirstEmail } from './first-email.js';
 
 const industries = [
   'Investment Banking', 'Consulting', 'Technology', 'Private Equity',
@@ -49,17 +50,25 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
   answers.name ||= (ctx.account?.name || ctx.account?.displayName || '').slice(0,100);
   const draftId = restored.draftId || crypto.randomUUID();
   let pending = restored.pending || null, kept = restored.kept || {};
-  let working = false;
+  let working = false, started = false;
   let chromeState={installed:false,compatible:false,online:false}, connectionPanel;
+  // Chrome was still missing on the last step, maybe before a visit to the store.
+  let waitsForChrome = restored.waitsForChrome === true;
   let launchButton;
   const desktopSearch=ctx.config.desktopFirstResearch===true;
   const connected=()=>chromeSetupReady(chromeState) && chromeState.online && (!desktopSearch || chromeState.ready);
   function updateLaunch(){ if(launchButton)launchButton.disabled=working || !connected(); }
   function getConnection(){
-    connectionPanel??=browserConnection(ctx,{product:'outreach',goalTask:desktopSearch,compact:true,embeddedSetup:true,onConnectionChange:state=>{chromeState=state;updateLaunch();}});
+    connectionPanel??=browserConnection(ctx,{product:'outreach',goalTask:desktopSearch,compact:true,embeddedSetup:true,onConnectionChange:state=>{
+      chromeState=state;updateLaunch();
+      if(!guided || step<questions.length || working)return;
+      // Connecting Chrome was the last thing asked, so the search starts by itself.
+      if(!connected()){if(!waitsForChrome){waitsForChrome=true;persist();}}
+      else if(waitsForChrome){waitsForChrome=false;persist();if(launchButton)launchButton.replaceChildren('Starting your first search…');void start();}
+    }});
     return connectionPanel;
   }
-  const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId,kept});
+  const persist = () => writeFirstRun(ctx,product,{...answers,step,pending,draftId,kept,...(waitsForChrome?{waitsForChrome}:{})});
   if (!restored.draftId) persist();
   // Each answer goes into the profile as it is given, so leaving halfway loses
   // nothing. A failed save is repeated with the next answer and before the search.
@@ -141,6 +150,8 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       const {task} = await api('/api/workspace/tasks',{method:'POST',body:pending,signal:ctx.signal});
       if (ctx.signal.aborted) return;
       if (!validTaskId(task?.id)) throw Error('Your search receipt is unavailable. Try again to reopen the same task.');
+      if(guided && firstEmailOffered(ctx))guideFirstEmail(ctx,task.id);
+      started=true;
       leaveFirstRun(ctx,product,{destination:'#task/'+encodeURIComponent(task.id)});
     } catch(error) {
       if(ctx.signal.aborted)return;
@@ -154,6 +165,7 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
       const status=host.querySelector('.guided-research-error');
       if(status)status.textContent=error.message;
     } finally {
+      if(started)return;
       working = false;
       for(const button of disabled)button.disabled=false;
       updateLaunch();
@@ -206,9 +218,11 @@ export async function outreachFirstRun(ctx,{guided=false,onSkip}={}) {
         if (!question) return start();
         if (!control.value.trim()) { control.setCustomValidity('Enter '+question.label.toLowerCase()+' to continue.'); control.reportValidity(); return; }
         move(guided?firstUnknown(step+1):step+1);
-      },onBack:step>0 ? () => move(step-1) : undefined,onSkip:defer,
+      },onBack:step>0 ? () => move(step-1) : undefined,
+      // Signing up, there is one way: forward. Only a missing Chrome can wait.
+      onSkip:guided && question?undefined:defer,
       skipLabel:guided?'Finish setup later':'Skip for now'});
-    if(!guided || question) section.append(el('footer',{class:'alumni-custom'},
+    if(!guided) section.append(el('footer',{class:'alumni-custom'},
       el('p',{},'No résumé needed. You can complete your profile later.'),
       el('button',{type:'button',class:'setup-skip',onclick:defer},'I have something specific in mind',el('span',{'aria-hidden':'true'},' ↗'))));
     if(guided)host.classList.add('desktop-intake');

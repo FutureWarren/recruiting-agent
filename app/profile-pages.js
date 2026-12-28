@@ -124,7 +124,7 @@ function stylePage(ctx,taskId){
 // Details Orbit read from a résumé on the résumé page, on their way to the form.
 let found=null;
 /** Upload a résumé and read what this device can recognise in it. */
-function resumeUpload(ctx,{onFields,onUploaded}){
+export function resumeUpload(ctx,{onFields,onUploaded}){
   const editor=resumeEditor(ctx),state=editor.fields[0],feedback=el('p',{class:'resume-feedback',role:'status'});
   const review=el('div',{class:'resume-review'},feedback),label=document.createTextNode('Upload');
   state.classList.add('list-value');editor.file.removeAttribute('aria-describedby');
@@ -171,7 +171,7 @@ const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   signal.addEventListener('abort',()=>{clearTimeout(timer);reject(signal.reason);},{once:true});
 });
 /** Reads the person's own LinkedIn profile in Orbit's window and returns what it shows. */
-async function readLinkedIn(ctx){
+export async function readLinkedIn(ctx){
   const {id}=await api('/api/workspace/own-profile',{method:'POST',body:{},signal:ctx.signal});
   for(const end=Date.now()+150000;Date.now()<end;){
     await pause(1200,ctx.signal);

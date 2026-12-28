@@ -1,0 +1,246 @@
+import { api } from './api.js';
+import { action, el, input } from './ui.js';
+import { dialogShell } from './setup-modal.js';
+import { firstRunStep, readFirstRun, writeFirstRun } from './first-run.js';
+import { readDetails } from './profile-answers.js';
+import { readLinkedIn, resumeUpload } from './profile-pages.js';
+import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
+import { creditPrices } from './credit-prices.js';
+
+// The second half of the guided start. Orbit found the first person: one email
+// to them, what it should know about the sender, the finished draft with what
+// makes it personal, and then the first task in the person's own words.
+const KEY='first-email',TOTAL=4;
+export const firstEmailOffered=ctx=>ctx.config.firstEmailEnabled===true;
+/** The search of the guided start ends here instead of on its result page. */
+export const guideFirstEmail=(ctx,taskId)=>writeFirstRun(ctx,KEY,{taskId});
+export const guidesFirstEmail=(ctx,taskId)=>{const saved=readFirstRun(ctx,KEY);return saved.taskId===taskId && !saved.done;};
+/** Networking then points at the prompt and the two buttons after it. */
+export const firstPrompt=ctx=>readFirstRun(ctx,'first-prompt').open===true;
+export const firstPromptDone=ctx=>writeFirstRun(ctx,'first-prompt',{});
+export const promptExample=({school='',industry=''}={})=>'Reach out by email to one alum of '+(school || 'my school')+' who works in '+(industry || 'investment banking')+'.';
+
+const STUDIES=['school','degree','major','graduationYear'];
+const shortName=name=>{
+  const words=(name || '').split(',')[0].trim().split(/\s+/).filter(Boolean);
+  return words.length>1 && !/^(dr|mr|mrs|ms|prof)\.?$/i.test(words[0])?words[0]:words.join(' ') || 'them';
+};
+const wait=(ms,signal)=>new Promise(resolve=>{
+  const timer=setTimeout(resolve,ms);
+  signal.addEventListener('abort',()=>{clearTimeout(timer);resolve();},{once:true});
+});
+
+/** The email with the words that came from the two profiles marked in it. */
+function markedBody(body,touches){
+  const spots=touches.map(touch=>({...touch,at:body.indexOf(touch.text)})).filter(({text,at})=>text && at>=0).sort((a,b)=>a.at-b.at);
+  const parts=[];let end=0;
+  for(const {text,from,at} of spots){
+    if(at<end)continue;
+    parts.push(body.slice(end,at),el('mark',{'data-from':from},text));end=at+text.length;
+  }
+  parts.push(body.slice(end));
+  return el('div',{class:'first-email-body'},...parts);
+}
+
+export function firstEmailModal(ctx,task,person){
+  const modal=dialogShell(ctx,'Your first email',()=>writeFirstRun(ctx,KEY,{taskId:task.id,done:true}));
+  modal.dialog.classList.add('outreach-onboarding-modal','first-email-modal');
+  modal.dialog.setAttribute('aria-labelledby','first-run-title');
+  modal.heading.hidden=true;modal.sub.hidden=true;
+  const local=modal.ctx,host=el('div',{class:'desktop-intake first-email'}),name=shortName(person.name);
+  modal.content.append(host);
+  const path='/api/workspace/tasks/'+encodeURIComponent(task.id)+'/first-email';
+  let view=0;
+
+  function show(options){
+    view++;
+    const section=firstRunStep({product:'Your first email',total:TOTAL,...options,content:(options.content || []).filter(Boolean)});
+    const old=section.querySelector(':scope > header > orbit-native-orb');old?.remove();
+    if(options.orb)section.querySelector('.first-progress').after(el('orbit-native-orb',{size:76,state:options.orb,'aria-hidden':'true'}));
+    if(options.next===false)section.querySelector('.first-run-actions').remove();
+    host.replaceChildren(section);
+    modal.dialog.scrollTop=0;
+    if(modal.dialog.open)host.querySelector('h1')?.focus({preventScroll:true});
+    return section;
+  }
+  // The guided start ends with the person's own first task.
+  function ownTask(){
+    writeFirstRun(ctx,KEY,{taskId:task.id,done:true});
+    writeFirstRun(ctx,'first-prompt',{open:true,example:promptExample(task.firstResearch)});
+    modal.finish();
+    location.hash='outreach';
+  }
+
+  function ask(){
+    const price=creditPrices(ctx)?.person,work=[person.title,person.company].filter(Boolean).join(' at ');
+    if(!person.company)return show({step:1,orb:'success',kicker:'Your first connection',title:'Orbit found '+name,
+      description:'Their profile names no employer, so Orbit can’t look up an email address. The next person will.',nextLabel:'Find someone else',onNext:ownTask});
+    show({step:1,orb:'success',kicker:'Your first connection',title:'Write '+name+' an email?',
+      description:(work?work+'. ':'')+(task.firstResearch?.school?name+' went to '+task.firstResearch.school+' too.':''),
+      content:[el('p',{class:'muted'},'Orbit writes a draft in your Gmail. It sends nothing.'+(price?' A finished draft costs '+price+' credits.':''))],
+      nextLabel:'Yes, write it',onNext:()=>about(),onSkip:ownTask,skipLabel:'No, find someone else'});
+  }
+
+  async function about(){
+    const details=await readDetails(local),saved=details?.profile || {};
+    if(local.signal.aborted)return;
+    // Without a place to keep them there is nothing to ask.
+    if(!details)return write();
+    const values=Object.fromEntries(Object.entries(saved).filter(([,value])=>typeof value==='string' && value.trim()));
+    let used=Boolean(values.degree || values.major),reading=false;
+    const fields=el('div',{class:'first-email-fields'}),note=el('p',{class:'list-note'});
+    const controls=new Map();
+    const changed=()=>host.querySelector('form')?.dispatchEvent(new Event('change'));
+    function draw(found=[]){
+      for(const key of [...STUDIES,...found])if(!controls.has(key)){
+        const control=input(values[key] || '',{name:key,maxlength:200,autocomplete:'off'});
+        control.addEventListener('input',()=>control.setCustomValidity(''));
+        controls.set(key,control);
+        fields.append(el('label',{class:'field'},el('span',{},AUTOFILL_FIELD_LABELS[key]),control));
+      }
+      note.textContent='Check these before Orbit uses them.';
+      byHand.remove();
+    }
+    // What a source offers fills empty fields. The person sees it before it is saved.
+    function offer(offered){
+      const found=Object.entries(offered || {}).filter(([key,value])=>AUTOFILL_FIELD_LABELS[key] && typeof value==='string' && value.trim() && !(controls.get(key)?.value ?? saved[key] ?? '').trim());
+      for(const [key,value] of found){values[key]=value.trim();if(controls.has(key))controls.get(key).value=value.trim();}
+      used=true;draw(found.map(([key])=>key));changed();
+      return found.length;
+    }
+    const byHand=el('button',{type:'button',class:'setup-skip',onclick:()=>{used=true;draw();changed();}},'Type it in instead');
+    const upload=resumeUpload(local,{onFields:(offered,{feedback})=>{
+      const count=offer(offered);
+      feedback.textContent='Résumé uploaded.'+(count?' '+count+(count===1?' detail':' details')+' filled in below.':'');
+    }});
+    const said=el('p',{class:'resume-feedback',role:'status'});
+    const linkedIn=el('button',{type:'button',class:'text-button',onclick:async()=>{
+      if(reading || upload.busy())return;
+      reading=true;linkedIn.disabled=true;linkedIn.textContent='Reading…';changed();
+      said.textContent='Orbit opened your profile in its own Chrome window.';
+      try{const count=offer(await readLinkedIn(local));said.textContent=count?count+(count===1?' detail':' details')+' filled in below.':'Read. Nothing new to fill in.';linkedIn.textContent='Read again';}
+      catch(error){if(local.signal.aborted)return;said.textContent=error.message+' You can also type your details below.';linkedIn.textContent='Try again';used=true;draw();}
+      finally{reading=false;linkedIn.disabled=false;changed();}
+    }},'Read my profile');
+    if(used)draw();
+    const source=(title,text,...rest)=>el('section',{class:'first-email-source'},el('strong',{},title),el('p',{},text),...rest);
+    show({step:2,kicker:'About you',title:'What should '+name+' know about you?',
+      description:'Use one or both. Orbit picks what fits '+name+'.',
+      content:[el('div',{class:'first-email-sources'},
+        ctx.config.ownProfileEnabled===true?source('LinkedIn','Orbit opens your own profile and reads it. No link needed.',el('div',{class:'list-row'},linkedIn),said):null,
+        source('Résumé','PDF or Word, up to 5 MB.',upload.row,upload.review)),
+        el('div',{class:'first-email-details'},note,fields),
+        used?null:byHand],
+      canSubmit:()=>used && !reading,
+      nextLabel:'Write the email',busyLabel:'Saving…',onBack:ask,onNext:async()=>{
+        if(upload.busy())throw Error('Wait for your résumé to finish.');
+        const given={};
+        for(const [key,control] of controls){
+          const value=control.value.trim();
+          try{validateAutofillProfile({[key]:value});}catch(error){control.setCustomValidity(error.message);control.reportValidity();return;}
+          if(value || saved[key])given[key]=value;
+        }
+        await keep(given);
+        if(!local.signal.aborted)await write();
+      }});
+  }
+  async function keep(given,again=true){
+    const details=await readDetails(local);
+    if(!details || Object.entries(given).every(([key,value])=>(details.profile[key] || '')===value))return;
+    try{await api('/api/workspace/application-profile',{method:'PUT',signal:local.signal,body:{profile:{...details.profile,...given},expectedVersion:details.version}});}
+    catch(error){if(error.status!==409 || !again)throw error;await keep(given,false);}
+    const latest=await api('/api/workspace/profile',{signal:local.signal}).catch(()=>null);
+    if(latest?.profile && !local.signal.aborted){Object.assign(ctx.profile,latest.profile);ctx.profileSaved?.(latest);}
+  }
+
+  async function write(){
+    let answer;
+    try{answer=await api(path,{method:'POST',body:{},signal:local.signal});}
+    catch(error){
+      if(local.signal.aborted)return;
+      if(error.code==='no_company')return stopped({title:'No address for '+name,text:error.message});
+      return stopped({title:'That did not start',text:error.message,retry:'Try again'});
+    }
+    follow(answer);
+  }
+  const STAGES=[['lookup','Finding a work address'],['writing','Writing with what you both have in common'],['gmail','Saving the draft in your Gmail']];
+  async function follow(answer){
+    let mine=0,slow=null;
+    const list=el('ol',{class:'first-email-stages'});
+    const draw=stage=>{
+      const now=STAGES.findIndex(([id])=>id===stage);
+      list.replaceChildren(...STAGES.map(([,text],index)=>el('li',{'data-state':index<now?'done':index===now?'now':'next','aria-current':index===now?'step':null},text)));
+    };
+    for(const began=Date.now();!local.signal.aborted;){
+      if(mine && mine!==view)return;
+      if(answer.state==='ready')return ready(answer);
+      if(answer.state==='none')return ask();
+      if(answer.state!=='working')return stopped(answer);
+      if(!mine){
+        slow=el('p',{class:'muted',role:'status'},'This takes about a minute. Keep Chrome open.');
+        show({step:3,orb:'thinking',kicker:'Orbit is writing',title:'Writing to '+name,content:[list,slow],next:false});
+        mine=view;
+      }
+      draw(answer.stage);
+      if(answer.stage==='lookup' && Date.now()-began>45000)slow.textContent='Their mail server is slow to confirm the address. Orbit keeps asking. You can close this and come back.';
+      await wait(1500,local.signal);
+      if(local.signal.aborted)return;
+      // A lost answer is asked again. The email itself goes on.
+      try{answer=await api(path,{signal:local.signal});}catch{/* next round */}
+    }
+  }
+  function stopped({title,text,retry,link:to}){
+    show({step:3,orb:retry?'waiting':'idle',kicker:'Your first email',title,description:text,
+      content:[to?el('a',{href:to.url,target:'_blank',rel:'noopener noreferrer',class:'secondary button'},to.label):null],
+      nextLabel:retry || 'Find someone else',busyLabel:retry?'One moment…':undefined,onNext:retry?write:ownTask,
+      onSkip:retry?ownTask:undefined,skipLabel:'Go on without it'});
+  }
+
+  function ready({email,touches=[]}){
+    window.dispatchEvent(new Event('orbit:balance-changed'));
+    const from={them:'About '+name,you:'About you',both:'You share this'},groups=Object.keys(from).filter(key=>touches.some(touch=>touch.from===key));
+    show({step:4,kicker:'Draft saved in your Gmail',title:'Your email to '+name,
+      description:'Nothing was sent. You read it, change it and send it in Gmail.',
+      content:[el('div',{class:'first-email-result','data-alone':String(!touches.length)},
+        el('article',{class:'first-email-paper','aria-label':'The email'},
+          el('p',{},el('b',{},'To'),el('span',{},email.recipient)),el('p',{},el('b',{},'Subject'),el('span',{},email.subject)),
+          markedBody(email.body,touches)),
+        touches.length?el('aside',{class:'first-email-why','aria-label':'What makes it personal'},el('h2',{},'What makes it personal'),
+          ...groups.map(key=>el('section',{'data-from':key},el('h3',{},from[key]),
+            el('ul',{},...touches.filter(touch=>touch.from===key).map(touch=>el('li',{},el('strong',{},touch.text),el('small',{},touch.label))))))):null),
+        email.guessed?el('p',{class:'muted'},'Orbit worked out this address from the company’s usual pattern. Check it before you send.'):null,
+        el('a',{href:email.url,target:'_blank',rel:'noopener noreferrer',class:'first-email-open'},'Open it in Gmail ↗')],
+      nextLabel:'Start your own first task',onNext:ownTask});
+  }
+
+  // Coming back continues where the email stands.
+  void (async()=>{
+    let answer={state:'none'};
+    try{answer=await api(path,{signal:local.signal});}catch{/* ask as usual */}
+    if(local.signal.aborted)return;
+    if(answer.state==='none')ask();else void follow(answer);
+    modal.show();
+  })();
+  return modal;
+}
+
+/** The button on the result page, and the guide that opens by itself after the guided search. */
+export function firstEmailControl(ctx,container){
+  let modal=null,offered='';
+  const open=(task,person)=>{
+    if(modal?.dialog.isConnected || ctx.signal.aborted)return;
+    modal=firstEmailModal(ctx,task,person);
+    (container.closest('#workspace main') || container).append(modal.dialog);
+  };
+  return {
+    button(task,person){
+      return action('Write '+shortName(person.name)+' an email',()=>open(task,person));
+    },
+    offer(task,person){
+      if(offered===task.id || !guidesFirstEmail(ctx,task.id))return;
+      offered=task.id;
+      // The page itself is put in place right after its first drawing.
+      setTimeout(()=>open(task,person),0);
+    }
+  };
+}

@@ -156,7 +156,8 @@ test('Onboarding answers are in the profile at once, and coming back continues w
   await button(page,'Consulting').click();
   for(let i=0;i<60 && db.profile.goal!=='Consulting';i++)await page.waitForTimeout(50);
   assert.equal(db.profile.goal,'Consulting');
-  // "Set up later" ends it. The answers stay, and nothing asks again.
+  // A question has no way around it. Only a missing Chrome can wait.
+  await page.getByRole('heading',{name:'Find your first connection'}).waitFor();
   await button(page,'Finish setup later').click();
   await page.close();
   page=await open('network');
@@ -175,7 +176,10 @@ test('Onboarding answers are in the profile at once, and coming back continues w
 test('Every section explains itself once after sign-up, and leads to the next one',async t=>{
   const {errors,open,shot}=await workspace(t,{isNew:true});
   let page=await open('');
-  await page.getByRole('button',{name:/Explore tools/}).click();
+  assert.equal(await page.getByRole('button',{name:/later|Explore|Skip/}).count(),0,'signing up, there is no skip');
+  await shot(page,'first-choice');
+  await page.evaluate(()=>{for(const [key,value] of [['unified-onboarding',JSON.stringify({choice:'tools'})],['outreach.deferred','1']])localStorage.setItem('orbit.web.first-run.member.'+key,value);});
+  await page.reload();
   const panel=page.locator('.workspace-feature-panel');
   const finish=async()=>{for(;;){const next=panel.locator('button').filter({hasText:/^(Next|Done)/}).last(),label=await next.innerText();if(label!=='Next →'){await next.click();return label;}await next.click();}};
   await page.evaluate(()=>{location.hash='outreach';});
@@ -209,7 +213,7 @@ test('Every section explains itself once after sign-up, and leads to the next on
 test('Someone who closed the welcome is left alone',async t=>{
   const {open}=await workspace(t,{isNew:true});
   const page=await open('');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Close setup'}).click();
   for(const hash of ['network','settings','outreach']){
     await page.evaluate(hash=>{location.hash=hash;},hash);
     await page.waitForTimeout(350);
@@ -277,4 +281,28 @@ test('a LinkedIn profile that cannot be read says what to do, and older servers 
   const without=await workspace(t,{name:'Sam Lee'}),old=await without.open('profile');
   await old.getByText('Add your résumé and Orbit fills in what it finds.').waitFor();
   assert.equal(await old.getByRole('button',{name:'Fill in from LinkedIn'}).count(),0);
+});
+
+test('Apply and HireVue lead through their own setup and on to the other sections',async t=>{
+  const {errors,open,shot}=await workspace(t,{isNew:true});
+  let page=await open('');
+  await page.getByRole('button',{name:/Fill a job application/}).click();
+  await page.waitForURL('**/#auto-apply');
+  await page.getByRole('heading',{name:'Add your résumé'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Set up later'}).count(),0,'chosen first, it is not put off');
+  await shot(page,'apply-first');
+  const other=await workspace(t,{isNew:true});
+  page=await other.open('');
+  await page.getByRole('button',{name:/Prepare for a video interview/}).click();
+  await page.waitForURL('**/#practice-interview');
+  await page.getByRole('heading',{name:'Practice interview'}).waitFor();
+  await page.getByRole('button',{name:'Open HireVue'}).waitFor();
+  await other.shot(page,'hirevue-first');
+  assert.equal(await page.getByRole('button',{name:'Skip tutorial'}).count(),0,'chosen first, it is not skipped');
+  // The steps themselves need a shared screen; this ends them the way "Finish" does.
+  await page.evaluate(async()=>{const {lesson}=await import('/app/practice-interview.js');lesson.remember('member');lesson.end();lesson.leave();});
+  await page.waitForURL('**/#outreach');
+  await page.locator('.workspace-feature-panel').getByRole('heading',{name:'Tell Orbit who to meet'}).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.deepEqual([...errors,...other.errors],[]);
 });

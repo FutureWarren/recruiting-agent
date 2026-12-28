@@ -136,6 +136,9 @@ export function applyTutorialModal(ctx){
   }
   const stepOf=id=>steps.indexOf(id);
 
+  // Whoever chose Apply when signing up is asked to finish it. Only a missing
+  // Chrome can wait. Everyone else can put it off at any step.
+  const mayWait=id=>id==='chrome' || readFirstRun(ctx,'unified-onboarding').choice!=='auto-apply' || readFirstRun(ctx,KEY).completed===true;
   const laterButton=()=>el('button',{type:'button',class:'setup-skip',onclick:()=>modal.dismiss()},'Set up later');
   async function load(){
     host.replaceChildren(el('p',{class:'apply-setup-loading',role:'status'},'Getting your details…'),laterButton());
@@ -362,7 +365,7 @@ export function applyTutorialModal(ctx){
         nextLabel:'Done',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();}};
     }
     const section=firstRunStep({product:'Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
-      ...options,onSkip:options.onSkip || (id==='done'?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});
+      ...options,onSkip:options.onSkip || (id==='done' || !mayWait(id)?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});
     host.replaceChildren(section);
   }
 

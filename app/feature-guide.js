@@ -1,4 +1,6 @@
 import { el } from './ui.js';
+import { firstPrompt, firstPromptDone } from './first-email.js';
+import { readFirstRun } from './first-run.js';
 
 export const featureGuides=Object.freeze({
   outreach:{label:'Networking',steps:[
@@ -33,6 +35,12 @@ export const featureGuides=Object.freeze({
     {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills in the forms one after another. You check and submit.'},
     {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'The practice form is never submitted.'}]}
 });
+
+// The last part of the guided start: the first task in the person's own words.
+const ownTask=example=>({label:'Your first task',steps:[
+  {target:'.native-task-part textarea',title:'Now it’s your turn',body:'Say who you want to meet, in your own words. For example: “'+example+'”',example},
+  {target:'.native-task-actions .primary',title:'Then click here',body:'Orbit shows you its plan first.',click:true},
+  {target:'.review-actions .primary',title:'Start it',body:'Check the plan, then start. Orbit works in its own window.',click:true,waits:true}]});
 
 // The guided walk after sign-up: Networking, Tracker, Apply, HireVue. Each opens
 // by itself on the first visit, and its last step leads to the next one not seen yet.
@@ -79,9 +87,10 @@ function bringIntoView(selector){
   node.scrollIntoView({block:r.height<innerHeight*.7?'center':'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
 export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()=>false,openHireVue}={}){
-  const info=featureGuides[page],signal=ctx.signal;
+  const own=page==='outreach' && firstPrompt(ctx),signal=ctx.signal;
+  const info=own?ownTask(readFirstRun(ctx,'first-prompt').example):featureGuides[page];
   let storage;try{storage=window.localStorage;}catch{}
-  let open=Boolean(autoOpen&&ctx.owner&&!hasSeenFeatureGuide(storage,ctx.owner,page)),index=0,timer=0,frame=0;
+  let open=Boolean(ctx.owner&&(own||autoOpen&&!hasSeenFeatureGuide(storage,ctx.owner,page))),index=0,timer=0,frame=0;
   const id='workspace-feature-help-'+page;
   const trigger=el('button',{type:'button',class:'workspace-feature-trigger','aria-label':'How to use '+info.label,title:'How to use '+info.label,'aria-controls':id,'aria-expanded':String(open)},'?');
   const root=el('div',{class:'workspace-feature-guide'},trigger);
@@ -97,6 +106,8 @@ export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()
     if(!open||signal.aborted)return;
     const target=visibleTarget(info.steps[index].target),anchor=target||visibleTarget('.workspace-feature-trigger');
     ring.hidden=!target;
+    // The next button only exists once Orbit has read the prompt.
+    panel.hidden=!target && info.steps[index].waits===true;
     if(target)Object.assign(ring.style,{left:target.x+'px',top:target.y+'px',width:target.w+'px',height:target.h+'px'});
     const w=Math.min(300,innerWidth-24);panel.style.width=w+'px';
     const h=panel.offsetHeight||175;
@@ -107,32 +118,50 @@ export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()
   function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(position);}
   function render(){
     const step=info.steps[index];label.textContent=info.label+' · '+(index+1)+'/'+info.steps.length;
-    copy.replaceChildren(el('h2',{},step.title),el('p',{},step.body));
+    copy.replaceChildren(el('h2',{},step.title),el('p',{},step.body),...(step.example?[el('button',{type:'button',class:'text-button',onclick:()=>{
+      const prompt=findTarget(step.target);
+      if(!prompt)return;
+      prompt.value=step.example;prompt.dispatchEvent(new Event('input',{bubbles:true}));index++;render();
+    }},'Use this example')]:[]));
     copy.classList.remove('step-enter');void copy.offsetWidth;copy.classList.add('step-enter');
     dots.replaceChildren(...info.steps.map((_,i)=>el('i',{class:i===index?'current':''})));
     const following=nextStop();
-    back.hidden=index===0;next.textContent=index<info.steps.length-1?'Next →':following?'Next: '+following[1]+' →':'Done';bringIntoView(step.target);schedule();
+    skip.hidden=own;next.hidden=step.click===true;
+    back.hidden=index===0 || step.waits===true;next.textContent=index<info.steps.length-1?'Next →':following?'Next: '+following[1]+' →':'Done';bringIntoView(step.target);schedule();
   }
   function nextStop(){
     const here=WALK.findIndex(([name])=>name===page);
     if(!walk || here<0)return null;
-    return WALK.slice(here+1).find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
+    // From wherever they started, once around.
+    return [...WALK.slice(here+1),...WALK.slice(0,here)].find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);
     if(value){index=0;render();next.focus({preventScroll:true});timer=setInterval(schedule,160);}
-    else{rememberFeatureGuide(storage,ctx.owner,page);if(focus)trigger.focus();}
+    else{rememberFeatureGuide(storage,ctx.owner,page);if(own)firstPromptDone(ctx);if(focus)trigger.focus();}
   }
   trigger.addEventListener('click',()=>setOpen(!open),{signal});
   skip.addEventListener('click',()=>setOpen(false,true),{signal});
   back.addEventListener('click',()=>{if(index>0){index--;render();}},{signal});
   next.addEventListener('click',()=>{
+    // The first task needs words before there is a button to click.
+    const prompt=info.steps[index].example && findTarget(info.steps[index].target);
+    if(prompt && !prompt.value.trim()){prompt.focus();return;}
     if(index<info.steps.length-1){index++;render();return;}
     const following=nextStop();
     setOpen(false,!following);
     if(following)following[2]?location.hash=following[2]:openHireVue();
   },{signal});
-  document.addEventListener('pointerdown',event=>{if(open&&!root.contains(event.target)&&!panel.contains(event.target))setOpen(false);},{signal});
+  document.addEventListener('pointerdown',event=>{
+    if(!open || root.contains(event.target) || panel.contains(event.target))return;
+    // Doing what the card says does not close it.
+    if(own)return;
+    setOpen(false);
+  },{signal});
+  if(own)document.addEventListener('click',event=>{
+    if(!open || !info.steps[index].click || !event.target.closest?.(info.steps[index].target))return;
+    if(index<info.steps.length-1){index++;render();}else setOpen(false);
+  },{signal,capture:true});
   document.addEventListener('keydown',event=>{if(open&&event.key==='Escape'){event.stopPropagation();setOpen(false,true);}},{signal});
   window.addEventListener('resize',schedule,{signal});document.addEventListener('scroll',schedule,{signal,capture:true});
   signal.addEventListener('abort',()=>{clearInterval(timer);cancelAnimationFrame(frame);root.remove();layer.remove();},{once:true});
