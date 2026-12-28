@@ -12,6 +12,7 @@ import './build-signature.mjs';
 const root = resolve('.');
 const staging = await mkdtemp(join(root, '.orbit-publish-'));
 const assets = join(staging, 'assets/orbit');
+const acquisitionPages = ['finance-recruiting', 'investment-banking-networking', 'finance-internships', 'business'];
 await mkdir(assets, { recursive: true });
 const copy = async (from, to = from) => {
   await mkdir(resolve(staging, to, '..'), { recursive: true });
@@ -27,8 +28,8 @@ const publicPath = html => html
   .replaceAll('/preview/continuum/', '/');
 try {
   // Existing business services are copied unchanged. Admin is not redesigned.
-  for (const dir of [...pages, 'admin', 'docs', 'apply']) await cp(dir, join(staging, dir), { recursive: true });
-  for (const file of ['CNAME', 'robots.txt', 'sitemap.xml', 'home.css', 'home.js', 'mobile.css', 'mobile.js', 'site.css']) await copy(file);
+  for (const dir of [...pages, ...acquisitionPages, 'admin', 'docs', 'apply']) await cp(dir, join(staging, dir), { recursive: true });
+  for (const file of ['CNAME', 'robots.txt', 'sitemap.xml', 'home.css', 'home.js', 'mobile.css', 'mobile.js', 'site.css', 'acquisition.css']) await copy(file);
   for (const file of await readdir('media')) {
     if (/\.(mp4|jpg|png|svg|webp)$/.test(file)) await copy(`media/${file}`);
   }
@@ -57,7 +58,7 @@ try {
     html = html.replace(/<meta name="robots"[^>]*>/g, '');
     const robots = original.match(/<meta name="robots"[^>]*>/g) || [];
     html = html.replace('</head>', robots.join('\n') + '</head>');
-    if (!html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
+    if (!robots.some(tag => /\bnoindex\b/i.test(tag)) && !html.includes('rel="canonical"')) html = html.replace('</head>', `<link rel="canonical" href="https://orbit-reaches.com/${page}/"></head>`);
     await writeFile(join(staging, page, 'index.html'), await versionAssets(html));
   }
   const files = [];

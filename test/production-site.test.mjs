@@ -13,7 +13,7 @@ test('Production ships the approved design, not the old prototype or disabled pr
   for(const page of ['',...pages]) {
     const value=await read(`dist/${page?page+'/':''}index.html`);
     assert.doesNotMatch(value,/\/preview\/|127\.0\.0\.1|localhost|guard\.js|design preview/i);
-    assert.match(value,/<link rel="canonical"/);
+    if (!/<meta name="robots"[^>]*\bnoindex\b/i.test(value)) assert.match(value,/<link rel="canonical"/);
   }
   assert.match(html,/\/assets\/orbit\/continuum.js\?v=[0-9a-f]{12}/);
 });
@@ -25,13 +25,13 @@ test('Production Resume Score uses Orbit brand master assets after the shared-pa
   assert.doesNotMatch(resume,/class="orbit-mark"/,'generic logo must not overwrite approved Orbit branding');
   assert.match(await read('dist/resume-score/orbit-mark.svg'),/fill="#5c5cf2"/);
 });
-test('Deployed Hero positions Orbit as a personal cold email agent without misrepresenting sending',async()=>{
-  assert.match(html, /<title>Orbit — Your Personal AI for Cold Emailing<\/title>/);
-  assert.match(html, /property="og:title" content="Orbit — Your Personal AI for Cold Emailing"/);
-  assert.match(html, /name="twitter:title" content="Orbit — Your Personal AI for Cold Emailing"/);
-  assert.match(html, /<h1>Your Personal AI<br><span>for Cold Emailing\.<\/span><\/h1>/);
-  assert.match(html, /PERSONAL AI COLD EMAILING · BUILT FOR STUDENTS/);
-  assert.match(html, /Find alumni and professionals, discover their work emails/);
+test('Deployed Hero positions Orbit as a finance recruiting agent without misrepresenting sending',async()=>{
+  assert.match(html, /<title>Orbit \| AI Recruiting Agent for College Students &amp; Finance<\/title>/);
+  assert.match(html, /property="og:title" content="Orbit \| AI Recruiting Agent for College Students &amp; Finance"/);
+  assert.match(html, /name="twitter:title" content="Orbit \| AI Recruiting Agent for College Students &amp; Finance"/);
+  assert.match(html, /<h1>Your AI for<br><span>Finance Recruiting\.<\/span><\/h1>/);
+  assert.match(html, /BUILT FOR COLLEGE STUDENTS · FINANCE RECRUITING/);
+  assert.match(html, /Find alumni and finance professionals, discover their work emails/);
   assert.match(html, /LinkedIn/);
   assert.match(html, /personalized cold email drafts in Gmail/);
   assert.match(html, /You review and approve before sending\./);
@@ -68,7 +68,7 @@ test('Public indexing restored while token and preference routes retain their po
   assert.equal((await read('dist/CNAME')).trim(),'orbit-reaches.com');
 });
 test('Production page links and assets all resolve inside the published artifact',async()=>{
-  for(const page of ['',...pages]) {
+  for(const page of ['',...pages,'finance-recruiting','investment-banking-networking','finance-internships','business','business/lead-generation','business/personalized-outreach']) {
     const value=await read(`dist/${page?page+'/':''}index.html`);
     for(const [,path] of value.matchAll(/(?:src|href|poster)="(\/[^"?#]+)(?:[?#][^"]*)?"/g)) {
       assert.ok((await stat(new URL('../dist'+path+(path.endsWith('/')?'index.html':''),import.meta.url))).size>0,`${page}: ${path}`);
