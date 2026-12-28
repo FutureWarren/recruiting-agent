@@ -382,8 +382,10 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
       message='Update Orbit to continue';
       help='Update this extension and check the connection again.';
     } else if(!installed){
-      message=mobile?'Use Chrome on a computer':accountOnline?'Check this Chrome profile':'Orbit not detected';
+      message=mobile?'Use Chrome on a computer':storeUrl?'Add Orbit to Chrome':accountOnline?'Check this Chrome profile':'Orbit not detected';
       help=mobile?'You can review saved tasks here. Install Orbit in desktop Chrome to run them.':
+        // One click opens the store page; this page notices the installation and connects by itself.
+        storeUrl?probeError || 'Choose Add to Chrome in the store, then come back here. Orbit connects by itself.':
         accountOnline?'Your account has a browser connection elsewhere. Install or enable Orbit here to use this profile.':
         probeError || (guide?'Install Orbit or enable it in Chrome’s Extensions menu.':'Install the extension supplied by your workspace in desktop Chrome.');
     } else if(staleDevice){
@@ -432,7 +434,8 @@ export function browserConnection(ctx,{taskId,product,applicationUrl,taskStatus,
     refreshButton.textContent=signingIn?'Continue':compact?'Check again':'Refresh connection';
     refreshButton.className=signingIn?'primary':'secondary';
     // In a setup step there is nothing to check once Chrome is ready, or on a phone.
-    if(embeddedSetup)refreshButton.hidden=advanced.hidden=ready || mobile;
+    // Nor before Orbit comes from the store: the page looks again on its own.
+    if(embeddedSetup)refreshButton.hidden=advanced.hidden=ready || mobile || Boolean(storeUrl && !installed && !probeError);
     if(hint.textContent!==help)hint.textContent=help;
     if(failedAction==='connect' && accountVerified)failure.hidden=true;
     accountState.dataset.phase=ready || (apply && online)?'ready':active || !compatible || guidance[local]?'waiting':'idle';

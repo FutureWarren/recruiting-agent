@@ -34,9 +34,10 @@ export function chromeInstallGuide({storeUrl=null,downloadUrl=null}={}) {
       checking:'Looking for Orbit…',
       update:storeUrl?'Open the Chrome Web Store, update Orbit and return here.':'Keep your current Orbit folder to preserve local data.',
       connected:'Orbit is connected.',connect:'Orbit is installed.',
-      installing:'Waiting for Orbit. Return to this tab after installation.',
-      install:storeUrl?'Confirm Add extension in Chrome. Return here to finish connecting.':'Orbit will check automatically when you return.'
+      installing:storeUrl?'Waiting for Chrome. Come back to this tab once Orbit is added.':'Waiting for Orbit. Return to this tab after installation.',
+      install:storeUrl?'':'Orbit will check automatically when you return.'
     }[phase];
+    status.hidden=!status.textContent;
   }
   update({checking:true});
   return Object.assign(root,{update,installLinks:[primary]});
