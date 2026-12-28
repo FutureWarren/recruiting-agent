@@ -259,7 +259,8 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   node.removeButton=remove;
   update();
   const ready=load();
-  node.suggest=async fields=>{
+  /** Offers values for empty fields. `linkedin` names those that came from there. */
+  node.suggest=async (fields,{linkedin=[]}={})=>{
     await ready;
     if(!snapshot || mutating || ctx.signal.aborted)return null;
     lastSuggestion=undefined;
@@ -273,12 +274,15 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
       control.value=value;
       if(!control.validity.valid){control.value='';continue;}
       imported.set(key,value);
-      control.dataset.suggestion='true';
+      control.dataset.suggestion=linkedin.includes(key)?'linkedin':'true';
       control.setAttribute('aria-describedby',source.id);
       const detail=control.closest('details');
       if(detail)detail.open=true;
     }
     dirty=touched.size>0 || imported.size>0;
+    const from=[...imported.keys()].map(key=>linkedin.includes(key)),name=!from.includes(true)?'résumé':from.includes(false)?'':'LinkedIn';
+    review.textContent='Review '+(name?name+' ':'')+'suggestions';
+    source.textContent='Suggested from '+(name==='LinkedIn'?name:name?'your résumé':'your résumé or LinkedIn')+'. Check before saving.';
     update();
     return [...imported.keys()].map(k=>AUTOFILL_FIELD_LABELS[k]);
   };

@@ -11,7 +11,7 @@ const { serve }=await import('./static-server.mjs');
 const test=(name,run)=>nodeTest(name,{timeout:45000},run);
 const shots=process.env.ORBIT_SCREENSHOT_DIR;
 
-async function workspace(t,{isNew=false,name='',resume=null,details={},version=0,viewport={width:1280,height:900}}={}){
+async function workspace(t,{isNew=false,name='',resume=null,details={},version=0,linkedin=null,viewport={width:1280,height:900}}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext({viewport});
@@ -28,7 +28,9 @@ async function workspace(t,{isNew=false,name='',resume=null,details={},version=0
     const body=read?null:req.postDataJSON();
     if(!read)writes.push({path,method:req.method(),body});
     if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32),applicationProfileEnabled:true,
-      desktopOutreachEnabled:true,desktopFirstResearch:true,gmailSendEnabled:true});
+      desktopOutreachEnabled:true,desktopFirstResearch:true,gmailSendEnabled:true,ownProfileEnabled:Boolean(linkedin)});
+    if(path==='/api/workspace/own-profile')return linkedin.start?reply(...linkedin.start):reply({id:'11111111-1111-4111-8111-111111111111',state:'working'},201);
+    if(path.startsWith('/api/workspace/own-profile/'))return reply(linkedin.answers.length>1?linkedin.answers.shift():linkedin.answers[0]);
     if(path==='/api/auth/config')return reply({accountsEnabled:true});
     if(path==='/api/me')return reply({account:{email:'sam@example.test',plan:'free',credits:{remaining:200},onboardingCompleted:!isNew}});
     if(path==='/api/workspace/profile'){
@@ -228,4 +230,51 @@ test('Settings fit a phone and the dark theme',async t=>{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,hash);
   }
   assert.deepEqual(errors,[]);
+});
+
+test('the own LinkedIn profile fills empty fields, and nothing is saved before the person says so',async t=>{
+  const fields={firstName:'Samantha',lastName:'Lee',city:'New York City',school:'New York University',degree:'Bachelor of Arts',major:'Economics',graduationYear:'2027',linkedin:'https://www.linkedin.com/in/sam-lee'};
+  const linkedin={answers:[{state:'working'},{state:'ready',fields}]};
+  const {db,writes,errors,open,shot}=await workspace(t,{name:'Sam Lee',version:1,details:{firstName:'Sam',lastName:'Lee',school:'NYU'},linkedin});
+  const page=await open('profile'),fill=page.getByRole('button',{name:'Fill in from LinkedIn'});
+  await fill.click();
+  await page.getByText('Orbit is reading your profile in its own Chrome window.').waitFor();
+  assert.equal(await fill.isDisabled(),true);
+  await shot(page,'linkedin-reading');
+  await page.getByText(/^Check 5 suggested fields before saving\./).waitFor();
+  const value=name=>page.locator('input[name='+name+']').inputValue();
+  // What the person already said stays.
+  assert.deepEqual([await value('firstName'),await value('school'),await value('city'),await value('major'),await value('graduationYear'),await value('linkedin')],['Sam','NYU','New York City','Economics','2027',fields.linkedin]);
+  assert.equal(await page.locator('.list-row:has(input[name=city]) .list-label').evaluate(node=>getComputedStyle(node,'::after').content),'" · from LinkedIn"');
+  await button(page,'Review LinkedIn suggestions').waitFor();
+  await shot(page,'linkedin-suggestions');
+  assert.equal(writes.some(write=>write.method==='PUT'),false);
+  await button(page,'Discard suggestions').click();
+  await page.getByText('Suggestions removed.',{exact:true}).waitFor();
+  assert.equal(await value('city'),'');
+  await fill.click();
+  await page.getByText(/^Check 5 suggested fields/).waitFor();
+  await button(page,'Save').click();
+  await page.waitForURL(/#settings$/);
+  assert.deepEqual([db.details.profile.firstName,db.details.profile.school,db.details.profile.graduationYear,db.details.profile.linkedin],['Sam','NYU','2027',fields.linkedin]);
+  assert.deepEqual(errors,[]);
+});
+
+test('a LinkedIn profile that cannot be read says what to do, and older servers do not offer it',async t=>{
+  const linkedin={start:[{code:'chrome',error:'Connect Orbit for Chrome first.'},409],answers:[{state:'stopped',error:'Sign in to LinkedIn in Chrome, then try again.'}]};
+  const {open,errors,shot}=await workspace(t,{name:'Sam Lee',linkedin});
+  const page=await open('profile'),fill=page.getByRole('button',{name:'Fill in from LinkedIn'});
+  await fill.click();
+  await page.getByText('Connect Orbit for Chrome first.').waitFor();
+  await shot(page,'linkedin-no-chrome');
+  assert.equal(await page.getByRole('link',{name:'Connect Chrome'}).getAttribute('href'),'#settings/connections');
+  delete linkedin.start;
+  await fill.click();
+  await page.getByText('Sign in to LinkedIn in Chrome, then try again.').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Connect Chrome'}).count(),0);
+  assert.equal(await fill.isEnabled(),true);
+  assert.deepEqual(errors,[]);
+  const without=await workspace(t,{name:'Sam Lee'}),old=await without.open('profile');
+  await old.getByText('Add your résumé and Orbit fills in what it finds.').waitFor();
+  assert.equal(await old.getByRole('button',{name:'Fill in from LinkedIn'}).count(),0);
 });

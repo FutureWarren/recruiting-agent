@@ -226,10 +226,12 @@ test('post-install onboarding respects a deferred setup across tabs and keeps ex
   await tab.goto(server.base+'/app/#onboarding');
   await tab.getByRole('button',{name:/Find people to email/}).click();
   assert.equal(await tab.getByLabel('Your name',{exact:true}).inputValue(),'Taylor','Previously saved answer was reused.');
+  assert.deepEqual(writes,[],'Deferring and reopening never pairs the browser or creates a task.');
   await tab.getByLabel('Your name',{exact:true}).press('Enter');
   await tab.getByLabel('Your university').waitFor();
   assert.equal(await tab.getByRole('progressbar',{name:'Onboarding question'}).getAttribute('aria-valuenow'),'2');
-  assert.deepEqual(writes,[],'Deferring and reopening never pairs the browser or creates a task.');
+  // The answer itself is saved as it is given.
+  assert.deepEqual(writes.filter(path=>!['/api/workspace/profile','/api/workspace/application-profile'].includes(path)),[],'Answering never pairs the browser or creates a task.');
 });
 
 test('reinstall with empty browser storage honors completed Outreach even if another product is new',async t=>{

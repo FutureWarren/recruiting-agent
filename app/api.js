@@ -57,6 +57,7 @@ export async function api(path, { method = 'GET', body, signal, authenticated = 
     const technical=json?.code==='signin_required' || detail.startsWith('rate limit exceeded');
     const error=Error(technical?fallback:detail || fallback);
     error.status = response.status;
+    if(typeof json?.code==='string')error.code=json.code;
     if(response.status===429)error.retryAfter=Number(response.headers.get('Retry-After'))||20;
     throw error;
   }

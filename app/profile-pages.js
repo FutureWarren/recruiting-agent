@@ -166,6 +166,22 @@ function resumePage(ctx,taskId){
       el('p',{class:'list-note'},'PDF or Word, up to 5 MB.'),upload.review));
 }
 
+const pause=(ms,signal)=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(resolve,ms);
+  signal.addEventListener('abort',()=>{clearTimeout(timer);reject(signal.reason);},{once:true});
+});
+/** Reads the person's own LinkedIn profile in Orbit's window and returns what it shows. */
+async function readLinkedIn(ctx){
+  const {id}=await api('/api/workspace/own-profile',{method:'POST',body:{},signal:ctx.signal});
+  for(const end=Date.now()+150000;Date.now()<end;){
+    await pause(1200,ctx.signal);
+    const answer=await api('/api/workspace/own-profile/'+encodeURIComponent(id),{signal:ctx.signal});
+    if(answer.state==='ready')return answer.fields || {};
+    if(answer.state!=='working')throw Error(answer.error || 'LinkedIn did not load your profile. Try again in a moment.');
+  }
+  throw Error('LinkedIn is taking too long. Try again in a moment.');
+}
+
 function detailsPage(ctx,taskId){
   if(!ctx.config.releaseId && !ctx.config.storeExtensionId)return simpleDetails(ctx,taskId);
   const editor=applicationProfileEditor(ctx,{embedded:true,plain:true,onCleared:async()=>{
@@ -175,16 +191,34 @@ function detailsPage(ctx,taskId){
     const latest=await api('/api/workspace/profile',{signal:ctx.signal});
     Object.assign(ctx.profile,latest.profile);ctx.applicationEmail=latest.applicationEmail || '';ctx.profileSaved?.(latest);
   }});
-  async function suggest(fields,{review,feedback}){
-    const added=await editor.suggest(fields);
+  // What each source offered. A résumé is the more careful text, so it goes first.
+  let fromResume={},fromLinkedIn={};
+  async function suggest(fields,{review,feedback},linkedin=false){
+    if(linkedin)fromLinkedIn=fields;else fromResume=fields;
+    const given=value=>typeof value==='string' && value.trim();
+    const only=Object.keys(fromLinkedIn).filter(key=>!given(fromResume[key]));
+    const added=await editor.suggest({...fromResume,...Object.fromEntries(only.map(key=>[key,fromLinkedIn[key]]))},{linkedin:only});
     if(ctx.signal.aborted)return;
-    if(!added?.length){feedback.textContent=added===null?'Reload your details before editing them.':'Résumé uploaded. Nothing new to fill in.';return;}
+    if(!added?.length){feedback.textContent=added===null?'Reload your details before editing them.':(linkedin?'LinkedIn read.':'Résumé uploaded.')+' Nothing new to fill in.';return;}
     feedback.textContent='Check '+added.length+' suggested '+(added.length===1?'field':'fields')+' before saving. '+added.join(', ')+'.';
     review.append(el('div',{class:'actions'},action('Next empty field',()=>editor.focusMissing(),true),action('Discard suggestions',async()=>{
-      await editor.discardSuggestions();review.replaceChildren(feedback);feedback.textContent='Suggestions removed. Your résumé is still on file.';
+      fromResume={};fromLinkedIn={};
+      await editor.discardSuggestions();review.replaceChildren(feedback);feedback.textContent=linkedin?'Suggestions removed.':'Suggestions removed. Your résumé is still on file.';
     },true)));
   }
   const upload=resumeUpload(ctx,{onFields:suggest});
+  const linkedIn=ctx.config.ownProfileEnabled===true?el('button',{type:'button',class:'text-button','aria-label':'Fill in from LinkedIn',onclick:async()=>{
+    if(linkedIn.disabled || upload.busy())return;
+    const {review}=upload,feedback=review.querySelector('.resume-feedback');
+    linkedIn.disabled=true;linkedIn.textContent='Reading…';
+    review.replaceChildren(feedback);feedback.textContent='Orbit is reading your profile in its own Chrome window. This takes a few seconds.';
+    try{const fields=await readLinkedIn(ctx);review.replaceChildren(feedback);await suggest(fields,{review,feedback},true);}
+    catch(error){
+      if(ctx.signal.aborted)return;
+      review.replaceChildren(feedback);feedback.textContent=error.message;
+      if(error.code==='chrome')review.append(el('div',{class:'actions'},link('Connect Chrome','#settings/connections','button')));
+    }finally{linkedIn.disabled=false;linkedIn.textContent='Fill in';}
+  }},'Fill in'):null;
   if(found?.owner===ctx.owner){const {fields}=found;found=null;void suggest(fields,{review:upload.review,feedback:upload.review.firstChild});}
   const bar=saveBar('Save',async say=>{
     if(upload.busy()){say('Wait for your résumé to finish.');return;}
@@ -195,8 +229,9 @@ function detailsPage(ctx,taskId){
     done(ctx,taskId);
   },'Saved to your account and used by Orbit for Chrome.');
   const page=settingsPage('Personal details','Optional. Orbit introduces you with these and fills them into applications.',backFor(taskId),
-    el('section',{class:'list-group',id:'profile-resume'},el('div',{class:'list-rows'},upload.row),
-      el('p',{class:'list-note'},'Add your résumé and Orbit fills in what it finds. You check it before saving.'),upload.review),
+    el('section',{class:'list-group',id:'profile-resume'},el('div',{class:'list-rows'},upload.row,
+      linkedIn?el('div',{class:'list-row'},el('p',{class:'list-value'},'Your LinkedIn profile'),linkedIn):null),
+      el('p',{class:'list-note'},(linkedIn?'Orbit fills in what it finds in your résumé or on LinkedIn.':'Add your résumé and Orbit fills in what it finds.')+' You check it before saving.'),upload.review),
     editor,el('p',{class:'list-note'},'Work eligibility and voluntary answers stay in Chrome. They are never saved here.'),
     bar.node,el('div',{class:'list-danger'},editor.removeButton));
   page.classList.add('settings-details');
