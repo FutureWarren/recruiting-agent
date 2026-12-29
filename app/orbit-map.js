@@ -11,7 +11,11 @@ export function orbitMap(){
   const node=el('figure',{class:'sky','aria-label':'Your orbit'},el('div',{class:'sky-field'},
     ...[3,2,1].map(level=>el('i',{class:'sky-ring','aria-hidden':'true',style:'--r:'+RADIUS[level]+'%'})),sky,el('div',{class:'sky-middle'},orb)),el('figcaption',{},legend,note));
   let before='';
-  const at=(degrees,level)=>{const turn=degrees*Math.PI/180;return 'left:'+(50+Math.cos(turn)*RADIUS[level]).toFixed(2)+'%;top:'+(50+Math.sin(turn)*RADIUS[level]).toFixed(2)+'%';};
+  const point=(degrees,level)=>{const turn=degrees*Math.PI/180;return [50+Math.cos(turn)*RADIUS[level],50+Math.sin(turn)*RADIUS[level]];};
+  const at=(degrees,level)=>{const [x,y]=point(degrees,level);return 'left:'+x.toFixed(2)+'%;top:'+y.toFixed(2)+'%';};
+  // Beside the person, not under their name, and where nobody else is.
+  const beside=(angle,taken)=>[38,-38,62,-62].map(step=>angle+step).sort((a,b)=>Number(near(a,taken))-Number(near(b,taken)))[0];
+  const near=(angle,taken)=>taken.some(other=>Math.abs(((angle-other)%360+540)%360-180)<30);
   function show({bodies,counts,people,roles},move,label=''){
     const next=JSON.stringify([bodies,counts,move?.about,move?.to,label]);
     if(next===before)return;
@@ -26,15 +30,18 @@ export function orbitMap(){
       });
     });
     if(target){
-      const count=bodies.filter(body=>body.level===target).length,angle=from?angles.get(from.id):START[target]+count*360/Math.max(3,count+1);
+      const count=bodies.filter(body=>body.level===target).length,angle=from?beside(angles.get(from.id),bodies.filter(body=>body.level===target).map(body=>angles.get(body.id))):START[target]+count*360/Math.max(3,count+1);
       if(from){
         // The way somebody takes with the suggested step.
-        const long=RADIUS[from.level]-RADIUS[target];
-        drawn.unshift(el('i',{class:'sky-way','aria-hidden':'true',style:'width:'+long.toFixed(2)+'%;transform:rotate('+angle+'deg) translateX('+(RADIUS[target]/long*100).toFixed(1)+'%)'}));
+        const [x,y]=point(angles.get(from.id),from.level),[toX,toY]=point(angle,target);
+        drawn.unshift(el('i',{class:'sky-way','aria-hidden':'true',style:'left:'+x.toFixed(2)+'%;top:'+y.toFixed(2)+'%;width:'+Math.hypot(toX-x,toY-y).toFixed(2)+'%;transform:rotate('+(Math.atan2(toY-y,toX-x)*180/Math.PI).toFixed(2)+'deg)'}));
       }
       drawn.push(el('span',{class:'sky-body is-open','data-level':target,style:at(angle,target),'aria-hidden':'true'},el('span',{class:'sky-face'},from?'':'+'),label && !from?el('span',{class:'sky-name'},el('b',{},label)):null));
     }
     sky.replaceChildren(...drawn);
+    // Every name turns back as far as the map has turned, also when it is drawn later.
+    const turned=sky.getAnimations?.()[0]?.currentTime;
+    if(turned!=null)for(const body of sky.querySelectorAll('.sky-body'))for(const turn of body.getAnimations())turn.currentTime=turned;
     legend.replaceChildren(...LEGEND.map(([key,name])=>el('div',{'data-level':key},el('dt',{},name),el('dd',{},String(counts[key])))));
     const parts=[people?people+(people===1?' person':' people'):'',roles?roles+(roles===1?' application':' applications'):''].filter(Boolean);
     note.textContent=parts.length?parts.join(' and ')+'. The closer to the middle, the closer you are.':'Nobody here yet. The first one goes where the plus is.';

@@ -52,7 +52,11 @@ async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'workin
     if(path.startsWith('/api/workspace/own-profile/'))return reply(linkedin || {state:'ready',fields:{degree:'Bachelor of Science',major:'Economics',graduationYear:'2027',city:'New York City'}});
     if(path==='/api/profile/resume')return reply({resume:db.resume});
     if(path==='/api/workspace/outreach-defaults')return reply({outreach:{emailTemplate:null,attachResume:false},resume:null});
+    if(path==='/api/workspace/plan')return reply({goal:'Find one alum',query:'q',qualificationCriteria:[{field:'education',value:'New York University'}],planSignature:'a'.repeat(64)});
+    if(path==='/api/workspace/tasks' && !read){db.again=[...(db.again || []),req.postDataJSON()];return reply({task:{...task,id:NEXT_ID}},201);}
     if(path==='/api/workspace/tasks')return reply({tasks:[task]});
+    if(path==='/api/workspace/tasks/'+NEXT_ID)return reply({task:{...task,id:NEXT_ID,people:[{...task.people[0],name:'Ben Cho'}]}});
+    if(path.startsWith('/api/workspace/tasks/'+NEXT_ID))return reply(path.endsWith('/first-email')?{state:'none'}:{drafts:[]});
     if(path==='/api/workspace/tasks/'+id)return reply({task});
     if(path==='/api/workspace/tasks/'+id+'/outreach')return reply({drafts:[]});
     if(path==='/api/workspace/tasks/'+id+'/first-email'){
@@ -68,6 +72,7 @@ async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'workin
   const shot=async name=>{if(shots){await mkdir(shots,{recursive:true});await page.waitForTimeout(350);await page.screenshot({path:join(shots,name+'.png')});}};
   return {page,posts,errors,db,shot,button:name=>page.getByRole('button',{name})};
 }
+const NEXT_ID='99999999-9999-4999-8999-999999999999';
 const fits=page=>page.evaluate(()=>{const d=document.querySelector('dialog[open]');return document.documentElement.scrollWidth<=innerWidth && (!d || d.scrollWidth<=d.clientWidth+1);});
 
 test('the first person, the details, the draft and the first own task are one way through',async t=>{
@@ -139,9 +144,9 @@ test('a missing sign-in, a missing address and a missing LinkedIn never end the 
   await two.button('Write the email').click();
   await two.page.getByRole('heading',{name:'No work email for Ann Lee'}).waitFor();
   await two.button('Find someone else').click();
-  await two.page.getByRole('heading',{name:'Now it’s your turn'}).waitFor();
+  await two.page.getByRole('heading',{name:'Write Ben an email?'}).waitFor();
   assert.ok(await fits(two.page));
-  await two.shot('10-phone-own-task');
+  await two.shot('10-phone-next-person');
   assert.deepEqual(two.errors,[]);
 });
 
@@ -158,4 +163,21 @@ test('outside the guided start it is a button, and no employer means no promise'
   const two=await start(t,{company:''});
   await two.page.getByRole('heading',{name:'Orbit found Ann'}).waitFor();
   assert.equal(await two.button('Yes, write it').count(),0);
+});
+
+test('somebody else is a new search with the same answers, not an empty page',async t=>{
+  const {page,db,errors,posts,button}=await start(t);
+  let go;const held=new Promise(resolve=>{go=resolve;});
+  await page.route('**/api/workspace/plan',async route=>{await held;await route.fallback();});
+  await button('No, find someone else').click();
+  await button('One moment…').waitFor();
+  assert.equal(await button('One moment…').isDisabled(),true,'it can be seen to work, and is not clicked twice');
+  go();
+  await page.waitForURL('**/#task/'+NEXT_ID);
+  await page.getByRole('heading',{name:'Write Ben an email?'}).waitFor();
+  assert.equal(db.again.length,1);
+  assert.deepEqual(db.again[0].firstResearch,{school:'New York University',industry:'Investment Banking'});
+  assert.match(db.again[0].requestId,/^[\da-f-]{36}$/);
+  assert.equal(posts.length,0,'nobody is written to');
+  assert.deepEqual(errors,[]);
 });

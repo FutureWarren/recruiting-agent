@@ -229,6 +229,17 @@ test('a deadline opens exactly that form and moves exactly that application',asy
   assert.equal(await page.evaluate(()=>window.sent.filter(message=>message.action==='start').length),1);
   assert.ok(calls.every(call=>!call.path.startsWith('application-tracker/') || call.path.endsWith(BANK)));assert.deepEqual(errors,[]);
 });
+test('practice from Home starts with a sample question, and later with HireVue itself',async t=>{
+  const step=advice('practice:x','practice','Practice an investment banking interview?',{type:'link',href:'#prompter'});step.yes='Start practicing';
+  const {page,errors,button}=await start(t,{home:view({suggestion:step}),api:{'interview/config':{enabled:true,creditsPerAnswer:0}}});
+  await button('Start practicing').click();
+  await page.waitForURL('**/#practice-interview');
+  await page.getByRole('heading',{name:/worked with a team/}).waitFor();
+  await page.evaluate(()=>{localStorage.setItem('orbit.web.script-copilot.tutorial.v2.member','1');location.hash='home';});
+  await button('Start practicing').click();
+  await page.waitForURL('**/#prompter');
+  assert.deepEqual(errors,[]);
+});
 test('interview practice belongs to its own application',async t=>{
   const brief=(id,company,title,description,people=[])=>({application:{id,company,title,url:'',stage:'interview',description,descriptionFrom:'you',resume:null,people}}),asked=[];
   const {page,errors,button}=await start(t,{home:view({}),hash:'#prompter/'+FUND,api:{

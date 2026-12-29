@@ -1,3 +1,4 @@
+import { lesson, PRACTICE } from './practice-interview.js';
 import { api } from './api.js';
 import { action, area, el, input, link } from './ui.js';
 import { glyph } from './navigation.js';
@@ -41,7 +42,7 @@ export function home(ctx,{tab='network',show=false}={}){
       mail=status.on && !status.problem?{gmail:'on',...(status.checkedAt?{checked:new Date(status.checkedAt).toISOString()}:{})}:{gmail:'off'};
     }catch{mail={gmail:'off'};}
   }
-  const view=()=>({day:isoDay(),...mail});
+  const view=()=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
   async function refresh(){
     if(ctx.signal.aborted || busy)return;
     const turn=++asked;
@@ -118,11 +119,11 @@ export function home(ctx,{tab='network',show=false}={}){
   function explore(){exploring=true;heard='';path=null;draw();focusMove();}
   function drawPaths(){
     const {you,goal}=state,go=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(path || state.directions[0])},'Find me someone');
-    const basis=[state.directions.some(({why})=>why[0].text.startsWith('Your résumé')) && 'your résumé',you.major && 'your '+you.major+' studies',goal && 'your interest in '+goal.text].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
+    const basis=[state.directions.some(({why})=>why[0]?.text.startsWith('Your résumé')) && 'your résumé',you.major && 'your '+you.major+' studies',goal && 'your interest in '+goal.text].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
     const chosen=path || state.directions[0],shownFor=el('p',{class:'move-does'}),rows=state.directions.map(item=>{
       const radio=el('input',{type:'radio',name:'direction',value:item.id,checked:item===chosen});
       radio.addEventListener('change',()=>{path=item;tell();drawMap();});
-      return el('label',{},radio,el('span',{class:'path-name'},el('b',{},item.title),item.what?el('small',{class:'path-what'},item.what):null,el('small',{class:'path-why'},item.why[0].text)),
+      return el('label',{},radio,el('span',{class:'path-name'},el('b',{},item.title),item.what?el('small',{class:'path-what'},item.what):null,item.why.length?el('small',{class:'path-why'},item.why[0].text):null),
         item.open?el('span',{class:'path-open'},item.open+(item.open===1?' open role':' open roles')):null);
     });
     const tell=()=>{const item=path || state.directions[0];shownFor.replaceChildren(item.does+' ',el('span',{},item.after));};
@@ -167,6 +168,8 @@ export function home(ctx,{tab='network',show=false}={}){
         const result=await api(NEXT+'/say',{method:'POST',signal:ctx.signal,body:{text:words,title:about?.title || '',view:view(),
           ...(about?{id:about.id}:{}),...(about?.action.type==='outreach'?{scope:about.action.scope}:{})}});
         if('working' in result){state=null;heard='';take(result);return;}
+        // A question gets its answer where Orbit speaks. The suggestion stays as it was.
+        if(result.told){heard=result.answer;draw();voice.querySelector('.advisor-say input')?.focus({preventScroll:true});return;}
         if(!result.suggestion){problem(result.answer);return;}
         exploring=false;path=null;state.lost=false;shown=result.suggestion;heard=result.changed?.length?'Got it: '+result.changed.join(', ')+'.':'';draw();
         const now=shown;
@@ -240,7 +243,8 @@ export function home(ctx,{tab='network',show=false}={}){
     async practice({action:{applicationId}}){location.hash='prompter/'+applicationId;},
     async task({action:{taskId}}){location.hash='task/'+encodeURIComponent(taskId);},
     async contact({action:{contactId}}){location.hash='contact/'+encodeURIComponent(contactId);},
-    async link({action:{href}}){location.hash=href.replace(/^#/,'');}
+    // The first time, a sample question shows how HireVue works.
+    async link({action:{href}}){location.hash=(href==='#prompter' && lesson.possible() && !lesson.seen(ctx.owner)?PRACTICE:href).replace(/^#/,'');}
   };
   async function accept(item){
     if(item.action.type==='apply'){

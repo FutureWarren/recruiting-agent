@@ -358,11 +358,12 @@ export function applyTutorialModal(ctx){
     }else{
       options={kicker:'All set',title:'You’re ready to apply',description:'Orbit fills in the form. You check it and submit.',
         content:[el('ol',{class:'apply-how'},
-          el('li',{},'Open the employer’s application in Chrome.'),
-          el('li',{},'Click Orbit in the toolbar. Choose Start Autopilot, or Copilot to fill just that page.'),
-          el('li',{},'Check the filled answers, then submit yourself.')),
+          el('li',{},'Tick the roles you want in the list.'),
+          el('li',{},'Orbit opens each form and fills it in.'),
+          el('li',{},'You check the answers and submit.')),
+          el('p',{class:'hint'},'On any other application, click Orbit in the toolbar and choose Apply.'),
           el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application')],
-        nextLabel:'Done',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();}};
+        nextLabel:'Choose roles',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();document.querySelector('.job-board')?.scrollIntoView({behavior:'smooth'});}};
     }
     const section=firstRunStep({product:'Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
       ...options,onSkip:options.onSkip || (id==='done' || !mayWait(id)?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});

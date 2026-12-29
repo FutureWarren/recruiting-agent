@@ -1300,10 +1300,10 @@ function runCounts(task,matches){
   const label=drafts?'Gmail drafts confirmed':task.goalContract?.firstResearch?'school and industry matches verified':first?'school matches verified':research?'matches':'profiles found';
   const facts=[];
   if(research){
-    facts.push('Page '+research.page,research.examined+' profiles examined');
+    facts.push('Page '+research.page,research.examined+(research.examined===1?' profile examined':' profiles examined'));
   }else if(task.goalContract?.firstResearch && task.agentState?.research){
     const {pages,profiles}=task.agentState.research;
-    facts.push(pages+' result page visits', profiles+' profiles read');
+    facts.push(pages+(pages===1?' results page':' results pages'), profiles+(profiles===1?' profile read':' profiles read'));
   }else if(first || drafts)facts.push(people.length+' '+(people.length===1?'profile':'profiles')+' found');
   if(!first && !research && (task.qualificationCriteria?.length || matches))facts.push(matches+' verified');
   if(!drafts && confirmed)facts.push(task.confirmedDraftCount+' Gmail drafts confirmed');

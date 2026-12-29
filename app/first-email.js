@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, resultKey } from './api.js';
 import { action, el, input } from './ui.js';
 import { dialogShell } from './setup-modal.js';
 import { firstRunStep, readFirstRun, writeFirstRun } from './first-run.js';
@@ -73,15 +73,42 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
     modal.finish();
     location.hash='outreach';
   }
+  // The same search once more. It leaves out everybody it has shown before.
+  const canSearch=!home && Boolean(task.firstResearch?.school && task.firstResearch.industry);
+  async function someoneElse(){
+    if(!canSearch)return ownTask();
+    const {school,industry}=task.firstResearch,firstResearch={school,industry};
+    const plan=await api('/api/workspace/plan',{method:'POST',signal:local.signal,body:{firstResearch}});
+    const {task:next}=await api('/api/workspace/tasks',{method:'POST',signal:local.signal,body:{firstResearch,goal:plan.goal,query:plan.query,
+      qualificationCriteria:plan.qualificationCriteria,planSignature:plan.planSignature,
+      requestId:await resultKey('first-alumni-research',task.id,JSON.stringify(firstResearch))}});
+    if(local.signal.aborted)return;
+    guideFirstEmail(ctx,next.id);
+    modal.finish();
+    location.hash='task/'+encodeURIComponent(next.id);
+  }
 
   function ask(){
     const price=creditPrices(ctx)?.person,work=[person.title,person.company].filter(Boolean).join(' at ');
     if(!person.company)return show({step:1,orb:'success',kicker:home?'Orbit found somebody':'Your first connection',title:'Orbit found '+name,
-      description:'Their profile names no employer, so Orbit can’t look up an email address. The next person will.',nextLabel:home?'Back to Home':'Find someone else',onNext:ownTask});
+      description:'Their profile names no employer, so Orbit can’t look up an email address. The next person will.',nextLabel:home?'Back to Home':'Find someone else',busyLabel:home?undefined:'One moment…',onNext:someoneElse});
     show({step:1,orb:'success',kicker:home?'Orbit found somebody':'Your first connection',title:'Write '+name+' an email?',
       description:(work?work+'. ':'')+(task.firstResearch?.school?name+' went to '+task.firstResearch.school+' too.':''),
       content:[el('p',{class:'muted'},'Orbit writes a draft in your Gmail. It sends nothing.'+(price?' A finished draft costs '+price+' credits.':''))],
-      nextLabel:'Yes, write it',onNext:()=>about(),onSkip:ownTask,skipLabel:home?'Not now':'No, find someone else'});
+      nextLabel:'Yes, write it',onNext:()=>about(),onSkip:home?ownTask:()=>void otherwise(),skipLabel:home?'Not now':'No, find someone else'});
+  }
+
+  async function otherwise(){
+    const form=host.querySelector('form'),buttons=[...form.querySelectorAll('button')],problem=form.querySelector('[role=alert]');
+    const pressed=buttons.find(button=>button.textContent.trim()==='No, find someone else'),orb=host.querySelector('orbit-native-orb');
+    for(const button of buttons)button.disabled=true;
+    // Preparing the next search takes a few seconds.
+    if(pressed)pressed.textContent='One moment…';
+    orb?.setAttribute('state','thinking');
+    problem.hidden=true;
+    try{await someoneElse();}
+    catch(error){if(!local.signal.aborted){problem.textContent=error.message;problem.hidden=false;}}
+    finally{for(const button of buttons)button.disabled=false;if(pressed)pressed.textContent='No, find someone else';orb?.setAttribute('state','success');}
   }
 
   async function about(){
@@ -195,7 +222,7 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
   function stopped({title,text,retry,link:to}){
     show({step:3,orb:retry?'waiting':'idle',kicker:label,title,description:text,
       content:[to?el('a',{href:to.url,target:'_blank',rel:'noopener noreferrer',class:'secondary button'},to.label):null],
-      nextLabel:retry || (home?'Back to Home':'Find someone else'),busyLabel:retry?'One moment…':undefined,onNext:retry?write:ownTask,
+      nextLabel:retry || (home?'Back to Home':'Find someone else'),busyLabel:retry || !home?'One moment…':undefined,onNext:retry?write:someoneElse,
       onSkip:retry?ownTask:undefined,skipLabel:'Go on without it'});
   }
 
