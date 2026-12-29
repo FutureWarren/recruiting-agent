@@ -7,13 +7,13 @@ import { orbitMap } from './orbit-map.js';
 import { resumeUpload } from './profile-pages.js';
 import { dialogShell } from './setup-modal.js';
 import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
-import { applyUrl, autoApply, fillable } from './auto-apply.js';
+import { autoApply } from './auto-apply.js';
 import { stageMover } from './application-stages.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
 import { bubbleField, bubblesOf } from './bubbles.js';
-import { seasonLine } from './season.js';
+import { roleStarter } from './apply-role.js';
 
 const NEXT='/api/workspace/next',TRACKER='/api/workspace/application-tracker';
 const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your profile',resume:'From your résumé'};
@@ -33,7 +33,9 @@ async function mailbox(ctx){
 }
 const viewWith=mail=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
 /** The next step of everybody in the Tracker, for their own line there. */
-export const nextRows=async ctx=>(await api(NEXT+'?'+new URLSearchParams(viewWith(await mailbox(ctx))),{signal:ctx.signal})).rows || [];
+export const nextRows=async ctx=>(await nextStep(ctx)).next.rows || [];
+/** What Orbit has decided for this person today, for the other pages that show a part of it. */
+export async function nextStep(ctx){const view=viewWith(await mailbox(ctx));return {view,next:await api(NEXT+'?'+new URLSearchParams(view),{signal:ctx.signal})};}
 // A step chosen in the Tracker is the one Home opens with.
 let wanted=null;
 export function openStep(item){wanted=item;location.hash='home';}
@@ -46,7 +48,7 @@ export function home(ctx){
   const tasks={};
   let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,bubbles=null,wished=wanted,all=false;
   wanted=null;
-  const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:job=>void submitted(job)}),move=stageMover(ctx);
+  const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:job=>void submitted(job)}),move=stageMover(ctx),roles=roleStarter(ctx,queue);
 
   // ---- Reading -------------------------------------------------------------
   let mail={gmail:'off'};
@@ -67,7 +69,7 @@ export function home(ctx){
     }
   }
   function take(next){
-    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.season,from?.interview]),before=told(state);
+    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.interview]),before=told(state);
     state=next;
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
@@ -120,7 +122,7 @@ export function home(ctx){
     voice.replaceChildren(...[el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
       el('p',{class:'advisor-brief'},...state.brief.flatMap(({text,href})=>[href?el('a',{href},text):text,' '])),
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
-      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,say(),drawSeason()].filter(Boolean));
+      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,say()].filter(Boolean));
     drawKnow();drawMore();drawMap();
     if(focused)focusMove();
   }
@@ -129,14 +131,9 @@ export function home(ctx){
     map.show(state.orbit,move,choosing()?move?.title || '':move?.action.type==='outreach'?'Next person':move?.kind==='role'?move.action.company:'');
   }
   function drawThinking(){
-    const {you,season:now}=state,looking=[now && 'what opens when',you.year && 'your year',you.about || state.reading?'your résumé':you.major && 'your studies'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
+    const {you}=state,looking=[you.year && 'what is open for your year',you.about || state.reading?'your résumé':you.major && 'your studies'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
     return el('article',{class:'move is-thinking',role:'status'},el('h2',{class:'move-title',tabindex:'-1'},'Working out what matters for you today'),el('p',{class:'move-does'},'I’m going through '+(looking || 'what I know about you')+'.'),
       el('span',{class:'thinking-lines','aria-hidden':'true'},el('i',{}),el('i',{}),el('i',{})));
-  }
-  // Where the season stands, in one line. The picture of it is on Apply.
-  function drawSeason(){
-    const line=state.season && !asksYear()?seasonLine(state.season):'';
-    return line?el('p',{class:'advisor-season'},line+' ',el('a',{href:'#auto-apply'},'See the season')):null;
   }
   function drawMove(){
     const now=shown,yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
@@ -290,7 +287,7 @@ export function home(ctx){
     async gmail({action:{url}}){window.open(url,'_blank','noopener');},
     async apply(item){await apply(item);},
     async watch(item){
-      await watch(item.action.roles);
+      await roles.watch(item.action.roles);
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'done',view:view()},signal:ctx.signal});
       if(ctx.signal.aborted)return;
       const names=[...new Set(item.action.roles.map(({company})=>company))];
@@ -304,48 +301,13 @@ export function home(ctx){
     async link({action:{href}}){location.hash=(href==='#prompter' && lesson.possible() && !lesson.seen(ctx.owner)?PRACTICE:href).replace(/^#/,'');}
   };
   async function accept(item){
-    if(item.action.type==='apply'){
-      // Chrome shows its question only straight from the click.
-      const role={url:item.action.url,company:item.action.company,title:item.action.title},known=queue.of(role);
-      if(known)item.running=queue.open(known);
-      else if(queue.ready() && fillable(role.url) && queue.takes(role.url))item.running=queue.start([{url:applyUrl(role),title:[role.title,role.company].filter(Boolean).join(' at ').slice(0,300)}]);
-      else if(role.url)window.open(role.url,'_blank','noopener');
-      item.known=Boolean(known);
-    }
+    if(item.action.type==='apply')item.begun=roles.begin(item);
     await work(voice.querySelector('.advisor-yes') || orb,()=>DO[item.action.type](item));
   }
-  // Not open yet: it waits in the Tracker without an address, and Home says so on the day it opens.
-  async function watch(roles){
-    const jobs=(await api(TRACKER,{signal:ctx.signal})).applications || [];
-    for(const {company,title} of roles){
-      if(jobs.some(job=>job.company===company && job.title===title))continue;
-      await api(TRACKER+'/'+crypto.randomUUID(),{method:'PUT',signal:ctx.signal,body:{company,title,url:'',location:'',stage:'saved',deadline:'',appliedOn:'',notes:'Not open yet. Orbit is watching for it.'}});
-    }
-  }
   async function apply(item){
-    const {running,known,action:{applicationId,url,company,title}}=item;
-    delete item.running;delete item.known;
-    // Without a link there is nothing to open. The application itself asks for it.
-    if(!url && applicationId){location.hash='applications/'+applicationId;return;}
-    const reply=await running;
-    if(running && !known){
-      if(reply.denied)throw Error('Chrome needs your OK to open the employer’s site. Choose “'+item.yes+'” again, then Allow.');
-      const refused=(reply.results || []).find(one=>!one.added);
-      if(refused)throw Error(refused.reason);
-    }
-    const jobs=(await api(TRACKER,{signal:ctx.signal})).applications || [];
-    let job=jobs.find(one=>applicationId?one.id===applicationId:one.company===company && one.title===title);
-    if(!job){
-      job={id:crypto.randomUUID(),company,title,url,location:'',stage:'saved',deadline:item.due || '',appliedOn:'',notes:''};
-      const {id,...record}=job;await api(TRACKER+'/'+id,{method:'PUT',body:record,signal:ctx.signal});
-    }
-    if(url && !job.url){
-      const record=Object.fromEntries(['company','title','location','stage','deadline','appliedOn'].map(key=>[key,job[key] || '']));
-      await api(TRACKER+'/'+job.id,{method:'PUT',signal:ctx.signal,body:{...record,url,deadline:job.deadline || item.due || '',notes:job.notes==='Not open yet. Orbit is watching for it.'?'':job.notes || ''}});job.url=url;
-    }
-    await move(job,'applying');
-    const name=company || title;
-    heard=running?'I’m on the form for '+name+'. I stop before Submit.':'The form for '+name+' is open in a new tab. Click the Orbit icon there and choose Apply to fill it in.';
+    const {begun}=item;delete item.begun;
+    heard=await roles.finish(item,begun);
+    if(!heard)return;
     await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'later',view:view()},signal:ctx.signal}).then(next=>{
       state=null;shown=null;take(next);heard='';
     });

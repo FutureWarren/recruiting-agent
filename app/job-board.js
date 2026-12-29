@@ -208,18 +208,5 @@ export function openRoles(ctx,{setup}){
     }catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
   }});
   load().then(board.refresh,()=>{/* asked again when a role is added */});
-  // A program that is not open yet waits on the same list, without an address.
-  const listed=role=>Boolean(jobs?.some(job=>job.company===role.company && job.title===role.title));
-  const season={watched:listed,watch:async roles=>{
-    try{
-      if(!jobs)await load();
-      for(const role of roles){
-        if(listed(role))continue;
-        const id=crypto.randomUUID(),record={company:role.company,title:role.title,url:'',location:'',stage:'saved',deadline:'',appliedOn:'',notes:'Not open yet. Orbit is watching for it.'};
-        await api(own+'/'+id,{method:'PUT',body:record,signal:ctx.signal});jobs.push({id,...record});
-      }
-      return true;
-    }catch(error){if(!ctx.signal.aborted)announce('I could not note that. '+error.message,true);return false;}
-  }};
-  return {...board,queue,season};
+  return {...board,queue,reload:()=>void load().then(board.refresh,()=>{})};
 }

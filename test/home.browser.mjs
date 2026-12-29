@@ -98,7 +98,7 @@ test('Home greets by name, suggests one step with its reasons, and shows it in t
   // However far the map has turned, it never makes the page wider than the window.
   for(const at of [32e3,65e3,130e3]){await page.evaluate(at=>{for(const move of document.getAnimations())if(move.animationName==='sky-turn')move.currentTime=at;},at);assert.ok(await fits(),'at '+at);}
   // Home holds nothing but the next step: no sheet, no figures, no season chart.
-  assert.equal(await page.locator('.sheet,.contact-insights,.season-chart,.interview-card').count(),0);
+  assert.equal(await page.locator('.sheet,.contact-insights,.interview-card').count(),0);
   assert.deepEqual(errors,[]);
 });
 test('the Tracker is a page of its own, and a step in a line leads to Home',async t=>{
@@ -210,16 +210,12 @@ test('one question at a time makes Home more personal',async t=>{
   assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2029');
   assert.equal(await page.getByText(ask.text).count(),0);assert.deepEqual(errors,[]);
 });
-const SEASON={region:'us',year:2028,kind:'summer',name:'summer 2028',ahead:0,stage:{label:'sophomore',a:'a sophomore',graduates:2029},day:'2026-12-29',lanes:[
-  {id:'regional',name:'Investment banking, regional offices',open:1,closed:1,expected:1,dots:[['2026-10-05','c','Moelis'],['2026-11-04','o','PJT'],['2027-01-17','e','Northborne']],now:[{company:'PJT',title:'Summer Analyst',closes:'2027-01-20',url:'https://jobs.example/pjt',place:'Houston'}],
-    next:[{company:'Northborne',title:'2028 Summer Analyst',at:'2027-01-17',before:'2026-01-17'}]},
-  {id:'banking',name:'Investment banking, New York and nationwide',open:0,closed:0,expected:2,dots:[['2027-01-01','e','Goldman Sachs'],['2027-01-01','e','UBS']],now:[],next:[{company:'Goldman Sachs',title:'2028 Summer Analyst',at:'2027-01-01',before:'2026-01-01'}]}]};
 const PLAN=advice('plan:x','plan','Get two NYU alumni at boutique banks to know you',{type:'outreach',scope,goal:'g'},{prompt:'Find 2 alumni of New York University. Do not send.',why:[{text:'Regional offices are open.',source:'orbit'},{text:'“Search Fund Intern”',source:'resume'}],after:'I send nothing.',yes:'Start now',about:null,to:1});
 const WATCH=advice('plan:watch:1','plan','Be there the day Goldman Sachs opens',{type:'watch',roles:[{company:'Goldman Sachs',title:'2028 Summer Analyst'}]},{yes:'Keep watch for me'});
-test('the judgement arrives by itself, with the task written out, the season and what it knows',async t=>{
+test('the judgement arrives by itself, with the task written out and what it knows',async t=>{
   let judged=0;
   const about={experience:[{where:'Harbor Lane',what:'Search Fund Intern'}],school:'New York University',studies:'Economics',skills:['Excel'],languages:['Spanish'],interests:['Basketball'],activities:['Investment Club']},you={...view({}).you,year:'sophomore'};
-  const {page,calls,errors,button,heading,shot,fits}=await start(t,{home:view({thinking:true,reading:true,season:SEASON,you}),api:{'next/plan':()=>(judged++,view({suggestion:PLAN,others:[WATCH],season:SEASON,you:{...you,about},brief:[{text:'This is the year that counts.'}]})),'next/answer':view({suggestion:PLAN,season:SEASON,you:{...you,about}})}});
+  const {page,calls,errors,button,heading,shot,fits}=await start(t,{home:view({thinking:true,reading:true,you}),api:{'next/plan':()=>(judged++,view({suggestion:PLAN,others:[WATCH],you:{...you,about},brief:[{text:'This is the year that counts.'}]})),'next/answer':view({suggestion:PLAN,you:{...you,about}})}});
   await heading(PLAN.title).waitFor();await page.getByText('This is the year that counts.').waitFor();
   assert.equal(judged,1);await page.getByText(PLAN.prompt).waitFor();await page.getByText('From your résumé').waitFor();
   // Every fact is a bubble that leads to where it can be changed, and none lies on another or outside.
@@ -229,8 +225,8 @@ test('the judgement arrives by itself, with the task written out, the season and
     return {out:all.filter(one=>one.x-one.r<field.left-2 || one.x+one.r>field.right+2 || one.y-one.r<field.top-2 || one.y+one.r>field.bottom+2).length,over:all.flatMap((a,i)=>all.slice(i+1).filter(b=>Math.hypot(a.x-b.x,a.y-b.y)<(a.r+b.r)*.9)).length,cut:[...document.querySelectorAll('.bubbles a')].filter(node=>node.scrollWidth>node.clientWidth+1 || node.scrollHeight>node.clientHeight+1).length};});
   assert.deepEqual(laid,{out:0,over:0,cut:0});
   await shot('home-judged');
-  // The season is one line here, with the number Apply shows too.
-  await page.getByText('1 summer 2028 program is open now.').waitFor();assert.equal(await page.getByRole('link',{name:'See the season'}).getAttribute('href'),'#auto-apply');
+  // What opens when stays with Orbit. Nobody gets a calendar to read.
+assert.equal(await page.getByRole('link',{name:'See the season'}).count(),0);
   await button(WATCH.title).click();await button('Keep watch for me').click();await page.getByText('I look twice a day and tell you here when it opens.').waitFor();
   const saved=calls.filter(call=>call.path.startsWith('application-tracker/'));assert.deepEqual([saved.length,saved[0].body.company,saved[0].body.url,saved[0].body.stage],[1,'Goldman Sachs','','saved']);
   assert.deepEqual(calls.find(call=>call.path==='next/answer').body.id,WATCH.id);
@@ -242,13 +238,31 @@ test('what cannot wait stands there while it still thinks, and a lost judgement 
   await page.getByText('I could not finish that thought.').waitFor();await page.locator('.advisor').getByRole('button',{name:'Try again'}).click();await heading(PLAN.title).waitFor();
   assert.equal(tries,2);assert.deepEqual(errors,[]);
 });
-test('Apply shows the same season for other regions',async t=>{
-  const asked=[],regions=[{id:'us',label:'United States'},{id:'hong-kong',label:'Hong Kong'}];
-  const {page,errors,shot}=await start(t,{home:view({}),hash:'#auto-apply',storage:{},api:{'next/season':()=>{asked.push(1);return {season:{...SEASON,...(asked.length>1?{ahead:1,name:'summer 2028'}:{})},region:asked.length>1?'hong-kong':'us',regions,kinds:[],ask:null};}}});
-  await page.getByRole('heading',{name:'You’re a sophomore. This is your season.'}).waitFor();await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:'Hong Kong'}).click();await page.getByRole('button',{name:'Hong Kong',pressed:true}).waitFor();await page.getByText(/Nothing is open yet/).waitFor();
-  // Lines of work they did not ask for are listed, not added up.
-  await shot('apply-season');assert.equal(asked.length,2);assert.deepEqual(errors,[]);
+const pick=(n,company,title,why,url,where)=>advice('role:'+n,'plan',company+', '+title,{type:'apply',applicationId:null,url,company,title},{why:[{text:why,source:'orbit'},{text:company+', '+title+'. '+where,source:'orbit'}],after:'I stop before the last button. You submit it yourself. 10 credits.',yes:'Yes, start it'});
+const PICKS=[pick(1,'Example Partners','Full-Time Analyst 2027','You already built a DCF there last summer.','https://jobs.lever.co/example/'+uuid(8),'Open now, closes Jan 17, in New York.'),pick(2,'Example Trust','Credit Analyst 2027','Your logistics screening is this work.','https://careers.example.test/2','Open now, in Boston and 2 more.')];
+test('Apply opens with what to apply to, decided and in order, and no calendar',async t=>{
+  let judged=0,left=[...PICKS],soon=WATCH;
+  const SAY='Start with Example Partners, it closes first. Nothing else has to happen before February.',now=()=>view({suggestion:null,apply:{say:SAY,picks:left,soon}});
+  const {page,calls,errors,button,shot,fits}=await start(t,{home:view({thinking:true,apply:null}),hash:'#auto-apply',api:{'next/plan':()=>(judged++,now()),'next/answer':body=>{left=left.filter(({id})=>id!==body?.id);if(body?.id===WATCH.id)soon=null;return now();}}});
+  const picks=page.getByRole('region',{name:'Where to apply now'});
+  await picks.getByRole('heading',{name:'Apply to these first'}).waitFor();await page.keyboard.press('Escape');await picks.getByText(SAY).waitFor();
+  assert.equal(judged,1);assert.deepEqual(await picks.locator('li h3').allInnerTexts(),['Example Partners','Example Trust']);
+  await picks.getByText('Open now, closes Jan 17, in New York. 10 credits to fill it in.',{exact:true}).waitFor();await picks.getByText('Not open yet: Goldman Sachs').waitFor();
+  assert.equal(await page.getByRole('group',{name:'Region'}).count(),0);await shot('apply-picks');assert.ok(await fits());
+  // Straight into the form, and into the Tracker, once.
+  await button('Fill it in: Full-Time Analyst 2027 at Example Partners').click();await picks.getByText('I’m on the form for Example Partners. I stop before Submit.').waitFor();
+  const kept=calls.filter(call=>call.path.startsWith('application-tracker/') && call.body.company==='Example Partners');assert.deepEqual(kept.map(call=>call.body.stage),['saved','applying']);
+  assert.equal(await page.evaluate(()=>window.sent.filter(one=>one.type==='orbit-apply-queue' && one.action==='start').length),1);
+  await button('Not for me: Credit Analyst 2027 at Example Trust').click();await picks.getByRole('heading',{name:'Nothing to apply to right now'}).waitFor();
+  await picks.getByRole('button',{name:'Tell me'}).click();await picks.getByText('Goldman Sachs is on your list.').waitFor();
+  assert.deepEqual(calls.filter(call=>call.path==='next/answer').map(call=>[call.body.id,call.body.answer]),[['role:1','later'],['role:2','no'],[WATCH.id,'done']]);
+  assert.deepEqual(errors,[]);
+});
+test('Apply asks for the year first, and says nothing when nothing was decided',async t=>{
+  const ask={id:'ask:year',text:'Which year are you in?',options:[{label:'Junior',value:'2028'},{label:'Senior',value:'2027'}]};
+  const {page,calls,errors}=await start(t,{home:view({ask}),hash:'#auto-apply',api:{'next/know':view({apply:{say:'',picks:[],soon:null}})}});
+  await page.getByRole('heading',{name:'Which year are you in?'}).waitFor();await page.keyboard.press('Escape');await page.getByRole('group',{name:'Your year'}).getByRole('button',{name:'Senior'}).click();
+  await page.locator('.apply-picks').waitFor({state:'hidden'});assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2027');assert.deepEqual(errors,[]);
 });
 test('without a résumé it can be added on the spot, or later',async t=>{
   const ask={id:'ask:resume',text:'I haven’t seen your résumé yet.'};
