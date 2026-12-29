@@ -80,7 +80,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     open:job=>send('open',{scope:job.scope}).then(take),act:(action,scope)=>send(action,{scope}).then(take),notice:()=>state?.notice || '',
     // Called straight from a click: Chrome shows its question only then.
     async start(roles){
-      const starting=send('start',{roles:roles.map(({url,title})=>({url,title}))});
+      const starting=send('start',{roles:roles.map(({url,title,location})=>({url,title,...(location?{location}:{})}))});
       for(const role of roles)if(role.kind)kinds.set(role.url,role.kind);
       if(!working())void dates.use(roles[0]);
       let reply=await starting;
@@ -127,7 +127,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup,kindOf=()=>
     // The setup takes over once; afterwards the ticked roles start by themselves.
     if(!queue.ready()){waiting=true;setup();return;}
     busy=true;
-    const running=queue.start(roles.map(role=>({url:applyUrl(role),title:(role.title+' at '+role.company).slice(0,300),kind:role.list || kindOf()})));
+    const running=queue.start(roles.map(role=>({url:applyUrl(role),title:(role.title+' at '+role.company).slice(0,300),kind:role.list || kindOf(),location:(role.locations || []).join('; ').slice(0,300)})));
     draw();
     try{
       const reply=await running;
