@@ -347,3 +347,69 @@ test('looking for people for one application wins over an older draft and stays 
   await page.reload();await goal.waitFor();assert.equal(await goal.inputValue(),'An older unsent wish','the application asks for its place only once');
   assert.deepEqual(errors,[]);
 });
+
+test('one London receipt never advances a New York role with the same name',async t=>{
+  const london={...jobs[0],id:FUND,url:'https://jobs.lever.co/example/'+uuid(10),location:'London'};
+  const both=structuredClone([jobs[0],london]);
+  const receipt={scope:'london',title:'Summer Analyst at Example Bank',status:'submitted',from:london.url+'?utm_source=test'};
+  const {page,calls,heading}=await start(t,{home:view({suggestion:LOOK}),api:{'application-tracker':{applications:both,sharing:true}},
+    extension:{'orbit-apply-queue':{ready:true,questions:[],jobs:[receipt]}}});
+  await heading(LOOK.title).waitFor();
+  await page.waitForFunction(()=>window.sent.some(m=>m.type==='orbit-apply-queue'));
+  for(let i=0;i<3;i++)await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(750);
+  const writes=calls.filter(call=>call.path.startsWith('application-tracker/'));
+  assert.deepEqual(writes.map(c=>[c.path,c.body.stage]),[['application-tracker/'+FUND,'applied']]);
+});
+
+test('Home preserves edits, refreshes actions and keeps both Tracker links close',async t=>{
+  const {page,db,heading,button,calls,shot}=await start(t,{home:view({suggestion:LOOK,others:[REPLY],rows:[REPLY]})});
+  await heading(LOOK.title).waitFor();
+  const field=page.locator('.advisor-say input');
+  await field.fill('Only NYU alumni. Do not email.');
+  db.home=view({suggestion:LOOK,brief:[{text:'A new update.'}]});
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:records-changed')));
+  await page.getByText('A new update.').waitFor();
+  assert.equal(await field.inputValue(),'Only NYU alumni. Do not email.');
+  assert.ok(await field.evaluate(node=>node===document.activeElement));
+  await button(LOOK.yes).click();
+  assert.ok(!calls.some(c=>c.path==='next/start'));
+  await field.fill('');
+  await page.getByText('Send your changes first',{exact:false}).waitFor({state:'hidden'});
+  await shot('edited-home');
+  await page.locator('.tracker-links a[href="#network"]').click();
+  await heading('Tracker').waitFor();
+  db.home=view({suggestion:LOOK,rows:[REPLY]});
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  const answer=page.getByRole('button',{name:'Answer',exact:true});
+  await answer.waitFor();
+  db.home=view({suggestion:LOOK,rows:[]});
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:records-changed')));
+  await answer.waitFor({state:'detached'});
+  await page.getByRole('link',{name:'Home',exact:true}).click();
+  await page.locator('.tracker-links a[href="#applications"]').click();
+  await button('Open Summer Analyst at Example Bank').waitFor();
+});
+
+test('uncertain first visit carries Consulting into a preview without starting a search',async t=>{
+  const {page,button,calls,heading,shot}=await start(t,{hash:'#onboarding',home:view({lost:true,goal:null,orbit:NOBODY}),
+    api:{'next/say':{go:true,suggestion:LOOK,changed:['in New York']}}});
+  await button(/not sure where to start/).waitFor();
+  await shot('advisor-welcome');
+  await page.setViewportSize({width:390,height:844});
+  await shot('advisor-welcome-phone');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.setViewportSize({width:1280,height:900});
+  await button(/not sure where to start/).click();
+  await heading('Which of these could be you?').waitFor();
+  await page.locator('.paths label').filter({hasText:'Consulting'}).click();
+  await page.locator('.advisor-say input').fill('Only alumni in New York');
+  await button('Send').click();await heading(LOOK.title).waitFor();
+  const said=calls.find(c=>c.path==='next/say').body;
+  assert.deepEqual([said.id,said.scope],[PATHS[1].id,PATHS[1].action.scope]);
+  assert.deepEqual(calls.filter(c=>c.path==='/api/analytics/event').map(c=>c.body),[
+    {category:'student_web',eventName:'student_v1_welcome'},
+    {category:'student_web',eventName:'student_v1_undecided'}
+  ]);
+  assert.ok(!calls.some(c=>c.path==='next/start'));
+});

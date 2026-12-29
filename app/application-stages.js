@@ -1,4 +1,32 @@
+import { milestone } from './student-pilot.js';
 import { api } from './api.js';
+import { isFor } from './auto-apply-sites.js';
+import { announce } from './ui.js';
+import { isoDay } from './sheet.js';
+
+// Never infer a submission from the display label. Two offices often use the same one.
+export const samePosting=(job,role)=>Boolean(job.url && isFor(job.url,role));
+export function receiptWriter(ctx,changed){
+  const move=stageMover(ctx),seen=new Set();
+  return async job=>{
+    if(!job.from || ctx.signal.aborted)return;
+    const key=JSON.stringify([job.scope,job.from,job.finishedAt]);
+    if(seen.has(key))return;
+    seen.add(key);
+    try{
+      const {applications=[]}=await api(own,{signal:ctx.signal});
+      // Resolve across all stages before deciding whether there is anything to write.
+      const matches=applications.filter(row=>samePosting(row,{url:job.from}));
+      if(matches.length>1)announce('Several applications share this link. Check the submitted role in Tracker.');
+      if(matches.length!==1)return;
+      const [row]=matches;
+      if(!['saved','applying'].includes(row.stage))return;
+      await move(row,'applied',isoDay(job.finishedAt || undefined));
+      if(row.stage==='applied'){milestone(ctx,'submitted');changed();}
+      else seen.delete(key);
+    }catch{seen.delete(key);} // Retry after a temporary read failure.
+  };
+}
 
 const own='/api/workspace/application-tracker',ORDER=['saved','applying','applied'];
 

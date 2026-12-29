@@ -253,9 +253,9 @@ export async function network(ctx) {
     insights,el('section',{'aria-label':'People'},toolbar,feedback,empty,listing.node,next),workspace);
   page.reload=()=>fetchPage();
   page.advise=(items,pick)=>{
-    const before=JSON.stringify([...advice].map(([id,{item}])=>[id,item.id]));
+    const before=JSON.stringify([...advice].map(([id,{item}])=>[id,item]));
     advice=new Map(items.map(item=>[item.about,{item,pick}]));
-    if(before!==JSON.stringify([...advice].map(([id,{item}])=>[id,item.id])))for(const c of rows.values())listing.replace(c.id,cellsOf(c));
+    if(before!==JSON.stringify([...advice].map(([id,{item}])=>[id,item])))for(const c of rows.values())listing.replace(c.id,cellsOf(c));
   };
   return page;
 }

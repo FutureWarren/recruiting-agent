@@ -1,3 +1,4 @@
+import { milestone } from './student-pilot.js';
 import { el } from './ui.js';
 import { readFirstRun } from './first-run.js';
 
@@ -48,7 +49,7 @@ export function practiceInterviewPage(ctx){
     const chosen=readFirstRun(ctx,'unified-onboarding').choice==='hirevue' && !lesson.seen(ctx.owner);
     const skip=chosen?null:el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
     actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share your entire screen, bring up the question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
-      el('button',{type:'button',class:'primary',onclick:finish},'Finish')]:
+      el('button',{type:'button',class:'primary',onclick:()=>{milestone(ctx,'practice');finish();}},'Finish')]:
       ready?[el('p',{},'Use the small HireVue window. This page follows along.'),...(skip?[skip]:[])]:
         [el('p',{},'HireVue opens in a small window next to this page.'),...(skip?[skip]:[]),el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
   }

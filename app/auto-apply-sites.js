@@ -21,5 +21,13 @@ export const fillable=url=>formOnly(url) || SITES.some(site=>site.test(url || ''
 // Where to apply: the list's own link, or the form the server found behind it.
 export const applyUrl=job=>job.apply || job.url;
 // The same posting, whatever a link says about where it was found.
-const bare=url=>(url || '').replace(/([?&])(?:utm_\w+|source|src|gh_src)=[^&#]*/gi,'$1').replace(/[?&]+$/,'');
+const bare=url=>{
+  if(!url)return '';
+  try{
+    const link=new URL(url);
+    for(const key of [...link.searchParams.keys()])if(/^(utm_\w+|source|src|gh_src)$/i.test(key))link.searchParams.delete(key);
+    link.searchParams.sort();
+    return link.href;
+  }catch{return url;}
+};
 export const isFor=(from,job)=>[job.url,applyUrl(job)].some(url=>url && bare(url)===bare(from));

@@ -1,3 +1,4 @@
+import { milestone } from './student-pilot.js';
 import { extensionMessage } from './browser-connection.js';
 import { applyUrl, fillable, formOnly, isFor } from './auto-apply-sites.js';
 import { el } from './ui.js';
@@ -100,6 +101,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     try{
       const {charged,released}=await api(own+'/report',{method:'POST',body:{jobs},signal:ctx.signal});
       opened=true;for(const {scope,outcome} of jobs)told.set(scope,outcome);
+      if(charged>0)milestone(ctx,'filled');
       if(charged || released)window.dispatchEvent(new Event('orbit:balance-changed'));
     }catch{quietUntil=Date.now()+15000;/* told again with a later look */}
     finally{telling=false;}
