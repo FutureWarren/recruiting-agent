@@ -37,7 +37,7 @@ export const featureGuides=Object.freeze({
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
   apply:{label:'Apply',steps:[
     {target:'.job-map',title:'See who is hiring',body:'Click a city to see its open roles.'},
-    {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills in the forms one after another. The first time, it asks for your details.'},
+    {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills them in one by one. The first time, it asks for your details.'},
     {target:'.auto-apply-bar',title:'Start, then watch',body:'You see which form Orbit is on. You check and submit each one.'}]}
 });
 
