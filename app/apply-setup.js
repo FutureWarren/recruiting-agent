@@ -5,6 +5,7 @@ import { browserConnection, extensionMessage, chromeSetupReady } from './browser
 import { notifyStoreExtension } from './chrome-account.js';
 import { ACCOUNT_APPLICATION_FIELDS } from './application-profile.js';
 import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
+import { rememberStart, usualStart } from './start-date.js';
 import { dialogShell } from './setup-modal.js';
 import { chromeInstallGuide } from './chrome-install-guide.js';
 
@@ -24,9 +25,7 @@ const QUESTIONS=[
   {id:'school',title:'Where do you go to school?',keys:['school'],placeholder:{school:'e.g. New York University'}},
   {id:'study',title:'What are you studying?',keys:['degree','major'],placeholder:{degree:'e.g. Bachelor of Science',major:'e.g. Economics'}},
   {id:'grad',title:'When do you graduate?',keys:['graduationMonth','graduationYear'],placeholder:{graduationYear:'YYYY'},inputmode:{graduationYear:'numeric'}},
-  {id:'place',title:'Where are you based?',keys:['city','state','country'],optional:['state'],autocomplete:{city:'address-level2',state:'address-level1',country:'country-name'}},
-  {id:'linkedin',title:'Add your LinkedIn',description:'Optional. Many applications ask for it.',keys:['linkedin'],optional:['linkedin'],
-    type:{linkedin:'url'},placeholder:{linkedin:'https://linkedin.com/in/…'}}
+  {id:'place',title:'Where are you based?',keys:['city','state','country'],optional:['state'],autocomplete:{city:'address-level2',state:'address-level1',country:'country-name'}}
 ];
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const YES_NO=[['yes','Yes'],['no','No']];
@@ -39,10 +38,6 @@ const PRIVATE=[
   {id:'needsSponsorship',kicker:'Work eligibility',title:'Will you now or in the future need visa sponsorship?',description:STAYS,choices:YES_NO,name:'Needs visa sponsorship'},
   {id:'workLocations',kicker:'Your preferences',title:'Where would you like to work?',description:'One city per line, your favorite first.',type:'lines',name:'Preferred cities'},
   {id:'willingToRelocate',kicker:'Your preferences',title:'Are you willing to relocate?',choices:YES_NO,name:'Willing to relocate',optional:true},
-  {id:'availableFrom',kicker:'Your preferences',title:'When can you start?',description:'Optional. The earliest date you could begin.',type:'date',name:'Earliest start date',optional:true},
-  {id:'ai',kicker:'Your preferences',title:'Should AI help with unusual questions?',
-    description:'For unfamiliar fields and written answers, Orbit sends the question, the job description, your résumé text, contact, education and work details through its server to its AI provider (Qwen, Alibaba Cloud). Work eligibility and voluntary answers are never sent. You review everything before you submit.',
-    choices:[['yes','Yes, draft answers for me'],['no','No, leave them for me']],name:'AI help'},
   {id:'gender',self:true,title:'What is your gender?',choices:[['female','Female'],['male','Male'],['nonbinary','Non-binary'],DECLINE],name:'Gender'},
   {id:'hispanicLatino',self:true,title:'Are you Hispanic or Latino?',choices:[...YES_NO,DECLINE],name:'Hispanic or Latino'},
   {id:'race',self:true,title:'How do you describe your race?',choices:[['american-indian','American Indian or Alaska Native'],['asian','Asian'],['black','Black or African American'],
@@ -112,12 +107,12 @@ export function applyTutorialModal(ctx){
   }
 
   const held=id=>inChrome.answered.includes(id);
-  const answeredInChrome=q=>q.self?held('selfIdentification'):q.id==='ai'?held('aiControls'):held(q.id);
+  const answeredInChrome=q=>q.self?held('selfIdentification'):held(q.id);
   function plan(){
     // Fixed once the résumé and Chrome are read, so the counter does not jump around.
     const gap=question=>question.keys.some(key=>key==='graduationMonth'?!answers[key] && !held(key):
       !(question.optional || []).includes(key) && !String(answers[key] || '').trim());
-    const questions=QUESTIONS.filter(question=>gap(question) || (question.id==='linkedin' && !answers.linkedin));
+    const questions=QUESTIONS.filter(gap);
     steps=['resume',...(usable()?[]:['chrome']),...questions.map(q=>q.id),...PRIVATE.filter(q=>!answeredInChrome(q)).map(q=>q.id),'review','done'];
   }
   const advance=()=>{const back=returnToReview;returnToReview=false;go(back?stepOf('review'):index+1);};
@@ -215,14 +210,17 @@ export function applyTutorialModal(ctx){
     notifyStoreExtension(ctx);
   }
   async function finish(){
-    const sent={...secret};
-    if(sent.ai){sent.aiControls=sent.aiEssay=sent.ai==='yes';delete sent.ai;}
+    // AI takes on every question it can, and Orbit works out the start date for each role.
+    const sent={...secret,aiControls:true,aiEssay:true},who={graduationYear:answers.graduationYear,graduationMonth:answers.graduationMonth};
+    const day=held('availableFrom')?'':usualStart(who);
+    if(day)sent.availableFrom=day;
     if(answers.graduationMonth)sent.graduationMonth=answers.graduationMonth;
     if(experience.length)sent.workExperience=experience;
     const result=await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{
       expectedAccountId:ctx.owner,expectedVersion:account.version,answers:sent,
       resume:{name:resumeFile.name,type:resumeFile.type,data:await base64(resumeFile)}});
     if(result.ready!==true)throw Error('Still needed: '+(result.missing || ['a detail in Chrome']).join(', ')+'.');
+    if(day)rememberStart(ctx.owner,{day,month:who.graduationMonth || ''});
     writeFirstRun(ctx,KEY,{completed:true});
     go(stepOf('done'));
   }
@@ -335,7 +333,7 @@ export function applyTutorialModal(ctx){
       const shown=key=>key==='graduationMonth'?MONTHS[answers[key]-1]:answers[key];
       const rows=QUESTIONS.flatMap(q=>q.keys.filter(key=>key!=='graduationMonth' && answers[key]).map(key=>
         line(label(key),key==='graduationYear' && answers.graduationMonth?shown('graduationMonth')+' '+answers[key]:answers[key],()=>edit([q.id]),fromResume.has(key)?'from your résumé':'')));
-      const text=q=>q.choices?q.choices.find(([value])=>value===secret[q.id])?.[1]:q.id==='availableFrom'?new Date(secret[q.id]+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):secret[q.id].split(/\n+/).join(', ');
+      const text=q=>q.choices?q.choices.find(([value])=>value===secret[q.id])?.[1]:secret[q.id].split(/\n+/).join(', ');
       const own=PRIVATE.filter(q=>!q.self || !held('selfIdentification') || secret[q.id]).map(q=>secret[q.id]?line(q.name,text(q),()=>edit([q.id])):
         answeredInChrome(q) && !q.self?line(q.name,'Saved in Chrome',()=>edit([q.id])):q.self?null:line(q.name,'Ask me each time',()=>edit([q.id])));
       const selfIds=PRIVATE.filter(q=>q.self).map(q=>q.id);
@@ -348,7 +346,10 @@ export function applyTutorialModal(ctx){
         content:[list('Your details','Saved to your Orbit account and used in Chrome.',rows),
           list('Work experience','From your résumé. Stays in Chrome. Remove anything that’s wrong.',jobs),
           list('Private answers','Stays in Chrome on this computer. Never saved to your Orbit account.',own),
-          resumeFile?el('p',{class:'muted'},'Résumé · '+resumeFile.name):null],
+          resumeFile?el('p',{class:'muted'},'Résumé · '+resumeFile.name):null,
+          el('section',{class:'apply-review-group apply-review-ai'},el('h2',{},'Orbit answers the rest'),
+            el('p',{class:'muted'},'Start dates follow the role: before the summer for a summer internship, right away for an off-cycle one. AI drafts unfamiliar questions from the job description and your résumé.'),
+            el('p',{class:'muted'},'For that, Orbit’s server sends the question, the job description, your résumé text, contact, education and work details to its AI provider (Qwen, Alibaba Cloud). Work eligibility and voluntary answers are never sent. You check everything before you submit.'))],
         nextLabel:'Save and finish',busyLabel:'Saving…',onNext:async()=>{await save();await finish();}};
     }else if(id==='chrome'){
       options=connected() && !directSetup?updateStep():{kicker:'Chrome',title:'Connect Orbit for Chrome',description:'Orbit fills applications in your own browser. Connect once.',

@@ -2,6 +2,7 @@ import { extensionMessage } from './browser-connection.js';
 import { applyUrl, fillable, formOnly, isFor } from './auto-apply-sites.js';
 import { el } from './ui.js';
 import { api } from './api.js';
+import { startDates } from './start-date.js';
 import { applicationOutcome, creditPrices, creditsLeft } from './credit-prices.js';
 
 export { applyUrl, fillable, formOnly };
@@ -17,6 +18,7 @@ const plural=(n,one,many)=>n+' '+(n===1?one:many);
 // this computer; the page only starts them, shows them and passes answers on.
 export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   const id=ctx.config.extensionId || '',watchers=new Set([changed]);
+  const dates=startDates(ctx),kinds=new Map();
   let state=null,support='checking',forms=false,timer,shown='',asked='';
   const send=(action,extra={})=>extensionMessage(id,'orbit-apply-queue',{action,expectedAccountId:ctx.owner,...extra});
 
@@ -112,6 +114,9 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     // “Orbit is continuing” is over once Orbit has stopped.
     if(was && !working())say('');
     draw();void report();
+    // The start date follows the form being filled in, and is the usual one again afterwards.
+    const filling=state.jobs.find(job=>['applying','advancing'].includes(job.status));
+    if(filling)void dates.use({title:filling.title,kind:kinds.get(filling.from)});else if(was && !working())void dates.use(null);
     for(const job of state.jobs)if(job.status==='submitted')submitted(job);
     if(before!==JSON.stringify(state.jobs.map(job=>[job.from,job.status])))for(const watch of watchers)watch();
     clearTimeout(timer);
@@ -140,7 +145,10 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
     open:job=>send('open',{scope:job.scope}).then(take),
     // Called straight from a click: Chrome shows its question only then.
     async start(roles){
-      let reply=await send('start',{roles});
+      const starting=send('start',{roles:roles.map(({url,title})=>({url,title}))});
+      for(const role of roles)if(role.kind)kinds.set(role.url,role.kind);
+      if(!working())void dates.use(roles[0]);
+      let reply=await starting;
       const added=new Set((reply.results || []).filter(item=>item.added).map(item=>item.from)),jobs=reply.jobs.filter(job=>added.has(job.from));
       if(creditPrices(ctx) && jobs.length)try{
         await api(own+'/hold',{method:'POST',body:{jobs:jobs.map(job=>job.scope)},signal:ctx.signal});
@@ -158,7 +166,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
 }
 
 // The line above the role list: what is ticked, and the one button that starts.
-export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
+export function autoApplyBar(ctx,queue,{selected,clear,started,setup,kindOf=()=>''}){
   const text=el('p',{role:'status'}),go=el('button',{type:'button',class:'primary'}),none=el('button',{type:'button',class:'followup-quiet',onclick:()=>{note='';clear();}},'Clear');
   const node=el('div',{class:'auto-apply-bar'},text,none,go);
   const progress=()=>el('button',{type:'button',class:'sheet-link',onclick:()=>queue.node.scrollIntoView({block:'center',behavior:'smooth'})},'See progress');
@@ -184,7 +192,7 @@ export function autoApplyBar(ctx,queue,{selected,clear,started,setup}){
     // The setup takes over once; afterwards the ticked roles start by themselves.
     if(!queue.ready()){waiting=true;setup();return;}
     busy=true;
-    const running=queue.start(roles.map(role=>({url:applyUrl(role),title:(role.title+' at '+role.company).slice(0,300)})));
+    const running=queue.start(roles.map(role=>({url:applyUrl(role),title:(role.title+' at '+role.company).slice(0,300),kind:role.list || kindOf()})));
     draw();
     try{
       const reply=await running;

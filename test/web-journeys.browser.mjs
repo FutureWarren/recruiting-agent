@@ -331,6 +331,22 @@ test('Review distinguishes the minimum cost from new-address costs without silen
   assert.ok(writes.every(w=>w.path===planPath));
 });
 
+test('The number of people is the one the goal names, and ten only when it names none',async t=>{
+  const {open,writes}=await workspace(t,desktopFlags,({path,reply,body})=>{
+    if(path===defaultsPath)return reply(defaults);
+    if(path===planPath)return reply(signed(body));
+  });
+  const page=await open('outreach');
+  for(const [goal,count,label] of [['Reach out by email to one alum of NYU who works in investment banking','1','1 person'],['Email three alumni at Evercore','3','3 people'],['Find 12 NYU alumni for coffee chats','12','12 people'],['Find alumni for coffee chats','10','10 people']]){
+    await prompt(page).fill(goal);await review(page);await outcome(page,'Draft').check();
+    assert.equal(await presetFor(page).inputValue(),count,goal);
+    assert.equal(await presetFor(page).locator('option:checked').innerText(),label);
+    assert.equal(writes.at(-1).body.targetCount,Number(count));
+    await page.evaluate(()=>{for(const store of [localStorage,sessionStorage])for(const key of Object.keys(store))if(key.includes('cold-email'))store.removeItem(key);});
+    await page.reload();await prompt(page).waitFor();
+  }
+});
+
 test('Review task reads the goal on the start screen, then opens with its name and count',async t=>{
   let release,fail=false;
   const {open,writes}=await workspace(t,{...desktopFlags,goalAgentEnabled:false},async({path,reply,body})=>{
@@ -1216,7 +1232,8 @@ test('Review re-signs committed counts and edited terms, keeps the goal count hi
     if(path===tasks)return reply({message:'Search unavailable'},503);
   });
   const page=await open('outreach');
-  const goal='Find 12 NYU alumni for coffee chats';
+  // Only the server reads this number, so the page asks it to.
+  const goal='Find a dozen NYU alumni for coffee chats';
   await prompt(page).fill(goal);
   await review(page);
   await reviewHeading(page).filter({hasText:'NYU alumni'}).waitFor();

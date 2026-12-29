@@ -438,20 +438,18 @@ test('Apply setup asks everything in one dialog, reviews it once and never opens
   await answer(d,'What are you studying?',{'Degree':'BS','Major':'Economics'});
   await answer(d,'When do you graduate?',{'Graduation month':'May','Graduation year':'2027'});
   await answer(d,'Where are you based?',{'City':'New York','Country':'United States'});
-  await d.getByRole('heading',{name:'Add your LinkedIn'}).waitFor();
-  await d.getByRole('button',{name:'Skip',exact:true}).click();
   await choose(d,'Are you authorized to work in the United States?','Yes');
   await choose(d,'Will you now or in the future need visa sponsorship?','No');
   await d.getByRole('heading',{name:'Where would you like to work?'}).waitFor();
   assert.equal(await d.getByLabel('Preferred cities').inputValue(),'New York','Starts from the city just given');
   await answer(d,'Where would you like to work?',{'Preferred cities':'New York\nBoston'});
   await choose(d,'Are you willing to relocate?','Yes');
-  await answer(d,'When can you start?',{'Earliest start date':'2027-06-01'});
-  await choose(d,'Should AI help with unusual questions?','Yes, draft answers for me');
   await choose(d,'What is your gender?','I prefer not to answer');
   await d.getByRole('heading',{name:'Are you Hispanic or Latino?'}).waitFor();
   await d.getByRole('button',{name:'Skip these questions'}).click();
   await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
+  // Neither the LinkedIn address, a start date nor a yes to AI is asked for; Review says what Orbit does by itself.
+  await d.getByText('Start dates follow the role',{exact:false}).waitFor();await d.getByText('Qwen, Alibaba Cloud',{exact:false}).waitFor();
   const early=f.requests.filter(r=>r.method==='PUT');
   assert.ok(early.length && early.every(r=>r.body.consent===undefined),'Answers are kept in the account, but nothing is shared before Review');
   assert.ok(early.every(r=>!Object.keys(r.body.profile).some(key=>/authorized|sponsor|gender|relocate/i.test(key))),'Private answers are never sent to the account');
@@ -469,8 +467,10 @@ test('Apply setup asks everything in one dialog, reviews it once and never opens
   assert.equal(setup.length,1);
   assert.equal(setup[0].expectedAccountId,'owner');assert.equal(setup[0].expectedVersion,2);
   assert.ok(setup[0].resume.data);
-  assert.deepEqual(setup[0].answers,{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:'New York\nBoston',willingToRelocate:'no',
-    availableFrom:'2027-06-01',gender:'decline',aiControls:true,aiEssay:true,graduationMonth:'5'});
+  const {availableFrom,...answered}=setup[0].answers;
+  assert.match(availableFrom,/^20\d\d-\d\d-\d\d$/);assert.ok(availableFrom>=new Date().toISOString().slice(0,10));
+  assert.deepEqual(answered,{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:'New York\nBoston',willingToRelocate:'no',
+    gender:'decline',aiControls:true,aiEssay:true,graduationMonth:'5'});
   assert.equal(messages.some(x=>/profile-sync|open-autofill/.test(x.type)),false,'No extension page opens');
   assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
   await d.getByRole('button',{name:/^Choose roles/}).click();
@@ -487,7 +487,7 @@ test('Setup skips everything the account and Chrome already know',async t=>{
   await d.getByText('Saved in Chrome').first().waitFor();
   await d.getByRole('button',{name:/Save and finish/}).click();
   await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
-  assert.deepEqual(messages.find(x=>x.type==='orbit-application-setup').answers,{},'Answers kept in Chrome are not resent');
+  assert.deepEqual(messages.find(x=>x.type==='orbit-application-setup').answers,{aiControls:true,aiEssay:true},'Answers kept in Chrome are not resent');
 });
 
 test('An older extension is updated inside the dialog, which then continues by itself',async t=>{

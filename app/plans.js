@@ -6,7 +6,12 @@ export const planName=id=>({basic:'Starter',jobpass:'Recruiting Season Pass'})[i
   (id || 'Plan unavailable').replace(/^./,s=>s.toUpperCase());
 export const paidPlans=ctx=>(ctx.auth?.plans || []).filter(p=>p.id!=='free' && p.priceUsd>0).sort((a,b)=>a.priceUsd-b.priceUsd);
 // Stripe takes the first-month discount off by itself, for a first plan only.
-export const firstMonth=(ctx,p)=>p.id==='basic' && p.priceUsd===19 && ctx.account.starterIntroEligible?'$9.99':'';
+// Once the free credits are used up the server lowers it further.
+export const firstMonth=(ctx,p)=>p.id==='basic' && p.priceUsd===19 && ctx.account.starterIntroEligible?'$'+(ctx.account.welcomeOffer?.priceUsd || 9.99):'';
+// The larger monthly plans a member can move to without a second subscription.
+const MONTHLY=['basic','pro','power'];
+export const upgrades=ctx=>ctx.auth?.paidUpgradesEnabled && ctx.account.hasBilling && ctx.account.billingProvider==='stripe' && MONTHLY.includes(ctx.account.plan)?
+  paidPlans(ctx).filter(p=>MONTHLY.indexOf(p.id)>MONTHLY.indexOf(ctx.account.plan)):[];
 
 // The way to Stripe, for the plans page and for managing a subscription.
 export function stripeDoor(ctx,controls,status){
@@ -16,7 +21,7 @@ export function stripeDoor(ctx,controls,status){
     opening=true;controls.inert=true;status.textContent='Opening Stripe…';
     try{
       const receipt=await api('/api/billing/'+path,{method:'POST',body,signal:ctx.signal});
-      if(!ctx.signal.aborted)navigateProvider(receipt.url,['checkout.stripe.com','billing.stripe.com']);
+      if(!ctx.signal.aborted)navigateProvider(receipt.url,['checkout.stripe.com','billing.stripe.com',location.hostname]);
     }catch(error){
       if(!ctx.signal.aborted)status.textContent=error.message+' Check your subscription before retrying.';
     }finally{controls.inert=false;opening=false;}
@@ -104,7 +109,7 @@ export async function plansPage(ctx){
   const orbit=orbitField(ctx,plans.map(people),n=>{figure.textContent=amount(n)+' people';});
   const note=el('p',{class:'plans-note'}),status=el('p',{class:'plans-status',role:'status'}),go=el('div',{class:'plans-go'});
   const door=stripeDoor(ctx,go,status);
-  let chosen=plans.find(p=>p.id===acct.plan) || plans[0];
+  let chosen=upgrades(ctx)[0] || plans.find(p=>p.id===acct.plan) || plans[0];
 
   const choices=el('fieldset',{class:'plans-choices'},el('legend',{},'Plan'),el('i',{class:'plans-thumb','aria-hidden':'true'}),
     ...plans.map(p=>{
@@ -126,8 +131,18 @@ export async function plansPage(ctx){
     if(!ctx.auth.billingEnabled || !acct.hasBilling && !ctx.auth.stripeCheckoutEnabled)
       go.replaceChildren(muted('Online checkout is unavailable right now. Your existing plan stays in place.'));
     else if(acct.hasBilling){
-      go.replaceChildren(action('Manage subscription',()=>door('portal',{})));
-      note.textContent='Change or cancel your plan and see invoices'+(acct.billingProvider==='stripe'?' on Stripe.':'.');
+      const higher=upgrades(ctx),plan=chosen.id;
+      if(!ctx.auth.paidUpgradesEnabled){
+        go.replaceChildren(action('Manage subscription',()=>door('portal',{})));
+        note.textContent='Change or cancel your plan and see invoices'+(acct.billingProvider==='stripe'?' on Stripe.':'.');
+      }else{
+        const up=higher.some(p=>p.id===plan),button=action(mine?'You have '+planName(plan):'Upgrade to '+planName(plan),()=>door('checkout',{plan}));
+        button.disabled=!up;
+        if(!up && !mine)button.textContent=planName(plan);
+        go.replaceChildren(button);
+        note.textContent=up?'You pay only the difference for the rest of this month. The exact amount is shown before you confirm.':
+          mine?(higher.length?'':'This is your plan.'):'You can choose '+planName(plan)+' once '+planName(acct.plan)+' has ended.';
+      }
     }else if(mine)go.replaceChildren(el('button',{type:'button',class:'primary',disabled:true},'You have '+planName(chosen.id)));
     else{
       const plan=chosen.id;

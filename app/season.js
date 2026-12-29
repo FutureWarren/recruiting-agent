@@ -40,7 +40,7 @@ function labels(view,today){
   const every=view.months.length>14?2:1,narrow=innerWidth<720?2:1;
   let free=-9;
   return view.months.map((month,n)=>{
-    const x=view.x(+month),year=month.getUTCMonth()===0 || !n,wide=(year?7:3.6)*narrow;
+    const x=view.x(+month),year=month.getUTCMonth()===0 || !n,wide=(year?10:3.6)*narrow;
     if(n%every || x<free || x+wide>today-2.6*narrow && x<today+2.8*narrow)return null;
     free=x+wide;
     return el('small',{style:`left:${x.toFixed(2)}%`},month.toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+(year?' '+month.getUTCFullYear():''));

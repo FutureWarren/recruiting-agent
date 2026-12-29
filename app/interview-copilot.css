@@ -105,6 +105,11 @@
 .orbit-script-mini .script-detect{display:flex;align-items:center;justify-content:center;gap:7px;flex:1}
 .orbit-script-mini .script-help{font-size:15px;width:34px;padding:0;color:var(--hint)}
 .orbit-script-mini .script-stop{border:1px solid var(--edge)}
+/* While sharing, the main button has a row of its own: its words are never cut. */
+.orbit-script-mini .script-controls button{white-space:nowrap}
+.script-controls.script-sharing{flex-wrap:wrap}
+.orbit-script-mini .script-sharing .script-detect{flex:1 0 100%}
+.script-sharing .script-stop{flex:1}
 .script-key{border:1px solid currentColor;border-radius:4px;opacity:.72;font:500 11px/1.4 system-ui;padding:0 4px}
 .script-style-panel .script-style-note,.script-style-panel .script-style-status,.script-dock .script-signal-hint {
   color:var(--hint);font-size:12px;line-height:1.45;
@@ -226,6 +231,17 @@
   .script-dock>.script-length{display:none}
   .orbit-script-mini .script-answer{min-height:40px;font-size:15px;line-height:1.45}
 }
+@container copilot (max-height:300px) {
+  .orbit-script-mini .script-lesson{display:none}
+  .script-controls.script-sharing{flex-wrap:nowrap}
+  .orbit-script-mini .script-sharing .script-detect{flex:1 1 auto}
+  .orbit-script-mini .script-sharing :is(.script-stop,.script-style-button,.script-help){display:none}
+}
+@container copilot (min-width:560px) {
+  .script-controls.script-sharing{flex-wrap:nowrap}
+  .orbit-script-mini .script-sharing .script-detect{flex:1 1 auto}
+  .script-sharing .script-stop{flex:none}
+}
 @container copilot (max-height:170px) {
   .script-dock>.script-modes{display:none!important}
   .script-practice,.orbit-script-pip .script-practice{padding:5px 8px 6px;justify-content:center}
@@ -237,7 +253,7 @@
 @media(max-width:520px){.orbit-script-drawer{left:8px;right:8px;width:auto;bottom:8px;top:auto;height:min(560px,calc(100dvh - 16px))}}
 
 /* The sample interview: one line in the HireVue window and a ring around the next control. */
-.script-lesson{display:flex;align-items:center;gap:8px;padding:9px 6px 9px 12px;border-radius:11px;background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
+.script-lesson{display:flex;flex:none;align-items:center;gap:8px;padding:9px 6px 9px 12px;border-radius:11px;background:color-mix(in srgb,var(--accent) 10%,var(--paper))}
 .orbit-script-mini .script-lesson p{flex:1;font-size:13px;font-weight:550;line-height:1.4}
 .orbit-script-mini .script-lesson button{flex:none;font-size:12.5px;color:var(--hint)}
 .orbit-script-mini .script-lesson-target{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px;animation:script-lesson-ring 1.6s ease-in-out infinite}

@@ -68,9 +68,11 @@
 /* Billing: the balance as an orbit, the numbers beside it. */
 .orbit-shell .body #content:has(>.billing-page.has-orbit){max-width:1180px}
 #workspace .billing-page.has-orbit{display:grid;max-width:none;grid-template-columns:minmax(0,1fr) minmax(330px,1fr);column-gap:clamp(36px,6vw,84px);align-items:start}
+/* The orbit stays in view beside the balance and ends with it, above the rules. */
+.billing-orbit{align-self:stretch;min-width:0}
 #workspace .billing-page.has-orbit .plans-stage{grid-area:auto;position:sticky;top:24px;align-content:start;padding-top:10px}
 #workspace .billing-page.has-orbit .orbit-field{width:min(100%,420px,50vh)}
-#workspace .billing-page.has-orbit>:is(.credit-prices,a){grid-column:1/-1}
+#workspace .billing-page.has-orbit>:is(.credit-prices,.billing-invite,a){grid-column:1/-1}
 #workspace .billing-page.has-orbit .credit-prices{margin-top:36px}
 .billing-now{min-width:0}
 #workspace .billing-reach{--row:68px;margin:26px 0 4px}
@@ -78,6 +80,7 @@
 #workspace .billing-page.has-orbit .balance-ledger dl>div:first-child{padding-left:0;border-left:0}
 @media(max-width:940px){
   #workspace .billing-page.has-orbit{grid-template-columns:minmax(0,560px);justify-content:center}
-  #workspace .billing-page.has-orbit .plans-stage{position:static;order:-1;margin:0 0 30px}
+  .billing-orbit{order:-1}
+  #workspace .billing-page.has-orbit .plans-stage{position:static;margin:0 0 30px}
   #workspace .billing-page.has-orbit .orbit-field{width:min(70%,280px)}
 }

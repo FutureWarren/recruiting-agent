@@ -13,6 +13,8 @@ import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeF
 import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
+import { offerWelcome, welcomeDialog, welcomePrice } from './offers.js';
+import { claimInvitation, invitationNotice, invitePage, keepInvitation } from './invite.js';
 import { billing } from './account.js';
 import { profileView } from './profile-pages.js';
 import { settings } from './settings.js';
@@ -161,6 +163,18 @@ async function toggleInterviewDrawer(trigger) {
 function shell() {
   root.replaceChildren(navigation(state,toggleInterviewDrawer));
   connectionNotice();chromeSeen=0;void chromeStatus();
+  root.querySelector('.rail-credits')?.addEventListener('click',event=>{
+    if(!welcomePrice(state || {}) || event.ctrlKey || event.metaKey || event.shiftKey || event.button)return;
+    if(welcomeDialog({...state,signal:prepController.signal}))event.preventDefault();
+  });
+}
+// The lower first month, once the free credits are used up: it opens once by
+// itself and then waits next to the balance.
+function creditOffer(){
+  const note=root.querySelector('.rail-offer'),price=state && welcomePrice(state);
+  if(!note)return;
+  note.hidden=!price;note.textContent=price?'2,000 more for $'+price:'';
+  if(price && self===top && !document.hidden && !interviewDrawer && !['#plans','#billing','#prompter'].includes(location.hash))offerWelcome({...state,signal:prepController.signal});
 }
 // Whether the extension works is visible from every page. Looking again costs one small request.
 let chromeSeen=0;
@@ -216,6 +230,7 @@ async function refreshAccount(event){
     current.balanceStale=false;current.balanceRetries=0;
     const count=root.querySelector('[data-credits]');
     if(count)count.textContent=account.credits.remaining.toLocaleString()+' credits';
+    creditOffer();
     window.dispatchEvent(new Event('orbit:balance-updated'));
   }).catch(error=>{
     if(state!==current || !session())return;
@@ -250,6 +265,7 @@ function renderSample() {
 }
 function renderGuest() {
   if(!publicAuth)return;
+  keepInvitation();
   if(new URLSearchParams(location.search).has('panel') && self!==top){
     root.replaceChildren(el('main',{id:'content',class:'workspace-sign-in'},card(h('Sign in to Orbit'),
       muted('Sign in once in this Chrome profile, then return to your panel.'),
@@ -264,6 +280,7 @@ function renderGuest() {
   const [entry,product]=location.hash.slice(1).split('/');
   root.replaceChildren(welcome(buttons,['start','setup','details'].includes(entry)?product:entry));
   document.title='Log in · Orbit';
+  void invitationNotice(auth.creditSystem?.unified?.freeOnce).then(note=>{if(note && buttons.isConnected)root.querySelector('.entry-copy header')?.after(note);});
   async function mountGoogle() {
     google.replaceChildren(el('span',{role:'status',class:'provider-loading'},'Loading Google sign-in…'));
     try{
@@ -464,6 +481,7 @@ async function route() {
       content=card(h('Practice application','Sample employer · Summer Analyst'),muted('Click Orbit in the toolbar and choose Apply. Choose “Autofill anyway”, then “Copilot: fill this page”. Nothing is submitted.'),form,link('Return to Apply','#auto-apply','secondary'));
     }
     else if(name==='billing'){await refreshAccount();if(signal.aborted)return;content=await billing(ctx);}
+    else if(name==='invite' && ctx.config.invitations)content=await invitePage(ctx);
     else if(name==='plans'){await refreshAccount();if(signal.aborted)return;content=await plansPage(ctx);}
     else if(name==='settings') content=await settings(ctx,{page:id,taskId:validTaskId(id)?id:null,section,product:productKeys.includes(id)?id:null,fromSetup:origin==='setup'});
     else if(name==='prompter') content=await interviewCopilot(ctx,{application:validTaskId(id) && homeOffered(state)?(await api('/api/workspace/next/applications/'+id,{signal})).application:null});
@@ -649,9 +667,14 @@ async function boot(providerSignIn=false) {
     if(!location.hash){
       const to=homeDestination();history.replaceState(null,'',location.pathname+location.search+'#'+(homeOffered(state) && to==='outreach'?'home':to));
     }
+    keepInvitation();
+    const invited=await claimInvitation();
+    if(revision!==bootVersion)return;
     prepController?.abort(); prepController=new AbortController();
     if(config.outreachPreparationEnabled)monitorOutreach(prepController.signal);
     shell(); await route();
+    if(invited){announce(invited);void refreshAccount();}
+    creditOffer();
     if(loginIssue)announce(loginIssue,true);
     if(state?.applicationHandoffNotice)announce(state.applicationHandoffNotice);
   } catch(error) {

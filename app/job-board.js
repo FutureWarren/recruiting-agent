@@ -37,7 +37,7 @@ export function jobBoard(ctx,{added,add,queue,started,setup}){
         'Update Orbit for Chrome, and Orbit can fill this one in.';
   let offered=[];
   const chosen=()=>jobs.filter(job=>picked.has(job.id));
-  const bar=autoApplyBar(ctx,queue,{selected:chosen,started,setup,clear(){picked.clear();render();}});
+  const bar=autoApplyBar(ctx,queue,{selected:chosen,started,setup,kindOf:()=>lists.value,clear(){picked.clear();render();}});
   function marks(){
     const on=offered.filter(job=>picked.has(job.id)).length;
     all.disabled=!offered.length;all.checked=Boolean(on) && on===Math.min(offered.length,MOST);all.indeterminate=Boolean(on) && !all.checked;

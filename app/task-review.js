@@ -135,7 +135,7 @@ export function emailBudget(ctx){
 
 // Research and Gmail share the same reviewed target. In Action mode the goal
 // names its own, and the one-match Orbit preview remains a separate product.
-export function reviewCount(ctx,draft,onChange){
+export function reviewCount(ctx,draft,onChange,stated=()=>null){
   const {config,signal}=ctx,desktop=config.desktopOutreachEnabled===true;
   const initial=desktop?'10':config.outreachDraftsEnabled?'':'1';
   const target=input(String(draft?.targetCount ?? draft?.pending?.emailDelivery?.targetCount ?? initial),
@@ -151,7 +151,7 @@ export function reviewCount(ctx,draft,onChange){
   const budget=emailBudget(ctx);
   const limits=el('div',{class:'task-limits',role:'group','aria-label':'Task limits'},quantity,balance,notice);
   const element=el('div',{class:'research-summary'},result,row,limits,budget.element);
-  let customCount=draft?.customCount===true,editing=false,fixed=false;
+  let offered='',customCount=draft?.customCount===true,editing=false,fixed=false;
   let explicit=draft?.explicitCount ?? Boolean(draft?.pending || draft?.targetCount);
   function showBalance(){
     const {remaining,reserved}=ctx.account?.credits ?? {};
@@ -188,17 +188,22 @@ export function reviewCount(ctx,draft,onChange){
     get value(){return count();},
     get ready(){return valid() && !editing;},
     get explicit(){return explicit;},
-    suggest(n){if(!explicit){target.value=String(n);customCount=![10,25,50].includes(n);}},
+    get stated(){return stated()!==null;},
+    suggest(n){if(!explicit && stated()===null){target.value=String(n);customCount=![10,25,50].includes(n);}},
     snapshot(){return {targetCount:target.value,customCount,explicitCount:explicit};},
-    reset(){target.value=initial;customCount=false;editing=false;explicit=false;},
+    // A number in the goal is the number. Ten is only for a goal that names none.
+    reset(){target.value=String(stated() ?? initial);customCount=false;editing=false;explicit=false;},
     render(outcome,locked){
       const other=outcome==='action',send=outcome==='send',gmail=outcome==='gmail',prepare=outcome==='draft';
       element.hidden=other;
       fixed=prepare || (outcome==='people' && !(desktop && config.plannerEnabled));
       const maximum=fixed?1:desktop?200:send?20:25;
       const values=fixed?['1']:desktop?['10','25','50']:['10',String(maximum)];
-      if(target.max!==String(maximum)){
-        target.max=maximum;
+      const own=stated();
+      if(!fixed && own!==null && own<=maximum && !values.includes(String(own)))values.push(String(own));
+      values.sort((a,b)=>a-b);
+      if(target.max!==String(maximum) || offered!==values.join()){
+        target.max=maximum;offered=values.join();
         range.textContent='1–'+maximum+' people';
         preset.replaceChildren(...values.map(value=>el('option',{value},value+(value==='1'?' person':' people'))));
         if(!fixed)preset.append(el('option',{value:'custom'},'Custom number'));

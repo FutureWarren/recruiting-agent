@@ -46,12 +46,14 @@ const destinations=[
   ['Settings','#settings','settings','preferences appearance theme sign out'],
   ['Billing and credits','#billing','credits','balance subscription invoices'],
   ['Plans','#plans','credits','pricing upgrade starter pro power season pass'],
+  ['Invite friends','#invite','network','referral refer earn free credits'],
   ['Choose a goal','#onboarding','outreach','getting started onboarding']
 ];
 
 function commandMenu(config) {
   let recent=[];
   const pages=config.nextStepEnabled===true?[['Home','#home','home','today next step advisor suggestion'],...destinations]:destinations.slice();
+  if(!config.invitations)pages.splice(pages.findIndex(page=>page[1]==='#invite'),1);
   const input=el('input',{type:'search',placeholder:'Find a page, action or recent task…','aria-label':'Find a page or action',autocomplete:'off'});
   const list=el('nav',{'aria-label':'Matching destinations'});
   const dialog=el('dialog',{class:'quick-switch','aria-label':'Go to'},el('div',{},glyph('search'),input,
@@ -99,7 +101,7 @@ export function navigation(state,toggleInterviewDrawer) {
     item('Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
     script,state.config.nextStepEnabled===true?null:item('Tracker','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
-  credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'));
+  credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'),el('span',{class:'rail-offer',hidden:true}));
   const chrome=item('Chrome extension','#settings/outreach/chrome','chrome',{class:'rail-chrome'});
   chrome.append(el('span',{class:'rail-status',hidden:true}));
   const identity=state.profile.name || state.account.email || 'Orbit member';
@@ -107,7 +109,7 @@ export function navigation(state,toggleInterviewDrawer) {
     el('span',{class:'rail-avatar','aria-hidden':'true'},initialsFor(identity)),' ',el('span',{class:'rail-name','aria-hidden':'true'},identity));
   const links=el('nav',{'aria-label':'Your account'},el('strong',{class:'account-name'},identity),
     link('Profile','#profile'),link('Settings','#settings'),link('Task history','#history'),
-    link('Billing and credits','#billing'),link('Getting started','#onboarding'),
+    link('Billing and credits','#billing'),state.config.invitations?link('Invite friends','#invite'):null,link('Getting started','#onboarding'),
     link('Help & support','/support/'));
   const menu=el('details',{class:'account-menu'},trigger,links);
   menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;trigger.focus();}});

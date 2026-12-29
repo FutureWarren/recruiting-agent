@@ -24,9 +24,10 @@ const plain=text=>String(text||'').replace(/\[\[([\s\S]*?)\]\]/g,'$1');
 
 // Explicit practice sessions only. No background audio recording or upload.
 // The displayed answer and controls are the same DOM in the native PiP or fallback.
+const WHOLE='Choose Entire Screen, then Share.';
 export function interviewCopilot(ctx,{application=null}={}) {
   const {signal}=ctx;
-  let pip=null,stream=null,request=null,busy=false,ready=false,opening=false;
+  let pip=null,stream=null,partial=false,request=null,busy=false,ready=false,opening=false;
   let statusText='Connecting…',inputMode='screen',voiceAvailable=false;
   let voiceRequest=null,voiceListening=false;
   const styleKey='orbit.web.script-copilot.style.v1.'+ctx.owner;
@@ -206,8 +207,9 @@ export function interviewCopilot(ctx,{application=null}={}) {
     quiet();
     view.dataset.mode=inputMode;
     const hints={
-      screen:stream?['Show a question','Choose Detect question or press D while Copilot is focused.']:
-        ['Practice from your screen','Share a tab or window with a question. Orbit sends one picture of it to AI when you ask.'],
+      screen:partial?['Share your entire screen','Orbit sees only the tab or window you picked, so it misses questions anywhere else. Stop sharing, then choose Entire Screen.']:
+        stream?['Show a question','Click Detect question, or press D in this window.']:
+        ['Practice from your screen','Share your entire screen, so Orbit finds the question wherever it is. It sends one picture to AI, only when you ask.'],
       voice:['Ask a question aloud','Choose your microphone and start listening when you’re ready. Qwen hears it only while listening.'],
       text:['Practice in your own words','Type an interview question. Press Enter to generate an answer.']
     };
@@ -220,7 +222,7 @@ export function interviewCopilot(ctx,{application=null}={}) {
     spinner.hidden=!busy||inputMode==='voice'||(inputMode==='screen'&&!stream);
     keyHint.hidden=busy||!stream||inputMode!=='screen';
     if(stream&&inputMode==='screen')detect.setAttribute('aria-keyshortcuts',SHORTCUT);else detect.removeAttribute('aria-keyshortcuts');
-    stop.hidden=inputMode!=='screen'||!stream;
+    stop.hidden=inputMode!=='screen'||!stream;controls.classList.toggle('script-sharing',!stop.hidden);
     const step=lesson.step;
     lessonLine.hidden=step===null;
     if(step!==null){
@@ -239,13 +241,13 @@ export function interviewCopilot(ctx,{application=null}={}) {
   function stopSharing(){
     lessonHint='';lesson.again();
     request?.abort();request=null;voiceRequest?.abort();voiceRequest=null;voiceListening=false;partialText.textContent='';busy=false;
-    const old=stream;stream=null;
+    const old=stream;stream=null;partial=false;
     if(old)for(const t of old.getTracks())t.stop();
     video.srcObject=null;clearAnswer();update();
   }
   function showReply(result){
     if(result.assistanceRestricted){clearAnswer('AI assistance is restricted for this question.');say('Use HireVue only for practice or expressly permitted assistance.');return;}
-    if(!result.question||!result.answer){if(lesson.step===2)lessonHint='Orbit did not see the sample question. Click Stop sharing, then share the tab “Practice interview”.';clearAnswer('No question detected.');say('Try again with a clear practice question.');return;}
+    if(!result.question||!result.answer){if(lesson.step===2)lessonHint='Orbit did not see the sample question. Click Stop sharing, share your entire screen, and keep this page in view.';clearAnswer('No question detected.');say('Try again with a clear practice question.');return;}
     // Keep the full generated answer in a dedicated scroll region. Reset only for a new answer.
     lessonHint='';lesson.reach(3);if(lesson.step!==null)lesson.remember(ctx.owner);
     const outline=result.answerStyle==='outline'&&result.bullets?.length;
@@ -275,7 +277,7 @@ export function interviewCopilot(ctx,{application=null}={}) {
     let image=canvas.toDataURL('image/jpeg',.84);
     if(image.length>590000)image=canvas.toDataURL('image/jpeg',.62);
     if(image.length>590000){canvas.width=Math.round(canvas.width*.7);canvas.height=Math.round(canvas.height*.7);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);image=canvas.toDataURL('image/jpeg',.65);}
-    if(image.length>600000)throw Error('Frame too large. Select a smaller window.');
+    if(image.length>600000)throw Error('Frame too large. Try Detect again.');
     return image;
   }
   // The previous answer/question must not be visible in the next shared-desktop
@@ -336,20 +338,20 @@ export function interviewCopilot(ctx,{application=null}={}) {
     if(!ready||busy||styleOpen||signal.aborted)return;
     busy=true;update();
     // Clear previous answer before capture, including the secondary question label.
-    clearAnswer(stream?'Reading the current question…':'');say(stream?'Reading question…':'Choose a screen, window or tab.');
+    clearAnswer(stream?'Reading the current question…':'');say(stream?'Reading question…':WHOLE);
     let ownRequest=null;
     try{
       if(!stream){
         if(!navigator.mediaDevices?.getDisplayMedia)throw Error('Use desktop Chrome or Edge to share a screen.');
-        say('Choose a screen, window or tab.');
+        say(WHOLE);
         // Browser must ask the user. Never bypass the picker or force a capture source.
-        // The sample interview is a page of Orbit itself, so its tab is offered then.
-        const learning=lesson.step!==null;
-        const selected=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:learning?'browser':'monitor'},audio:false,selfBrowserSurface:learning?'include':'exclude',surfaceSwitching:'exclude'});
+        // The whole screen is what Orbit can follow from one question to the next.
+        const selected=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'monitor'},audio:false,monitorTypeSurfaces:'include',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
         if(signal.aborted){for(const t of selected.getTracks())t.stop();return;}
         const track=selected.getVideoTracks()[0];
         if(!track){for(const t of selected.getTracks())t.stop();throw Error('No screen was selected.');}
         stream=selected;video.srcObject=selected;
+        partial=['browser','window'].includes(track.getSettings?.().displaySurface);
         track.addEventListener('ended',()=>{if(stream===selected){stopSharing();say('Sharing ended. Choose Share screen to start again.');}},{once:true});
         update();
         await video.play();
@@ -362,7 +364,7 @@ export function interviewCopilot(ctx,{application=null}={}) {
         });
         if(signal.aborted||stream!==selected)return;
         // Sharing grants access, not permission to generate a speculative answer.
-        lesson.reach(2);clearAnswer();say('Screen shared. Show a question, then Detect.');return;
+        lesson.reach(2);clearAnswer();say(partial?'Only part of your screen is shared.':'Screen shared. Show a question, then Detect.');return;
       }
       if(signal.aborted||!stream)return;
       const selected=stream;
@@ -376,6 +378,8 @@ export function interviewCopilot(ctx,{application=null}={}) {
     }catch(error){
       if(signal.aborted||ownRequest?.signal.aborted)return;
       if(refused(error))say('No new answer.');
+      // macOS itself refuses until Chrome may record the screen.
+      else if(error?.name==='NotAllowedError' && /system/i.test(error.message))say('Your Mac blocked it. Open System Settings, Privacy & Security, Screen Recording, and turn on Chrome.',true);
       else if(error?.name==='NotAllowedError')say('Sharing cancelled. Choose Share screen to try again.');
       else if(error?.name==='InvalidStateError')say('Focus the Orbit window and click Detect again.',true);
       else say(error.message||'Could not detect the question. Try again.',true);

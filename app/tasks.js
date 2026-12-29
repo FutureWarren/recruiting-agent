@@ -1,3 +1,4 @@
+import { peopleIn } from './goal-count.js';
 import { offerProfileReminder } from './profile-reminder.js';
 import { confirmedGoalEmailCount, reviewedName, sameReviewedOptions, verifyReviewedTask } from './goal-email-preview.js';
 import { creditPrices } from './credit-prices.js';
@@ -156,7 +157,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(signal.aborted)return;
     scopeChanged();
     if(signedReview && commit)ensurePlan();
-  });
+  },()=>desktop?peopleIn(goal.value):null);
   let plan=sameGoal?.planSignature && Array.isArray(sameGoal.qualificationCriteria) && sameGoal.query
     ? {goal:initialGoal.trim(),query:sameGoal.query,campaignName:sameGoal.campaignName,qualificationCriteria:sameGoal.qualificationCriteria,planSignature:sameGoal.planSignature,requestedAction:sameGoal.requestedAction,targetCount:sameGoal.targetCount}
     : null;
@@ -172,6 +173,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const goal=area(initialGoal,{id:'outreach-goal',required:true,maxlength:delivery || signedReview?8000:500,rows:3,
     placeholder:'e.g. Find NYU alumni in investment banking for coffee chats',
     'aria-label':'Your task. Who do you want to reach?', 'aria-describedby':'outreach-audience-help'});
+  let goalWas=initialGoal;
+  if(desktop && !count.explicit && count.stated && !receipt)count.reset();
   const keywords=input(initialQuery,{maxlength:signedReview?200:500,required:!config.plannerEnabled,placeholder:'e.g. NYU alumni climate tech New York'});
   const planPreview=el('ul',{class:'review-chips','aria-label':'Requested profile criteria'});
   const assurance=el('p',{class:'native-task-assurance'});
@@ -351,7 +354,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     const version=++revision,value=reviewedGoal;
     const scope=needsSignedPlan()?planScope():{};
     const query=signedReview && customQuery?keywords.value.trim():'';
-    const preferGoalCount=signedReview && !count.explicit && !plannedCount && !willPrepare();
+    const preferGoalCount=signedReview && !count.explicit && !count.stated && !plannedCount && !willPrepare();
     const previousPlan=signedReview && reuse && basePlan?.goal===value && !preferGoalCount
       ?{query:basePlan.query,campaignName:basePlan.campaignName,...signedFields(basePlan,true)}:null;
     const body={goal:value,...scope,...(query?{query}:{}),...(preferGoalCount?{preferGoalCount:true}:{}),...(previousPlan?{previousPlan}:{})};
@@ -395,12 +398,14 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     problem.replaceChildren();preflight.replaceChildren();delivery?.resetConsent();
   }
   function changeGoal(value){
+    const before=peopleIn(goalWas),now=peopleIn(value);goalWas=value;
     if(plan || needsPlan || signedReview)keywords.value='';
     customQuery=false;
     basePlan=null;plannedCount=false;
-    if(desktop && !count.explicit)count.reset();
-    invalidatePlan();
     goal.value=value;
+    // A new number in the goal counts, also after an earlier choice.
+    if(desktop && (!count.explicit || now!==null && now!==before))count.reset();
+    invalidatePlan();
     if(outcome==='send')outcome='gmail';
     rememberEditor();renderForm();
   }
@@ -426,8 +431,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(reviewedGoal!==null || submitting || files.busy || signal.aborted)return;
     invalidatePlan();
     outcome=fromJob?'people':fromBookmark||goalAsksForEmail(value)?emailDefault():'people';
-    basePlan=null;plannedCount=false;count.reset();heading.reset();preferences.reset();customQuery=Boolean(query);
-    goal.value=value;keywords.value=query;
+    basePlan=null;plannedCount=false;goal.value=goalWas=value;count.reset();heading.reset();preferences.reset();customQuery=Boolean(query);
+    keywords.value=query;
     picks.open=false;
     files.clearSelection();
     renderForm();rememberEditor();goal.focus();

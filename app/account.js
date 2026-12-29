@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { creditPrices } from './credit-prices.js';
-import { firstMonth, orbitField, paidPlans, planName, stripeDoor } from './plans.js';
+import { firstMonth, orbitField, paidPlans, planName, stripeDoor, upgrades } from './plans.js';
+import { subscriptionDialog, welcomeDialog, welcomePrice } from './offers.js';
 import { h, el, field, link, action, muted } from './ui.js';
 
 export async function billing(ctx) {
@@ -65,17 +66,31 @@ export async function billing(ctx) {
     }catch{/* the total above still stands */}
   }
   const checkout=stripeDoor(ctx,options,handoff);
-  let managing;
+  let managing,upgradable;
   function subscription(){
     // A balance refresh may also change subscription eligibility. Keep an
     // existing plan selection intact when only the balance has changed.
-    if(managing===Boolean(acct.hasBilling))return;
-    managing=Boolean(acct.hasBilling);
+    const now=Boolean(acct.hasBilling),kind=acct.plan+(welcomePrice(ctx) || '');
+    if(managing===now && (!prices || upgradable===kind))return;
+    managing=now;upgradable=kind;
     options.replaceChildren();
     if(!ctx.auth.billingEnabled)options.append(muted('Online checkout is currently unavailable. Your existing plan stays in place.'));
+    else if(managing && prices && acct.billingProvider==='stripe'){
+      const next=upgrades(ctx)[0];
+      if(next)options.append(el('p',{class:'plan-next'},el('strong',{},planName(next.id)),' gives you '+amount(next.credits)+' credits a month instead of '+amount(ctx.auth.plans.find(p=>p.id===acct.plan)?.credits)+'.'),
+        link('Upgrade plan','#plans','primary'));
+      else options.append(muted('You have '+planName(acct.plan)+'.'));
+      const manage=el('button',{type:'button',class:'plan-manage'},'Manage subscription');
+      manage.addEventListener('click',()=>subscriptionDialog(ctx,ending));
+      options.append(manage);void ending();
+      return;
+    }
     else if(managing){
       if(acct.billingProvider==='stripe')options.append(muted('Open Stripe to review invoices and manage your subscription.'));
       options.append(action('Manage subscription',()=>checkout('portal',{}),true));
+    }else if(prices && welcomePrice(ctx)){
+      const starter=paidPlans(ctx).find(p=>p.id==='basic');
+      options.append(action('Get '+amount(starter?.credits)+' credits for $'+welcomePrice(ctx),()=>{welcomeDialog(ctx);}),link('Compare plans','#plans'));
     }else if(prices)options.append(link('Choose a plan','#plans','primary'));
     // A server with the earlier prices has no plans page of its own.
     else if(ctx.auth.stripeCheckoutEnabled){
@@ -86,6 +101,14 @@ export async function billing(ctx) {
     }
     if(!options.childElementCount)options.append(muted('Plan changes are currently unavailable.'));
     if(managing || !prices)options.append(link('Compare plans',prices?'#plans':'/pricing/'));
+  }
+  // A cancelled plan runs to the end of what was paid. Stripe knows the day.
+  const ends=el('p',{class:'plan-ends',role:'status'});box.append(ends);
+  async function ending(){
+    try{
+      const {endsAt}=await api('/api/billing/stay',{signal:ctx.signal});
+      ends.textContent=endsAt?planName(acct.plan)+' ends on '+new Date(endsAt).toLocaleDateString(undefined,{dateStyle:'long'})+'.':'';
+    }catch{/* the plan above still stands */}
   }
   function render(){
     const credits=acct.credits || {};
@@ -101,7 +124,7 @@ export async function billing(ctx) {
         el('dl',{},row('Included',credits.included),row('Used',credits.used),row('Reserved',credits.reserved))),
       muted(stale?'Refresh to verify the latest credit and subscription details.':
         prices && acct.plan==='free' && credits.remaining>0?'Your free credits are yours to use at any time. They are given once and do not refill.':
-        credits.remaining===0?'No credits available. Check your subscription before starting another paid task.':
+        credits.remaining===0?(prices?'Your credits are used up.':'No credits available. Check your subscription before starting another paid task.'):
         'Reserved credits are held for work in progress and already excluded from your available balance.'));
     status.dataset.stale=String(stale);
     status.textContent=stale?(navigator.onLine?'Balance unavailable':'Offline · Balance unavailable'):
@@ -111,5 +134,6 @@ export async function billing(ctx) {
   window.addEventListener('orbit:balance-updated',()=>{render();void usage();},{signal:ctx.signal});
   window.addEventListener('offline',render,{signal:ctx.signal});
   render();void usage();
-  return el('div',{class:'billing-page'+(stage?' has-orbit':'')},stage?.figure,el('div',{class:'billing-now'},h('Billing and credits',acct.email),balances,stage?.choices,box),costs,link('Questions about a charge? Contact support','/support/'));
+  return el('div',{class:'billing-page'+(stage?' has-orbit':'')},stage?el('div',{class:'billing-orbit'},stage.figure):null,el('div',{class:'billing-now'},h('Billing and credits',acct.email),balances,stage?.choices,box),costs,
+    ctx.config?.invitations?el('section',{class:'plan-details billing-invite'},el('h2',{},'Invite friends'),el('p',{},'150 credits for you, 100 extra for them.'),link('Get your link','#invite')):null,link('Questions about a charge? Contact support','/support/'));
 }

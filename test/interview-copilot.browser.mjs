@@ -18,7 +18,7 @@ test('Orbit Script starts only on Detect, sends a frame, puts answer first, reus
       window.testCaptureCount=0;window.testTracks=[];
       Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{configurable:true,value:async options=>{
         window.testCaptureCount++;
-        if(options.audio!==false)throw Error('Unexpected audio request');
+        if(options.audio!==false || options.video?.displaySurface!=='monitor')throw Error('Unexpected request');
         const canvas=document.createElement('canvas');canvas.width=800;canvas.height=500;
         const ctx=canvas.getContext('2d');let current='What is a DCF?';
         function paint(){ctx.fillStyle='white';ctx.fillRect(0,0,800,500);ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText(current,30,80);}
@@ -281,7 +281,12 @@ test('The first HireVue click opens a sample interview and each step waits for t
   try{
     const context=await browser.newContext({viewport:{width:1304,height:900}}),page=await context.newPage(),coached=[],errors=[];let unseen=true;
     page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));
-    await page.addInitScript(token=>sessionStorage.setItem('orbit.web.session.v1',token),token);
+    await page.addInitScript(token=>{
+      sessionStorage.setItem('orbit.web.session.v1',token);
+      // Orbit asks for the entire screen. A test machine shares this one tab instead.
+      const media=navigator.mediaDevices,share=media.getDisplayMedia.bind(media);
+      media.getDisplayMedia=options=>{window.asked=options;return share({video:{displaySurface:'browser'},audio:false,selfBrowserSurface:'include'});};
+    },token);
     await page.route('**/api/**',route=>{
       const path=new URL(route.request().url()).pathname,reply=json=>route.fulfill({json});
       if(path.endsWith('/workspace/config'))return reply({enabled:true});
@@ -311,6 +316,17 @@ test('The first HireVue click opens a sample interview and each step waits for t
     assert.equal(coached.length,0);
     await pip.getByRole('button',{name:'Share screen'}).click();
     await until(['done','now','next']);assert.equal(coached.length,0);await both('2');
+    const asked=await page.evaluate(()=>window.asked);assert.equal(asked.video.displaySurface,'monitor');assert.equal(asked.selfBrowserSurface,'exclude');
+    // Only one tab was shared: the window says what Orbit misses.
+    await pip.getByRole('heading',{name:'Share your entire screen'}).waitFor();
+    // The words on the main button are never cut, at any size of the small window.
+    for(const [width,height] of [[240,520],[300,560],[318,640],[340,420],[400,600],[600,700],[240,240],[240,150]]){
+      await pip.setViewportSize({width,height});
+      const cut=await pip.locator('.script-detect').evaluate(node=>{const box=node.getBoundingClientRect(),words=[...node.children].filter(child=>child.offsetWidth).map(child=>child.getBoundingClientRect());
+        return !words.length || node.scrollWidth>node.clientWidth+1 || words.some(word=>word.left<box.left || word.right>box.right+.5 || word.height>24) || box.right>innerWidth || box.bottom>innerHeight;});
+      assert.equal(cut,false,'Detect question is cut at '+width+' by '+height);
+    }
+    await pip.setViewportSize({width:318,height:640});await both('2-narrow');await pip.setViewportSize({width:400,height:600});
     // A picture without the question says what to do and stays on the step.
     const detect=pip.getByRole('button',{name:'Detect question'});
     await detect.click();await pip.getByText('Orbit did not see the sample question.',{exact:false}).waitFor();assert.deepEqual(await states(),['done','now','next']);

@@ -6,8 +6,8 @@ import { readFirstRun } from './first-run.js';
 export const PRACTICE='#practice-interview';
 const QUESTION='Tell me about a time you worked with a team under a tight deadline.';
 export const LESSON=[
-  ['Share this page','Click Share screen, then choose the tab “Practice interview” and Share.'],
-  ['Read the question','Press D, or click Detect question. Orbit reads the page only when you ask.'],
+  ['Share your entire screen','Click Share screen, choose Entire Screen, then Share. With one tab or window, Orbit would miss questions anywhere else.'],
+  ['Read the question','Click Detect question, or press D. Orbit looks at your screen only when you ask.'],
   ['Make it yours','Choose 30s. Orbit rewrites the answer to fit the time.']
 ];
 const changes=new EventTarget(),key=owner=>'orbit.web.script-copilot.tutorial.v2.'+(owner || 'local');
@@ -47,7 +47,7 @@ export function practiceInterviewPage(ctx){
     // Whoever chose HireVue when signing up came for this practice.
     const chosen=readFirstRun(ctx,'unified-onboarding').choice==='hirevue' && !lesson.seen(ctx.owner);
     const skip=chosen?null:el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
-    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share the window with your question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
+    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share your entire screen, bring up the question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
       el('button',{type:'button',class:'primary',onclick:finish},'Finish')]:
       ready?[el('p',{},'Use the small HireVue window. This page follows along.'),...(skip?[skip]:[])]:
         [el('p',{},'HireVue opens in a small window next to this page.'),...(skip?[skip]:[]),el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
