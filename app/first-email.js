@@ -6,6 +6,7 @@ import { readDetails } from './profile-answers.js';
 import { readLinkedIn, resumeUpload } from './profile-pages.js';
 import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 import { creditPrices } from './credit-prices.js';
+import { connectChromeForOutreach } from './browser-connection.js';
 
 // The second half of the guided start. Orbit found the first person: one email
 // to them, what it should know about the sender, the finished draft with what
@@ -185,13 +186,30 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
 
   async function write(){
     let answer;
-    try{answer=await api(path,{method:'POST',body:{},signal:local.signal});}
+    const begin=()=>api(path,{method:'POST',body:{},signal:local.signal});
+    try{answer=await begin().catch(error=>{if(error.code!=='chrome' || local.signal.aborted)throw error;return connected(begin);});}
     catch(error){
       if(local.signal.aborted)return;
+      if(error.code==='chrome')return show({step:3,orb:'waiting',kicker:label,title:'Orbit needs your Chrome',description:error.message,nextLabel:error.setup?'Set up Chrome':'Try again',busyLabel:'One moment…',
+        onNext:async()=>{if(!error.setup)return write();modal.finish();location.hash='settings/outreach/chrome';},onSkip:ownTask,skipLabel:'Not now'});
       if(error.code==='no_company')return stopped({title:'No address for '+name,text:error.message});
       return stopped({title:'That did not start',text:error.message,retry:'Try again'});
     }
     follow(answer);
+  }
+  // The yes was for the draft, so Orbit connects this Chrome by itself and goes on with the same email.
+  async function connected(begin){
+    const trouble=(message,setup)=>Object.assign(Error(message),{code:'chrome',setup});
+    show({step:3,orb:'thinking',kicker:'One moment',title:'Connecting your Chrome',description:'Then I go on with the email to '+name+'.',next:false});
+    try{await connectChromeForOutreach(local);}
+    catch(error){throw local.signal.aborted?error:trouble(error.message,true);}
+    for(let n=0;;n++){
+      // The server may take a moment to see a fresh connection.
+      try{return await begin();}
+      catch(error){if(error.code!=='chrome' || local.signal.aborted)throw error;if(n>=7)throw trouble('Chrome is connected, but it does not answer yet. Keep Chrome open and try again.');}
+      await wait(1200,local.signal);
+      local.signal.throwIfAborted();
+    }
   }
   const STAGES=[['lookup','Finding a work address'],['writing','Writing with what you both have in common'],['gmail','Saving the draft in your Gmail']];
   async function follow(answer){

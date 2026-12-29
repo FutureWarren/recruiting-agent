@@ -28,6 +28,7 @@ const QUIET={brief:[{text:'You wrote to Ann today.',href:'#contact/'+ANN},{text:
 const jobs=[{id:BANK,company:'Example Bank',title:'Summer Analyst',url:DUE.action.url,location:'New York',stage:'applying',deadline:'2026-12-29',appliedOn:'',notes:'',source:'web',updatedAt:'2026-12-28T10:00:00Z',people:[],peopleCount:0},
   {id:FUND,company:'Example Fund',title:'Intern',url:'',location:'Boston',stage:'interview',deadline:'',appliedOn:'2026-12-01',notes:'',source:'web',updatedAt:'2026-12-20T10:00:00Z',people:[],peopleCount:0}];
 
+const PING={installed:true,extensionId:EXTENSION,releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
 async function start(t,{home,hash='',extension={},viewport={width:1280,height:900},api={},storage={}}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
@@ -138,7 +139,8 @@ test('a yes with conditions keeps the goal and starts the narrower search once',
 });
 test('a draft search is one request, also after a lost answer',async t=>{
   let made=0;
-  const {page,calls,heading,button}=await start(t,{home:view({suggestion:LOOK}),api:{
+  const {page,calls,heading,button}=await start(t,{home:view({suggestion:LOOK}),extension:{'orbit-installed-ping':PING,'orbit-apply-readiness':{checked:true,ready:true},'orbit-outreach-window':{authorized:true}},api:{
+    'application-profile':{accountId:'member',profile:{},version:0},'/api/extension-beta/state':()=>({status:'Connected',releaseId:'0.10.1',agentReady:true,browserReady:true,goalBrowserReady:true,authorizedTabs:{linkedin:1,browser:1}}),
     'next/start':()=>({requestId:uuid(21),taskId:made?TASK:null,goal:'Find two. Do not send.',name:'Two analysts'}),
     'goal-tasks':()=>{made++;return [{error:'This request already exists.'},409];},
     ['tasks/'+TASK]:{task:{id:TASK,kind:'web_goal',status:'queued',goal:'g',people:[]}}}});
@@ -178,11 +180,59 @@ test('the résumé makes the directions fit better while the choice is already t
   await shot('home-idea');
 });
 test('one question at a time makes Home more personal',async t=>{
-  const ask={id:'ask:year',text:'When do you graduate? Then I only show you roles you can apply for.',options:['2027','2028','2029']},known={...view({}).you,graduationYear:''};
+  const ask={id:'ask:year',text:'Which year are you in? What you should do now depends on it.',options:[{label:'Junior',value:'2028'},{label:'Sophomore',value:'2029'}]},known={...view({}).you,graduationYear:''};
   const {page,calls,errors,button}=await start(t,{home:view({suggestion:LOOK,you:known,ask}),api:{'next/know':view({suggestion:LOOK})}});
-  await button('2029').click();await page.getByRole('link',{name:'Class of 2029'}).waitFor();
+  // Without the year no advice would be right, so this question stands where the advice stands.
+  await page.getByRole('heading',{name:'Which year are you in?'}).waitFor();assert.equal(await page.getByText(LOOK.title).count(),0);
+  await button('Sophomore').click();await page.getByRole('link',{name:'Class of 2029'}).waitFor();await page.getByRole('heading',{name:LOOK.title}).waitFor();
   assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2029');
   assert.equal(await page.getByText(ask.text).count(),0);assert.deepEqual(errors,[]);
+});
+const SEASON={region:'us',year:2028,kind:'summer',name:'summer 2028',ahead:0,stage:{label:'sophomore',a:'a sophomore',graduates:2029},day:'2026-12-29',lanes:[
+  {id:'regional',name:'Investment banking, regional offices',open:1,closed:1,expected:1,dots:[['2026-10-05','c','Moelis'],['2026-11-04','o','PJT'],['2027-01-17','e','Northborne']],now:[{company:'PJT',title:'Summer Analyst',closes:'2027-01-20',url:'https://jobs.example/pjt',place:'Houston'}],
+    next:[{company:'Northborne',title:'2028 Summer Analyst',at:'2027-01-17',before:'2026-01-17'}]},
+  {id:'banking',name:'Investment banking, New York and nationwide',open:0,closed:0,expected:2,dots:[['2027-01-01','e','Goldman Sachs'],['2027-01-01','e','UBS']],now:[],next:[{company:'Goldman Sachs',title:'2028 Summer Analyst',at:'2027-01-01',before:'2026-01-01'}]}]};
+const PLAN=advice('plan:x','plan','Get two NYU alumni at boutique banks to know you',{type:'outreach',scope,goal:'g'},{prompt:'Find 2 alumni of New York University. Do not send.',why:[{text:'Regional offices are open.',source:'orbit'},{text:'“Search Fund Intern”',source:'resume'}],after:'I send nothing.',yes:'Start now',about:null,to:1});
+const WATCH=advice('plan:watch:1','plan','Be there the day Goldman Sachs opens',{type:'watch',roles:[{company:'Goldman Sachs',title:'2028 Summer Analyst'}]},{yes:'Keep watch for me'});
+test('the judgement arrives by itself, with the task written out, the season and what it knows',async t=>{
+  let judged=0;
+  const about={experience:[{where:'Harbor Lane',what:'Search Fund Intern'}],school:'New York University',studies:'Economics',skills:['Excel'],languages:['Spanish'],interests:['Basketball'],activities:['Investment Club']},you={...view({}).you,year:'sophomore'};
+  const {page,calls,errors,button,heading,shot,fits}=await start(t,{home:view({thinking:true,reading:true,season:SEASON,you}),api:{'next/plan':()=>(judged++,view({suggestion:PLAN,others:[WATCH],season:SEASON,you:{...you,about},brief:[{text:'This is the year that counts.'}]})),'next/answer':view({suggestion:PLAN,season:SEASON,you:{...you,about}})}});
+  await heading(PLAN.title).waitFor();await page.getByText('This is the year that counts.').waitFor();
+  assert.equal(judged,1);await page.getByText(PLAN.prompt).waitFor();await page.getByText('From your résumé').waitFor();
+  // Every fact is a bubble that leads to where it can be changed, and none lies on another or outside.
+  for(const name of ['Harbor Lane','Investment Club','Basketball','Excel','Spanish'])await page.locator('.bubbles').getByRole('link',{name}).waitFor();
+  await page.waitForTimeout(700);
+  const laid=await page.evaluate(()=>{const field=document.querySelector('.bubbles').getBoundingClientRect(),all=[...document.querySelectorAll('.bubbles li')].map(node=>{const box=node.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2,r:box.width/2};});
+    return {out:all.filter(one=>one.x-one.r<field.left-2 || one.x+one.r>field.right+2 || one.y-one.r<field.top-2 || one.y+one.r>field.bottom+2).length,over:all.flatMap((a,i)=>all.slice(i+1).filter(b=>Math.hypot(a.x-b.x,a.y-b.y)<(a.r+b.r)*.9)).length,cut:[...document.querySelectorAll('.bubbles a')].filter(node=>node.scrollWidth>node.clientWidth+1 || node.scrollHeight>node.clientHeight+1).length};});
+  assert.deepEqual(laid,{out:0,over:0,cut:0});
+  await shot('home-judged');
+  // A line of work opens into names, and a firm that is still to come can be watched.
+  const lane=page.getByRole('button',{name:/New York and nationwide/});await lane.click();assert.equal(await lane.getAttribute('aria-expanded'),'true');
+  await page.getByRole('button',{name:'Tell me when it opens: Goldman Sachs, 2028 Summer Analyst'}).click();await page.getByRole('button',{name:/On your list: Goldman Sachs/}).waitFor();
+  const saved=calls.filter(call=>call.path.startsWith('application-tracker/'));assert.deepEqual([saved.length,saved[0].body.company,saved[0].body.url,saved[0].body.stage],[1,'Goldman Sachs','','saved']);
+  await button(WATCH.title).click();await button('Keep watch for me').click();await page.getByText('I look twice a day and tell you here when it opens.').waitFor();
+  assert.deepEqual(calls.find(call=>call.path==='next/answer').body.id,WATCH.id);
+  assert.ok(await fits());assert.deepEqual(errors,[]);
+});
+test('what cannot wait stands there while it still thinks, and a lost judgement is no dead end',async t=>{
+  let tries=0;
+  const {page,errors,button,heading}=await start(t,{home:view({thinking:true}),api:{'next/plan':()=>tries++?view({suggestion:PLAN}):[{error:'Busy'},503]}});
+  await page.getByText('I could not finish that thought.').waitFor();await page.locator('.advisor').getByRole('button',{name:'Try again'}).click();await heading(PLAN.title).waitFor();
+  assert.equal(tries,2);assert.deepEqual(errors,[]);
+});
+test('HireVue is offered in plain words, and by name before a real interview',async t=>{
+  const first=await start(t,{home:view({suggestion:LOOK})});
+  await first.heading('Got a HireVue coming up? I’ll be there with you.').waitFor();await first.button('I have a HireVue').click();await first.page.waitForFunction(()=>location.hash.startsWith('#prompter') || location.hash.includes('practice'));
+  const second=await start(t,{home:view({suggestion:LOOK,interview:{applicationId:FUND,name:'Example Fund'}})});
+  await second.button('Get ready for Example Fund').click();await second.page.waitForURL(url=>url.hash==='#prompter/'+FUND);
+});
+test('Apply shows the same season for other regions',async t=>{
+  const asked=[],regions=[{id:'us',label:'United States'},{id:'hong-kong',label:'Hong Kong'}];
+  const {page,errors,shot}=await start(t,{home:view({}),hash:'#auto-apply',storage:{},api:{'next/season':()=>{asked.push(1);return {season:{...SEASON,...(asked.length>1?{ahead:1,name:'summer 2028'}:{})},region:asked.length>1?'hong-kong':'us',regions,kinds:[],ask:null};}}});
+  await page.getByRole('heading',{name:'You’re a sophomore. This is your season.'}).waitFor();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Hong Kong'}).click();await page.getByRole('button',{name:'Hong Kong',pressed:true}).waitFor();await page.getByText(/Nothing is open yet/).waitFor();
+  await shot('apply-season');assert.equal(asked.length,2);assert.deepEqual(errors,[]);
 });
 test('without a résumé it can be added on the spot, or later',async t=>{
   const ask={id:'ask:resume',text:'I haven’t seen your résumé yet.'};

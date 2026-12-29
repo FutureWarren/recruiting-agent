@@ -16,12 +16,21 @@ const ready={state:'ready',taskId:id,email:{recipient:'ann.lee@example.com',subj
   touches:[{text:'New York University',from:'both',label:'You both went there'},{text:'Example Bank',from:'them',label:'Where they work'},{text:'Investment Banking Analyst',from:'them',label:'What they do'},
     {text:'Economics',from:'you',label:'Your major'},{text:'Acme Capital Partners',from:'you',label:'From your résumé'}]};
 
-async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true}={}){
+async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true,chrome=false}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext({viewport});
   context.setDefaultTimeout(6000);
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'member'})).toString('base64url')+'.test';
+  // Installed, but this account is not connected in it.
+  if(chrome)await context.addInitScript(()=>{
+    window.sent=[];let on=false;
+    window.chrome={runtime:{sendMessage(_id,message,reply){
+      window.sent.push(message.type);if(message.type==='orbit-connect')on=true;
+      const answer={'orbit-installed-ping':{installed:true,extensionId:'a'.repeat(32),releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}},'orbit-apply-readiness':on?{checked:true,ready:true}:{error:'Connect this Chrome profile to Orbit before continuing.'},'orbit-connect':{connected:true},'orbit-outreach-window':{authorized:true}}[message.type];
+      setTimeout(()=>reply(answer),0);
+    }}};
+  });
   await context.addInitScript(({token,guided,id})=>{
     sessionStorage.setItem('orbit.web.session.v1',token);
     if(sessionStorage.getItem('fixture'))return;
@@ -48,6 +57,7 @@ async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'workin
       if(!read){const sent=req.postDataJSON();if(sent.expectedVersion!==db.details.version)return reply({error:'Changed'},409);db.details={...db.details,version:db.details.version+1,profile:sent.profile};}
       return reply(db.details);
     }
+    if(path==='/api/extension-beta/offers')return reply({code:'fixture'});
     if(path==='/api/workspace/own-profile')return reply({id,state:'working'},201);
     if(path.startsWith('/api/workspace/own-profile/'))return reply(linkedin || {state:'ready',fields:{degree:'Bachelor of Science',major:'Economics',graduationYear:'2027',city:'New York City'}});
     if(path==='/api/profile/resume')return reply({resume:db.resume});
@@ -180,4 +190,19 @@ test('somebody else is a new search with the same answers, not an empty page',as
   assert.match(db.again[0].requestId,/^[\da-f-]{36}$/);
   assert.equal(posts.length,0,'nobody is written to');
   assert.deepEqual(errors,[]);
+});
+
+test('the yes connects this Chrome by itself and goes on with the same email',async t=>{
+  const no={status:409,body:{error:'This Chrome is not connected to Orbit at the moment.',code:'chrome'}};
+  const {page,posts,errors,db,button}=await start(t,{guided:false,chrome:true,answers:[no,no,ready]});
+  await button('Write Ann an email').click();await button('Yes, write it').click();await button('Type it in instead').click();await page.getByLabel('Major').fill('Economics');await button('Write the email').click();
+  await page.getByRole('heading',{name:'Your email to Ann'}).waitFor({timeout:12000});
+  assert.deepEqual([posts.length,await page.evaluate(()=>window.sent.filter(type=>type==='orbit-connect').length)],[3,1]);assert.deepEqual(errors,[]);
+});
+test('without the extension it says what is missing and leads there',async t=>{
+  const no={status:409,body:{error:'This Chrome is not connected to Orbit at the moment.',code:'chrome'}};
+  const {page,button}=await start(t,{guided:false,answers:[no]});
+  await button('Write Ann an email').click();await button('Yes, write it').click();await button('Type it in instead').click();await page.getByLabel('Major').fill('Economics');await button('Write the email').click();
+  await page.getByRole('heading',{name:'Orbit needs your Chrome'}).waitFor();await button('Set up Chrome').click();
+  await page.waitForURL(url=>url.hash==='#settings/outreach/chrome');
 });
