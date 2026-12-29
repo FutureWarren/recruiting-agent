@@ -548,7 +548,7 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   assert.deepEqual(views,['engaged','replied','replied']);
 });
 
-test('Networking keeps the results and follow-up panel above the sheet, with scoped filters, archived people and paging',async t=>{
+test('The sheet comes first in the Tracker, results wait behind Advanced, with follow-ups, scoped filters, archived people and paging',async t=>{
   const people=Array.from({length:3},(_,i)=>({id:contactId.slice(0,-1)+i,name:['Zoe Park','Adam Lee','Mina Cho'][i],title:'Analyst',company:['Beta','Acme','Acme'][i],
     task_origins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}],progress:{sent:true,lastInteraction:'2026-09-0'+(3-i)}}));
   const asked=[],ranges=[];let analyticsFails=true,exported=null;
@@ -560,7 +560,7 @@ test('Networking keeps the results and follow-up panel above the sheet, with sco
       if(q.archived)return json({contacts:[{...people[0],name:'Old Friend',archived_at:'2026-01-01'}],nextCursor:null,taskOrigins:[]});
       return json({contacts:q.cursor?people.slice(2):people.slice(0,2),nextCursor:q.cursor?null:people[1].id,taskOrigins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}]});
     }
-    if(path.endsWith('/summary'))return json({contacts:829,viewCounts:{all:829,engaged:3,replied:0,drafts:386,following_up:0,unconfirmed:2}});
+    if(path.endsWith('/summary'))return json({contacts:829,viewCounts:{all:829,engaged:3,contacted:3,replied:0,drafts:386,following_up:0,unconfirmed:2}});
     if(path.endsWith('/analytics')){ranges.push(q.range);if(analyticsFails){analyticsFails=false;return route.fulfill({status:500,json:{}});}return json(analytics);}
     if(path.endsWith('/catch-up'))return json(q.cursor?{items:[{contactId:people[1].id,name:'Adam Lee',company:'Acme',title:'Analyst',stage:'reply',reason:'Replied to you'}],nextCursor:null}
       :{items:[{contactId:people[0].id,name:'Zoe Park',company:'Beta',title:'Analyst',stage:'due',reason:'No reply for 7 days'}],nextCursor:people[0].id});
@@ -570,6 +570,8 @@ test('Networking keeps the results and follow-up panel above the sheet, with sco
   });
   await page.setViewportSize({width:1100,height:900});
   await page.evaluate(async()=>{const {network}=await import('/app/network.js');document.querySelector('main').append(await network(window.ctx));});
+  await page.getByRole('link',{name:'Zoe Park'}).waitFor();assert.deepEqual(ranges,[],'nobody asked for figures yet');
+  await page.getByRole('button',{name:'Advanced'}).click();
   await page.getByText('Results are temporarily unavailable').waitFor();
   await page.getByRole('button',{name:'Try again'}).click();
   await page.locator('.insight-metric').first().getByText('36').waitFor();
@@ -577,7 +579,7 @@ test('Networking keeps the results and follow-up panel above the sheet, with sco
   await page.getByText('View data table').click();
   assert.equal(await page.locator('.insight-data-table tbody tr').count(),7);
   assert.deepEqual(ranges,['30d','30d','7d']);
-  assert.deepEqual(await page.locator('.network-filters button').allInnerTexts(),['Conversations 3','Replied 0','Drafts 386','Check Gmail 2']);
+  assert.deepEqual(await page.locator('.network-filters button').allInnerTexts(),['Conversations 3','Drafts 386','Reached out 3','Replied 0','Check Gmail 2']);
   await page.getByText('1 conversation ready. Choose people, then review their emails.').waitFor();
   await page.getByRole('button',{name:'1 reply to read'}).waitFor();
   if(process.env.ORBIT_SCREENSHOT_DIR)await page.screenshot({path:join(process.env.ORBIT_SCREENSHOT_DIR,'contacts.png'),fullPage:true});
@@ -593,7 +595,6 @@ test('Networking keeps the results and follow-up panel above the sheet, with sco
   // The rest of the sheet follows without a click.
   await page.getByRole('link',{name:'Mina Cho'}).waitFor();
   assert.equal(await page.locator('.network-contact').count(),3);
-  await page.getByRole('button',{name:'Advanced'}).click();
   await page.getByLabel('Sort contacts').selectOption('name');
   assert.deepEqual(await page.locator('.network-contact').allInnerTexts(),['Adam Lee','Mina Cho','Zoe Park']);
   await page.getByLabel('Filter by task').selectOption('task-a');

@@ -1,6 +1,6 @@
 import { extensionStatus } from './browser-connection.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
-import { network, contactView } from './network.js';
+import { contactView } from './network.js';
 import { api, setSession, session } from './api.js';
 import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewBrowserSession, restoreBrowserSession } from './browser-session.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';
@@ -23,7 +23,7 @@ import { toolsView, prompter } from './tools.js';
 import { interviewCopilot } from './interview-copilot.js';
 import { lesson, practiceInterviewPage, PRACTICE } from './practice-interview.js';
 import { featureGuide, featureGuidePage, opensByItself } from './feature-guide.js';
-import { applicationTracker } from './application-tracker.js';
+import { tracker } from './tracker.js';
 import { consumeApplicationHandoff } from './application-handoff.js';
 import { home as homePage, homeOffered } from './home.js';
 
@@ -32,7 +32,7 @@ import { brand, welcome, sampleTask } from './welcome.js';
 const root=document.getElementById('workspace');
 if(self!==top && new URLSearchParams(location.search).get('panel')==='1')root.classList.add('extension-workspace');
 const productKeys=['outreach','auto-apply'];
-const pages={history:['Task history',historyView],network:['Tracker',network],applications:['Tracker',applicationTracker],profile:['Profile',profileView],
+const pages={history:['Task history',historyView],network:['Tracker',ctx=>tracker(ctx,'network')],applications:['Tracker',(ctx,id)=>tracker(ctx,'applications',id)],profile:['Profile',profileView],
   tools:['Recruiting tools',toolsView],billing:['Billing and credits',billing],plans:['Plans',plansPage],settings:['Settings',settings]};
 let state, controller, prepController, publicAuth, bootVersion=0, signingOut=false, sessionExpired=false;
 let interviewDrawer=null;
@@ -344,9 +344,9 @@ async function route() {
   const linkedTask=validTaskId(id) && ['task','settings','profile'].includes(name)?id:null;
   if(state.viewedTaskId && state.viewedTaskId!==linkedTask)forgetTask(state.owner,state.viewedTaskId);
   state.viewedTaskId=linkedTask;
-  // The Tracker is a part of Home. Its old addresses lead to the same sheets.
-  if(homeOffered(state) && ['network','applications'].includes(name)){
-    history.replaceState(history.state,'',location.pathname+location.search+'#home/'+name);
+  // The Tracker was a part of Home for a while. Those addresses lead to the same sheets.
+  if(name==='home' && ['network','applications'].includes(id)){
+    history.replaceState(history.state,'',location.pathname+location.search+'#'+id);
     return route();
   }
   const going=name==='home' ? (window.OrbitNetworkingBridge?.read()?.goal ? 'outreach' : homeDestination()) : null;
@@ -366,7 +366,7 @@ async function route() {
     history.replaceState(null,'',location.pathname+location.search+(hasGuideDraft(product)?'#setup/':'#start/')+product);
     return route();
   }
-  const active=['contact','applications','network'].includes(name)?homeOffered(state)?'home':'network':name;
+  const active=['contact','applications','network'].includes(name)?'network':name;
   const main=document.getElementById('content');
   root.querySelector('.workspace-feature-guide')?.remove();
   const menu=root.querySelector('.account-menu');
@@ -452,7 +452,7 @@ async function route() {
       if(ctx.config.capabilities?.job_search?.status==='Integrated')markProduct('auto-apply');
       content=await jobSearchPage(ctx);
     }
-    else if(atHome)content=homePage(ctx,{tab:id,show:Boolean(id)});
+    else if(atHome)content=homePage(ctx);
     else if(product==='auto-apply')content=await chromeApplicationsPage(ctx);
     else if(product==='outreach' || name==='onboarding'){
       // Old bookmarks enter the same composer. Never restore sending from a URL.
@@ -489,7 +489,7 @@ async function route() {
     else if(name==='script') content=await prompter(ctx);
     else if('#'+name===PRACTICE) content=practiceInterviewPage(ctx);
     else if(name==='chrome') content=await (await import('./chrome-account.js')).chromeView(ctx);
-    else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx);
+    else if(Object.hasOwn(pages,name)) content=await pages[name][1](ctx,validTaskId(id)?id:undefined);
     else content=card(h('Page not found'),link('Back to workspace','#home'));
     if(signal.aborted)return;
     const url=new URL(location.href),result=url.searchParams.get('gmail');

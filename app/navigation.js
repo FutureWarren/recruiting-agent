@@ -99,7 +99,7 @@ export function navigation(state,toggleInterviewDrawer) {
     state.config.nextStepEnabled===true?item('Home','#home','home'):null,
     item('Outreach','#outreach','outreach',{'data-product':'outreach'}),
     item('Apply','#auto-apply','apply',{'data-product':'auto-apply'}),
-    script,state.config.nextStepEnabled===true?null:item('Tracker','#network','network'));
+    script,item('Tracker','#network','network'));
   const credits=item('','#billing','credits',{class:'rail-credits'});
   credits.append(el('span',{'data-credits':''},state.balanceStale?'Check credits':(state.account.credits?.remaining ?? '—').toLocaleString()+' credits'),el('span',{class:'rail-offer',hidden:true}));
   const chrome=item('Chrome extension','#settings/outreach/chrome','chrome',{class:'rail-chrome'});

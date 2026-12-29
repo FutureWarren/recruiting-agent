@@ -1,4 +1,4 @@
-// Home: one suggestion, what the person can say to it, and the Tracker below.
+// Home: one suggestion and what the person can say to it. The Tracker: the sheets behind it.
 // Isolated API fixture; nothing leaves this machine.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -20,7 +20,7 @@ const DRAFT=advice('draft:'+ANN,'draft','Your email to Ann is waiting in Gmail. 
 const DUE=advice('deadline:'+BANK+':2026-12-29','deadline','Example Bank closes tomorrow. Finish that application first?',{type:'apply',applicationId:BANK,url:'https://jobs.lever.co/example/'+uuid(9),company:'Example Bank',title:'Summer Analyst'},{due:'2026-12-29',yes:'Finish it',about:BANK,to:2});
 const toward=(id,title,why,open)=>({...advice('toward:'+id,'start',title,{type:'outreach',scope:{...scope,field:title.toLowerCase(),people:'alumni',count:1,delivery:'find'},goal:'g'}),why:[why],what:'What one does all day.',does:'I look on LinkedIn for an NYU alum and show you what they do.',after:'I only look. Nothing is written and no credits are used.',yes:'Find me someone',about:null,to:1,open});
 const PATHS=[toward('equity','Private equity',{text:'Close to investment banking, which you already have in mind.',source:'orbit'},12),toward('consulting','Consulting',{text:'Close to investment banking, which you already have in mind.',source:'orbit'},31),toward('trading','Sales and trading',{text:'Builds on your economics studies.',source:'profile'},1),toward('assets','Asset management',{text:'Builds on your economics studies.',source:'profile'},0)];
-const body=(id,name,detail,level,kind='person')=>({id,kind,name,detail,level,href:kind==='person'?'#contact/'+id:'#home/applications'});
+const body=(id,name,detail,level,kind='person')=>({id,kind,name,detail,level,href:kind==='person'?'#contact/'+id:'#applications/'+id});
 const ORBIT={bodies:[body(ANN,'Ann Lee','Analyst, Example Partners',2),body(uuid(5),'Ben Ode','Associate, Example Capital',1),body(BANK,'Example Bank','Summer Analyst',1,'role'),body(FUND,'Example Fund','Intern',3,'role')],counts:{found:2,reached:1,talking:1},people:2,roles:2};
 const NOBODY={bodies:[],counts:{found:0,reached:0,talking:0},people:0,roles:0};
 const view=more=>({you:{name:'Sam',school:'New York University',major:'Economics',city:'New York',graduationYear:'2029'},brief:[{text:'You want to find out about investment banking.'},{text:'Here’s what I’d do next.'}],suggestion:null,others:[],rows:[],ask:null,orbit:ORBIT,directions:PATHS,goal:{text:'investment banking',scope},working:[],lost:false,canPropose:false,people:1,gmail:{reads:true},...more});
@@ -79,34 +79,56 @@ async function start(t,{home,hash='',extension={},viewport={width:1280,height:90
   return {page,calls,errors,db,shot,button:name=>page.getByRole('button',{name}),heading:name=>page.getByRole('heading',{name}),fits:()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)};
 }
 
-test('Home greets by name, suggests one step with its reasons, and shows it in the orbit and the sheet',async t=>{
+test('Home greets by name, suggests one step with its reasons, and shows it in the orbit',async t=>{
   const {page,errors,shot,button,heading,fits,db}=await start(t,{home:view({suggestion:REPLY,others:[DUE],rows:[REPLY],brief:[{text:'Ann wrote back yesterday.',href:'#contact/'+ANN},{text:'Here’s what I’d do next.'}]})});
   await heading('Ann is open to talk. Answer now?').waitFor();
   assert.equal(new URL(page.url()).hash,'#home');
-  assert.deepEqual(await page.locator('.product-nav a').allTextContents(),['Home','Outreach','Apply','HireVue']);
+  assert.deepEqual(await page.locator('.product-nav a').allTextContents(),['Home','Outreach','Apply','HireVue','Tracker']);
   assert.equal(await page.title(),'Home · Orbit');
   await heading('Hi, Sam.').waitFor();
   assert.equal(await page.getByRole('link',{name:'Ann wrote back yesterday.'}).getAttribute('href'),'#contact/'+ANN);
   // The person the step is about stands out in the orbit, with the way it takes them.
   assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Ann Lee, Analyst, Example Partners');
   assert.deepEqual([await page.locator('.sky-way').count(),await page.locator('.sky-legend').innerText()],[1,'In conversation\n1\nReached out\n1\nOn my list\n2']);
-  await page.locator('.home-tracker').getByText('Ann Lee').waitFor();
   await page.getByText('Seen in your Gmail').waitFor();
   await shot('home-reply');
   // The other thing with a date is one click away and can take the first place.
   await button(DUE.title).click();await heading(DUE.title).waitFor();await button(REPLY.title).waitFor();
   assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Example Bank, Summer Analyst');
-  // The same step stands in the person’s own line and leads back up.
-  await page.locator('.home-tracker').getByRole('button',{name:'Answer',exact:true}).click();await heading(REPLY.title).waitFor();await button(DUE.title).click();
-  // The sheets switch without losing the suggestion.
-  await page.getByRole('link',{name:'Applications',exact:true}).click();
-  await page.locator('.home-tracker').getByRole('button',{name:'Open Summer Analyst at Example Bank'}).waitFor();
-  assert.equal(new URL(page.url()).hash,'#home/applications');assert.equal(await heading(DUE.title).isVisible(),true);
-  // A change in the sheet lets Orbit think again.
+  // However far the map has turned, it never makes the page wider than the window.
+  for(const at of [32e3,65e3,130e3]){await page.evaluate(at=>{for(const move of document.getAnimations())if(move.animationName==='sky-turn')move.currentTime=at;},at);assert.ok(await fits(),'at '+at);}
+  // Home holds nothing but the next step: no sheet, no figures, no season chart.
+  assert.equal(await page.locator('.sheet,.contact-insights,.season-chart,.interview-card').count(),0);
+  assert.deepEqual(errors,[]);
+});
+test('the Tracker is a page of its own, and a step in a line leads to Home',async t=>{
+  const home=view({suggestion:DUE,others:[],rows:[REPLY]}),{page,errors,shot,button,heading,fits,db}=await start(t,{home,hash:'#home/network'});
+  // The address it had inside Home still leads here.
+  await page.waitForURL('**/#network');await heading('Tracker').waitFor();
+  assert.equal(await page.locator('.product-nav [aria-current]').innerText(),'Tracker');
+  await page.getByRole('table',{name:'People sheet'}).getByText('Ann Lee').waitFor();
+  // The sheet comes first. The figures over time wait behind Advanced.
+  assert.equal(await page.locator('.contact-insights').count(),0);await shot('tracker-people');
+  await button('Advanced').click();await page.getByRole('heading',{name:'What we’ve done so far'}).waitFor();await button('Hide advanced').click();
+  await page.getByRole('button',{name:'Answer',exact:true}).click();
+  // Home opens with exactly this step, although another one would come first.
+  await page.waitForURL('**/#home');await heading(REPLY.title).waitFor();await button(DUE.title).waitFor();
+  await page.getByRole('link',{name:'Tracker',exact:true}).click();await page.getByRole('link',{name:'Applications',exact:true}).click();
+  await button('Open Summer Analyst at Example Bank').waitFor();assert.equal(new URL(page.url()).hash,'#applications');await shot('tracker-applications');
   db.home=view({suggestion:DRAFT});
   await page.getByLabel('Stage of Summer Analyst at Example Bank').selectOption('applied');
-  await heading(DRAFT.title).waitFor();
+  // An application in the orbit opens itself.
+  await page.getByRole('link',{name:'Home',exact:true}).click();await heading(DRAFT.title).waitFor();
+  await page.locator('.sky-body[data-kind=role]').first().focus();await page.keyboard.press('Enter');
+  await page.getByRole('dialog',{name:'Application details'}).waitFor();
   assert.ok(await fits());assert.deepEqual(errors,[]);
+});
+test('a long list shows three, and the rest on request',async t=>{
+  const more=Array.from({length:5},(_,n)=>({...DRAFT,id:'draft:'+uuid(30+n),title:'Your email to Person '+(n+1)+' is waiting in Gmail. Send it?'}));
+  const {page,button,heading}=await start(t,{home:view({suggestion:REPLY,others:more})});
+  await heading(REPLY.title).waitFor();assert.equal(await page.locator('.advisor-more li').count(),3);
+  await button('Show 3 more').click();assert.equal(await page.locator('.advisor-more li').count(),6);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),more[3].title);
 });
 test('a yes with conditions keeps the goal and starts the narrower search once',async t=>{
   const narrow={...scope,people:'alumni',delivery:'find'},requestId=uuid(20);
@@ -207,11 +229,10 @@ test('the judgement arrives by itself, with the task written out, the season and
     return {out:all.filter(one=>one.x-one.r<field.left-2 || one.x+one.r>field.right+2 || one.y-one.r<field.top-2 || one.y+one.r>field.bottom+2).length,over:all.flatMap((a,i)=>all.slice(i+1).filter(b=>Math.hypot(a.x-b.x,a.y-b.y)<(a.r+b.r)*.9)).length,cut:[...document.querySelectorAll('.bubbles a')].filter(node=>node.scrollWidth>node.clientWidth+1 || node.scrollHeight>node.clientHeight+1).length};});
   assert.deepEqual(laid,{out:0,over:0,cut:0});
   await shot('home-judged');
-  // A line of work opens into names, and a firm that is still to come can be watched.
-  const lane=page.getByRole('button',{name:/New York and nationwide/});await lane.click();assert.equal(await lane.getAttribute('aria-expanded'),'true');
-  await page.getByRole('button',{name:'Tell me when it opens: Goldman Sachs, 2028 Summer Analyst'}).click();await page.getByRole('button',{name:/On your list: Goldman Sachs/}).waitFor();
-  const saved=calls.filter(call=>call.path.startsWith('application-tracker/'));assert.deepEqual([saved.length,saved[0].body.company,saved[0].body.url,saved[0].body.stage],[1,'Goldman Sachs','','saved']);
+  // The season is one line here, with the number Apply shows too.
+  await page.getByText('1 summer 2028 program is open now.').waitFor();assert.equal(await page.getByRole('link',{name:'See the season'}).getAttribute('href'),'#auto-apply');
   await button(WATCH.title).click();await button('Keep watch for me').click();await page.getByText('I look twice a day and tell you here when it opens.').waitFor();
+  const saved=calls.filter(call=>call.path.startsWith('application-tracker/'));assert.deepEqual([saved.length,saved[0].body.company,saved[0].body.url,saved[0].body.stage],[1,'Goldman Sachs','','saved']);
   assert.deepEqual(calls.find(call=>call.path==='next/answer').body.id,WATCH.id);
   assert.ok(await fits());assert.deepEqual(errors,[]);
 });
@@ -221,17 +242,12 @@ test('what cannot wait stands there while it still thinks, and a lost judgement 
   await page.getByText('I could not finish that thought.').waitFor();await page.locator('.advisor').getByRole('button',{name:'Try again'}).click();await heading(PLAN.title).waitFor();
   assert.equal(tries,2);assert.deepEqual(errors,[]);
 });
-test('HireVue is offered in plain words, and by name before a real interview',async t=>{
-  const first=await start(t,{home:view({suggestion:LOOK})});
-  await first.heading('Got a HireVue coming up? I’ll be there with you.').waitFor();await first.button('I have a HireVue').click();await first.page.waitForFunction(()=>location.hash.startsWith('#prompter') || location.hash.includes('practice'));
-  const second=await start(t,{home:view({suggestion:LOOK,interview:{applicationId:FUND,name:'Example Fund'}})});
-  await second.button('Get ready for Example Fund').click();await second.page.waitForURL(url=>url.hash==='#prompter/'+FUND);
-});
 test('Apply shows the same season for other regions',async t=>{
   const asked=[],regions=[{id:'us',label:'United States'},{id:'hong-kong',label:'Hong Kong'}];
   const {page,errors,shot}=await start(t,{home:view({}),hash:'#auto-apply',storage:{},api:{'next/season':()=>{asked.push(1);return {season:{...SEASON,...(asked.length>1?{ahead:1,name:'summer 2028'}:{})},region:asked.length>1?'hong-kong':'us',regions,kinds:[],ask:null};}}});
   await page.getByRole('heading',{name:'You’re a sophomore. This is your season.'}).waitFor();await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Hong Kong'}).click();await page.getByRole('button',{name:'Hong Kong',pressed:true}).waitFor();await page.getByText(/Nothing is open yet/).waitFor();
+  // Lines of work they did not ask for are listed, not added up.
   await shot('apply-season');assert.equal(asked.length,2);assert.deepEqual(errors,[]);
 });
 test('without a résumé it can be added on the spot, or later',async t=>{
@@ -308,7 +324,7 @@ test('interview practice belongs to its own application',async t=>{
   assert.deepEqual(errors,[]);
 });
 test('looking for people for one application wins over an older draft and stays with it',async t=>{
-  const {page,button,errors}=await start(t,{home:view({}),hash:'#home/applications',storage:{'orbit.web.cold-email-editor.member':JSON.stringify({goal:'An older unsent wish'})}});
+  const {page,button,errors}=await start(t,{home:view({}),hash:'#applications',storage:{'orbit.web.cold-email-editor.member':JSON.stringify({goal:'An older unsent wish'})}});
   await button('Find people at Example Fund').click();
   const goal=page.locator('.native-task-part textarea');
   await goal.waitFor();assert.match(await goal.inputValue(),/Example Fund/);

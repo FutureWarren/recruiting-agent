@@ -37,7 +37,7 @@ function taskOrigins(origins) {
 }
 
 // Views, order and wording follow Desktop's Contacts screen.
-const VIEWS=[['engaged','Conversations'],['replied','Replied'],['drafts','Drafts'],['following_up','Following up'],['unconfirmed','Check Gmail']];
+const VIEWS=[['engaged','Conversations'],['drafts','Drafts'],['contacted','Reached out'],['replied','Replied'],['following_up','Following up'],['unconfirmed','Check Gmail']];
 const MORE_VIEWS=[['all','All found people'],['uncontacted','Not contacted'],['contacted','Contacted'],['following_up','Following up'],
   ['due','Follow-up reminders due'],['suppressed','Do not contact'],['chatted','Had a chat'],['referrals','Referrals submitted']];
 const SORTS=[['recent','Latest interaction'],['oldest','Oldest interaction'],['name','Name A–Z'],['company','Company A–Z']];
@@ -93,12 +93,12 @@ async function exportContacts(ctx){
 // Keep the last search for a trip into a contact and back, without writing
 // names or email addresses into the URL or persistent browser storage.
 const searches=new WeakMap();
-export async function network(ctx,{home=null}={}) {
+export async function network(ctx) {
   const premium=ctx.account?.features?.networkPremium!==false;
   const state={...EMPTY,...(ctx.account && searches.get(ctx.account))};
   const remember=()=>{if(ctx.account)searches.set(ctx.account,{...state});};
   const rows=new Map();
-  // On Home, people Orbit has only found show up until the first conversation begins.
+  // People Orbit has only found show up until the first conversation begins.
   let summary=null,cursor='',pending,typing,early=false,advice=new Map();
 
   const listing=sheet({label:'People sheet',columns:COLUMNS.map(([id,label,width,order])=>({id,label,width,...(order?{sort:()=>order==='recent'?reorder(state.sort==='recent'?'oldest':'recent'):reorder(order)}:{})})),
@@ -124,7 +124,8 @@ export async function network(ctx,{home=null}={}) {
     if(!state.advanced && state.archived){state.archived=false;void fetchPage();}
     remember();render();
   }});
-  const insights=el('div',{},contactInsights(ctx,Boolean(home))),workspace=el('div',{},followupEntry(ctx));
+  // The figures over time are there for whoever asks for them.
+  const insights=el('div',{}),workspace=el('div',{},followupEntry(ctx));
 
   const filtered=()=>Boolean(state.term || state.taskId || state.company || state.filter!=='engaged');
   function choose(filter){state.filter=filter;void fetchPage();}
@@ -153,7 +154,8 @@ export async function network(ctx,{home=null}={}) {
       MORE_VIEWS.some(([id])=>id===state.filter)?state.filter:'');
     const companies=[...new Set([...(state.company?[state.company]:[]),...[...rows.values()].map(c=>(c.company||'').trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
     options(company,[['','All companies'],...companies.map(value=>[value,value])],state.company);
-    advanced.hidden=!state.advanced;
+    advanced.hidden=!state.advanced;insights.hidden=!state.advanced || fresh();
+    if(state.advanced && !insights.childElementCount)insights.append(contactInsights(ctx));
     advancedButton.textContent=state.advanced?'Hide advanced':'Advanced';advancedButton.setAttribute('aria-expanded',String(state.advanced));
     archived.textContent=state.archived?'← Back to active people':'Archived contacts';
     controls.hidden=state.archived;if(state.archived)active.hidden=true;
@@ -182,11 +184,10 @@ export async function network(ctx,{home=null}={}) {
     empty.replaceChildren();
     // Before the first contact, one clear next step replaces a page of zeroes.
     const first=fresh();
-    for(const node of [toolbar,insights,workspace,advancedButton,...(exportButton?[exportButton]:[])])node.hidden=first;
+    if(first)insights.hidden=true;
+    for(const node of [toolbar,workspace,advancedButton,...(exportButton?[exportButton]:[])])node.hidden=first;
     if(rows.size)return;
     const orb=()=>el('orbit-native-orb',{size:first?56:42,'aria-hidden':'true'});
-    // On Home the agent above already offers the first step.
-    if(first && home)return empty.append(el('p',{class:'network-first'},'Everyone I find for you is listed here, with what they wrote back.'));
     if(first)return empty.append(el('section',{class:'network-empty'},orb(),el('h2',{},'Your people will be listed here'),
       muted('Everyone Orbit writes an email for is added here on its own.'),
       el('div',{class:'actions'},link('Start an outreach task','#outreach','primary'),link('Review existing tasks','#history','secondary'))));
@@ -204,7 +205,7 @@ export async function network(ctx,{home=null}={}) {
     const request=pending=new AbortController(),signal=AbortSignal.any([ctx.signal,request.signal]);
     listing.node.setAttribute('aria-busy','true');next.hidden=true;feedback.textContent=from?'Loading more contacts…':'Updating contacts…';
     remember();
-    if(!from){early=Boolean(home) && !filtered() && !state.archived && summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0;rows.clear();empty.replaceChildren();render();}
+    if(!from){early=!filtered() && !state.archived && summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0;rows.clear();empty.replaceChildren();render();}
     const params=new URLSearchParams({limit:'100',...(state.archived?{archived:'true'}:{...scope(),...(state.filter==='all' || early?{}:{view:state.filter})}),...(from?{cursor:from}:{})});
     try{
       const [reply,totals]=await Promise.all([api('/api/tracker/contacts?'+params,{signal}),
@@ -212,7 +213,7 @@ export async function network(ctx,{home=null}={}) {
       if(signal.aborted)return;
       if(!Array.isArray(reply.contacts))throw Error('Could not read the contact list.');
       summary=totals;
-      if(!from && home && !filtered() && !state.archived && early!==(summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0))return void fetchPage();
+      if(!from && !filtered() && !state.archived && early!==(summary?.viewCounts?.engaged===0 && summary.viewCounts.all>0))return void fetchPage();
       cursor=reply.nextCursor && reply.nextCursor!==from?reply.nextCursor:'';
       for(const c of reply.contacts)rows.set(c.id,c);
       if(Array.isArray(reply.taskOrigins))options(task,[['','All tasks'],...reply.taskOrigins.map(origin=>[origin.id,origin.name+' · '+(date(origin.createdAt)||'Date not recorded')]),
@@ -248,16 +249,14 @@ export async function network(ctx,{home=null}={}) {
   query.addEventListener('input',()=>{clearTimeout(typing);typing=setTimeout(search,250);});
   query.addEventListener('keydown',event=>{if(event.key==='Enter' && !event.isComposing)search();});
   void fetchPage();
-  const page=el('div',{class:'network-page contacts-list'},home?null:link('‹ Home','#home','settings-back'),
-    trackerHeading('network',home,exportButton,advancedButton),
-    insights,workspace,el('section',{'aria-label':'People'},toolbar,feedback,empty,listing.node,next));
+  const page=el('div',{class:'network-page contacts-list'},trackerHeading('network',exportButton,advancedButton),
+    insights,el('section',{'aria-label':'People'},toolbar,feedback,empty,listing.node,next),workspace);
   page.reload=()=>fetchPage();
   page.advise=(items,pick)=>{
     const before=JSON.stringify([...advice].map(([id,{item}])=>[id,item.id]));
     advice=new Map(items.map(item=>[item.about,{item,pick}]));
     if(before!==JSON.stringify([...advice].map(([id,{item}])=>[id,item.id])))for(const c of rows.values())listing.replace(c.id,cellsOf(c));
   };
-  page.people=()=>summary?.viewCounts?.all;
   return page;
 }
 

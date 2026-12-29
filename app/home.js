@@ -1,4 +1,5 @@
 import { lesson, PRACTICE } from './practice-interview.js';
+import { mailCheck } from './mail-check.js';
 import { api } from './api.js';
 import { action, announce, area, el, input, link } from './ui.js';
 import { glyph } from './navigation.js';
@@ -11,45 +12,50 @@ import { stageMover } from './application-stages.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
-import { network } from './network.js';
 import { bubbleField, bubblesOf } from './bubbles.js';
-import { seasonStrip } from './season.js';
-import { applicationTracker } from './application-tracker.js';
+import { seasonLine } from './season.js';
 
 const NEXT='/api/workspace/next',TRACKER='/api/workspace/application-tracker';
 const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your profile',resume:'From your résumé'};
 // Which of the three tools a step belongs to.
 const toolOf=({kind,action})=>['practice','interview'].includes(kind)?'copilot':['apply','watch'].includes(action.type) || kind==='role'?'apply':'outreach';
 const DIRECTIONS=['start','goal','own'];
-const TABS=['network','applications'];
 export const homeOffered=ctx=>ctx.config.nextStepEnabled===true;
 /** Something in the Tracker changed: what is worth doing next may have changed with it. */
 export const recordsChanged=()=>window.dispatchEvent(new Event('orbit:records-changed'));
 
-/** One thing worth doing now, and below it everything it is based on. */
-export function home(ctx,{tab='network',show=false}={}){
+/** What Orbit may say about replies depends on whether it can see the mailbox. */
+async function mailbox(ctx){
+  try{
+    const status=await extensionMessage(ctx.config.extensionId || '','orbit-gmail',{action:'status',accountId:ctx.owner});
+    return status.on && !status.problem?{gmail:'on',...(status.checkedAt?{checked:new Date(status.checkedAt).toISOString()}:{})}:{gmail:'off'};
+  }catch{return {gmail:'off'};}
+}
+const viewWith=mail=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
+/** The next step of everybody in the Tracker, for their own line there. */
+export const nextRows=async ctx=>(await api(NEXT+'?'+new URLSearchParams(viewWith(await mailbox(ctx))),{signal:ctx.signal})).rows || [];
+// A step chosen in the Tracker is the one Home opens with.
+let wanted=null;
+export function openStep(item){wanted=item;location.hash='home';}
+
+/** One thing worth doing now. Everything that is written down lives in the Tracker. */
+export function home(ctx){
   const map=orbitMap(),orb=map.orb,voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'}),more=el('div',{class:'advisor-more'});
   const advisor=el('section',{class:'advisor','aria-label':'Your agent','aria-busy':'true'},voice,el('div',{class:'advisor-side'},map.node,know));
-  const season=el('div',{class:'home-season',hidden:true}),ready=el('div',{class:'home-interview'}),sheets=el('div',{class:'home-tracker'}),page=el('div',{class:'home-page','data-title':'Home'},advisor,season,ready,sheets);
+  const page=el('div',{class:'home-page','data-title':'Home'},advisor);
   const tasks={};
-  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,people=null,timer,opened=null,openedTab='',judging=false,read=false,bubbles=null;
+  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,bubbles=null,wished=wanted,all=false;
+  wanted=null;
   const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:job=>void submitted(job)}),move=stageMover(ctx);
 
   // ---- Reading -------------------------------------------------------------
-  // What Orbit may say about replies depends on whether it can see the mailbox.
   let mail={gmail:'off'};
-  async function readMail(){
-    try{
-      const status=await extensionMessage(ctx.config.extensionId || '','orbit-gmail',{action:'status',accountId:ctx.owner});
-      mail=status.on && !status.problem?{gmail:'on',...(status.checkedAt?{checked:new Date(status.checkedAt).toISOString()}:{})}:{gmail:'off'};
-    }catch{mail={gmail:'off'};}
-  }
-  const view=()=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
+  const view=()=>viewWith(mail);
   async function refresh(){
     if(ctx.signal.aborted || busy)return;
     const turn=++asked;
     clearTimeout(timer);
-    await readMail();
+    mail=await mailbox(ctx);
     try{
       const next=await api(NEXT+'?'+new URLSearchParams(view()),{signal:ctx.signal});
       if(turn!==asked || ctx.signal.aborted)return;
@@ -63,14 +69,11 @@ export function home(ctx,{tab='network',show=false}={}){
   function take(next){
     const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.season,from?.interview]),before=told(state);
     state=next;
-    // Somebody Orbit has just found belongs in the sheet below at once.
-    if(people!==next.people){people=next.people;void opened?.then(node=>{if(node?.people && node.people()!==people)node.reload();});}
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
     if(before===told(next) && voice.childElementCount){drawMore();drawMap();return;}
-    shown=next.suggestion;exploring=false;draw();
-    advise();
+    shown=wished && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===wished.id) || next.suggestion;exploring=false;draw();
     if(next.thinking || next.reading && !read)void judge();
     else if(next.canPropose)void propose();
   }
@@ -117,8 +120,8 @@ export function home(ctx,{tab='network',show=false}={}){
     voice.replaceChildren(...[el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
       el('p',{class:'advisor-brief'},...state.brief.flatMap(({text,href})=>[href?el('a',{href},text):text,' '])),
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
-      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,say()].filter(Boolean));
-    drawKnow();drawMore();drawMap();drawSeason();drawInterview();
+      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,say(),drawSeason()].filter(Boolean));
+    drawKnow();drawMore();drawMap();
     if(focused)focusMove();
   }
   function drawMap(){
@@ -130,21 +133,10 @@ export function home(ctx,{tab='network',show=false}={}){
     return el('article',{class:'move is-thinking',role:'status'},el('h2',{class:'move-title',tabindex:'-1'},'Working out what matters for you today'),el('p',{class:'move-does'},'I’m going through '+(looking || 'what I know about you')+'.'),
       el('span',{class:'thinking-lines','aria-hidden':'true'},el('i',{}),el('i',{}),el('i',{})));
   }
-  // The season they are in, closest lines of work first.
-  let seasonTold='';
+  // Where the season stands, in one line. The picture of it is on Apply.
   function drawSeason(){
-    const next=JSON.stringify(state.season);
-    if(next===seasonTold)return;
-    seasonTold=next;season.hidden=!state.season;
-    if(state.season)season.replaceChildren(seasonStrip(state.season,{watch:roles=>watch(roles).then(()=>{reloadSheet();return true;},error=>{if(!ctx.signal.aborted)announce('I could not note that. '+error.message,true);return false;})}));
-  }
-  function drawInterview(){
-    const app=state.interview,open=href=>()=>DO.link({action:{href}});
-    ready.replaceChildren(el('section',{class:'interview-card','aria-label':'Interviews'},el('span',{class:'interview-mark','aria-hidden':'true'},glyph('copilot')),
-      el('div',{},el('h2',{},app?'Your interview with '+app.name+' is coming up. I’ll be there.':'Got a HireVue coming up? I’ll be there with you.'),
-        el('p',{},'Show me the question and I write your answer from your own résumé, in the way you talk. You just say it.')),
-      el('div',{class:'advisor-acts'},el('button',{type:'button',class:'primary',onclick:app?()=>{location.hash='prompter/'+app.applicationId;}:open('#prompter')},app?'Get ready for '+app.name:'I have a HireVue'),
-        app?null:quietButton('Try a sample question',()=>{location.hash=PRACTICE.replace(/^#/,'');}))));
+    const line=state.season && !asksYear()?seasonLine(state.season):'';
+    return line?el('p',{class:'advisor-season'},line+' ',el('a',{href:'#auto-apply'},'See the season')):null;
   }
   function drawMove(){
     const now=shown,yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
@@ -159,7 +151,7 @@ export function home(ctx,{tab='network',show=false}={}){
       el('p',{class:'advisor-problem',role:'alert'}));
   }
   // Nobody has to know the name of a job to find out what it is like.
-  function explore(){exploring=true;heard='';path=null;draw();focusMove();}
+  function explore(){wished=null;exploring=true;heard='';path=null;draw();focusMove();}
   function drawPaths(){
     const {you,goal}=state,go=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(path || state.directions[0])},'Find me someone');
     const basis=[state.directions.some(({why})=>why[0]?.text.startsWith('Your résumé')) && 'your résumé',you.major && 'your '+you.major+' studies',goal && 'your interest in '+goal.text].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
@@ -180,7 +172,7 @@ export function home(ctx,{tab='network',show=false}={}){
       el('p',{class:'advisor-problem',role:'alert'}));
   }
   // Nothing Orbit could say would be right without this one answer.
-  const asksYear=()=>state.ask?.id==='ask:year' && !exploring && !((shown?.rank ?? 0)>=90) && !shown?.id.startsWith('own:') && !heard;
+  const asksYear=()=>state.ask?.id==='ask:year' && !exploring && !wished && !((shown?.rank ?? 0)>=90) && !shown?.id.startsWith('own:') && !heard;
   function drawYear(){
     const {ask}=state,later=quietButton('Later',()=>void tell(later,NEXT+'/answer',{id:ask.id,answer:'later',view:view()}));
     return el('article',{class:'move is-choice','aria-label':'First question'},el('h2',{class:'move-title',tabindex:'-1'},'Which year are you in?'),
@@ -248,7 +240,7 @@ export function home(ctx,{tab='network',show=false}={}){
       }
     }
   }
-  function pick(item){shown=item;heard='';exploring=false;path=null;draw();focusMove();advisor.scrollIntoView({block:'nearest'});}
+  function pick(item){wished=null;shown=item;heard='';exploring=false;path=null;draw();focusMove();advisor.scrollIntoView({block:'nearest'});}
   // What else has a date, waits for the person or is prepared, one line each.
   function drawMore(){
     if(!state)return;
@@ -263,21 +255,24 @@ export function home(ctx,{tab='network',show=false}={}){
     if(filling)rows.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
     for(const task of state.working)rows.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
     if(!choosing() && !asksYear())rows.push(el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))));
-    const next=rows.map(row=>row.textContent).join('\n');
+    const next=rows.map(row=>row.textContent).join('\n')+all;
     if(more.dataset.rows===next)return;
     more.dataset.rows=next;
-    more.replaceChildren(...(rows.length?[el('h2',{},items.some(item=>item.rank>=50)?'Also waiting for you':'Also ready for you'),el('ul',{role:'list'},...rows)]:[]));
+    // Three at a time. A longer list is a list of its own, and nobody starts there.
+    const rest=all?0:Math.max(0,rows.length-3);
+    more.replaceChildren(...(rows.length?[el('h2',{},items.some(item=>item.rank>=50)?'Also waiting for you':'Also ready for you'),el('ul',{role:'list'},...(rest?rows.slice(0,3):rows)),
+      rest?quietButton('Show '+rest+' more',()=>{all=true;drawMore();more.querySelectorAll('li')[3]?.firstChild.focus();}):null].filter(Boolean):[]));
   }
 
   // ---- Doing ---------------------------------------------------------------
   async function answer(item,value){
+    wished=null;
     await work(voice.querySelector('.advisor-yes'),async()=>{
       heard='';
       // Said in this conversation only: the next best thing is already known.
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
       if(ctx.signal.aborted)return;
       state=null;take(next);focusMove();
-      if(['sent','replied'].includes(value))reloadSheet();
     });
   }
   const DO={
@@ -289,7 +284,7 @@ export function home(ctx,{tab='network',show=false}={}){
       tasks[taskId]??=(await api('/api/workspace/tasks/'+encodeURIComponent(taskId),{signal:ctx.signal})).task;
       const task=tasks[taskId],person=task.people?.find(one=>one.qualification?.status==='matched') || task.people?.[0];
       if(!person)throw Error('This person is no longer in the task.');
-      const modal=firstEmailModal(ctx,task,person,{agreed:true,home:()=>{void refresh();reloadSheet();}});page.append(modal.dialog);
+      const modal=firstEmailModal(ctx,task,person,{agreed:true,home:()=>void refresh()});page.append(modal.dialog);
     },
     write:item=>writeNote(item),
     async gmail({action:{url}}){window.open(url,'_blank','noopener');},
@@ -299,7 +294,7 @@ export function home(ctx,{tab='network',show=false}={}){
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'done',view:view()},signal:ctx.signal});
       if(ctx.signal.aborted)return;
       const names=[...new Set(item.action.roles.map(({company})=>company))];
-      state=null;take(next);reloadSheet();
+      state=null;take(next);
       heard=names.length>1?'They’re on your list. I look twice a day and tell you here when one opens.':names[0]+' is on your list. I look twice a day and tell you here when it opens.';draw();heard='';
     },
     async practice({action:{applicationId}}){location.hash='prompter/'+applicationId;},
@@ -330,7 +325,8 @@ export function home(ctx,{tab='network',show=false}={}){
   async function apply(item){
     const {running,known,action:{applicationId,url,company,title}}=item;
     delete item.running;delete item.known;
-    if(!url && applicationId){const sheet=await openSheet('applications');sheet?.openJob?.(applicationId);throw Error('There is no link to this application yet. Add it here, then I can open it.');}
+    // Without a link there is nothing to open. The application itself asks for it.
+    if(!url && applicationId){location.hash='applications/'+applicationId;return;}
     const reply=await running;
     if(running && !known){
       if(reply.denied)throw Error('Chrome needs your OK to open the employer’s site. Choose “'+item.yes+'” again, then Allow.');
@@ -348,7 +344,6 @@ export function home(ctx,{tab='network',show=false}={}){
       await api(TRACKER+'/'+job.id,{method:'PUT',signal:ctx.signal,body:{...record,url,deadline:job.deadline || item.due || '',notes:job.notes==='Not open yet. Orbit is watching for it.'?'':job.notes || ''}});job.url=url;
     }
     await move(job,'applying');
-    reloadSheet();
     const name=company || title;
     heard=running?'I’m on the form for '+name+'. I stop before Submit.':'The form for '+name+' is open in a new tab. Click the Orbit icon there and choose Apply to fill it in.';
     await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'later',view:view()},signal:ctx.signal}).then(next=>{
@@ -359,7 +354,7 @@ export function home(ctx,{tab='network',show=false}={}){
     if(!job.title)return;
     const jobs=(await api(TRACKER,{signal:ctx.signal}).catch(()=>({}))).applications || [],known=jobs.find(one=>[one.title,one.company].filter(Boolean).join(' at ')===job.title && ['saved','applying'].includes(one.stage));
     if(!known)return;
-    await move(known,'applied',isoDay(job.finishedAt || undefined));reloadSheet();void refresh();
+    await move(known,'applied',isoDay(job.finishedAt || undefined));void refresh();
   }
   // A few sentences to start from. They go into Gmail by the person's own hand.
   async function writeNote(item){
@@ -381,7 +376,7 @@ export function home(ctx,{tab='network',show=false}={}){
       if(day.value)await api('/api/tracker/contacts/'+encodeURIComponent(contactId)+'/progress',{method:'PUT',body:{field:'call',value:'scheduled',on:day.value},signal:ctx.signal});
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
       dialog.close();if(ctx.signal.aborted)return;
-      state=null;heard='';take(next);reloadSheet();
+      state=null;heard='';take(next);
     }
     dialog.append(el('header',{},el('h2',{},'To '+note.name),el('button',{type:'button',class:'followup-close','aria-label':'Close',onclick:close},'×')),
       el('div',{class:'followup-panel-body'},el('p',{class:'muted'},note.note),text,status,el('div',{class:'tracker-actions'},go,after)));
@@ -390,26 +385,13 @@ export function home(ctx,{tab='network',show=false}={}){
     page.append(dialog);dialog.showModal();
   }
 
-  // ---- The Tracker below ----------------------------------------------------
-  function openSheet(next){
-    openedTab=next;
-    const choose=to=>{history.replaceState(history.state,'',location.pathname+location.search+'#home/'+to);openSheet(to);};
-    const work=next==='applications'?applicationTracker(ctx,{home:choose}):network(ctx,{home:choose});
-    opened=Promise.resolve(work).then(node=>{if(openedTab===next && !ctx.signal.aborted)sheets.replaceChildren(node);node.advise?.(state?.rows || [],pick);return node;})
-      .catch(error=>{if(!ctx.signal.aborted)sheets.replaceChildren(el('div',{class:'network-page contacts-list'},el('p',{role:'alert'},'Your Tracker could not load. '+error.message),action('Try again',()=>openSheet(next),true)));});
-    return opened;
-  }
-  // Each person's next step stands in their own line of the sheet too.
-  const advise=()=>{void opened?.then(node=>node?.advise?.(state?.rows || [],pick));};
-  const reloadSheet=()=>{void opened?.then(node=>node?.reload?.());};
-
   let soon;
   window.addEventListener('orbit:records-changed',()=>{clearTimeout(soon);soon=setTimeout(()=>void refresh(),400);},{signal:ctx.signal});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();},{signal:ctx.signal});
   ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(soon);},{once:true});
+  // Gmail is read along here too: what was sent and who answered decides the next step.
+  mailCheck(ctx,()=>void refresh());
   void refresh();
-  const loaded=openSheet(TABS.includes(tab)?tab:'network');
-  if(show)page.arrive=()=>loaded.then(()=>sheets.scrollIntoView({block:'start'}));
   return page;
 }
 

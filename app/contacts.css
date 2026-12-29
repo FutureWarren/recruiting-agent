@@ -243,3 +243,11 @@
   #workspace .map-credit{padding-inline:18px}
 }
 @media(prefers-reduced-motion:reduce){.map-pulse{display:none}}
+
+/* The sheet comes first. Follow-ups stand below it, the figures over time behind Advanced. */
+#workspace .contacts-list .network-workspace{margin:30px 0 0;border:0;border-top:1px solid var(--border);border-radius:0;background:none;box-shadow:none}
+#workspace .contacts-list .followup-entry{padding:20px 0 4px}
+#workspace .contacts-list .followup-entry h2{margin:0 0 2px;font-size:17px;font-weight:620;letter-spacing:-.02em}
+#workspace .contacts-list .followup-entry-actions{flex-direction:row-reverse}
+#workspace .orbit-shell .contacts-list .followup-entry-actions .primary{border:1px solid var(--border-strong);background:var(--surface);color:var(--ink)}
+#workspace .contacts-list .insight-header h2{margin:0;font-size:19px;font-weight:620;letter-spacing:-.025em}

@@ -8,7 +8,7 @@ export const featureGuides=Object.freeze({
     {target:'.advisor-acts',title:'Say yes, or not now',body:'Yes does exactly what the card says and nothing more.'},
     {target:'.advisor-say',title:'Or say it in your own words',body:'“Only alumni of my school, and no email yet.” The rest stays as it is.'},
     {target:'.sky',title:'Everyone in your orbit',body:'The closer to the middle, the further along. Click one to open it.'},
-    {target:'.home-tracker .tracker-tabs, .home-tracker',title:'The details are below',body:'What was sent, who answered and when things are due.'}]},
+    {target:'.product-nav [href="#network"]',title:'The details are in the Tracker',body:'What was sent, who answered and when things are due.'}]},
   outreach:{label:'Outreach',steps:[
     {target:'.native-task-part textarea',title:'Tell Orbit who to meet',body:'A school, a firm, a role or a city. Use your own words.'},
     {target:'.native-examples',title:'Or start from an example',body:'Click one and change the details to yours.'},
@@ -56,7 +56,7 @@ const WALK=[['outreach','Outreach','#outreach'],['contacts','Tracker','#network'
 export const opensByItself=page=>!['profile','connections'].includes(page);
 export function featureGuidePage(name,product,section,id){
   if(name==='home' && !product)return 'home';
-  if(name==='network'||name==='contact')return 'contacts';
+  if(['network','applications','contact'].includes(name))return 'contacts';
   if(name==='history')return 'history';
   if(name==='task')return 'task';
   if(name==='profile')return !id || id==='application' || /^[\da-f-]{36}$/i.test(id) && !section?'profile':null;
@@ -140,7 +140,7 @@ export function featureGuide(ctx,page,{autoOpen=true,walk=false,seenElsewhere=()
     const here=WALK.findIndex(([name])=>name===page);
     if(!walk || here<0)return null;
     // From wherever they started, once around.
-    return [...WALK.slice(here+1),...WALK.slice(0,here)].filter(([name])=>name!==(ctx.config?.nextStepEnabled===true?'contacts':'home')).find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
+    return [...WALK.slice(here+1),...WALK.slice(0,here)].filter(([name])=>name!=='home' || ctx.config?.nextStepEnabled===true).find(([name])=>name==='hirevue'?openHireVue && !seenElsewhere(name):!hasSeenFeatureGuide(storage,ctx.owner,name)) || null;
   }
   function setOpen(value,focus=false){
     open=value;layer.hidden=!value;trigger.setAttribute('aria-expanded',String(value));clearInterval(timer);

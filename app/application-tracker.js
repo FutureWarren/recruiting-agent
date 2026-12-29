@@ -14,15 +14,12 @@ const reached=person=>REACHED[person.state]+(person.at && person.state!=='draft'
 const jobName=job=>[job.title,job.company].filter(Boolean).join(' at ');
 
 // The two halves of Tracker share one heading and one switch.
-export function trackerHeading(current,home,...actions){
+export function trackerHeading(current,...actions){
   return el('header',{class:'network-page-top tracker-top'},
-    el('div',{class:'page-title'},el(home?'h2':'h1',{},home?'Everyone in your orbit':'Tracker'),el('p',{},home?'I keep this up to date. Anything blue is yours to change.':'Your people, conversations and applications in one place.')),
+    el('div',{class:'page-title'},el('h1',{},'Tracker'),el('p',{},'I keep this up to date. Anything blue is yours to change.')),
     el('div',{class:'network-top-actions'},...actions),
-    el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network',home?'People':'Outreach'],['applications','Applications']].map(([id,label])=>
-      el('a',{href:home?'#home/'+id:'#'+id,'aria-current':id===current?'page':null,...(home?{onclick:event=>{
-        if(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
-        event.preventDefault();if(id!==current)home(id);
-      }}:{})},label))));
+    el('nav',{class:'tracker-tabs','aria-label':'Tracker'},...[['network','People'],['applications','Applications']].map(([id,label])=>
+      el('a',{href:'#'+id,'aria-current':id===current?'page':null},label))));
 }
 
 // Deadlines still ahead of an unfinished application come first, the nearest on top.
@@ -40,7 +37,7 @@ const recordOf=({company,title,url,location,stage,deadline,appliedOn,notes})=>({
 // The day a stage first says applied is the day it was applied.
 const moved=(job,stage)=>({stage,appliedOn:job.appliedOn || (stage==='applied'?today():'')});
 
-export async function applicationTracker(ctx,{home=null}={}){
+export async function applicationTracker(ctx){
   let jobs=[],sharing=true,filter='all';
   const pills=el('div',{class:'network-filters',role:'group','aria-label':'Filter applications'});
   const table=sheet({label:'Applications sheet',columns:[['company','Company',150],['role','Role',196],['stage','Stage',112],['applied','Applied',100],['deadline','Deadline',100],['network','Network',176],
@@ -92,7 +89,7 @@ export async function applicationTracker(ctx,{home=null}={}){
       location:job.location,notes:job.notes};
   }
 
-  function edit(job){
+  function edit(job,linkless=false){
     const draft=job || {id:crypto.randomUUID(),company:'',title:'',url:'',location:'',stage:'saved',deadline:'',appliedOn:'',notes:'',source:'web'};
     const company=input(draft.company,{maxlength:200,autocomplete:'off',placeholder:'Citi'}),title=input(draft.title,{maxlength:300,autocomplete:'off',placeholder:'Summer Analyst'});
     const url=input(draft.url,{type:'text',inputmode:'url',maxlength:4000,autocomplete:'off',placeholder:'https://…'}),stage=stageSelect(draft.stage);
@@ -147,12 +144,14 @@ export async function applicationTracker(ctx,{home=null}={}){
     ctx.signal.addEventListener('abort',()=>dialog.remove(),{once:true});
     page.append(dialog);dialog.showModal();
     if(!job)company.focus();
+    if(linkless){problem.textContent='There is no link to this application yet. Add it here, then I can open the form for you.';url.focus();}
   }
 
-  const page=el('div',{class:'network-page contacts-list application-tracker'},home?null:link('‹ Home','#home','settings-back'),trackerHeading('applications',home,more,add),
+  const page=el('div',{class:'network-page contacts-list application-tracker'},trackerHeading('applications',more,add),
     el('section',{'aria-label':'Applications'},pills,empty,table.node));
   await load();
   page.reload=()=>load().catch(()=>{/* the next look brings it */});
-  page.openJob=id=>{const job=jobs.find(item=>item.id===id);if(job)edit(job);};
+  // Opened because there is no link yet: that is the field to fill in.
+  page.openJob=id=>{const job=jobs.find(item=>item.id===id);if(job)edit(job,!job.url && open(job));};
   return page;
 }

@@ -8,14 +8,13 @@ export function bubblesOf(you,goal){
   const about=you.about || {},seen=new Set(),out=[];
   const put=(kind,size,text,small,href)=>{const key=(text || '').trim().toLowerCase();if(!key || seen.has(key))return;seen.add(key);out.push({kind,size,text:text.trim(),small:small || '',href});};
   put('goal','big',goal?.text && goal.text.replace(/^./,letter=>letter.toUpperCase()),'what you’re after','#profile/goals');
-  for(const {where,what} of (about.experience || []).slice(0,4))put('work','big',where,what,'#profile');
+  for(const {where,what} of (about.experience || []).slice(0,3))put('work','big',where,what,'#profile');
   put('school','big',you.school?.replace(/^New York University$/i,'NYU'),you.year || (you.graduationYear?'Class of '+you.graduationYear:''),'#profile');
   put('school','mid',you.major,'','#profile');
-  if(you.graduationYear && you.year)put('school','small','Class of '+you.graduationYear,'','#profile');
-  for(const text of (about.activities || []).slice(0,2))put('life','mid',text,'','#profile');
-  for(const text of (about.interests || []).slice(0,4))put('life','small',text.replace(/^./,letter=>letter.toUpperCase()),'','#profile');
-  for(const text of (about.skills || []).slice(0,5))put('skill','small',text,'','#profile');
-  for(const text of (about.languages || []).slice(0,3))put('skill','small',text,'','#profile');
+  for(const text of (about.activities || []).slice(0,1))put('life','mid',text,'','#profile');
+  for(const text of (about.interests || []).slice(0,2))put('life','small',text.replace(/^./,letter=>letter.toUpperCase()),'','#profile');
+  for(const text of (about.skills || []).slice(0,2))put('skill','small',text,'','#profile');
+  for(const text of (about.languages || []).slice(0,1))put('skill','small',text,'','#profile');
   put('place','small',you.city,'','#profile');
   return out.slice(0,18);
 }

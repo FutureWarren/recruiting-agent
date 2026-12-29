@@ -105,13 +105,21 @@ export function seasonCard(ctx,{watch,watched}){
   void load();
   return {node};
 }
+// Counted over the lines of work they want. The others are listed, not added up.
+function standing(season){
+  const own=season.lanes.filter(lane=>lane.yours!==false),lanes=own.length?own:season.lanes,sum=key=>lanes.reduce((total,lane)=>total+lane[key],0);
+  return {open:sum('open'),to:sum('expected')};
+}
 function lead(season){
   if(season.before)return cap(season.before.name)+' is almost over: '+season.before.open+' programs are still open. '+cap(season.name)+' comes next'+(season.ahead?', and these are the dates of the class before you, one year on.':'.');
-  const open=season.lanes.reduce((sum,lane)=>sum+lane.open,0),to=season.lanes.reduce((sum,lane)=>sum+lane.expected,0);
+  const {open,to}=standing(season),field=season.field?' in your field':'';
   if(season.ahead)return cap(season.name)+' is the one for you. Nothing is open yet, so these are the dates of the class before you, one year on.';
-  return cap(season.name)+(season.stage?' is the one for you: ':': ')+open+' programs are open now'+(to?' and '+to+' are still to come.':'.');
+  return cap(season.name)+(season.stage?' is the one for you: ':': ')+open+' programs'+field+' are open now'+(to?' and '+to+' are still to come.':'.');
 }
 
-/** The three lines of work closest to them, on Home. */
-export const seasonStrip=(season,extra)=>el('section',{class:'season-card is-strip','aria-label':'Your recruiting season'},
-  el('header',{},el('div',{},el('h2',{},(season.stage?seasonTitle(season)+'. ':'')+'Here’s where the season stands.'),el('p',{},lead(season))),link('See the whole season','#auto-apply','season-all')),seasonChart(season,{most:3,...extra}));
+/** Where the season stands, in one line, for Home. The same number as on Apply. */
+export function seasonLine(season){
+  const {open,to}=standing(season),name=cap(season.name),field=season.field?' in your field':'';
+  if(season.ahead)return 'Nothing is open yet for '+season.name+'.';
+  return open?open+' '+season.name+(open===1?' program':' programs')+field+(open===1?' is':' are')+' open now.':to?name+': '+to+(to===1?' program':' programs')+field+(to===1?' is':' are')+' still to come.':name+' is closed'+field+'.';
+}

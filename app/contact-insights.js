@@ -75,7 +75,7 @@ function results(data){
     coverage.notes?.length?el('details',{class:'insight-coverage'},el('summary',{},'About these numbers'),...coverage.notes.map(note=>el('p',{},note))):null);
 }
 
-export function contactInsights(ctx,home=false){
+export function contactInsights(ctx){
   let range='30d',pending;
   const body=el('div',{class:'insight-body',role:'region','aria-label':'Contact results'});
   const buttons=RANGES.map(([value,label])=>el('button',{type:'button','data-range':value,'aria-pressed':String(value===range),onclick:()=>{
@@ -104,6 +104,6 @@ export function contactInsights(ctx,home=false){
   }
   void load();
   return el('section',{class:'contact-insights','aria-label':'Your results'},
-    el('header',{class:'insight-header'},el('div',{},home?null:el('span',{class:'insight-eyebrow'},'YOUR RESULTS'),el(home?'h3':'h2',{},home?'What we’ve done so far':'See the work adding up.')),
+    el('header',{class:'insight-header'},el('h2',{},'What we’ve done so far'),
       el('div',{class:'insight-ranges',role:'group','aria-label':'Activity period'},...buttons)),body);
 }
