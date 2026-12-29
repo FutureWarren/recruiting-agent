@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { action, announce, el, input } from './ui.js';
 import { dayText, isoDay, sheet } from './sheet.js';
 import { usMap } from './us-map.js';
-import { stageMover } from './application-stages.js';
+import { stageMover, receiptWriter, samePosting } from './application-stages.js';
 import { autoApply, applyUrl, autoApplyBar, fillable, MOST, STATE as FILLING } from './auto-apply.js';
 
 const PATH='/api/workspace/job-lists',LIST='orbit.web.role-list',SHOWN=500,DAY=86400000;
@@ -10,7 +10,7 @@ const STATES=[['open','Open now'],['new','Opened this week'],['auto','Orbit can 
 const TONE={open:'good',closing:'warn',later:'muted',closed:'muted'};
 const LABEL={open:'Open',closing:'Closing soon',later:'Not open yet',closed:'Closed'};
 const last={state:'open',group:'',city:''};
-const same=(job,role)=>job.company.toLowerCase()===role.company.toLowerCase() && job.title.toLowerCase()===role.title.toLowerCase();
+const same=(job,role)=>role.url?samePosting(job,role):!job.url&&job.company===role.company&&job.title===role.title;
 const roles=n=>n.toLocaleString()+(n===1?' role':' roles');
 const plus=(day,days)=>isoDay(Date.parse(day+'T12:00:00')+days*DAY);
 const between=(a,b)=>Math.round((Date.parse(b+'T12:00:00')-Date.parse(a+'T12:00:00'))/DAY);
@@ -190,10 +190,7 @@ export function openRoles(ctx,{setup}){
   const own='/api/workspace/application-tracker';
   let jobs=null;
   const move=stageMover(ctx);
-  const queue=autoApply(ctx,{changed:()=>board?.refresh(),submitted:job=>{
-    const known=jobs?.find(item=>item.title+' at '+item.company===job.title);
-    if(known)void move(known,'applied',isoDay(job.finishedAt || undefined));
-  }});
+  const queue=autoApply(ctx,{changed:()=>board?.refresh(),submitted:receiptWriter(ctx,()=>void load().then(board.refresh,()=>{}))});
   const load=async()=>{jobs=(await api(own,{signal:ctx.signal})).applications || [];};
   const board=jobBoard(ctx,{queue,setup,started:async roles=>{
     for(const role of roles)if(await board.keep(role)){const known=jobs.find(job=>same(job,role));if(known)await move(known,'applying');}
@@ -202,7 +199,7 @@ export function openRoles(ctx,{setup}){
     try{
       if(!jobs)await load();
       if(jobs.some(job=>same(job,role)))return true;
-      const id=crypto.randomUUID(),record={company:role.company,title:role.title,url:role.url,location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:''};
+      const id=crypto.randomUUID(),record={company:role.company,title:role.title,url:applyUrl(role),location:role.locations.join(', ').slice(0,200),stage:'saved',deadline:role.closes,appliedOn:'',notes:''};
       await api(own+'/'+id,{method:'PUT',body:record,signal:ctx.signal});
       jobs.push({id,...record});return true;
     }catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}

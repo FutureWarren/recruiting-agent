@@ -16,7 +16,7 @@ const ready={state:'ready',taskId:id,email:{recipient:'ann.lee@example.com',subj
   touches:[{text:'New York University',from:'both',label:'You both went there'},{text:'Example Bank',from:'them',label:'Where they work'},{text:'Investment Banking Analyst',from:'them',label:'What they do'},
     {text:'Economics',from:'you',label:'Your major'},{text:'Acme Capital Partners',from:'you',label:'From your résumé'}]};
 
-async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true,chrome=false}={}){
+async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true,chrome=false}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext({viewport});
@@ -49,9 +49,10 @@ async function start(t,{answers=[{state:'working',stage:'lookup'},{state:'workin
     if(url.origin!==server.base)return route.abort();
     if(!path.startsWith('/api/'))return route.continue();
     if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32),applicationProfileEnabled:true,
-      desktopOutreachEnabled:true,desktopFirstResearch:true,goalEmailEnabled:true,ownProfileEnabled:true,firstEmailEnabled:true});
+      desktopOutreachEnabled:true,nextStepEnabled:advisor,desktopFirstResearch:true,goalEmailEnabled:true,ownProfileEnabled:true,firstEmailEnabled:true});
     if(path==='/api/auth/config')return reply({accountsEnabled:true,creditSystem:{unified:{person:10,opened:5,application:5,freeOnce:200}}});
     if(path==='/api/me')return reply({account:{email:'sam@example.test',plan:'free',credits:{remaining:200},onboardingCompleted:true}});
+    if(path==='/api/workspace/next')return reply({you:{name:'Sam'},brief:[{text:'Review your draft in Gmail.'}],working:[],directions:[],others:[],rows:[],orbit:{bodies:[],counts:{found:0,reached:0,talking:0},people:0,roles:0}});
     if(path==='/api/workspace/profile')return reply({profile:{name:'Sam Example',goal:'Investment Banking',preferences:'',savedGoals:[]},firstRunEligible:false,firstRunEligibleByProduct:{outreach:false,'auto-apply':true}});
     if(path==='/api/workspace/application-profile'){
       if(!read){const sent=req.postDataJSON();if(sent.expectedVersion!==db.details.version)return reply({error:'Changed'},409);db.details={...db.details,version:db.details.version+1,profile:sent.profile};}
@@ -205,4 +206,17 @@ test('without the extension it says what is missing and leads there',async t=>{
   await button('Write Ann an email').click();await button('Yes, write it').click();await button('Type it in instead').click();await page.getByLabel('Major').fill('Economics');await button('Write the email').click();
   await page.getByRole('heading',{name:'Orbit needs your Chrome'}).waitFor();await button('Set up Chrome').click();
   await page.waitForURL(url=>url.hash==='#settings/outreach/chrome');
+});
+
+test('a saved first draft can lead straight to the next recommendation',async t=>{
+  const {page,button,posts,errors,shot}=await start(t,{advisor:true,answers:[ready]});
+  await button('Yes, write it').click();
+  await button('Read my profile').click();
+  await page.getByText('4 details filled in below.').waitFor();
+  await button('Write the email').click();
+  await button('See my next step').waitFor();await shot('first-next');
+  await button('See my next step').click();
+  await page.getByText('Review your draft in Gmail.').waitFor();
+  assert.equal(new URL(page.url()).hash,'#home');
+  assert.equal(posts.length,1);assert.deepEqual(errors,[]);
 });

@@ -8,9 +8,14 @@ export async function tracker(ctx,tab,id=''){
   if(id && page.openJob)page.arrive=()=>page.openJob(id);
   if(!homeOffered(ctx) || !page.advise)return page;
   // Each person's next step stands in their own line and leads to Home.
-  let soon;
-  const advise=()=>nextRows(ctx).then(rows=>{if(!ctx.signal.aborted)page.advise(rows,openStep);}).catch(()=>{/* the sheet is complete without it */});
-  window.addEventListener('orbit:records-changed',()=>{clearTimeout(soon);soon=setTimeout(advise,400);},{signal:ctx.signal});
+  let soon,version=0;
+  const advise=async()=>{
+    const current=++version;
+    const rows=await nextRows(ctx).catch(()=>[]);
+    if(current===version && !ctx.signal.aborted)page.advise(rows,openStep);
+  };
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void advise();},{signal:ctx.signal});
+  window.addEventListener('orbit:records-changed',()=>{version++;clearTimeout(soon);soon=setTimeout(advise,400);},{signal:ctx.signal});
   ctx.signal.addEventListener('abort',()=>clearTimeout(soon),{once:true});
   void advise();
   return page;

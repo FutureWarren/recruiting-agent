@@ -1,3 +1,4 @@
+import { milestone } from './student-pilot.js';
 import { el } from './ui.js';
 import { lesson, PRACTICE } from './practice-interview.js';
 import { dialogShell } from './setup-modal.js';
@@ -14,6 +15,7 @@ export function shouldOfferUnified(ctx){
 }
 
 export function unifiedOnboarding(ctx){
+  milestone(ctx,'welcome');
   const modal=dialogShell(ctx,'Welcome to Orbit',()=>{
     writeFirstRun(ctx,key,{...readFirstRun(ctx,key),dismissed:true});
     deferFirstRun(ctx,'outreach');
@@ -22,6 +24,7 @@ export function unifiedOnboarding(ctx){
   modal.dialog.classList.add('outreach-onboarding-modal');
   modal.dialog.setAttribute('aria-labelledby','unified-title');
   function choose(choice){
+    if(choice==='home')milestone(ctx,'undecided');
     writeFirstRun(ctx,key,{choice,dismissed:false});
     if(choice==='outreach'){
       resumeFirstRun(ctx,'outreach');
@@ -40,7 +43,7 @@ export function unifiedOnboarding(ctx){
     if(tour.open && !tour.querySelector('.demo-stage'))tour.append(productDemo(preview));
   });
   const option=(choice,title,description)=>{
-    const selectPreview=()=>{if(choice!=='hirevue')preview=choice;};
+    const selectPreview=()=>{if(choice==='outreach'||choice==='auto-apply')preview=choice;};
     return el('button',{type:'button',class:'onboard-choice',onclick:()=>choose(choice),onfocus:selectPreview,onpointerenter:selectPreview},
       el('span',{class:'onboard-choice-copy'},el('strong',{},title),el('small',{},description)),el('span',{'aria-hidden':'true'},'→'));
   };
@@ -49,10 +52,11 @@ export function unifiedOnboarding(ctx){
     el('p',{class:'setup-position'},'Welcome to Orbit'),
     el('h1',{id:'unified-title',tabindex:'-1'},'What would you like to do first?'),
     el('div',{class:'onboard-choices'},
+      ctx.config.nextStepEnabled?option('home','I’m not sure where to start','Help me choose a direction and suggest a first step.'):null,
       option('outreach','Find people to email','Meet an alum in your field. You decide whether to reach out.'),
       option('auto-apply','Fill a job application','Prepare a form in Chrome using your résumé. You review and submit.'),
       // Orbit reads the question from the screen, which a phone cannot share.
-      lesson.possible()?option('hirevue','Prepare for a video interview','Practice on a sample HireVue question. Orbit writes the answer you say.'):null),
+      lesson.possible()?option('hirevue','Prepare for a video interview','Practice with a sample HireVue question. Use live help only when permitted.'):null),
     tour);
   modal.content.append(el('div',{class:'unified-onboard desktop-intake'},section));
   return modal;

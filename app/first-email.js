@@ -258,7 +258,10 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
             el('ul',{},...touches.filter(touch=>touch.from===key).map(touch=>el('li',{},el('strong',{},touch.text),el('small',{},touch.label))))))):null),
         email.guessed?el('p',{class:'muted'},'Orbit worked out this address from the company’s usual pattern. Check it before you send.'):null,
         el('a',{href:email.url,target:'_blank',rel:'noopener noreferrer',class:'first-email-open'},'Open it in Gmail ↗')],
-      nextLabel:home?'Back to Home':'Start your own first task',onNext:ownTask});
+      ...(ctx.config.nextStepEnabled && !home?{
+        nextLabel:'See my next step',onNext:()=>{done();modal.finish();location.hash='home';},
+        skipLabel:'Start your own first task',onSkip:ownTask
+      }:{nextLabel:home?'Back to Home':'Start your own first task',onNext:ownTask})});
   }
 
   // Coming back continues where the email stands.

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { applyUrl, fillable } from './auto-apply.js';
-import { stageMover } from './application-stages.js';
+import { stageMover, samePosting } from './application-stages.js';
 
 const TRACKER='/api/workspace/application-tracker',WAITS='Not open yet. Orbit is watching for it.';
 
@@ -27,7 +27,10 @@ export function roleStarter(ctx,queue){
         const refused=(reply.results || []).find(one=>!one.added);
         if(refused)throw Error(refused.reason);
       }
-      let job=(await list()).find(one=>applicationId?one.id===applicationId:one.company===company && one.title===title);
+      const matches=(await list()).filter(one=>applicationId?one.id===applicationId:samePosting(one,{url}));
+      if(matches.length>1 || (applicationId && (!matches.length || matches[0].url && !samePosting(matches[0],{url}))))
+        throw Error('Check this role in Tracker. I couldn’t match the form to one application.');
+      let [job]=matches;
       if(!job){
         job={id:crypto.randomUUID(),company,title,url,location:'',stage:'saved',deadline:item.due || '',appliedOn:'',notes:''};
         const {id,...record}=job;await api(TRACKER+'/'+id,{method:'PUT',body:record,signal:ctx.signal});

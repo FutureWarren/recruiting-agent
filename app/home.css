@@ -203,3 +203,11 @@
 #workspace .year-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:22px 0 0}
 #workspace .orbit-shell main .year-options button{min-height:64px;padding:0 16px;border:1px solid var(--border-strong);border-radius:18px;background:none;color:var(--ink);font:inherit;font-size:17px;font-weight:620;letter-spacing:-.02em;cursor:pointer}
 #workspace .orbit-shell main .year-options button:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--accent-ink)}
+
+/* Keep the two sheets within reach without putting the table back on Home. */
+.advisor-greeting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.advisor-greeting h1{min-width:0;overflow-wrap:anywhere}
+.tracker-links{display:flex;align-items:center;gap:14px}
+#workspace .tracker-links a{color:var(--accent-ink);font-size:14px;font-weight:550;padding:8px 0;text-decoration:none}
+#workspace .tracker-links a:hover{text-decoration:underline}
+@media(max-width:600px){#workspace .tracker-links a{padding:12px 0}}

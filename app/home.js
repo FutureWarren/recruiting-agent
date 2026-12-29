@@ -8,14 +8,14 @@ import { resumeUpload } from './profile-pages.js';
 import { dialogShell } from './setup-modal.js';
 import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
 import { autoApply } from './auto-apply.js';
-import { stageMover } from './application-stages.js';
+import { receiptWriter } from './application-stages.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
 import { bubbleField, bubblesOf } from './bubbles.js';
 import { roleStarter } from './apply-role.js';
 
-const NEXT='/api/workspace/next',TRACKER='/api/workspace/application-tracker';
+const NEXT='/api/workspace/next';
 const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your profile',resume:'From your résumé'};
 // Which of the three tools a step belongs to.
 const toolOf=({kind,action})=>['practice','interview'].includes(kind)?'copilot':['apply','watch'].includes(action.type) || kind==='role'?'apply':'outreach';
@@ -48,7 +48,7 @@ export function home(ctx){
   const tasks={};
   let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,bubbles=null,wished=wanted,all=false;
   wanted=null;
-  const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:job=>void submitted(job)}),move=stageMover(ctx),roles=roleStarter(ctx,queue);
+  const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:receiptWriter(ctx,()=>void refresh())}),roles=roleStarter(ctx,queue);
 
   // ---- Reading -------------------------------------------------------------
   let mail={gmail:'off'};
@@ -68,31 +68,44 @@ export function home(ctx){
       voice.replaceChildren(el('h1',{},'I can’t look at your next step right now.'),el('p',{},error.message),el('div',{class:'advisor-acts'},action('Try again',refresh,true)));
     }
   }
+  // Keep the same editor through background updates. Its text belongs to the
+  // suggestion being edited, even if the next response promotes another one.
+  const editor=say(),field=editor.querySelector('input');
+  let draftFor='';
+  const contextKey=()=>{const item=choosing()?path:shown;return JSON.stringify([item?.id,item?.action?.scope]);};
+  field.addEventListener('input',()=>{if(!field.value.trim() || !draftFor)draftFor=field.value.trim()?contextKey():'';});
   function take(next){
-    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.interview]),before=told(state);
+    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.interview,from?.others,from?.rows]),before=told(state);
     state=next;
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
     if(before===told(next) && voice.childElementCount){drawMore();drawMap();return;}
-    shown=wished && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===wished.id) || next.suggestion;exploring=false;draw();
+    const active=wished || (field.value.trim() && shown && next.others.find(item=>item.id===shown.id));
+    shown=active && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===active.id) || next.suggestion;
+    path=next.directions?.find(item=>item.id===path?.id) || null;
+    if(!next.lost && !exploring)path=null;
+    exploring=Boolean(exploring && next.directions?.length && (path || field.value));
+    draw();
     if(next.thinking || next.reading && !read)void judge();
     else if(next.canPropose)void propose();
   }
   // What matters today is weighed up once, with the season, the résumé and everything under way in view.
   async function judge(){
     if(judging)return;
+    const turn=asked;
     judging=true;read=true;
     try{
       const next=await api(NEXT+'/plan',{method:'POST',body:{view:view()},signal:ctx.signal});
       judging=false;
       if(ctx.signal.aborted)return;
+      if(turn!==asked){void refresh();return;}
       // Somebody who is in the middle of something is not interrupted.
       if(busy){void refresh();return;}
       asked++;clearTimeout(timer);take(next);
     }catch(error){
       judging=false;
-      if(ctx.signal.aborted || !state)return;
+      if(ctx.signal.aborted || !state || turn!==asked)return;
       state.thinking=false;state.reading=false;draw();
       if(!shown)problem('I could not finish that thought. ',quietButton('Try again',()=>{state=null;void refresh();}));
     }
@@ -113,18 +126,27 @@ export function home(ctx){
 
   // ---- Drawing -------------------------------------------------------------
   const quietButton=(label,run,extra={})=>el('button',{type:'button',class:'advisor-quiet',onclick:run,...extra},label);
-  const choosing=()=>exploring || !state.thinking && !asksYear() && state.lost && (!shown || shown.id.startsWith('idea:'));
+  const choosing=()=>state.directions?.length>0 && (exploring || !state.thinking && !asksYear() && state.lost && (!shown || shown.id.startsWith('idea:')));
   const focusMove=()=>voice.querySelector('.move-title')?.focus({preventScroll:true});
   function draw(){
     advisor.removeAttribute('aria-busy');
-    const focused=voice.contains(document.activeElement);
+    const focused=voice.contains(document.activeElement),editing=document.activeElement===field;
+    const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
+    field.placeholder=choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change it: “only alumni of my school, no email yet”':'Or tell me what you’d rather do';
     orb.setAttribute('state',state.thinking?'thinking':state.working.length?'working':'idle');
-    voice.replaceChildren(...[el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
+    voice.replaceChildren(...[el('div',{class:'advisor-greeting'},el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
+      el('nav',{class:'tracker-links','aria-label':'Open Tracker'},
+        el('a',{href:'#network'},'People'),el('a',{href:'#applications'},'Applications'))),
       el('p',{class:'advisor-brief'},...state.brief.flatMap(({text,href})=>[href?el('a',{href},text):text,' '])),
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
-      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,say()].filter(Boolean));
+      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,editor].filter(Boolean));
     drawKnow();drawMore();drawMap();
-    if(focused)focusMove();
+    if(editing){field.focus({preventScroll:true});field.setSelectionRange(...selection);}
+    else if(focused)focusMove();
+    if(field.value.trim() && draftFor!==contextKey()){
+      problem('Your next step changed. Check your message before sending it.');
+      field.addEventListener('input',()=>problem(),{once:true});
+    }
   }
   function drawMap(){
     const move=choosing()?path || state.directions[0]:shown;
@@ -200,23 +222,25 @@ export function home(ctx){
   function sameFacts(facts){const next=JSON.stringify(facts);if(!bubbles || next!==fieldOf){fieldOf=next;bubbles=bubbleField(ctx,facts);}return bubbles;}
   const tell=(button,path,body)=>work(button,async()=>{const next=await api(path,{method:'POST',body,signal:ctx.signal});if(ctx.signal.aborted)return;const stay=exploring;take(next);if(stay && !exploring){exploring=true;draw();}});
   function say(){
-    const text=input('',{maxlength:400,autocomplete:'off',placeholder:choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change it: “only alumni of my school, no email yet”':'Or tell me what you’d rather do','aria-label':'Tell your agent in your own words'});
+    const text=input('',{maxlength:400,autocomplete:'off','aria-label':'Tell your agent in your own words'});
     const send=el('button',{type:'submit','aria-label':'Send',disabled:true},'↑'),form=el('form',{class:'advisor-say'},text,send);
     text.addEventListener('input',()=>{send.disabled=!text.value.trim();});
     form.addEventListener('submit',async event=>{
       event.preventDefault();
-      const words=text.value.trim(),about=choosing()?null:shown;
+      const words=text.value.trim(),about=choosing()?path:shown;
+      const preview=choosing() || draftFor!==contextKey();
       if(!words || busy)return;
       await work(send,async()=>{
         const result=await api(NEXT+'/say',{method:'POST',signal:ctx.signal,body:{text:words,title:about?.title || '',view:view(),
           ...(about?{id:about.id}:{}),...(about?.action.type==='outreach'?{scope:about.action.scope}:{})}});
-        if('working' in result){state=null;heard='';take(result);return;}
+        if('working' in result || result.told || result.suggestion){text.value='';draftFor='';}
+        if('working' in result){state=null;heard=result.move==='later'?'Paused. Nothing was started.':'';take(result);return;}
         // A question gets its answer where Orbit speaks. The suggestion stays as it was.
         if(result.told){heard=result.answer;draw();voice.querySelector('.advisor-say input')?.focus({preventScroll:true});return;}
         if(!result.suggestion){problem(result.answer);return;}
         exploring=false;path=null;state.lost=false;shown=result.suggestion;heard=result.changed?.length?'Got it: '+result.changed.join(', ')+'.':'';draw();
         const now=shown;
-        if(result.go){busy=false;await accept(now);}else voice.querySelector('.advisor-yes')?.focus({preventScroll:true});
+        if(result.go && !preview){busy=false;await accept(now);}else voice.querySelector('.advisor-yes')?.focus({preventScroll:true});
       });
     });
     return form;
@@ -239,6 +263,7 @@ export function home(ctx){
   }
   function pick(item){wished=null;shown=item;heard='';exploring=false;path=null;draw();focusMove();advisor.scrollIntoView({block:'nearest'});}
   // What else has a date, waits for the person or is prepared, one line each.
+  let lastRows='';
   function drawMore(){
     if(!state)return;
     const row=item=>el('li',{},el('button',{type:'button',onclick:()=>pick(item)},glyph(toolOf(item)),el('span',{},item.title)));
@@ -252,9 +277,9 @@ export function home(ctx){
     if(filling)rows.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
     for(const task of state.working)rows.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
     if(!choosing() && !asksYear())rows.push(el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))));
-    const next=rows.map(row=>row.textContent).join('\n')+all;
-    if(more.dataset.rows===next)return;
-    more.dataset.rows=next;
+    const next=JSON.stringify([items,rows.map(row=>[row.textContent,row.querySelector('a')?.hash]),all]);
+    if(lastRows===next)return;
+    lastRows=next;
     // Three at a time. A longer list is a list of its own, and nobody starts there.
     const rest=all?0:Math.max(0,rows.length-3);
     more.replaceChildren(...(rows.length?[el('h2',{},items.some(item=>item.rank>=50)?'Also waiting for you':'Also ready for you'),el('ul',{role:'list'},...(rest?rows.slice(0,3):rows)),
@@ -301,6 +326,12 @@ export function home(ctx){
     async link({action:{href}}){location.hash=(href==='#prompter' && lesson.possible() && !lesson.seen(ctx.owner)?PRACTICE:href).replace(/^#/,'');}
   };
   async function accept(item){
+    if(busy || !item)return;
+    if(field.value.trim()){
+      problem('Send your changes first, or clear the message to continue.');
+      field.addEventListener('input',()=>problem(),{once:true});
+      field.focus();return;
+    }
     if(item.action.type==='apply')item.begun=roles.begin(item);
     await work(voice.querySelector('.advisor-yes') || orb,()=>DO[item.action.type](item));
   }
@@ -311,12 +342,6 @@ export function home(ctx){
     await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'later',view:view()},signal:ctx.signal}).then(next=>{
       state=null;shown=null;take(next);heard='';
     });
-  }
-  async function submitted(job){
-    if(!job.title)return;
-    const jobs=(await api(TRACKER,{signal:ctx.signal}).catch(()=>({}))).applications || [],known=jobs.find(one=>[one.title,one.company].filter(Boolean).join(' at ')===job.title && ['saved','applying'].includes(one.stage));
-    if(!known)return;
-    await move(known,'applied',isoDay(job.finishedAt || undefined));void refresh();
   }
   // A few sentences to start from. They go into Gmail by the person's own hand.
   async function writeNote(item){

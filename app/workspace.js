@@ -12,6 +12,7 @@ import { browserHandoff, clearBrowserHandoff, forgetTask, rememberTask, resumabl
 import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeFirstRun } from './first-run.js';
 import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
+import { observeVisit } from './student-pilot.js';
 import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
 import { offerElsewhere, offerWelcome, welcomeDialog, welcomePrice } from './offers.js';
 import { claimInvitation, invitationNotice, invitePage, keepInvitation } from './invite.js';
@@ -422,6 +423,7 @@ async function route() {
       state.firstRunEligibleByProduct=result.firstRunEligibleByProduct;
       if(typeof result.applicationEmail==='string')state.applicationEmail=result.applicationEmail;
     }};
+    if(self===top && name!=='panel')observeVisit(ctx);
     let content, modal;
     const standaloneChrome=name==='settings' && section==='chrome' && productKeys.includes(id) && origin!=='setup' && self===top;
     if(name==='panel' && id==='outreach'){
