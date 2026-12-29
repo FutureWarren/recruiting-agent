@@ -13,7 +13,7 @@ import { clearFirstRun, deferFirstRun, isFirstRunDeferred, readFirstRun, resumeF
 import { firstOpportunity } from './first-opportunity.js';
 import { chromeSetupModal, applyTutorialModal, dialogShell } from './setup-modal.js';
 import { unifiedOnboarding, shouldOfferUnified } from './unified-onboarding.js';
-import { offerWelcome, welcomeDialog, welcomePrice } from './offers.js';
+import { offerElsewhere, offerWelcome, welcomeDialog, welcomePrice } from './offers.js';
 import { claimInvitation, invitationNotice, invitePage, keepInvitation } from './invite.js';
 import { billing } from './account.js';
 import { profileView } from './profile-pages.js';
@@ -175,6 +175,7 @@ function creditOffer(){
   if(!note)return;
   note.hidden=!price;note.textContent=price?'2,000 more for $'+price:'';
   if(price && self===top && !document.hidden && !interviewDrawer && !['#plans','#billing','#prompter'].includes(location.hash))offerWelcome({...state,signal:prepController.signal});
+  if(self===top && !document.hidden && !interviewDrawer && !['#plans','#billing','#prompter'].includes(location.hash))offerElsewhere({...state,signal:prepController.signal});
 }
 // Whether the extension works is visible from every page. Looking again costs one small request.
 let chromeSeen=0;

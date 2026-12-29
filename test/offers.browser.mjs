@@ -88,6 +88,21 @@ test('Without the offer nothing opens, and credits from a friend are used first'
   assert.equal(await page.locator('.orbit-offer').count(),0);assert.deepEqual(errors,[]);
 });
 
+test('A second account with the same LinkedIn is told once where its free credits are',async t=>{
+  const {page,shot}=await start(t,{account:{plan:'free',starterIntroEligible:true,welcomeOffer:null,freeCreditsElsewhere:true,credits:{included:0,used:0,remaining:0,reserved:0}},hash:'#outreach'});
+  const note=page.getByRole('dialog',{name:'This LinkedIn already got its free credits.'});
+  await note.waitFor();await shot('free-elsewhere');
+  await note.getByRole('button',{name:'See plans'}).click();
+  await page.waitForFunction(()=>location.hash==='#plans');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await page.evaluate(()=>{location.hash='#billing';});
+  await page.getByText('This LinkedIn already got its free credits with another Orbit account.').waitFor();
+  await page.evaluate(()=>{location.hash='#outreach';});
+  await page.reload();await page.locator('.rail-credits').waitFor();await page.waitForTimeout(400);
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(await page.locator('.rail-offer').isVisible(),false);
+});
+
 test('Plans and Billing show the same first month as the offer',async t=>{
   const {page,errors,shot}=await start(t,{account:USED,hash:'#plans'});
   await page.getByText('$4.99 today, then $19 a month until you cancel.',{exact:false}).waitFor();

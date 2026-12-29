@@ -63,6 +63,18 @@ export function offerWelcome(ctx){
   return true;
 }
 
+// The free credits come once for one LinkedIn. Said once, then Billing says it.
+export function offerElsewhere(ctx){
+  if(ctx.account?.freeCreditsElsewhere!==true || ctx.account.credits?.remaining>=(creditPrices(ctx)?.person || 0) || document.querySelector('dialog[open]'))return false;
+  const key='orbit.web.free-credits-elsewhere.'+ctx.owner;
+  try{if(localStorage.getItem(key))return false;localStorage.setItem(key,new Date().toISOString());}catch{return false;}
+  const modal=sheet(ctx,'subscription-sheet','elsewhere-title');
+  modal.show(el('div',{class:'offer-words'},el('h2',{id:'elsewhere-title',tabindex:'-1'},'This LinkedIn already got its free credits.'),
+    el('p',{},'They are in another Orbit account. Sign in there to use what is left, or choose a plan here.'),
+    el('div',{class:'offer-go'},action('See plans',()=>{modal.end();location.hash='plans';}))));
+  return true;
+}
+
 // Card and invoices on Stripe, or the way out, with one offer before it.
 export function subscriptionDialog(ctx,onChange=()=>{}){
   if(document.querySelector('.orbit-offer'))return;

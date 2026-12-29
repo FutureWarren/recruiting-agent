@@ -1052,7 +1052,7 @@ test('Billing shows one balance, the price of each tool, what it was used for an
   const page=await open('billing'),prices=page.locator('.credit-prices');
   await prices.getByText('40 used').waitFor();await prices.getByText('25 used').waitFor();
   assert.match(await prices.innerText(),/10 credits per person[\s\S]*for someone you found yourself: 5\.[\s\S]*5 credits per role[\s\S]*No credits[\s\S]*every paid plan\. 5 free answers/);
-  await page.getByText('They are given once and do not refill.',{exact:false}).waitFor();
+  await page.getByText('They are given once for each LinkedIn and do not refill.',{exact:false}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Choose a plan'}).getAttribute('href'),'#plans');
   assert.equal(await page.getByRole('link',{name:'Compare plans'}).count(),0);
   // The orbit counts whole people and applications, never more than the balance pays for.

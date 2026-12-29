@@ -123,7 +123,8 @@ export async function billing(ctx) {
         el('p',{class:'balance'},amount(credits.remaining),el('small',{},stale?' last known credits':' available credits')),
         el('dl',{},row('Included',credits.included),row('Used',credits.used),row('Reserved',credits.reserved))),
       muted(stale?'Refresh to verify the latest credit and subscription details.':
-        prices && acct.plan==='free' && credits.remaining>0?'Your free credits are yours to use at any time. They are given once and do not refill.':
+        prices && acct.plan==='free' && credits.remaining>0?'Your free credits are yours to use at any time. They are given once for each LinkedIn and do not refill.':
+        acct.freeCreditsElsewhere===true && !(credits.remaining>0)?'This LinkedIn already got its free credits with another Orbit account. Sign in there to use what is left, or choose a plan here.':
         credits.remaining===0?(prices?'Your credits are used up.':'No credits available. Check your subscription before starting another paid task.'):
         'Reserved credits are held for work in progress and already excluded from your available balance.'));
     status.dataset.stale=String(stale);
