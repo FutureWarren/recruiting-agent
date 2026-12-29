@@ -37,9 +37,8 @@ export const featureGuides=Object.freeze({
     {target:'.connection-page .connection-state, .connection-page .page-title',title:'Check your connection',body:'Return to your task when ready.'}]},
   apply:{label:'Apply',steps:[
     {target:'.job-map',title:'See who is hiring',body:'Click a city to see its open roles.'},
-    {target:'.chrome-start-card',title:'Set up once',body:'Your details and résumé go into every form after that.'},
-    {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills in the forms one after another. You check and submit.'},
-    {target:'.chrome-start-card [href="#demo-application"], .chrome-start-card',title:'Try it first',body:'The practice form is never submitted.'}]}
+    {target:'.job-board',title:'Tick the roles you want',body:'Orbit fills in the forms one after another. The first time, it asks for your details.'},
+    {target:'.auto-apply-bar',title:'Start, then watch',body:'You see which form Orbit is on. You check and submit each one.'}]}
 });
 
 // The last part of the guided start: the first task in the person's own words.

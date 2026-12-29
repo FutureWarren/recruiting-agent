@@ -158,9 +158,8 @@ test('A returning unfinished alumni intake resumes, lets the user edit or defer,
   const products=page.getByRole('navigation',{name:'Workspace tools'});
   await page.goto(server.base+'/app/#details/auto-apply');
   await page.getByRole('heading',{name:'Apply',exact:true}).waitFor();
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
-  assert.equal(new URL(page.url()).hash,'#auto-apply');
-  await page.getByRole('link',{name:'Your profile',exact:true}).click();
+  assert.equal(new URL(page.url()).hash,'#auto-apply');assert.equal(await page.getByRole('dialog').count(),0);
+  await page.evaluate(()=>{location.hash='profile/application';});
   await page.getByRole('heading',{name:'Personal details'}).waitFor();
   assert.equal(await page.getByLabel('Name',{exact:true}).inputValue(),'Sam Example');
   await page.goto(server.base+'/app/#outreach');

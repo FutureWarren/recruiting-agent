@@ -63,7 +63,7 @@ const base64=file=>new Promise((resolve,reject)=>{
   reader.readAsDataURL(file);
 });
 
-export function applyTutorialModal(ctx){
+export function applyTutorialModal(ctx,{before=''}={}){
   const modal=dialogShell(ctx,'Apply',()=>deferFirstRun(ctx,KEY));
   modal.dialog.classList.add('outreach-onboarding-modal','apply-conversation');
   modal.dialog.addEventListener('close',()=>window.dispatchEvent(new Event('orbit:apply-guide')),{once:true});
@@ -314,8 +314,8 @@ export function applyTutorialModal(ctx){
       };
       picker.addEventListener('change',()=>{chosenFile=picker.files?.[0] || null;show();});
       show();
-      options={kicker:'Your résumé',title:resume?'We’ll use your résumé':'Add your résumé',
-        description:'Orbit attaches it to applications and fills what it can from it.',
+      options={kicker:before?'Your profile isn’t set up yet':'Your résumé',title:resume?'We’ll use your résumé':'Add your résumé',
+        description:before?'Orbit needs your details to fill in '+before+'. You give them once, and it starts right after.':'Orbit attaches it to applications and fills what it can from it.',
         content:[el('div',{class:'apply-file'},chosen,
           el('label',{class:'text-button apply-file-change'},pick,picker))],
         canSubmit:()=>Boolean(resume || chosenFile),busyLabel:'Reading your résumé…',
@@ -362,9 +362,8 @@ export function applyTutorialModal(ctx){
           el('li',{},'Tick the roles you want in the list.'),
           el('li',{},'Orbit opens each form and fills it in.'),
           el('li',{},'You check the answers and submit.')),
-          el('p',{class:'hint'},'On any other application, click Orbit in the toolbar and choose Apply.'),
-          el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer',class:'secondary'},'Try a practice application')],
-        nextLabel:'Choose roles',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();document.querySelector('.job-board')?.scrollIntoView({behavior:'smooth'});}};
+          el('p',{class:'hint'},'On any other application, click Orbit in the toolbar and choose Apply.')],
+        nextLabel:before?'Start filling in':'Choose roles',onNext:()=>{writeFirstRun(ctx,KEY,{completed:true});modal.finish();if(!before)document.querySelector('.job-board')?.scrollIntoView({behavior:'smooth'});}};
     }
     const section=firstRunStep({product:'Apply',step:number,total,onBack:index>0 && id!=='done'?()=>{if(returnToReview)advance();else go(index-1);}:undefined,
       ...options,onSkip:options.onSkip || (id==='done' || !mayWait(id)?undefined:later),skipLabel:options.onSkip?options.skipLabel || 'Skip':'Set up later',content:options.content.filter(Boolean)});

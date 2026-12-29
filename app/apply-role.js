@@ -1,3 +1,4 @@
+import { setUpApply } from './apply-ready.js';
 import { api } from './api.js';
 import { applyUrl, fillable } from './auto-apply.js';
 import { stageMover, samePosting } from './application-stages.js';
@@ -7,12 +8,25 @@ const TRACKER='/api/workspace/application-tracker',WAITS='Not open yet. Orbit is
 /** One suggested role, started the same way from Home and from Apply: the form opens, the Tracker knows, nothing is submitted. */
 export function roleStarter(ctx,queue){
   const move=stageMover(ctx),list=async()=>(await api(TRACKER,{signal:ctx.signal})).applications || [];
+  // Whoever has not given their details yet gives them now, and the form follows.
+  async function whenReady(name,run){
+    await queue.checked;
+    if(!queue.ready() && queue.support()!=='old'){await setUpApply(ctx,name);await queue.check();}
+    if(!queue.ready() || ctx.signal.aborted)throw Error(queue.support()==='old'?'Update Orbit for Chrome first, then choose it again.':'I fill in '+name+' as soon as your details are set up.');
+    try{return await run();}catch(error){throw /user gesture/i.test(error.message)?Error('You’re set up. Choose it once more to start.'):error;}
+  }
+  // A phone has no Chrome that Orbit could work in.
+  const phone=()=>queue.support()==='none' && matchMedia('(pointer:coarse)').matches;
   return {
     /** Straight from the click, because Chrome shows its question only then. */
     begin({action:{url,company,title}}){
       const role={url,company,title},known=queue.of(role);
       if(known)return {known:true,running:queue.open(known)};
-      if(queue.ready() && fillable(url) && queue.takes(url))return {running:queue.start([{url:applyUrl(role),title:[title,company].filter(Boolean).join(' at ').slice(0,300)}])};
+      if(fillable(url) && queue.takes(url)){
+        const run=()=>queue.start([{url:applyUrl(role),title:[title,company].filter(Boolean).join(' at ').slice(0,300)}]);
+        if(queue.ready())return {running:run()};
+        if(queue.support()!=='old' && !phone())return {running:whenReady(company || title,run)};
+      }
       if(url)window.open(url,'_blank','noopener');
       return {};
     },

@@ -554,11 +554,10 @@ test('The page guide scrolls to and marks the thing each step talks about',async
     if(path==='/api/tracker/analytics')return reply({timezone:'UTC',totals:{contacts:1,replyRate:null},activity:[],channels:[],coverage:{}});
     if(path==='/api/profile/resume')return reply({resume:null});
   });
-  for(const [hash,title,target] of [['network','Find anyone','.network-search-input'],['auto-apply','Try it first','[href="#demo-application"]'],
+  for(const [hash,title,target] of [['network','Find anyone','.network-search-input'],
     ['settings','Connect Chrome and Gmail','.settings-overview [href="#settings/connections"]']]){
     const page=await open(hash);
     await page.locator(target).first().waitFor({state:'attached'});
-    if(hash==='auto-apply')await button(page,'Set up later').click();
     const panel=page.locator('.workspace-feature-panel');
     if(!await panel.isVisible())await page.getByRole('button',{name:/^How to use /}).click();
     while(await panel.getByRole('heading',{name:title}).count()===0)await panel.getByRole('button',{name:'Next →'}).click();
@@ -684,7 +683,6 @@ test('Tracker keeps applications next to contacts: add, move along, find people,
   // A published role is added on the Apply page with one click, and offered only once.
   await page.getByRole('link',{name:'See open roles'}).click();
   await page.waitForURL('**/#auto-apply');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   const roles=page.getByRole('table',{name:'Open roles'});
   if(!process.env.TRACK_JOBS){
     await roles.getByRole('button',{name:'Add 2028 Summer Analyst at Evercore'}).waitFor();
@@ -823,11 +821,8 @@ test('The map shows where roles are open, follows a city into the sheet and repl
       jobs:[job('1','Citi',['New York','Dallas'],day(80)),job('2','Evercore',['Houston'],day(3),day(-9)),job('3','Lazard',['Dallas'],day(40)),job('4','Moelis',['Boston'],day(60),day(20)),job('5','RBC',['Toronto'],day(30)),job('6','PJT',[],day(20))]});
   });
   const page=await open('auto-apply');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
   if(!real){
     await page.getByText('Open roles are temporarily unavailable').waitFor();
-    // The setup does not wait for the list.
-    await page.getByRole('region',{name:'Apply with Orbit'}).getByRole('button',{name:'Set up Apply'}).waitFor();
   }
   await page.getByRole('button',{name:'Try again'}).click();
   const map=page.getByRole('region',{name:'Open roles map'});
@@ -898,19 +893,17 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
     if(message.action==='start'){
       if(denied){denied=false;return {...state(),denied:true};}
       const states=['attention','review','applying'];
-      queue=message.roles.map((role,index)=>({scope:'s'+index,from:role.url,title:role.title,status:states[index] || 'queued',waiting:false,reason:index?'':'Answer the question above.',finishedAt:null}));
+      queue=message.roles.map((role,index)=>({scope:'s'+index,from:role.url,title:role.title,status:states[index] || 'queued',waiting:false,reason:index?'':'What interests you about this firm?',finishedAt:null}));
       questions=[{label:'What interests you about this firm?',count:1}];
       return {...state(),results:message.roles.map(role=>({from:role.url,added:true,reason:''}))};
     }
-    if(message.action==='answer'){questions=[];queue[0]={...queue[0],status:'review',reason:''};return message.answer?state():{error:'Type an answer first.'};}
     if(message.action==='open')queue=queue.map(job=>job.scope===message.scope?{...job,status:'submitted',finishedAt:Date.now()}:job);
     if(message.action==='remove')queue=queue.filter(job=>job.scope!==message.scope);
     return state();
   });
   await page.evaluate(()=>{window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{lastError:undefined,sendMessage(_id,message,done){window.extensionBridge(message).then(done);}}});
     localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify({completed:true}));});
-  const show=async()=>{await page.evaluate(()=>{location.hash='';});await page.waitForTimeout(200);await page.evaluate(()=>{location.hash='auto-apply';});
-    const later=page.getByRole('dialog').getByRole('button',{name:'Set up later'});if(await later.waitFor({timeout:1500}).then(()=>true,()=>false))await later.click();};
+  const show=async()=>{await page.evaluate(()=>{location.hash='';});await page.waitForTimeout(200);await page.evaluate(()=>{location.hash='auto-apply';});};
   await show();
   const sheet=page.getByRole('table',{name:'Open roles'}),box=name=>sheet.getByRole('checkbox',{name}),start=page.getByRole('button',{name:/^Auto apply/});
   if(real){
@@ -941,54 +934,59 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   ready=true;await dialog.getByRole('button',{name:'Set up later'}).click();
   await page.getByText('Chrome needs your OK',{exact:false}).waitFor();assert.deepEqual([sent,saved],[['start'],[]]);
   await start.click();
-  await page.getByText('2 roles added.',{exact:false}).waitFor();
+  // Started: the page is Orbit at work, like an Outreach task, with one next step.
+  const mine=page.getByRole('region',{name:'Your applications'}),strip=page.getByRole('region',{name:'Applications under way'}),back=page.getByRole('button',{name:'All roles'}),look=()=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByRole('heading',{name:'1 form needs you'}).waitFor();await page.getByRole('button',{name:'Open the form: Summer Analyst at Citi'}).first().waitFor();
+  assert.equal(await page.locator('.job-map').count(),0);
+  // What the form asks is asked at the form, never here.
+  assert.equal(await page.getByText('What interests you about this firm?').count(),0);assert.equal(await page.locator('#content input').count(),0);
+  await back.click();await strip.getByText('1 form needs you, 1 is ready to submit.').waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('.sheet tbody tr')].some(row=>/Citi/.test(row.textContent) && /Needs you/.test(row.textContent)));
-  // Applications under way are the first thing on the page, above the map.
-  assert.deepEqual(await page.evaluate(()=>{const list=document.querySelector('.auto-apply');return [Boolean(list.closest('.apply-under-way')),list.getBoundingClientRect().top<document.querySelector('.insight-header').getBoundingClientRect().top];}),[true,true]);
   assert.equal(await box('Select Summer Analyst at Citi').isDisabled(),true);assert.ok(await start.isDisabled());
   assert.deepEqual(saved,[['Citi','saved'],['Citi','applying'],['Evercore','saved'],['Evercore','applying']]);
-  const mine=page.getByRole('region',{name:'Your applications'}),answer=mine.getByLabel('Answer to: What interests you about this firm?');
-  // The regular look at the extension does not take away what is being typed.
-  await answer.pressSequentially('The people');await page.waitForTimeout(2300);await answer.pressSequentially(' I met');
-  assert.equal(await answer.inputValue(),'The people I met');await page.keyboard.press('Enter');
-  await mine.getByRole('heading',{name:'Ready for you to submit · 2'}).waitFor();assert.equal(await mine.locator('form').count(),0);
-  await mine.getByRole('button',{name:'Review and submit: Summer Analyst at Citi'}).click();
-  await mine.getByText('Applied · 1').waitFor();await page.waitForFunction(()=>true);
+  await strip.getByRole('button',{name:'Continue'}).click();
+  queue[0]={...queue[0],status:'review',reason:''};questions=[];await look();
+  await page.getByRole('heading',{name:'2 forms are ready'}).waitFor();
+  await mine.getByRole('button',{name:'Check and submit: Summer Analyst at Citi'}).click();
+  await mine.getByText('Applied',{exact:true}).waitFor();await page.getByRole('heading',{name:'1 form is ready'}).waitFor();
   for(let i=0;i<20 && saved.length<5;i++)await page.waitForTimeout(100);
   assert.deepEqual(saved.at(-1),['Citi','applied']);
   assert.deepEqual([...tracked.values()].map(job=>[job.url,job.stage]),[[jobs[0].url,'applied'],[jobs[1].url,'applying']]);
   await mine.getByRole('button',{name:'Remove: Summer Analyst at Evercore'}).click();
-  await mine.getByRole('heading',{name:/Ready/}).waitFor({state:'detached'});
+  await page.getByRole('heading',{name:'You applied to 1 role'}).waitFor();await page.getByRole('button',{name:'Choose more roles'}).click();
   assert.equal(await box('Select Summer Analyst at Evercore').isEnabled(),true);
-  assert.deepEqual(sent,['start','start','answer','open','remove']);
+  assert.deepEqual(sent,['start','start','open','remove']);
   // The form behind the firm's own page: the newest extension fills it in, and the role keeps the firm's link.
   version='forms';await show();await sheet.waitFor();
-  await box('Select Summer Analyst at StepStone').check();await start.click();await page.getByText('1 role added.',{exact:false}).waitFor();
+  await box('Select Summer Analyst at StepStone').check();await start.click();await mine.getByText('StepStone',{exact:true}).waitFor();
   assert.equal(queue[0].from,'https://job-boards.greenhouse.io/embed/job_app?for=stepstone&token=8112319');
   for(let i=0;i<20 && saved.at(-1)[1]!=='applying';i++)await page.waitForTimeout(100);
   assert.deepEqual(saved.slice(-2),[['StepStone','saved'],['StepStone','applying']]);
-  assert.equal(await box('Select Summer Analyst at StepStone').isDisabled(),true);
-  // Stopped: what it needs in plain words, and a question's own answers as buttons.
+  await back.click();assert.equal(await box('Select Summer Analyst at StepStone').isDisabled(),true);
+  // Stopped: what it needs in plain words. The questions themselves wait at the form.
   const asked='Have you ever been employed previously by TD Bank or any of its affiliates, or a company that was acquired by or merged with TD Bank, including a TD Co-op or Internship Program?';
   queue=[{scope:'t0',from:jobs[0].url,title:'Summer Analyst at Citi',status:'attention',waiting:false,reason:'This site asks you to sign in or create an account.',finishedAt:null,
       stop:{title:'Sign in to continue',text:'This site asks you to sign in or create an account. Do that on the application page. Orbit continues on its own once you’re in.',asks:[],auto:true}},
     {scope:'t1',from:jobs[1].url,title:'Summer Analyst at TD Securities',status:'attention',waiting:false,reason:asked+' · Passport number',finishedAt:null,
       stop:{title:'2 questions for you',text:'Orbit never enters ID numbers. Answer here. Orbit continues on its own after that.',asks:[asked,'Passport number'],auto:true}}];
   questions=[{label:asked,count:1,options:['Yes','No']}];
-  await show();await mine.getByText('Sign in to continue. This site asks you to sign in',{exact:false}).waitFor();
+  await show();await strip.getByText('2 forms need you.').waitFor();
+  if(process.env.STOP_SHOT)await page.screenshot({path:process.env.STOP_SHOT+'.png'});
+  await strip.getByRole('button',{name:'Continue'}).click();
+  await mine.getByText('Sign in to continue. This site asks you to sign in',{exact:false}).waitFor();
   await mine.getByRole('button',{name:'Open to sign in: Summer Analyst at Citi'}).waitFor();
-  await mine.getByText('2 questions for you. Orbit never enters ID numbers. Answer above or on its page.',{exact:false}).waitFor();
-  assert.deepEqual(await mine.locator('.auto-apply-ask').allInnerTexts(),['Passport number']);
-  // “Orbit is continuing” is said only while it does.
-  const stopped=queue[1];queue[1]={...stopped,status:'applying',stop:undefined};questions=[];await mine.getByRole('button',{name:'Continue: Summer Analyst at Citi'}).click();
-  await mine.getByText('Orbit is continuing this application.').waitFor();queue[1]=stopped;questions=[{label:asked,count:1,options:['Yes','No']}];
-  await mine.getByText('Orbit is continuing this application.').waitFor({state:'detached'});await mine.getByRole('button',{name:'No',exact:true}).waitFor();
-  if(process.env.STOP_SHOT){await page.evaluate(()=>document.querySelector('.network-page-top').scrollIntoView());await page.waitForTimeout(400);await page.screenshot({path:process.env.STOP_SHOT+'.png'});
-    await page.setViewportSize({width:390,height:900});await page.waitForTimeout(400);await mine.evaluate(node=>node.scrollIntoView());await page.screenshot({path:process.env.STOP_SHOT+'-phone.png'});}
-  const answers=mine.getByRole('group',{name:'Answers to: '+asked});
-  assert.deepEqual(await answers.getByRole('button').allInnerTexts(),['Yes','No']);
-  queue[0]={...queue[1],status:'applying',stop:undefined};await answers.getByRole('button',{name:'No'}).click();
-  await answers.waitFor({state:'detached'});assert.equal(sent.at(-1),'answer');
+  await mine.getByText('2 questions left for you. You answer on the form.').waitFor();
+  assert.equal(await page.getByText(asked).count(),0);assert.equal(await page.getByText('Passport number').count(),0);
+  // What only a look can settle goes on when the person says so.
+  queue[1]={...queue[1],stop:{title:'Check the AI draft',text:'Check this on the page, then choose Continue.',asks:['Why us?'],auto:false}};await look();
+  await mine.getByText('Check the AI draft. Read them on the form, then choose Continue.').waitFor();
+  await mine.getByRole('button',{name:'Continue: Summer Analyst at TD Securities'}).click();await page.getByText('Orbit is going on with TD Securities.').waitFor();
+  assert.equal(sent.at(-1),'retry');
+  // Coming back while Orbit works opens on the work itself.
+  queue=[{...queue[1],status:'advancing',stop:undefined},{...queue[0],status:'queued',stop:undefined}];await show();
+  await page.getByRole('heading',{name:'Orbit is filling in TD Securities'}).waitFor();await page.getByText('This page is done. Moving on to the next one.',{exact:false}).waitFor();
+  await mine.getByText('Live').waitFor();await mine.getByText('Up next').waitFor();
+  await page.setViewportSize({width:390,height:900});await page.waitForTimeout(300);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
 const oneCurrency={creditSystem:{version:2,unified:{person:10,opened:5,application:5,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},billingEnabled:true,stripeCheckoutEnabled:true,
@@ -1023,7 +1021,6 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
     localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify({completed:true}));});
   await page.setViewportSize({width:1304,height:900});
   await page.evaluate(()=>{location.hash='auto-apply';});
-  const later=page.getByRole('dialog').getByRole('button',{name:'Set up later'});if(await later.waitFor({timeout:1500}).then(()=>true,()=>false))await later.click();
   const sheet=page.getByRole('table',{name:'Open roles'}),box=name=>sheet.getByRole('checkbox',{name:'Select Summer Analyst at '+name}),start=page.getByRole('button',{name:/^Auto apply/}),bar=page.locator('.auto-apply-bar');
   await sheet.waitFor();
   assert.match(await bar.innerText(),/for 5 credits/);
@@ -1034,7 +1031,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
   await box('Moelis').uncheck();
   assert.match(await bar.innerText(),/Up to 10 credits/);
   if(process.env.CREDIT_SHOT)await bar.screenshot({path:process.env.CREDIT_SHOT+'-picked.png'});
-  await start.click();await page.getByText('2 roles added.',{exact:false}).waitFor();
+  await start.click();await page.getByRole('heading',{name:'Orbit is starting'}).waitFor();
   assert.deepEqual(calls,[['report',{}],['hold',['s1','s2']]]);
   await page.locator('[data-credits]').filter({hasText:/^2 credits/}).waitFor({state:'attached'});
   const reported=async want=>{for(let i=0;i<60 && JSON.stringify(calls.at(-1)?.[1])!==JSON.stringify(want);i++)await page.waitForTimeout(100);assert.deepEqual(calls.at(-1),['report',want]);};
@@ -1045,6 +1042,7 @@ test('Auto Apply shows what it costs, holds credits for what it starts and repor
   // Someone else spent the credits meanwhile: the roles leave the list again.
   remaining=5;await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
   await page.locator('[data-credits]').filter({hasText:/^5 credits/}).waitFor({state:'attached'});
+  await page.getByRole('button',{name:'All roles'}).click();
   refuse=true;await box('Moelis').check();await start.click();
   await page.getByText('There are not enough credits for these applications.').waitFor();
   assert.deepEqual(sent,['start','start','remove']);assert.equal(queue.length,2);

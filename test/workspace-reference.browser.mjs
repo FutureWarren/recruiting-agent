@@ -79,10 +79,10 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
   await title.waitFor();
   await main.focus();
   await page.evaluate(() => window.scrollTo(0, 0));
-  const editor = main.locator('.native-task-editor');
+  const editor = main.locator(apply ? '.job-board' : '.native-task-editor');
   assert.equal(await editor.count(), 1);
   assert.equal(await main.locator('form').count(), apply ? 0 : 1,
-    'The Apply home guides setup, only an explicit editor can submit work');
+    'Apply offers roles, only an explicit editor can submit work');
   const recent = main.getByRole('region', { name: apply ? 'Application task history' : search ? 'Recent job searches' : 'Recent outreach' });
   const visibleTask = apply ? application : search ? postingSearch : outreach;
   await recent.getByRole('link', { name: new RegExp(visibleTask.goal) }).waitFor();
@@ -134,16 +134,10 @@ async function checkComposition(page, { width, height, mobile, theme }, active) 
     assert.ok(box.x >= 0 && right(box) <= width && box.y >= 0 && bottom(box) <= height, 'All four navigation links fit');
   }
   if (apply) {
-    const rows = editor.getByRole('listitem');
-    assert.equal(await rows.count(), 3);
-    assert.equal(await editor.getByRole('link', { name: 'Your profile' }).getAttribute('href'), '#profile/application');
-    const practice = editor.getByRole('link', { name: 'Try practice application' });
-    assert.equal(await practice.getAttribute('href'), '#demo-application');
-    assert.equal(await practice.getAttribute('target'), '_blank');
-    for (const row of await rows.all()) {
-      const action = await rect(row.locator('button, a'));
-      assert.ok(action.height >= reference.minimumActionHeight && action.x >= card.x && right(action) <= right(card) + 1);
-    }
+    // Choosing roles is all there is to do here: details are asked for at the start of a run.
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert.equal(await main.locator('a[href="#demo-application"]').count(), 0);
+    assert.ok(await editor.getByRole('button', { name: 'Auto apply' }).isDisabled());
     return;
   }
 
@@ -221,9 +215,7 @@ async function checkApplicationModes(page) {
 
 async function checkApplyLanding(page, view) {
   await page.waitForURL('**/#auto-apply');
-  const later = page.getByRole('dialog').getByRole('button', { name: 'Set up later' });
   await page.locator('.chrome-applications-primary h1').waitFor();
-  if (await later.isVisible()) await later.click();
   await checkComposition(page, view, 'Apply');
 }
 
@@ -295,8 +287,6 @@ test('Apply, job search and Outreach keep responsive layout, contrast and keyboa
       assert.equal(await goal.inputValue(), copy);
       await nav.getByRole('link', { name: 'Apply', exact: true }).click();
       await checkApplyLanding(page, view);
-      await page.getByRole('button', { name: /Set up Apply|Review setup/ }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Set up later' }).click();
       await page.evaluate(() => { location.hash = 'jobs'; });
       await checkApplyLanding(page, view);
     });

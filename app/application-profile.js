@@ -108,7 +108,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
   const reload=el('button',{type:'button',class:'text-button',hidden:true},'Reload');
   const inChrome=Boolean(ctx.config.extensionId) && ctx.config.extensionId!==ctx.config.storeExtensionId && !inPanel;
   const setUp=()=>readFirstRun(ctx,'apply-tutorial').completed===true;
-  const guided=el('button',{type:'button',class:'primary pill',hidden:!inChrome || setUp()},'Set up Apply');
+  const guided=el('button',{type:'button',class:plain?'text-button':'primary pill',hidden:plain?inPanel || !ctx.config.extensionId || !setUp():!inChrome},setUp()?'Review setup':'Set up Apply');
   const share=el('button',{type:'button',class:'secondary',hidden:true},'Enable sharing with Chrome');
   share.onclick=async()=>{
     if(mutating || dirty || !snapshot || !form.reportValidity())return;
@@ -130,7 +130,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     guided.disabled=mutating || dirty || !snapshot || snapshot.profileSyncEnabled===false;
     share.hidden=inPanel || !snapshot || snapshot.profileSyncEnabled!==false || dirty;
     share.disabled=mutating;
-    if(embedded && inChrome)guided.hidden=!share.hidden || setUp();
+    if(embedded && !plain && inChrome)guided.hidden=!share.hidden;
     remove.disabled=mutating || !snapshot;
   };
   function accept(result,{cleared=false}={}){
@@ -208,7 +208,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
       notifyStoreExtension(ctx);
       // Chrome fills forms from its own copy. Before setup, setup hands it over.
       if(inChrome && setUp())try{await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{expectedAccountId:ctx.owner,expectedVersion:result.version,answers:{},cleared});}
-        catch{if(!ctx.signal.aborted)say('Saved to your account. Chrome did not answer, so it still uses the old details. Open Apply and choose Review setup to update it.',true);}
+        catch{if(!ctx.signal.aborted)say('Saved to your account. Chrome did not answer, so it still uses the old details. Choose Review setup to update it.',true);}
       return true;
     }catch(error){
       if(ctx.signal.aborted)return false;
@@ -247,7 +247,7 @@ export function applicationProfileEditor(ctx,{onCleared,embedded=false,progressi
     finally{mutating=false;update();}
   });
   const node=el('div',{class:'application-profile',id:'application-profile'},
-    plain?el('div',{class:'list-actions'},status,reload,review,source):el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
+    plain?el('div',{class:'list-actions'},status,reload,review,source,guided):el('section',{class:'application-setup-intro'},el('h2',{},'Application profile'),el('p',{class:'muted'},'Review what Orbit can reuse. Private answers stay in Chrome.'),sharingDisclosure(),status,reload,share,guided,resumeLink,review,source),form,
     el('div',{class:'list-actions'},embedded?null:save,inPanel
       ?el('a',{class:'text-button',href:'/app/#profile',target:'_blank',rel:'noopener'},'Open in a new tab')
       :null),

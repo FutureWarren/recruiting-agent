@@ -191,10 +191,10 @@ test('Every section explains itself once after sign-up, and leads to the next on
   await shot(page,'tour-tracker');
   assert.equal(await finish(),'Next: Apply →');
   await page.waitForURL('**/#auto-apply');
-  // Apply asks its own questions first. Putting them off also puts off its tour.
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
-  await page.waitForTimeout(300);
-  assert.equal(await panel.isVisible(),false);
+  // Apply explains itself too. It asks for details only once a role is started.
+  await panel.getByRole('heading',{name:'See who is hiring'}).waitFor();
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await panel.getByRole('button',{name:'Skip'}).click();
   // A form never opens behind a card.
   for(const hash of ['settings/connections','profile','profile/goals','settings/account']){
     await page.evaluate(hash=>{location.hash=hash;},hash);

@@ -472,7 +472,6 @@ test('Apply setup asks everything in one dialog, reviews it once and never opens
   assert.deepEqual(answered,{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:'New York\nBoston',willingToRelocate:'no',
     gender:'decline',aiControls:true,aiEssay:true,graduationMonth:'5'});
   assert.equal(messages.some(x=>/profile-sync|open-autofill/.test(x.type)),false,'No extension page opens');
-  assert.equal(await d.getByRole('link',{name:'Try a practice application'}).getAttribute('href'),'#demo-application');
   await d.getByRole('button',{name:/^Choose roles/}).click();
   assert.equal(await f.page.locator('dialog[open]').count(),0);
   assert.equal(f.requests.filter(r=>r.method==='POST').length,0,'Setup never starts an application');

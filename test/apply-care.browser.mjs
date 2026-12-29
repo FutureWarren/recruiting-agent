@@ -52,7 +52,7 @@ async function fixture(t){
 test('Personal details open résumé review without a connection, keeps confirmed fields and shares only on Save',async t=>{
   const {page,writes,base}=await fixture(t);
   await page.goto(base+'/app/#auto-apply');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
+  await page.getByRole('heading',{name:'Apply',exact:true}).waitFor();
   await page.evaluate(()=>{location.hash='profile';});
   const input=name=>page.locator('#application-profile [name='+name+']');
   const file=page.locator('#profile-resume input[type=file]');
@@ -127,45 +127,22 @@ test('a text PDF can be reviewed from an existing profile without losing an unsa
   assert.deepEqual(writes.map(call=>call.path),['/api/profile/resume']);
 });
 
-test('Apply shows one next step, preserves setup progress and never treats it as a live Chrome grant',async t=>{
+test('Apply asks for nothing before a role is started',async t=>{
   const {page,writes,base}=await fixture(t);
   await page.goto(base+'/app/#auto-apply');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
-  const surface=page.getByRole('region',{name:'Apply with Orbit'});
-  const primary=surface.locator('.primary');
-  await primary.waitFor();
-  assert.equal(await primary.innerText(),'Set up Apply');
-  const progress=state=>page.evaluate(value=>{
-    localStorage.setItem('orbit.web.first-run.care.apply-tutorial',JSON.stringify(value));
-    window.dispatchEvent(new Event('orbit:apply-guide'));
-  },state);
-  await progress({step:1,completed:false});
-  assert.equal(await primary.innerText(),'Continue setup');
-  await progress({completed:true});
-  assert.equal(await primary.innerText(),'Choose roles');
-  assert.equal(await surface.getByRole('link',{name:'Try practice application',exact:true}).getAttribute('href'),'#demo-application');
-  await progress({completed:true});
-  const review=surface.getByRole('button',{name:'Review setup',exact:true});
-  assert.equal(await review.count(),1);
-  assert.equal(await review.getAttribute('aria-describedby'),'apply-alternative');
-  assert.equal(await review.locator('#apply-alternative').count(),1);
-  assert.equal(await surface.getByRole('link',{name:'Your profile',exact:true}).getAttribute('href'),'#profile/application');
-  assert.equal(await surface.getByText(/Chrome is connected/i).count(),0);
-  await page.reload();
-  await primary.waitFor();
-  assert.equal(await primary.innerText(),'Choose roles');
+  await page.getByRole('heading',{name:'Every role, in one sheet.'}).waitFor();await page.waitForTimeout(500);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  assert.equal(await page.locator('a[href="#demo-application"]').count(),0);
+  assert.equal(await page.getByText('No applications yet',{exact:false}).isVisible(),false);
   await page.setViewportSize({width:320,height:700});
-  for(const control of await surface.locator('a,button').all()){
-    const box=await control.boundingBox();
-    assert.ok(box.height>=44 && box.x>=0 && box.x+box.width<=320);
-  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await page.getByRole('link',{name:'Search employer job boards'}).count(),0);
   assert.deepEqual(writes,[]);
 });
 
 test('a first résumé starts the setup, which counts its questions only once it has read the file',async t=>{
   const {page,base}=await fixture(t);
-  await page.goto(base+'/app/#auto-apply');
+  await page.goto(base+'/app/?applySetup=1#auto-apply');
   const dialog=page.getByRole('dialog'),next=dialog.getByRole('button',{name:'Continue'}),count=dialog.locator('.first-count');
   await dialog.getByRole('heading',{name:'Add your résumé'}).waitFor();
   assert.ok(await next.isDisabled());
@@ -175,18 +152,6 @@ test('a first résumé starts the setup, which counts its questions only once it
   assert.ok(await next.isEnabled());
   await next.click();
   await count.waitFor();
-});
-
-test('the Apply page shows a résumé added during setup without a reload',async t=>{
-  const {page,base}=await fixture(t);
-  let saved=null;
-  await page.route('**/api/profile/resume',route=>route.fulfill({json:{resume:saved}}));
-  await page.goto(base+'/app/#auto-apply');
-  await page.getByRole('dialog').getByRole('button',{name:'Set up later'}).click();
-  await page.getByText('Add a résumé or enter your details').waitFor();
-  saved={filename:'Lee Park.pdf'};
-  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:apply-guide')));
-  await page.getByText('On file · Lee Park.pdf').waitFor();
 });
 
 test('setup reads the résumé on file with the signed-in account, and a failed read can be retried',async t=>{
@@ -201,7 +166,7 @@ test('setup reads the résumé on file with the signed-in account, and a failed 
     if(fail){fail=false;return route.fulfill({status:503,json:{}});}
     return route.fulfill({contentType:saved.mimeType,body:saved.buffer});
   });
-  await page.goto(base+'/app/#auto-apply');
+  await page.goto(base+'/app/?applySetup=1#auto-apply');
   const dialog=page.getByRole('dialog');
   await dialog.getByText('Lee 100% Resume.docx').waitFor();
   await dialog.getByRole('button',{name:'Continue'}).click();

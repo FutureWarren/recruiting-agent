@@ -550,9 +550,8 @@ async function route() {
       modal.content.append(await (await import('./outreach-first-run.js')).outreachFirstRun(modal.ctx,{guided:true,onSkip:()=>modal.dismiss()}));
       if(signal.aborted)return;
     }
-    if(!modal && self===top && product==='auto-apply' && !isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
-    const tutorial=content.querySelector('[data-apply-tutorial]');
-    if(tutorial)tutorial.addEventListener('click',()=>{const next=applyTutorialModal(ctx);main.append(next.dialog);next.show();},{signal});
+    // Only who chose Apply when signing up starts with it. Everyone else is asked once they start a role.
+    if(!modal && self===top && product==='auto-apply' && readFirstRun(ctx,'unified-onboarding').choice==='auto-apply' && !isFirstRunDeferred(ctx,'apply-tutorial') && !readFirstRun(ctx,'apply-tutorial').completed)modal=applyTutorialModal(ctx);
     // Orbit for Chrome sends people here for setup, even if they postponed it before.
     if(self===top && product==='auto-apply' && url.searchParams.get('applySetup')==='1'){
       url.searchParams.delete('applySetup');history.replaceState(history.state,'',url);

@@ -11,7 +11,6 @@
 /* Apply opens on the map, in the width and the headings of Tracker. */
 .apply-part {margin:0 0 32px;text-align:left}
 #workspace .apply-part .insight-header h2 {font-size:23px;font-weight:580;letter-spacing:-.035em;line-height:1.25;margin:6px 0 0}
-#workspace .apply-part .chrome-start-card {max-width:none}
 #workspace .job-search-page .native-task-intro {
   text-align:center;margin:0 auto 26px;text-wrap:balance;
 }
@@ -24,39 +23,10 @@
 #workspace .job-search-page .native-task-intro p {
   margin:9px auto 0;max-width:500px;font-size:14px;line-height:1.5;
 }
-#workspace :is(.chrome-applications-primary,.job-search-page) :is(.native-task-editor,.auto-apply) {
+#workspace :is(.chrome-applications-primary,.job-search-page) .native-task-editor {
   background:var(--surface);border:1px solid var(--border-strong);border-radius:16px;
   box-shadow:0 12px 36px -12px #1d1b4124,0 2px 6px #17152606;
 }
-#workspace .apply-options {margin:0;list-style:none;padding:0}
-.apply-next,.apply-option :is(button,a) {
-  display:flex;justify-content:space-between;align-items:center;gap:20px;
-  padding:24px var(--apply-inset);
-}
-#workspace .apply-next h2 {font-size:18px;font-weight:610;line-height:1.35;letter-spacing:-.025em;margin:0}
-#workspace .apply-next p {font-size:14px;line-height:1.48;margin:6px 0 0;text-wrap:pretty;max-width:40ch}
-#workspace .apply-next .primary {min-height:44px;flex:none;font-size:14px;padding:10px 18px;border-radius:10px}
-#workspace .apply-next .primary::after {content:'→' / '';margin-left:10px}
-#workspace .apply-next a.primary::after {content:'↗' / ''}
-.apply-option {border-top:1px solid var(--border)}
-#workspace .apply-option :is(button,a) {
-  display:flex;width:100%;min-height:58px;cursor:pointer;text-decoration:none;
-  padding-block:10px;border:0;background:none;text-align:left;color:var(--ink);
-  font:550 14px/1.4 var(--font-sans);gap:12px;border-radius:0;
-}
-#workspace .apply-option .muted {
-  margin-left:auto;min-width:0;font-size:13px;line-height:1.45;font-weight:400;text-align:right;
-  color:var(--ink-2);overflow-wrap:anywhere;
-}
-.apply-option :is(button,a)::after {
-  content:'';width:6px;height:6px;flex:none;transform:rotate(45deg);
-  border:solid var(--ink-2);border-width:1.4px 1.4px 0 0;
-}
-.apply-option a[target]::after {
-  content:'↗' / '';transform:none;height:auto;width:auto;border:none;font-size:14px;color:var(--ink-2);
-}
-#workspace .apply-option :is(button,a):is(:hover,:focus-visible) {background:var(--rail-bg)}
-#workspace .apply-option :is(button,a):focus-visible {outline-offset:-3px}
 #workspace .chrome-applications-primary .apply-discovery {
   display:block;text-align:center;margin:20px auto 0;line-height:1.6;text-wrap:balance;
 }
@@ -104,13 +74,6 @@
   font-size:clamp(27px,3vw,29px);letter-spacing:-.055em;
 }
 #workspace .job-search-page .native-task-intro p {font-size:14px}
-  .apply-next {flex-direction:column;align-items:stretch;gap:16px;padding-block:18px}
-  #workspace .apply-next .primary {width:100%;padding-inline:10px}
-  #workspace .apply-option :is(button,a) {
-    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding-block:13px;
-  }
-  #workspace .apply-option .muted {grid-column:1;margin:0;text-align:left}
-  .apply-option :is(button,a)::after {grid-column:2;grid-row:1/3}
   #workspace .job-search-page .job-filters:not([hidden]) {grid-template-columns:minmax(0,1fr)}
   #workspace .job-search-page .field input {font-size:16px}
   #workspace .job-search-page .job-method {width:100%;margin-bottom:16px}
@@ -195,32 +158,37 @@
 #workspace .auto-apply-bar .primary {flex:none;min-height:40px;padding:8px 16px;font-size:13.5px;border-radius:10px}
 .auto-apply-bar .sheet-link {all:unset;cursor:pointer;color:var(--accent-ink);font-weight:550}
 .auto-apply-bar .sheet-link:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:3px}
-#workspace .auto-apply {margin-top:16px;max-width:none;overflow:hidden}
-.apply-under-way:not(:empty) {margin-bottom:28px}
-#workspace .apply-under-way .auto-apply {margin-top:0}
-#workspace .auto-apply :is(h3,summary) {margin:0;padding:14px var(--apply-inset) 6px;font-size:13px;font-weight:600;letter-spacing:0;color:var(--ink-2)}
-#workspace .auto-apply summary {padding-bottom:14px;cursor:pointer}
-.auto-apply [data-group]+[data-group] {border-top:1px solid var(--border)}
-#workspace .auto-apply ul {margin:0;padding:0;list-style:none}
-.auto-apply li {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px var(--apply-inset)}
-.auto-apply li>div:first-child {min-width:0}
-.auto-apply li strong {display:block;font-size:14px;font-weight:550;line-height:1.4;overflow-wrap:anywhere}
-.auto-apply small {display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
-.auto-apply-actions {display:flex;align-items:center;gap:4px;flex:none}
-#workspace .auto-apply :is(.primary,.secondary) {min-height:36px;padding:6px 14px;font-size:13px;border-radius:9px;flex:none}
-#workspace .auto-apply :is(.auto-apply-status,.auto-apply-notice) {margin:0;padding:14px var(--apply-inset) 0;font-size:13px;color:var(--ink-2)}
-#workspace .auto-apply-status:empty {display:none}
-.auto-apply-questions form {padding:16px var(--apply-inset);border-bottom:1px solid var(--border)}
-#workspace .auto-apply-questions p {margin:0;font-size:14px;font-weight:550;line-height:1.4}
-.auto-apply-questions form>div {display:flex;gap:8px;margin-top:10px}
-.auto-apply-questions .auto-apply-choices {flex-wrap:wrap}
-.auto-apply-ask {padding-left:10px;border-left:2px solid var(--border)}
-#workspace .auto-apply-questions input {flex:1;min-width:0;min-height:40px;font-size:14px}
+/* Applications under way: one line above the roles. */
+.apply-strip {display:flex;align-items:center;gap:12px;margin:0 0 28px;padding:12px 14px;border:1px solid var(--border-strong);border-radius:16px;background:var(--surface)}
+.apply-strip[hidden] {display:none}
+.apply-strip orbit-native-orb {flex:none;line-height:0}
+#workspace .apply-strip p {flex:1;min-width:0;margin:0;font-size:15px;font-weight:560;line-height:1.4;letter-spacing:-.01em;text-wrap:pretty}
+#workspace .apply-strip button {flex:none;min-height:40px;padding:7px 15px;font-size:13.5px;border-radius:10px}
+/* Orbit at work on them: the layout of an Outreach task, with roles for people. */
+#workspace .apply-run .run-back {all:unset;cursor:pointer;font-size:13px;color:var(--ink-2)}
+#workspace .apply-run .run-back:hover {color:var(--ink);text-decoration:underline}
+#workspace .apply-run .run-back:focus-visible {outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+#workspace .apply-run .task-progress h1:focus {outline:none}
+#workspace .apply-run .task-progress .task-stage {text-wrap:pretty}
+#workspace .apply-run .task-progress .run-notice {margin-top:16px;font-size:13.5px;color:var(--ink-2)}
+#workspace .apply-run .task-progress .actions {margin-top:22px}
+#workspace .apply-run :is(.actions,.run-facts):empty {display:none}
+#workspace .apply-run .looking-now[hidden] {display:none}
+#workspace .apply-run .native-people-title {margin:0 6px 14px}
+#workspace .outreach-task.apply-run .person-row>.run-why {margin-top:6px;font-size:12px;color:var(--ink-2);text-wrap:pretty}
+#workspace .outreach-task.apply-run .person-row>.run-acts {display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin-top:8px}
+#workspace .apply-run .run-acts .secondary {min-height:34px;padding:5px 12px;font-size:12.5px;border-radius:9px}
+#workspace .apply-run .run-acts .followup-quiet {min-height:34px;padding:5px 8px;border:0;border-radius:9px;background:none;font:500 12.5px/1.4 var(--font-sans);color:var(--ink-2);cursor:pointer}
+#workspace .apply-run .run-acts .followup-quiet:first-child {margin-left:-8px}
+#workspace .apply-run .run-acts .followup-quiet:hover {color:var(--ink);background:var(--surface-2)}
+@media(min-width:1011px) {#workspace .outreach-task.email-goal.apply-run {min-height:100dvh}}
+/* Earlier applications are named only when there are any. */
+.chrome-applications-primary .native-recent:not(:has(.task-row)) {display:none}
 @media(max-width:680px) {
   .auto-apply-bar {flex-wrap:wrap}
   #workspace .auto-apply-bar p {flex-basis:100%}
   #workspace .auto-apply-bar .primary {flex:1;order:-1;min-height:44px}
-  .auto-apply li {flex-direction:column;align-items:stretch;gap:8px}
-  .auto-apply-actions {flex-wrap:wrap}
-  #workspace .auto-apply-questions input {font-size:16px}
+  .apply-strip {flex-wrap:wrap}
+  #workspace .apply-strip button {width:100%;min-height:44px}
+  #workspace .apply-run .run-acts button {min-height:44px}
 }

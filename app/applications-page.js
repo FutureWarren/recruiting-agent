@@ -1,12 +1,12 @@
-import { api } from './api.js';
 import { recentActivity } from './tasks.js';
 import { el, field, input, link, muted } from './ui.js';
 import { openRoles } from './job-board.js';
 import { applyPicks } from './apply-picks.js';
+import { applyRun, applyStrip } from './apply-run.js';
+import { setUpApply } from './apply-ready.js';
 import { savedApplications } from './saved-applications.js';
 import { leverPostingUrl, profileJobFilters, requestJobSearch } from './jobs.js';
 import { readComposer, writeComposer } from './composer-draft.js';
-import { readFirstRun } from './first-run.js';
 import { validTaskId } from './task-return.js';
 
 const canSearch=ctx=>ctx.config.capabilities?.job_search?.status==='Integrated';
@@ -15,82 +15,39 @@ export function chromeApplicationsPage(ctx) {
   const {section}=recentActivity(ctx,{label:'Application task history',title:'Recent applications',
     matches:task=>task.kind==='web_application',empty:'No applications yet. Find saved jobs in the Chrome Tracker.'});
   const saved=ctx.config.releaseId || ctx.config.storeExtensionId ? savedApplications(ctx) : null;
-  const resume=el('span',{class:'muted',role:'status'},saved?'Checking your résumé…':'Review your application details');
-  async function checkResume(){
-    if(!saved)return;
-    // A file on the account says nothing about Chrome readiness or submission.
-    try{
-      const {resume:file}=await api('/api/profile/resume',{signal:ctx.signal});
-      resume.textContent=file?.filename?'On file · '+file.filename:'Add a résumé or enter your details';
-    }catch{
-      if(!ctx.signal.aborted)resume.textContent='Couldn’t check your résumé. Open your profile to try again.';
-    }
-  }
-  const setup=el('button',{type:'button','data-apply-tutorial':''});
-  const practice=el('a',{href:'#demo-application',target:'_blank',rel:'noopener noreferrer'},'Try practice application');
-  const profile=link('Your profile','#profile/application');
-  const options=el('ul',{class:'apply-options',role:'list'});
-  const intro=el('h2',{});
-  const detail=el('p',{class:'muted'});
-  const main=el('li',{class:'apply-next'},el('div',{},intro,detail));
-  const alternative=el('span',{class:'muted'}),trial=el('span',{class:'muted'},'No application is submitted');
-  const choose=el('button',{type:'button',class:'primary',onclick:()=>board.node.scrollIntoView({behavior:'smooth'})},'Choose roles');
-  function option(control,description,id){
-    description.id=id;
-    control.setAttribute('aria-label',control.textContent);
-    control.setAttribute('aria-describedby',id);
-    control.append(description);
-    return el('li',{class:'apply-option'},control);
-  }
-  const profileOption=option(profile,resume,'apply-resume');
-  const practiceOption=option(practice,trial,'apply-practice');
-  let lastCompleted;
-  function updateGuide(){
-    const tutorial=readFirstRun(ctx,'apply-tutorial');
-    const completed=tutorial.completed===true;
-    if(!completed)setup.textContent=tutorial.step>0?'Continue setup':'Set up Apply';
-    // Saved progress selects a next step. Only the guide checks the live Chrome grant.
-    intro.textContent=completed?'Choose roles, Orbit fills them in':tutorial.step>0?'Finish setting up Chrome':'Set up Orbit for Chrome';
-    detail.textContent=completed?'Tick them in the role list. Or open any role in Chrome and choose Apply in the Orbit extension.':
-      'Connect the extension to reuse your answers across forms.';
-    if(completed===lastCompleted)return;
-    lastCompleted=completed;
-    if(completed)setup.textContent='Review setup';
-    const primary=completed?choose:setup;
-    choose.remove();
-    setup.className=completed?'':'primary';
-    setup.removeAttribute('aria-describedby');
-    setup.removeAttribute('aria-label');
-    alternative.textContent='Chrome and private answers';
-    // Keep the original nodes and listeners as the primary action changes.
-    main.append(primary);
-    options.replaceChildren(main,profileOption,...(completed?[option(setup,alternative,'apply-alternative')]:[]),practiceOption);
-  }
-  updateGuide();
-  void checkResume();
-  window.addEventListener('orbit:apply-guide',()=>{updateGuide();void checkResume();},{signal:ctx.signal});
-  const board=openRoles(ctx,{setup:()=>setup.click()});
+  const board=openRoles(ctx,{setup:()=>void setUpApply(ctx,'the roles you chose')}),queue=board.queue;
   const part=(eyebrow,title,...content)=>el('div',{class:'apply-part'},el('header',{class:'insight-header'},
     el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
-  // Applications under way come first on the page; otherwise the map does.
-  const top=el('div',{class:'apply-under-way'}),place=el('div',{});
-  place.append(board.queue.node);
-  function arrange(){
-    const home=board.queue.active()?top:place,node=board.queue.node;
-    // Never moved from under the person's hands.
-    if(node.parentNode!==home && !node.contains(document.activeElement))home.append(node);
-  }
-  board.queue.watch(arrange);
-  const picks=ctx.config.nextStepEnabled===true?applyPicks(ctx,board.queue,{changed:board.reload}):null;
-  return el('div',{class:'network-page contacts-list applications-page chrome-applications-primary'},
-    el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{},'Apply'),
-      el('p',{},'See who is hiring. Orbit fills in the application, you review and submit it.'))),
-    top,picks,board.map,
-    part('AUTO APPLY','Let Orbit fill in the form.',
-      el('section',{class:'chrome-start-card native-task-editor','aria-label':'Apply with Orbit'},options),place),
-    part('ROLE LIST','Every role, in one sheet.',board.node),
+  const picks=ctx.config.nextStepEnabled===true?applyPicks(ctx,queue,{changed:board.reload}):null;
+  // Two views of one page, like Outreach: choosing roles, and Orbit at work on them.
+  const page=el('div',{}),run=applyRun(ctx,queue,{back:()=>show('choose')});
+  const choose=[el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{tabindex:'-1'},'Apply'),
+      el('p',{},'Choose where to apply. Orbit fills in the form, you review and submit it.'))),
+    applyStrip(queue,()=>show('run')),picks,board.map,part('ROLE LIST','Every role, in one sheet.',board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
-    section,saved);
+    section,saved].filter(Boolean);
+  let view='',known=null;
+  function show(next,moved=true){
+    if(view===next)return;
+    view=next;
+    page.className=next==='run'?'outreach-task email-goal apply-run':'network-page contacts-list applications-page chrome-applications-primary';
+    if(next==='run'){page.dataset.product='outreach';run.fresh();}else delete page.dataset.product;
+    page.replaceChildren(...(next==='run'?run.nodes:choose));
+    if(!moved)return;
+    window.scrollTo(0,0);
+    if(next==='run')run.focus();else page.querySelector('h1').focus({preventScroll:true});
+  }
+  // What was just started is shown at work. Coming back, only a run that is still going is.
+  function follow(){
+    const scopes=queue.jobs().map(job=>job.scope+' '+job.from),first=known===null;
+    const added=!first && scopes.some(scope=>!known.has(scope));
+    known=new Set(scopes);
+    if(added || first && run.busy())show('run',added);
+  }
+  show('choose',false);
+  void queue.checked.then(()=>{if(!ctx.signal.aborted){follow();queue.watch(follow);}});
+  window.addEventListener('orbit:apply-run',()=>show('run'),{signal:ctx.signal});
+  return page;
 }
 
 // Secondary entry only for workspaces advertising their existing jobs.search
