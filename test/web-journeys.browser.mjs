@@ -878,10 +878,14 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   const jobs=[role('1','Citi','https://citi.wd5.myworkdayjobs.com/en-US/2/job/New-York/Summer-Analyst_24001?source=T'),role('2','Evercore','https://job-boards.greenhouse.io/evercore/jobs/77'),
     role('3','Lazard','https://lazard.example.test/careers'),role('4','Moelis','https://jobs.lever.co/moelis/'+uuid,day(-9)),
     {...role('5','StepStone','https://www.stepstone.example.test/?gh_jid=8112319'),apply:'https://job-boards.greenhouse.io/embed/job_app?for=stepstone&token=8112319'}];
-  const saved=[];let version='old',ready=false,queue=[],questions=[],denied=true;const sent=[];
+  const saved=[],tracked=new Map();let version='old',ready=false,queue=[],questions=[],denied=true;const sent=[];
   const {open}=await workspace(t,{...desktopFlags,extensionId,storeExtensionId:extensionId,releaseId},({path,method,body,reply})=>{
-    if(path==='/api/workspace/application-tracker')return reply({applications:[],sharing:true});
-    if(path.startsWith('/api/workspace/application-tracker/')){saved.push([body.company,body.stage]);return reply({application:body});}
+    // The receipt handler re-reads the persisted Tracker, including earlier PUTs.
+    if(path==='/api/workspace/application-tracker')return reply({applications:[...tracked.values()],sharing:true});
+    if(path.startsWith('/api/workspace/application-tracker/')){
+      const id=path.split('/').at(-1);
+      tracked.set(id,{id,...body});saved.push([body.company,body.stage]);return reply({application:body});
+    }
     if(path==='/api/workspace/job-lists')return reply(real || {id:'fin',lists:[{id:'fin',label:'Finance'}],checkedAt:'2026-12-23T10:00:00Z',cities:{'New York':[-74,40.7]},jobs});
   });
   const page=await open('');
@@ -952,6 +956,7 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await mine.getByText('Applied · 1').waitFor();await page.waitForFunction(()=>true);
   for(let i=0;i<20 && saved.length<5;i++)await page.waitForTimeout(100);
   assert.deepEqual(saved.at(-1),['Citi','applied']);
+  assert.deepEqual([...tracked.values()].map(job=>[job.url,job.stage]),[[jobs[0].url,'applied'],[jobs[1].url,'applying']]);
   await mine.getByRole('button',{name:'Remove: Summer Analyst at Evercore'}).click();
   await mine.getByRole('heading',{name:/Ready/}).waitFor({state:'detached'});
   assert.equal(await box('Select Summer Analyst at Evercore').isEnabled(),true);
