@@ -348,6 +348,7 @@
 
 /* Match Home’s outer canvas across the light workspace. */
 :root[data-theme="light"] #workspace .orbit-shell,
+:root[data-theme="light"] #workspace .orbit-shell > .orbit-rail,
 :root[data-theme="light"] #workspace .orbit-shell > .body:has(>#content) {
   background: #f7f7f5;
 }
