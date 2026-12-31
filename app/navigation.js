@@ -3,6 +3,10 @@ import { statusText, productName } from './task-status.js';
 import { brand } from './welcome.js';
 
 const paths = {
+  tower:'M2 21h20 M4 21V10h5 M9 21V5h2V3h4v2h2v16 M17 12h3v9 M12 8v10 M14 8v10 M6.5 13v1 M6.5 17v1',
+  campus:'M2 9l10-5 10 5-10 5z M6 11v5q6 5 12 0v-5 M22 9v7',
+  bank:'M2 8l10-5 10 5H2z M5 11v7 M10 11v7 M14 11v7 M19 11v7 M3 18h18 M2 21h20',
+  target:'M21 12a9 9 0 1 1-9-9 M17 12a5 5 0 1 1-5-5 M12 12l8-8 M17 4h3v3',
   home:'M4 11l8-7 8 7 M6 10v10h12V10 M10 20v-6h4v6',
   outreach:'M3 5h18v14H3z M3 6l9 7 9-7',
   check:'M5 13l5 5L19 7',

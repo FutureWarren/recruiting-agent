@@ -9,7 +9,7 @@ const initials=name=>name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join
 export function orbitMap(){
   const orb=el('orbit-native-orb',{size:88,state:'thinking','aria-hidden':'true'}),sky=el('div',{class:'sky-turn'}),legend=el('dl',{class:'sky-legend'}),note=el('p',{class:'sky-note'});
   const node=el('figure',{class:'sky','aria-label':'Your orbit'},el('div',{class:'sky-field'},
-    ...[3,2,1].map(level=>el('i',{class:'sky-ring','aria-hidden':'true',style:'--r:'+RADIUS[level]+'%'})),sky,el('div',{class:'sky-middle'},orb)),el('figcaption',{},legend,note));
+    ...[3,2,1].map(level=>el('i',{class:'sky-ring','aria-hidden':'true',style:'--r:'+RADIUS[level]+'%'})),sky,el('div',{class:'sky-middle'},orb)),el('figcaption',{},el('details',{class:'sky-key'},el('summary',{'aria-label':'How to read your orbit',title:'How to read your orbit'},'i'),legend,note)));
   let before='';
   const point=(degrees,level)=>{const turn=degrees*Math.PI/180;return [50+Math.cos(turn)*RADIUS[level],50+Math.sin(turn)*RADIUS[level]];};
   const at=(degrees,level)=>{const [x,y]=point(degrees,level);return 'left:'+x.toFixed(2)+'%;top:'+y.toFixed(2)+'%';};
@@ -17,7 +17,7 @@ export function orbitMap(){
   const beside=(angle,taken)=>[38,-38,62,-62].map(step=>angle+step).sort((a,b)=>Number(near(a,taken))-Number(near(b,taken)))[0];
   const near=(angle,taken)=>taken.some(other=>Math.abs(((angle-other)%360+540)%360-180)<30);
   function show({bodies,counts,people,roles},move,label=''){
-    const next=JSON.stringify([bodies,counts,move?.about,move?.to,label]);
+    const next=JSON.stringify([bodies,counts,people,roles,move?.about,move?.to,label]);
     if(next===before)return;
     before=next;
     const angles=new Map(),target=move?.to && !bodies.some(body=>body.id===move.about && body.level>=move.to)?move.to:0,from=bodies.find(body=>body.id===move?.about);

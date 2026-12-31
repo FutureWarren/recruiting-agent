@@ -1,27 +1,41 @@
 /* Home: the agent speaks on the left, everybody it knows circles on the right. One screen, nothing below. */
-.orbit-shell .body #content:has(>.home-page){max-width:calc(1160px + 2*var(--gutter));padding-block:clamp(26px,4.2vh,60px) 16px}
-#workspace .advisor{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,376px);column-gap:clamp(30px,4.4vw,68px);align-items:start;padding:0 0 12px;color:var(--ink)}
+.orbit-shell .body #content:has(>.home-page){max-width:calc(1160px + 2*var(--gutter));padding-block:clamp(24px,calc(15svh - 78px),98px) 0;margin:0 auto}
+#workspace .advisor{display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,44%);column-gap:clamp(26px,3.2vw,54px);align-items:start;padding:0 0 12px;color:var(--ink)}
 .advisor-voice,.advisor-side{min-width:0}
-#workspace .orbit-shell main .advisor h1{margin:0;font-size:clamp(34px,3.5vw,48px);font-weight:660;line-height:1.05;letter-spacing:-.046em;word-spacing:.05em}
+.advisor-voice{padding-top:clamp(10px,4vh,46px)}
+.advisor-voice,.advisor-side{overflow-wrap:anywhere}
+#workspace .orbit-shell main .advisor h1{margin:0;font:400 clamp(40px,4vw,60px)/1.04 "Baskerville","Times New Roman",serif;letter-spacing:-.045em}
 #workspace .advisor p{margin:0}
-#workspace .advisor .advisor-brief{margin-top:11px;max-width:52ch;font-size:18px;line-height:1.45;letter-spacing:-.014em;color:var(--ink-2);text-wrap:pretty}
-.advisor-brief a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--border-strong);text-decoration-thickness:1px;text-underline-offset:4px}
-.advisor-brief a:hover{text-decoration-color:currentColor}
+#workspace .advisor .advisor-brief{margin-top:11px;max-width:56ch;font-size:16px;line-height:1.45;letter-spacing:-.014em;color:var(--ink-2);text-wrap:pretty}
+.advisor-brief a{color:var(--ink-2);text-decoration:none}
+.advisor-brief a:hover{text-decoration:underline;text-underline-offset:4px}
 #workspace .advisor .advisor-heard{margin-top:16px;font-size:15px;line-height:1.5;color:var(--accent-ink)}
 
 /* The one thing it suggests */
-.move{position:relative;margin-top:22px;padding:22px 26px 20px;border-radius:22px;background:var(--surface);box-shadow:0 0 0 1px var(--border),0 14px 34px -22px color-mix(in srgb,var(--accent) 45%,transparent)}
-.move-tool{position:absolute;top:22px;right:24px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink)}
+.move{position:relative;margin-top:27px;padding:22px 28px 28px;border-radius:18px;background:var(--surface);box-shadow:0 0 0 1px var(--border),0 3px 5px #14141404,0 15px 35px -12px #14141412}
+.move-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin-bottom:16px}
+.move-tool{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:14px;font-weight:520}
+.move-explain{display:flex;align-items:center;gap:8px;background:none;border:0;font:inherit;font-size:13px;cursor:pointer;color:var(--ink-2);min-height:32px;padding:0}
+.move-explain:hover{color:var(--accent-ink)}
+.move-details:not([hidden]){margin:14px 0;padding:12px 16px;background:var(--surface-2);border-radius:12px}
+.move-details .move-why{margin-top:0}
+.move-details .move-why,#workspace .advisor .move-details .move-does{font-size:14px}
+.advisor summary{display:flex;align-items:center;gap:8px;width:fit-content;min-height:32px;cursor:pointer;list-style:none;font-size:13px;color:var(--ink-2);font-weight:500}
+.advisor summary::-webkit-details-marker{display:none}
+.advisor summary:hover{color:var(--accent-ink)}
+.advisor summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.move-explain::after,.advisor-more summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.move-explain[aria-expanded=true]::after,.advisor-more details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 :is(.move-tool,.advisor-more) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-#workspace .orbit-shell main .advisor .move-title{margin:0;padding-right:54px;font-size:25px;font-weight:640;line-height:1.2;letter-spacing:-.03em;text-wrap:balance;outline:0}
+#workspace .orbit-shell main .advisor .move-title{margin:0;font-size:clamp(24px,2.2vw,30px);font-weight:610;line-height:1.2;letter-spacing:-.028em;text-wrap:pretty;outline:0}
 #workspace .orbit-shell main .advisor .is-choice .move-title{padding-right:0}
 .move-why{margin:12px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.5;color:var(--ink)}
 .move-why small{margin-left:8px;font-size:12.5px;color:var(--ink-3);white-space:nowrap}
 #workspace .advisor .move-does{margin-top:10px;max-width:60ch;font-size:15px;line-height:1.5;color:var(--ink-2);text-wrap:pretty}
-.advisor-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px}
+.advisor-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:24px}
 #workspace .orbit-shell .advisor-acts :is(.primary,.secondary){min-height:44px;margin:0;padding:0 18px;border-radius:22px;font-size:15px;font-weight:600}
-#workspace .orbit-shell .advisor-acts .primary{border:1px solid var(--accent);background:var(--accent);color:#fff}
-#workspace .orbit-shell .advisor-acts .primary:hover:not(:disabled){background:var(--accent-hover)}
+#workspace .orbit-shell .advisor-acts .primary{border:1px solid transparent;background:var(--ink);color:var(--ink-contrast)}
+#workspace .orbit-shell .advisor-acts .primary:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 82%,var(--surface))}
 #workspace .orbit-shell .advisor-acts .secondary{border:1px solid var(--border-strong);background:none;color:var(--ink)}
 .advisor-quiet{min-height:44px;padding:0 10px;border:0;border-radius:22px;background:none;color:var(--ink-2);font:inherit;font-size:15px;cursor:pointer}
 .advisor-quiet:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
@@ -54,25 +68,28 @@
 #workspace .orbit-shell main .advisor :is(.advisor-more,.advisor-know) h2{margin:22px 0 8px;font-size:14px;font-weight:600;letter-spacing:-.005em;color:var(--ink-2)}
 .advisor-more ul{margin:0;padding:0;list-style:none;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
 .advisor-more li+li{border-top:1px solid var(--border)}
-.advisor-more{position:relative}
-.advisor-more>.advisor-quiet{position:absolute;top:-8px;right:4px;min-height:36px;font-size:14px}
+.advisor-more:not(:empty){margin-top:16px}
+.advisor-more summary{font-size:14px;min-height:38px;padding:0 4px;gap:10px}
+.advisor-more summary span{display:grid;place-items:center;min-width:21px;height:21px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:12px}
+.advisor-more details[open] summary{margin-bottom:8px}
+.advisor-more ul+details,.advisor-more ul+ul{margin-top:8px}
 .advisor-more li :is(button,a){display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;min-height:46px;padding:9px 18px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
 .advisor-more li :is(button,a):hover:not(:disabled){background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .advisor-more li :is(button,a):focus-visible{outline-offset:-3px}
 .advisor-more svg{color:var(--accent-ink)}
 .advisor-more .is-working i{width:9px;height:9px;margin:0 4px 0 5px;border-radius:50%;background:var(--accent);flex:none}
-.advisor-say{position:relative;margin-top:14px}
+.advisor-say{position:relative;margin-top:20px}
 #workspace .orbit-shell main .advisor-say input{width:100%;height:54px;box-sizing:border-box;padding:0 58px 0 20px;border:1px solid var(--border-strong);border-radius:27px;background:var(--surface);color:var(--ink);font-size:16px}
 #workspace .orbit-shell main .advisor-say input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
-.advisor-say button{position:absolute;top:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.advisor-say button{position:absolute;top:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:var(--ink);color:var(--ink-contrast);font-size:18px;line-height:1;cursor:pointer}
 .advisor-say button:disabled{background:var(--surface-2);color:var(--ink-3);cursor:default}
 .advisor :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
 /* The living orbit */
-#workspace .sky{margin:0;text-align:center}
-/* The map turns, and names reach past its edge. Neither makes the page wider. */
-.orbit-shell .body:has(>#content>.home-page){overflow-x:clip}
-.sky-field{position:relative;width:min(100%,300px,32vh);min-width:230px;margin:auto;aspect-ratio:1}
+#workspace .sky{margin:0;text-align:center;position:relative}
+.advisor .sky-key summary{position:absolute;right:0;top:0;justify-content:center;width:22px;height:22px;min-height:0;border-radius:50%;border:1px solid var(--border-strong);font:italic 600 14px Georgia,serif}
+.sky-key[open]{margin-top:30px}
+.sky-field{position:relative;width:min(94%,350px,42vh);min-width:min(288px,100%);background:radial-gradient(circle, color-mix(in srgb,var(--accent) 8%,transparent),transparent 68%);margin:auto;aspect-ratio:1}
 .sky-ring{position:absolute;inset:calc(50% - var(--r));border:1px solid var(--border-strong);border-radius:50%}
 .sky-turn{position:absolute;inset:0}
 .sky-middle{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
@@ -87,7 +104,7 @@
 .sky-name b{display:block;font-weight:600}.sky-name small{display:block;font-size:12px;opacity:.75}
 .sky-body:is(:hover,:focus-visible){z-index:3}
 .sky-body:is(:hover,:focus-visible) .sky-name{opacity:1}
-.sky-body:is([data-next]:not(:hover,:focus-visible),.is-open) .sky-name{opacity:1;padding:0;background:none;color:var(--ink);text-align:center;text-shadow:0 0 6px var(--bg),0 0 6px var(--bg),0 0 6px var(--bg)}
+.sky-body.is-open .sky-name{opacity:1;padding:0;background:none;color:var(--ink);text-align:center;text-shadow:0 0 6px var(--bg),0 0 6px var(--bg),0 0 6px var(--bg)}
 .sky-body[data-next]:not(:hover,:focus-visible) .sky-name small{display:none}
 .sky-body[data-next]{z-index:2}
 .sky-way{position:absolute;left:50%;top:50%;height:0;border-top:2px dashed var(--accent);transform-origin:0 0;opacity:.7}
@@ -121,12 +138,15 @@
 .script-style-panel .script-notes{flex-direction:row;align-items:center;gap:8px;font-weight:450}
 @media(max-width:1040px){
   #workspace .advisor{grid-template-columns:minmax(0,680px)}
-  .advisor-side{margin-top:44px}
+  .orbit-shell .body #content:has(>.home-page){padding-top:28px}
+  .advisor-voice{padding-top:0}
+  .advisor-side{margin:44px auto 0;width:min(100%,420px)}
   .sky-field{width:min(100%,420px)}
 }
 @media(max-width:560px){
   .move{margin-inline:-6px;padding:22px 20px 20px}
-  .move-tool{display:none}
+  .move-head{gap:8px;margin-bottom:10px}
+  .move-tool{font-size:13px}
   #workspace .orbit-shell main .advisor .move-title{padding-right:0;font-size:23px}
   #workspace .orbit-shell .advisor-acts .primary{flex:1 0 100%}
   #workspace .advisor .advisor-brief{font-size:17px}
@@ -155,26 +175,22 @@
 .thinking-lines i:nth-child(2){width:86%}.thinking-lines i:nth-child(3){width:58%}
 
 /* What it knows, floating */
+#workspace .bubbles[hidden]{display:none}
+.advisor-know:not(:empty){margin-top:24px;border-top:1px solid var(--border)}
 #workspace .bubbles{--k:1;position:relative;display:block;margin:4px 0 0;padding:0;list-style:none;height:320px}
-.advisor-know .bubbles li{--tint:var(--accent);--deep:12%;position:absolute;left:calc(var(--d)*var(--k)/-2);top:calc(var(--d)*var(--k)/-2);width:calc(var(--d)*var(--k));height:calc(var(--d)*var(--k));will-change:transform}
-.bubbles li[data-kind=goal]{--deep:100%}
-.bubbles li[data-kind=work]{--deep:24%}
-.bubbles li[data-kind=life]{--tint:#d9558f;--deep:14%}
-.bubbles li[data-kind=skill]{--tint:#3b82c4;--deep:12%}
-.bubbles li[data-kind=place]{--tint:#2f9a78;--deep:14%}
+.advisor-know .bubbles li{position:absolute;left:calc(var(--d)*var(--k)/-2);top:calc(var(--d)*var(--k)/-2);width:calc(var(--d)*var(--k));height:calc(var(--d)*var(--k));will-change:transform}
 .advisor-know .bubbles li a{display:grid;align-content:center;justify-items:center;gap:1px;width:100%;height:100%;box-sizing:border-box;padding:7%;border-radius:50%;text-align:center;
-  background:radial-gradient(circle at 32% 26%,color-mix(in srgb,var(--surface) 72%,transparent) 0,transparent 34%),color-mix(in srgb,var(--tint) var(--deep),var(--surface));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tint) 26%,transparent),0 10px 22px -16px color-mix(in srgb,var(--tint) 70%,transparent);color:var(--ink);font-size:var(--type);line-height:1.2;overflow-wrap:break-word;text-decoration:none}
+  background:var(--surface);box-shadow:inset 0 0 0 1px var(--border),0 4px 10px #15152108;color:var(--ink);font-size:var(--type);line-height:1.2;overflow-wrap:break-word;text-decoration:none}
 .bubbles b{font-weight:620;letter-spacing:-.012em;max-width:100%}
 .bubbles small{font-size:11px;line-height:1.2;color:var(--ink-2);max-width:100%}
 .advisor-know .bubbles li[data-kind=goal] a{background:var(--accent);color:#fff}
 .bubbles li[data-kind=goal] small{color:#fff}
 .bubbles li:is(.is-held){z-index:2}
-.advisor-know .bubbles li a:hover{box-shadow:inset 0 0 0 1.5px var(--tint),0 14px 26px -14px color-mix(in srgb,var(--tint) 80%,transparent)}
+.advisor-know .bubbles li a:hover{box-shadow:inset 0 0 0 1px var(--border-strong),0 4px 16px #15152114}
 
 /* Where to apply now, on the Apply page: decided, in order, with a reason each */
 #workspace .apply-picks{margin:0 0 clamp(36px,6vh,60px);padding:28px 30px 12px;border:1px solid var(--border);border-radius:24px;background:var(--surface);color:var(--ink)}
-#workspace .orbit-shell main .apply-picks h2{margin:0;font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.034em;text-wrap:balance;outline:0}
+#workspace .orbit-shell main .apply-picks h2{margin:0;font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.034em;text-wrap:pretty;outline:0}
 #workspace .apply-picks p{margin:0}
 #workspace .apply-picks .pick-say{margin:8px 0 18px;max-width:64ch;font-size:16px;line-height:1.5;color:var(--ink-2)}
 .apply-picks ol{margin:0;padding:0;list-style:none}
@@ -205,9 +221,127 @@
 #workspace .orbit-shell main .year-options button:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--accent-ink)}
 
 /* Keep the two sheets within reach without putting the table back on Home. */
-.advisor-greeting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
-.advisor-greeting h1{min-width:0;overflow-wrap:anywhere}
-.tracker-links{display:flex;align-items:center;gap:14px}
-#workspace .tracker-links a{color:var(--accent-ink);font-size:14px;font-weight:550;padding:8px 0;text-decoration:none}
-#workspace .tracker-links a:hover{text-decoration:underline}
-@media(max-width:600px){#workspace .tracker-links a{padding:12px 0}}
+.tracker-links{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:0}
+.tracker-links::before{content:"";width:3px;height:3px;background:var(--ink-3);border-radius:50%}
+.tracker-links a:first-child{order:-1}
+#workspace .tracker-links a{color:var(--ink-2);font-size:14px;font-weight:500;padding:8px 0;text-decoration:none}
+#workspace .tracker-links a:hover{text-decoration:underline;color:var(--accent-ink)}
+
+/* Leave space for the fixed recommendation on the side facing the card. */
+#workspace .focus-orbit{position:relative;isolation:isolate;container-type:inline-size;width:min(100%,510px);aspect-ratio:1;margin:0 auto}
+.focus-orbit:has([data-focus=main]){translate:6.5% 0}
+@media(max-width:1040px){.focus-orbit:has([data-focus=main]){translate:0 6.5%}.advisor-side:has([data-focus=main]) .orbit-nav{margin-top:24px}}
+.focus-orbit[hidden],.orbit-overview[hidden]{display:none}
+.focus-orbit .sky-middle{z-index:2}
+.focus-orbit orbit-native-orb{transform:scale(clamp(.66,calc(100cqw / 420px),1))}
+.focus-ring{position:absolute;inset:calc(50% - var(--r));border:1px solid var(--border-strong);border-radius:50%;pointer-events:none}
+.focus-ring:first-child{border-color:var(--border)}
+.orbit-slot{position:absolute;inset:0;--turn:var(--angle);transform:rotate(var(--turn));pointer-events:none}
+.orbit-ray{position:absolute;top:50%;left:56%;width:calc((var(--distance) - 6)*1%);height:1px;transform-origin:left;transform:scaleX(0);background:var(--border-strong);opacity:0}
+.orbit-slot:not([data-focus=""]) .orbit-ray{opacity:1;transform:scaleX(1)}
+.orbit-slot:not([data-focus=main]){z-index:1}
+.orbit-slot[data-focus=main] .orbit-ray{background:color-mix(in srgb,var(--ink) 60%,var(--border))}
+.orbit-seat{position:absolute;top:50%;left:calc((50 + var(--distance))*1%);width:calc(var(--size)*1%);aspect-ratio:1;translate:-50% -50%;rotate:calc(-1 * var(--turn))}
+#workspace .orbit-bubble{
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.8cqw;
+  width:100%;height:100%;box-sizing:border-box;min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;
+  border:1px solid var(--border);background:var(--surface);color:var(--ink-2);
+  box-shadow:0 2px 4px #15152105,0 5px 14px #15152106;
+  font:inherit;font-size:clamp(10.5px,2.95cqw,15px);line-height:1.19;letter-spacing:-.015em;
+  text-align:center;text-decoration:none;pointer-events:auto;-webkit-font-smoothing:antialiased}
+.orbit-bubble b{max-width:92%;font-weight:520;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.orbit-bubble svg{width:4cqw;height:4cqw;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6;fill:none}
+.orbit-slot[data-focus=related] .orbit-seat{width:21%}
+#workspace .orbit-slot[data-focus=related] .orbit-bubble{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 32%,var(--surface))}
+.orbit-slot[data-focus=main] .orbit-seat{width:23%}
+.focus-orbit[data-motion=reading] .orbit-slot[data-focus=main] .orbit-seat{width:26%}
+#workspace .orbit-slot[data-focus=main] .orbit-bubble{color:var(--ink-contrast);background:var(--ink);border-color:transparent;font-size:clamp(11px,3.25cqw,17px);box-shadow:inset 0 0 0 4px var(--ink),inset 0 0 0 5px color-mix(in srgb,var(--ink-contrast) 35%,transparent),0 6px 16px #1616161f}
+.orbit-slot[data-focus=main] b{font-weight:590}
+.orbit-slot[data-focus=main] svg{width:6cqw;height:6cqw;stroke-width:1.3}
+#workspace .orbit-slot[data-long=true] .orbit-bubble{font-size:clamp(10px,2.65cqw,13px)}
+#workspace :is(a,button).orbit-bubble{cursor:pointer}
+#workspace :is(a,button).orbit-bubble:is(:hover,:focus-visible){scale:1.04;box-shadow:0 4px 16px #15152118}
+.orbit-nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px;margin:8px auto 0}
+.orbit-toggle{border:none;border-left:1px solid var(--border-strong);background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:520;padding:0 0 0 14px;cursor:pointer}
+.orbit-toggle:hover{text-decoration:underline}
+.orbit-overview{margin-top:22px}
+@media(prefers-reduced-motion:no-preference){
+  .orbit-seat{transition:width .4s var(--m-ease)}
+  .focus-orbit{transition:translate .4s var(--m-ease)}
+  #workspace .orbit-bubble{transition:scale .18s,box-shadow .35s,color .25s,border-color .25s,font-size .35s,background-color .3s}
+  .orbit-ray{transition:transform .48s var(--m-ease),opacity .25s}
+}
+@media(max-width:1200px) and (min-width:1041px){
+  #workspace .orbit-shell .advisor-acts :is(.primary,.secondary),.advisor .advisor-quiet{padding-inline:12px;font-size:14px}
+}
+
+@media(max-width:560px){
+  .orbit-shell .body #content:has(>.home-page){padding-top:16px}
+  #workspace .advisor .advisor-brief{font-size:14px;margin-top:6px}
+  .advisor .move{margin:16px 0 0;padding:14px 16px 17px}
+  .move-head{margin-bottom:6px}
+  .advisor .advisor-acts{margin-top:14px;gap:6px}
+  #workspace .orbit-shell .advisor .advisor-acts :is(.primary,.secondary),.advisor .advisor-quiet{flex:0 1 auto;font-size:14px;padding-inline:11px;min-height:40px}
+  .advisor-say{margin-top:14px}
+  .advisor-more:not(:empty){margin-top:6px}
+  .advisor-side{margin-top:18px}
+  #workspace .focus-orbit{width:min(100%,330px)}
+  .orbit-nav{margin-top:6px}
+}
+
+/* Home uses neutral surfaces with the shared Orbit accent for the logo and focus states. */
+:root[data-theme=light] #workspace .orbit-shell:has(.home-page){
+  --ink:#161616;--ink-contrast:#fff;--ink-2:#505050;--ink-3:#686868;
+  --border:#e3e3e1;--border-strong:#cdcdca;--surface-2:#f4f4f2;--p-bg:#f7f7f5;--p-line:var(--border);
+}
+.orbit-shell .body:has(>#content>.home-page){
+  display:flex;flex-direction:column;min-height:100svh;overflow-x:clip;
+  background:var(--p-bg,var(--bg));
+}
+.orbit-shell .body:has(>#content>.home-page)::after{
+  content:"";width:min(100%,1500px);height:clamp(106px,calc(72svh - 426px),min(17vw,245px));margin:auto auto 0;
+  pointer-events:none;background:url('/app/assets/lower-manhattan.png') center 62% / 100% 200% no-repeat;
+  mix-blend-mode:multiply;opacity:.34;mask-image:linear-gradient(90deg,transparent,#000 9% 91%,transparent);
+}
+:root[data-theme=dark] .orbit-shell .body:has(>#content>.home-page)::after{filter:invert(1);mix-blend-mode:screen}
+.advisor-date{display:flex;align-items:center;gap:11px;margin-bottom:14px;
+  color:var(--ink-2);font:500 11px/1.4 "SFMono-Regular",Menlo,monospace;letter-spacing:.095em;text-transform:uppercase}
+.advisor-date::before{content:"";width:28px;height:1px;background:currentColor}
+.advisor-yes::after{content:"";display:inline-block;width:14px;height:12px;margin-left:10px;vertical-align:-1px;
+  background:currentColor;clip-path:polygon(0 44%,80% 44%,50% 8%,58% 0,100% 50%,58% 100%,50% 92%,80% 56%,0 56%)}
+.focus-orbit::before,.focus-orbit::after{
+  content:"";position:absolute;inset:12.5%;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(var(--border-strong) 0deg .34deg,transparent .34deg 3deg);
+  mask-image:radial-gradient(closest-side,transparent calc(100% - 4px),black calc(100% - 3.5px));
+}
+.focus-orbit::after{background:repeating-conic-gradient(var(--ink-3) 0deg .4deg,transparent .4deg 30deg);
+  mask-image:radial-gradient(closest-side,transparent calc(100% - 8px),black calc(100% - 7.5px));z-index:-1}
+@media(min-width:1041px){
+  #workspace .advisor{padding-bottom:0}
+  .advisor-side{margin-top:clamp(0px,calc(290px - 18vw),92px)}
+  .orbit-slot:not([data-focus=main]) .orbit-bubble svg{width:4.4cqw;height:4.4cqw}
+}
+@media(prefers-reduced-motion:no-preference){
+  .focus-orbit[data-motion=reading] [data-focus=main] .orbit-ray::before{
+    content:"";position:absolute;top:-2px;width:5px;height:5px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 0 3px var(--p-bg);animation:orbit-signal .82s ease-in-out both}
+  @keyframes orbit-signal{0%{left:0;opacity:0}20%,80%{opacity:1}100%{left:70%;opacity:0}}
+  .advisor-yes::after{transition:translate .22s ease-out}
+  .advisor-yes:hover::after{translate:3px 0}
+  .move[aria-label] .move-title{animation:orbit-title .38s var(--m-ease)}
+  @keyframes orbit-title{from{opacity:.35;translate:0 5px}}
+}
+@media(min-width:1041px) and (max-height:760px){
+  .advisor-voice{padding-top:12px}
+  .move{margin-top:21px;padding-block:18px 22px}
+  .advisor-acts{margin-top:18px}
+}
+@media(max-width:1040px){
+  .orbit-shell .body:has(>#content>.home-page){min-height:0}
+  .orbit-shell .body:has(>#content>.home-page)::after{height:19vw;margin-top:24px}
+}
+@media(max-width:560px){
+  .advisor-date{font-size:10px;margin-bottom:9px}
+  .advisor-yes::after{display:none}
+  .orbit-shell .body:has(>#content>.home-page)::after{height:26vw;background-size:140% 200%;background-position:30% 62%}
+}

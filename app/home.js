@@ -13,6 +13,7 @@ import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
 import { bubbleField, bubblesOf } from './bubbles.js';
+import { bubbleOrbit } from './bubble-orbit.js';
 import { roleStarter } from './apply-role.js';
 
 const NEXT='/api/workspace/next';
@@ -42,11 +43,23 @@ export function openStep(item){wanted=item;location.hash='home';}
 
 /** One thing worth doing now. Everything that is written down lives in the Tracker. */
 export function home(ctx){
-  const map=orbitMap(),orb=map.orb,voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'}),more=el('div',{class:'advisor-more'});
-  const advisor=el('section',{class:'advisor','aria-label':'Your agent','aria-busy':'true'},voice,el('div',{class:'advisor-side'},map.node,know));
+  const map=orbitMap(),focus=bubbleOrbit(item=>{if(!busy)pick(item);},ctx.signal),orb=focus.orb,voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'}),more=el('div',{class:'advisor-more'});
+  const tracker=el('nav',{class:'tracker-links','aria-label':'Open Tracker'});
+  const toggle=el('button',{type:'button','aria-expanded':'false',class:'orbit-toggle',hidden:true},'View all');
+  const profile=el('div',{class:'advisor-know'});
+  const overview=el('div',{class:'orbit-overview',hidden:true},map.node,profile);
+  function expand(value){
+    overview.hidden=!value;focus.node.hidden=value;
+    toggle.setAttribute('aria-expanded',String(value));
+    toggle.textContent=value?'Back to focus':'View all';
+    if(value)drawProfile();
+  }
+  toggle.onclick=()=>expand(overview.hidden);
+  const advisor=el('section',{class:'advisor','aria-label':'Your agent','aria-busy':'true'},voice,
+    el('div',{class:'advisor-side'},focus.node,el('div',{class:'orbit-nav'},tracker,toggle),overview,know));
   const page=el('div',{class:'home-page','data-title':'Home'},advisor);
   const tasks={};
-  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,bubbles=null,wished=wanted,all=false;
+  let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,wished=wanted;
   wanted=null;
   const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:receiptWriter(ctx,()=>void refresh())}),roles=roleStarter(ctx,queue);
 
@@ -75,13 +88,16 @@ export function home(ctx){
   const contextKey=()=>{const item=choosing()?path:shown;return JSON.stringify([item?.id,item?.action?.scope]);};
   field.addEventListener('input',()=>{if(!field.value.trim() || !draftFor)draftFor=field.value.trim()?contextKey():'';});
   function take(next){
-    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.you,from?.thinking,from?.interview,from?.others,from?.rows]),before=told(state);
+    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.goal,from?.you,from?.thinking,from?.interview,from?.others,from?.rows]),before=told(state);
+    // Keep a valid recommendation in front during background re-ranking.
+    // Explicit answers reset state first, releasing the selection.
+    const retained=state && shown && next.others.find(item=>item.id===shown.id);
     state=next;
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
     if(before===told(next) && voice.childElementCount){drawMore();drawMap();return;}
-    const active=wished || (field.value.trim() && shown && next.others.find(item=>item.id===shown.id));
+    const active=wished || retained;
     shown=active && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===active.id) || next.suggestion;
     path=next.directions?.find(item=>item.id===path?.id) || null;
     if(!next.lost && !exploring)path=null;
@@ -128,18 +144,22 @@ export function home(ctx){
   const quietButton=(label,run,extra={})=>el('button',{type:'button',class:'advisor-quiet',onclick:run,...extra},label);
   const choosing=()=>state.directions?.length>0 && (exploring || !state.thinking && !asksYear() && state.lost && (!shown || shown.id.startsWith('idea:')));
   const focusMove=()=>voice.querySelector('.move-title')?.focus({preventScroll:true});
+  const briefText=parts=>parts.flatMap(({text,href})=>[href?el('a',{href},text):text,' ']);
   function draw(){
     advisor.removeAttribute('aria-busy');
     const focused=voice.contains(document.activeElement),editing=document.activeElement===field;
     const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
-    field.placeholder=choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change it: “only alumni of my school, no email yet”':'Or tell me what you’d rather do';
+    field.placeholder=choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change the search or ask Orbit':'Ask Orbit or change the plan';
     orb.setAttribute('state',state.thinking?'thinking':state.working.length?'working':'idle');
-    voice.replaceChildren(...[el('div',{class:'advisor-greeting'},el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
-      el('nav',{class:'tracker-links','aria-label':'Open Tracker'},
-        el('a',{href:'#network'},'People'),el('a',{href:'#applications'},'Applications'))),
-      el('p',{class:'advisor-brief'},...state.brief.flatMap(({text,href})=>[href?el('a',{href},text):text,' '])),
+    const suggest=shown && !choosing() && !asksYear();
+    // A running task can have a follow-up instruction (for example, keep Chrome open).
+    const brief=suggest && !state.working.length?state.brief.slice(0,1):state.brief;
+    const today=new Date();
+    const date=el('time',{class:'advisor-date',datetime:isoDay(today)},today.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}));
+    voice.replaceChildren(...[date,el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
+      brief.length?el('p',{class:'advisor-brief'},...briefText(brief)):null,
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
-      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove():state.thinking?drawThinking():null,more,editor].filter(Boolean));
+      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove(state.brief.slice(brief.length)):state.thinking?drawThinking():null,editor,more].filter(Boolean));
     drawKnow();drawMore();drawMap();
     if(editing){field.focus({preventScroll:true});field.setSelectionRange(...selection);}
     else if(focused)focusMove();
@@ -149,7 +169,19 @@ export function home(ctx){
     }
   }
   function drawMap(){
-    const move=choosing()?path || state.directions[0]:shown;
+    const {people,roles}=state.orbit;
+    toggle.hidden=false;
+    if(tracker.dataset.counts!==people+','+roles){
+      tracker.dataset.counts=people+','+roles;
+      tracker.replaceChildren(el('a',{href:'#network'},people===1?'1 person':people+' people'),
+        el('a',{href:'#applications'},roles===1?'1 application':roles+' applications'));
+    }
+    const move=choosing()?path || state.directions[0]:asksYear()?null:shown;
+    const options=choosing() || asksYear()?[]:[state.suggestion,...state.others].filter(item=>item && item.id!==move?.id);
+    if(focus.node.dataset.step!==(move?.id || '') && !overview.hidden)expand(false);
+    focus.node.dataset.step=move?.id || '';
+    focus.show(state.orbit.bodies,bubblesOf(state.you,state.goal),move,options,choosing()?move.title:'');
+    map.orb.setAttribute('state',orb.getAttribute('state'));
     map.show(state.orbit,move,choosing()?move?.title || '':move?.action.type==='outreach'?'Next person':move?.kind==='role'?move.action.company:'');
   }
   function drawThinking(){
@@ -157,13 +189,27 @@ export function home(ctx){
     return el('article',{class:'move is-thinking',role:'status'},el('h2',{class:'move-title',tabindex:'-1'},'Working out what matters for you today'),el('p',{class:'move-does'},'I’m going through '+(looking || 'what I know about you')+'.'),
       el('span',{class:'thinking-lines','aria-hidden':'true'},el('i',{}),el('i',{}),el('i',{})));
   }
-  function drawMove(){
-    const now=shown,yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
-    return el('article',{class:'move','aria-label':'What I suggest'},el('span',{class:'move-tool','aria-hidden':'true'},glyph(toolOf(now))),
-      el('h2',{class:'move-title',tabindex:'-1'},now.title),
-      el('ul',{class:'move-why',role:'list'},...now.why.map(item=>el('li',{},item.text,FROM[item.source]?el('small',{},FROM[item.source]):null))),
+  function drawMove(context){
+    const now=shown,deadline=now.kind==='deadline' && now.action.type==='apply';
+    const yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
+    const title=deadline?now.title.replace(/ Finish that application first\?$/,''):now.title;
+    // Only shorten the known prefill disclosure. Always keep the server's fee and any new conditions.
+    const prefill=deadline && now.does==='I open this one form and fill in what I know about you.' && !now.prompt;
+    const after=prefill?now.after.replace('I stop before the last button. You check everything and submit it yourself.','You review and submit.')
+      .replace(/(\d+) credits for a form I have not filled in before\.$/,'$1 credits on first fill.'):now.after;
+    const why=el('div',{class:'move-details',hidden:true,id:'move-reasons'},
+      now.why.length?el('ul',{class:'move-why',role:'list'},...now.why.map(item=>el('li',{},item.text,FROM[item.source]?el('small',{},FROM[item.source]):null))):null,
+      context.length?el('p',{class:'move-does'},...briefText(context)):null);
+    const whyButton=el('button',{type:'button','aria-expanded':'false','aria-controls':'move-reasons',class:'move-explain',onclick:()=>{
+      why.hidden=!why.hidden;
+      whyButton.setAttribute('aria-expanded',String(!why.hidden));
+    }},'Why this?');
+    return el('article',{class:'move','aria-label':'What I suggest'},
+      el('div',{class:'move-head'},el('span',{class:'move-tool'},glyph(toolOf(now)),deadline && now.action.title || 'Up next'),
+        now.why.length || context.length?whyButton:null),
+      el('h2',{class:'move-title',tabindex:'-1'},title),why,
       now.prompt?el('div',{class:'move-task'},el('b',{},'The task I wrote for you'),el('p',{},now.prompt)):null,
-      el('p',{class:'move-does'},...(now.prompt?[now.after]:[now.does+' ',el('span',{},now.after)])),
+      el('p',{class:'move-does'},...(now.prompt?[after]:[prefill?'I’ll prefill the form. ':now.does+' ',el('span',{},after)])),
       el('div',{class:'advisor-acts'},yes,now.fact?el('button',{type:'button',class:'secondary',onclick:()=>void answer(now,now.fact.value)},now.fact.label):null,
         el('button',{type:'button',class:'secondary',onclick:()=>void answer(now,'later')},'Not now'),
         quietButton('Something else',()=>DIRECTIONS.includes(now.kind)?explore():void answer(now,'no'))),
@@ -214,12 +260,15 @@ export function home(ctx){
         question=el('div',{class:'know-ask'},el('p',{},ask.text),el('div',{class:'know-upload'},upload.row,later),upload.review);
       }
     }
-    know.replaceChildren(...[facts.length?el('h2',{},'What I know about you'):null,
-      facts.length?bubbles=sameFacts(facts):null,question].filter(Boolean));
+    know.replaceChildren(...(question?[question]:[]));
+    if(!overview.hidden)drawProfile();
   }
-  // A new question does not shake up the bubbles.
-  let fieldOf='';
-  function sameFacts(facts){const next=JSON.stringify(facts);if(!bubbles || next!==fieldOf){fieldOf=next;bubbles=bubbleField(ctx,facts);}return bubbles;}
+  function drawProfile(){
+    const facts=bubblesOf(state.you,state.goal),key=JSON.stringify(facts);
+    if(profile.dataset.key===key)return;
+    profile.dataset.key=key;
+    profile.replaceChildren(...(facts.length?[el('h2',{},'About you'),bubbleField(ctx,facts)]:[]));
+  }
   const tell=(button,path,body)=>work(button,async()=>{const next=await api(path,{method:'POST',body,signal:ctx.signal});if(ctx.signal.aborted)return;const stay=exploring;take(next);if(stay && !exploring){exploring=true;draw();}});
   function say(){
     const text=input('',{maxlength:400,autocomplete:'off','aria-label':'Tell your agent in your own words'});
@@ -261,7 +310,7 @@ export function home(ctx){
       }
     }
   }
-  function pick(item){wished=null;shown=item;heard='';exploring=false;path=null;draw();focusMove();advisor.scrollIntoView({block:'nearest'});}
+  function pick(item){wished=null;shown=item;heard='';exploring=false;path=null;draw();focusMove();voice.querySelector('.move-title')?.scrollIntoView({block:'nearest'});}
   // What else has a date, waits for the person or is prepared, one line each.
   let lastRows='';
   function drawMore(){
@@ -269,21 +318,27 @@ export function home(ctx){
     const row=item=>el('li',{},el('button',{type:'button',onclick:()=>pick(item)},glyph(toolOf(item)),el('span',{},item.title)));
     const now=choosing()?null:shown,items=state.others.filter(item=>item.id!==now?.id);
     if(state.suggestion && now?.id!==state.suggestion.id && !items.some(item=>item.id===state.suggestion.id) && !(choosing() && DIRECTIONS.includes(state.suggestion.kind)))items.unshift(state.suggestion);
-    const rows=items.map(row),running=(text,href)=>el('li',{class:'is-working'},el('a',{href},el('i',{'aria-hidden':'true'}),el('span',{},text)));
+    const rows=items.map(row),active=[],running=(text,href)=>el('li',{class:'is-working'},el('a',{href},el('i',{'aria-hidden':'true'}),el('span',{},text)));
     const jobs=queue.jobs(),count=status=>jobs.filter(job=>status.includes(job.status)).length,forms=n=>n===1?'One form':n+' forms';
     const ready=count(['review']),stuck=count(['attention','stopped']),filling=count(['queued','applying','advancing']);
-    if(ready)rows.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(ready)+(ready===1?' is':' are')+' filled in. Check and submit.'))));
-    if(stuck)rows.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(stuck)+(stuck===1?' needs':' need')+' an answer from you.'))));
-    if(filling)rows.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
-    for(const task of state.working)rows.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
-    if(!choosing() && !asksYear())rows.push(el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))));
-    const next=JSON.stringify([items,rows.map(row=>[row.textContent,row.querySelector('a')?.hash]),all]);
+    if(ready)active.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(ready)+(ready===1?' is':' are')+' filled in. Check and submit.'))));
+    if(stuck)active.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(stuck)+(stuck===1?' needs':' need')+' an answer from you.'))));
+    if(filling)active.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
+    for(const task of state.working)active.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
+    const exploreRow=!choosing() && !asksYear() && state.directions?.length
+      ?el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))):null;
+    const next=JSON.stringify([items,active.map(row=>[row.textContent,row.querySelector('a')?.hash]),!!exploreRow,now?.id]);
     if(lastRows===next)return;
     lastRows=next;
-    // Three at a time. A longer list is a list of its own, and nobody starts there.
-    const rest=all?0:Math.max(0,rows.length-3);
-    more.replaceChildren(...(rows.length?[el('h2',{},items.some(item=>item.rank>=50)?'Also waiting for you':'Also ready for you'),el('ul',{role:'list'},...(rest?rows.slice(0,3):rows)),
-      rest?quietButton('Show '+rest+' more',()=>{all=true;drawMore();more.querySelectorAll('li')[3]?.firstChild.focus();}):null].filter(Boolean):[]));
+    // Running work and requests for review stay visible even with suggestions folded.
+    const list=rows=>el('ul',{role:'list'},...rows);
+    const suggestions=exploreRow?[...rows,exploreRow]:rows;
+    const folded=now && rows.length;
+    const open=more.querySelector('details')?.open && more.dataset.current===now?.id;
+    more.dataset.current=now?.id || '';
+    more.replaceChildren(...[active.length?list(active):null,
+      folded?el('details',{open},el('summary',{},'More suggestions',el('span',{},String(rows.length))),list(suggestions)):
+        suggestions.length?list(suggestions):null].filter(Boolean));
   }
 
   // ---- Doing ---------------------------------------------------------------
