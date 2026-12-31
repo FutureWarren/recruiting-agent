@@ -982,8 +982,10 @@ test('Ticked roles start Auto Apply from the list, show how far each one is, and
   await mine.getByText('Check the AI draft. Read them on the form, then choose Continue.').waitFor();
   await mine.getByRole('button',{name:'Continue: Summer Analyst at TD Securities'}).click();await page.getByText('Orbit is going on with TD Securities.').waitFor();
   assert.equal(sent.at(-1),'retry');
-  // Coming back while Orbit works opens on the work itself.
+  // Coming back while Orbit works opens the map with progress still reachable.
   queue=[{...queue[1],status:'advancing',stop:undefined},{...queue[0],status:'queued',stop:undefined}];await show();
+  await page.locator('.job-map').waitFor();
+  await strip.getByRole('button',{name:'See progress'}).click();
   await page.getByRole('heading',{name:'Orbit is filling in TD Securities'}).waitFor();await page.getByText('This page is done. Moving on to the next one.',{exact:false}).waitFor();
   await mine.getByText('Live').waitFor();await mine.getByText('Up next').waitFor();
   await page.setViewportSize({width:390,height:900});await page.waitForTimeout(300);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

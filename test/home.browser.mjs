@@ -331,45 +331,55 @@ test('what cannot wait stands there while it still thinks, and a lost judgement 
 });
 const pick=(n,company,title,why,url,where)=>advice('role:'+n,'plan',company+', '+title,{type:'apply',applicationId:null,url,company,title},{why:[{text:why,source:'orbit'},{text:company+', '+title+'. '+where,source:'orbit'}],after:'I stop before the last button. You submit it yourself. 10 credits.',yes:'Yes, start it'});
 const PICKS=[pick(1,'Example Partners','Full-Time Analyst 2027','You already built a DCF there last summer.','https://jobs.lever.co/example/'+uuid(8),'Open now, closes Jan 17, in New York.'),pick(2,'Example Trust','Credit Analyst 2027','Your logistics screening is this work.','https://careers.example.test/2','Open now, in Boston and 2 more.')];
-test('Apply opens with what to apply to, decided and in order, and no calendar',async t=>{
-  let judged=0,left=[...PICKS],soon=WATCH;
-  const SAY='Start with Example Partners, it closes first. Nothing else has to happen before February.',now=()=>view({suggestion:null,apply:{say:SAY,picks:left,soon}});
-  const {page,calls,errors,button,shot,fits}=await start(t,{home:view({thinking:true,apply:null}),hash:'#auto-apply',api:{'next/plan':()=>(judged++,now()),'next/answer':body=>{left=left.filter(({id})=>id!==body?.id);if(body?.id===WATCH.id)soon=null;return now();}}});
-  const picks=page.getByRole('region',{name:'Where to apply now'});
-  await picks.getByRole('heading',{name:'Apply to these first'}).waitFor();await page.keyboard.press('Escape');await picks.getByText(SAY).waitFor();
-  assert.equal(judged,1);assert.deepEqual(await picks.locator('li h3').allInnerTexts(),['Example Partners','Example Trust']);
-  await picks.getByText('Open now, closes Jan 17, in New York. 10 credits to fill it in.',{exact:true}).waitFor();await picks.getByText('Not open yet: Goldman Sachs').waitFor();
-  assert.equal(await page.getByRole('group',{name:'Region'}).count(),0);await shot('apply-picks');assert.ok(await fits());
-  // Straight into the form, and into the Tracker, once.
-  await button('Fill it in: Full-Time Analyst 2027 at Example Partners').click();await page.getByRole('heading',{name:'Orbit is starting'}).waitFor();
-  await button('All roles').click();await picks.getByText('I’m on the form for Example Partners. I stop before Submit.').waitFor();
-  const kept=calls.filter(call=>call.path.startsWith('application-tracker/') && call.body.company==='Example Partners');assert.deepEqual(kept.map(call=>call.body.stage),['saved','applying']);
-  assert.equal(await page.evaluate(()=>window.sent.filter(one=>one.type==='orbit-apply-queue' && one.action==='start').length),1);
-  await button('Not for me: Credit Analyst 2027 at Example Trust').click();await picks.getByRole('heading',{name:'Nothing to apply to right now'}).waitFor();
-  await picks.getByRole('button',{name:'Tell me'}).click();await picks.getByText('Goldman Sachs is on your list.').waitFor();
-  assert.deepEqual(calls.filter(call=>call.path==='next/answer').map(call=>[call.body.id,call.body.answer]),[['role:1','later'],['role:2','no'],[WATCH.id,'done']]);
+test('Apply opens on the map, then the role sheet, without requesting suggestions',async t=>{
+  let requests=0;
+  const ask={id:'ask:year',options:[{label:'Senior',value:'2027'}]};
+  const apply={say:'Start with Example Partners.',picks:PICKS,soon:WATCH};
+  const selected=PICKS[0].action;
+  const role={id:'sample-listed-role',company:selected.company,title:selected.title,url:selected.url,group:'Banking',
+    locations:['New York'],places:['New York'],opens:'2020-01-01',closes:new Date(Date.now()+86400000).toISOString().slice(0,10)};
+  const pending={scope:'pending-role',from:DUE.action.url,title:'Summer Analyst at Example Bank',status:'queued'};
+  const {page,calls,errors,fits}=await start(t,{home:view({ask,apply}),hash:'#auto-apply',
+    extension:{'orbit-apply-queue':{ready:true,questions:[],jobs:[pending]}},
+    api:{next:()=>{requests++;return view({ask,apply});},
+      'job-lists':{id:'us',lists:[{id:'us',label:'United States'}],jobs:[role],cities:{'New York':[-74,40.7]}}}});
+  const sheet=page.getByRole('table',{name:'Open roles'});
+  await sheet.getByText('Closing soon',{exact:true}).waitFor();
+  assert.ok(await page.locator('.job-map').evaluate(map=>Boolean(map.compareDocumentPosition(document.querySelector('.job-board')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  assert.equal(await page.getByRole('region',{name:'Where to apply now'}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'Which year are you in?'}).count(),0);
+  const select=sheet.getByRole('checkbox',{name:'Select '+role.title+' at '+role.company});
+  assert.equal(await select.isChecked(),false);
+  await select.check();
+  await page.getByRole('button',{name:'Auto apply to 1 role'}).waitFor();
+  assert.equal(await sheet.getByRole('link',{name:role.title,exact:true}).getAttribute('href'),role.url);
+  assert.equal(await page.evaluate(()=>window.sent.some(one=>one.type==='orbit-apply-queue' && one.action==='start')),false);
+  await page.getByRole('region',{name:'Applications under way'}).getByRole('button',{name:'See progress'}).click();
+  await page.getByRole('heading',{name:'Orbit is starting'}).waitFor();
+  await page.getByRole('button',{name:'All roles'}).click();
+  await page.locator('.job-map').waitFor();
+  assert.equal(requests,0);assert.ok(!calls.some(call=>call.path.startsWith('next/')));
+  assert.ok(await fits());assert.deepEqual(errors,[]);
+});
+test('the AI role picks appear on Home and open only when the user confirms',async t=>{
+  const apply={say:'Start with Example Partners.',picks:PICKS,soon:WATCH};
+  const {page,button,heading,calls,errors,db}=await start(t,{home:view({suggestion:DUE,others:[PICKS[0]],apply}),
+    api:{'next/answer':view({suggestion:DUE,apply:{...apply,picks:[PICKS[1]]}})}});
+  await heading('Example Bank closes tomorrow.').waitFor();
+  assert.equal(await button('Preview: '+PICKS[0].title).count(),1,'the plan and role picks can contain the same suggestion');
+  await button('Preview: '+PICKS[0].title).click();
+  await heading(PICKS[0].title).waitFor();
+  db.home=view({suggestion:REPLY,apply});
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbit:records-changed')));
+  await button('Preview: '+REPLY.title).waitFor();
+  assert.ok(await heading(PICKS[0].title).isVisible(),'the selected pick survives a background refresh');
+  assert.equal(await page.evaluate(()=>window.sent.some(one=>one.type==='orbit-apply-queue' && one.action==='start')),false);
+  await button(PICKS[0].yes).click();
+  await heading('Example Bank closes tomorrow.').waitFor();
+  const kept=calls.filter(call=>call.path.startsWith('application-tracker/') && call.body.company==='Example Partners');
+  assert.deepEqual(kept.map(call=>call.body.stage),['saved','applying']);
+  assert.deepEqual(calls.filter(call=>call.path==='next/answer').map(call=>[call.body.id,call.body.answer]),[['role:1','later']]);
   assert.deepEqual(errors,[]);
-});
-test('Details are asked for when a role is started, and the form follows by itself',async t=>{
-  const {page,errors,button,shot}=await start(t,{home:view({apply:{say:'',picks:PICKS,soon:null}}),hash:'#auto-apply',extension:{'orbit-apply-queue':{ready:false,questions:[],jobs:[]}},api:{'application-profile':{accountId:'member',version:1,profile:{}},'next/answer':view({apply:{say:'',picks:PICKS,soon:null}})}});
-  const fill=button('Fill it in: Full-Time Analyst 2027 at Example Partners'),dialog=page.getByRole('dialog'),later=dialog.getByRole('button',{name:'Set up later'}),started=()=>page.evaluate(()=>window.sent.filter(one=>one.type==='orbit-apply-queue' && one.action==='start').length);
-  await fill.waitFor();await page.waitForTimeout(400);assert.equal(await dialog.count(),0);
-  await fill.click();await dialog.getByText('Your profile isn’t set up yet').waitFor();await dialog.getByText('Orbit needs your details to fill in Example Partners.',{exact:false}).waitFor();await shot('apply-setup-first');
-  // Put off: nothing starts, nothing opens, and the page says what it waits for.
-  await later.click();await page.getByText('I fill in Example Partners as soon as your details are set up.').waitFor();
-  assert.equal(await started(),0);assert.deepEqual(await page.evaluate(()=>window.opened),[]);
-  await fill.click();await later.waitFor();
-  await page.evaluate(()=>{const {runtime}=window.chrome,send=runtime.sendMessage;runtime.sendMessage=(id,message,reply)=>send(id,message,answer=>reply(message.type==='orbit-apply-queue'?{...answer,ready:true}:answer));});
-  await later.click();await page.getByRole('heading',{name:'Orbit is starting'}).waitFor();assert.equal(await started(),1);
-  // Reviewing the details has its place on the profile.
-  await page.evaluate(()=>{localStorage.setItem('orbit.web.first-run.member.apply-tutorial',JSON.stringify({completed:true}));location.hash='profile/application';});
-  await button('Review setup').waitFor();assert.deepEqual(errors,[]);
-});
-test('Apply asks for the year first, and says nothing when nothing was decided',async t=>{
-  const ask={id:'ask:year',text:'Which year are you in?',options:[{label:'Junior',value:'2028'},{label:'Senior',value:'2027'}]};
-  const {page,calls,errors}=await start(t,{home:view({ask}),hash:'#auto-apply',api:{'next/know':view({apply:{say:'',picks:[],soon:null}})}});
-  await page.getByRole('heading',{name:'Which year are you in?'}).waitFor();await page.keyboard.press('Escape');await page.getByRole('group',{name:'Your year'}).getByRole('button',{name:'Senior'}).click();
-  await page.locator('.apply-picks').waitFor({state:'hidden'});assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2027');assert.deepEqual(errors,[]);
 });
 test('without a résumé it can be added on the spot, or later',async t=>{
   const ask={id:'ask:resume',text:'I haven’t seen your résumé yet.'};

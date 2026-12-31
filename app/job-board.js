@@ -205,5 +205,5 @@ export function openRoles(ctx,{setup}){
     }catch(error){if(!ctx.signal.aborted)announce('This role was not added. '+error.message,true);return false;}
   }});
   load().then(board.refresh,()=>{/* asked again when a role is added */});
-  return {...board,queue,reload:()=>void load().then(board.refresh,()=>{})};
+  return {...board,queue};
 }

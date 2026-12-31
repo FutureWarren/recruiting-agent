@@ -111,5 +111,5 @@ export function applyRun(ctx,queue,{back}){
     if(held)[...people.querySelectorAll('[data-do]'),...next.children].find(button=>button.dataset.do===held)?.focus({preventScroll:true});
   }
   queue.watch(draw);draw();
-  return {nodes:[main,people],busy:()=>tally(queue).open>0,focus:()=>heading.focus({preventScroll:true}),fresh(){told='';shown='';draw();}};
+  return {nodes:[main,people],focus:()=>heading.focus({preventScroll:true}),fresh(){told='';shown='';draw();}};
 }

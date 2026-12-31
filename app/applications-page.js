@@ -1,7 +1,6 @@
 import { recentActivity } from './tasks.js';
 import { el, field, input, link, muted } from './ui.js';
 import { openRoles } from './job-board.js';
-import { applyPicks } from './apply-picks.js';
 import { applyRun, applyStrip } from './apply-run.js';
 import { setUpApply } from './apply-ready.js';
 import { savedApplications } from './saved-applications.js';
@@ -18,12 +17,11 @@ export function chromeApplicationsPage(ctx) {
   const board=openRoles(ctx,{setup:()=>void setUpApply(ctx,'the roles you chose')}),queue=board.queue;
   const part=(eyebrow,title,...content)=>el('div',{class:'apply-part'},el('header',{class:'insight-header'},
     el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
-  const picks=ctx.config.nextStepEnabled===true?applyPicks(ctx,queue,{changed:board.reload}):null;
   // Two views of one page, like Outreach: choosing roles, and Orbit at work on them.
   const page=el('div',{}),run=applyRun(ctx,queue,{back:()=>show('choose')});
   const choose=[el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{tabindex:'-1'},'Apply'),
       el('p',{},'Choose where to apply. Orbit fills in the form, you review and submit it.'))),
-    applyStrip(queue,()=>show('run')),picks,board.map,part('ROLE LIST','Every role, in one sheet.',board.node),
+    board.map,part('ROLE LIST','Every role, in one sheet.',applyStrip(queue,()=>show('run')),board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved].filter(Boolean);
   let view='',known=null;
@@ -37,12 +35,12 @@ export function chromeApplicationsPage(ctx) {
     window.scrollTo(0,0);
     if(next==='run')run.focus();else page.querySelector('h1').focus({preventScroll:true});
   }
-  // What was just started is shown at work. Coming back, only a run that is still going is.
+  // Apply opens on the map. Work started from the sheet can still open its progress view.
   function follow(){
-    const scopes=queue.jobs().map(job=>job.scope+' '+job.from),first=known===null;
-    const added=!first && scopes.some(scope=>!known.has(scope));
-    known=new Set(scopes);
-    if(added || first && run.busy())show('run',added);
+    const scopes=new Set(queue.jobs().map(job=>job.scope+' '+job.from));
+    const added=known && [...scopes].some(scope=>!known.has(scope));
+    known=scopes;
+    if(added)show('run');
   }
   show('choose',false);
   void queue.checked.then(()=>{if(!ctx.signal.aborted){follow();queue.watch(follow);}});

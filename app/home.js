@@ -20,6 +20,8 @@ const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your prof
 const toolOf=({kind,action})=>['practice','interview'].includes(kind)?'copilot':['apply','watch'].includes(action.type) || kind==='role'?'apply':'outreach';
 const DIRECTIONS=['start','goal','own'];
 const EXPLORE_CHOICE={key:'explore',title:'Look into another direction',name:'Other paths',icon:'search'};
+// Home owns suggestions. The server's role picks can overlap its main plan.
+const roleOptions=state=>[...(state?.apply?.picks || []),state?.apply?.soon].filter(Boolean);
 const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'Practice',task:'Review task'};
 
 function orbitChoice(item,orbit,you,direction=false){
@@ -100,17 +102,17 @@ export function home(ctx){
   const contextKey=()=>{const item=choosing()?path:shown;return JSON.stringify([item?.id,item?.action?.scope]);};
   field.addEventListener('input',()=>{if(!field.value.trim() || !draftFor)draftFor=field.value.trim()?contextKey():'';});
   function take(next){
-    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.goal,from?.you,from?.thinking,from?.interview,from?.others,from?.rows]),before=told(state);
+    const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.goal,from?.you,from?.thinking,from?.interview,from?.others,from?.rows,roleOptions(from)]),before=told(state);
     // Keep a valid recommendation in front during background re-ranking.
     // Explicit answers reset state first, releasing the selection.
-    const retained=state && shown && next.others.find(item=>item.id===shown.id);
+    const retained=state && shown && [...next.others,...roleOptions(next)].find(item=>item.id===shown.id);
     state=next;
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
     if(before===told(next) && voice.childElementCount){drawActivity();drawMap();return;}
     const active=wished || retained;
-    shown=active && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===active.id) || next.suggestion;
+    shown=active && [next.suggestion,...next.others,...roleOptions(next),...next.rows].find(item=>item?.id===active.id) || next.suggestion;
     path=next.directions?.find(item=>item.id===path?.id) || null;
     if(!next.lost && !exploring)path=null;
     exploring=Boolean(exploring && next.directions?.length && (path || field.value));
@@ -190,8 +192,10 @@ export function home(ctx){
     }
     const choosingPath=choosing(),asking=asksYear();
     const move=choosingPath?path || state.directions[0]:asking?null:shown;
-    const candidates=choosingPath?state.directions:asking?[]:[state.suggestion,...state.others,shown];
-    const unique=new Map(candidates.filter(Boolean).map(item=>[item.id,item]));
+    const candidates=choosingPath?state.directions:asking?[]:[state.suggestion,...state.others,...roleOptions(state)];
+    const unique=new Map();
+    for(const item of candidates)if(item && !unique.has(item.id))unique.set(item.id,item);
+    if(move)unique.set(move.id,move);
     const choices=[...unique.values()].map(item=>orbitChoice(item,orbit,you,choosingPath));
     if(!choosingPath && !asking && state.directions?.length)choices.push(EXPLORE_CHOICE);
     const current=move?'step:'+move.id:null;

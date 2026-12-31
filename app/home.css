@@ -188,27 +188,6 @@
 .bubbles li:is(.is-held){z-index:2}
 .advisor-know .bubbles li a:hover{box-shadow:inset 0 0 0 1px var(--border-strong),0 4px 16px #15152114}
 
-/* Where to apply now, on the Apply page: decided, in order, with a reason each */
-#workspace .apply-picks{margin:0 0 clamp(36px,6vh,60px);padding:28px 30px 12px;border:1px solid var(--border);border-radius:24px;background:var(--surface);color:var(--ink)}
-#workspace .orbit-shell main .apply-picks h2{margin:0;font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.034em;text-wrap:pretty;outline:0}
-#workspace .apply-picks p{margin:0}
-#workspace .apply-picks .pick-say{margin:8px 0 18px;max-width:64ch;font-size:16px;line-height:1.5;color:var(--ink-2)}
-.apply-picks ol{margin:0;padding:0;list-style:none}
-.apply-picks li,.pick-soon{display:flex;align-items:center;justify-content:space-between;gap:14px 28px;padding:16px 0;border-top:1px solid var(--border)}
-.apply-picks li>div:first-child,.pick-soon>div{min-width:0;font-size:15px;line-height:1.45}
-#workspace .orbit-shell main .apply-picks h3{margin:0;font-size:17px;font-weight:640;letter-spacing:-.018em}
-#workspace .apply-picks .pick-role{font-weight:500}
-#workspace .apply-picks li p:not(.pick-role),#workspace .pick-soon p{max-width:62ch;margin-top:3px;color:var(--ink-2)}
-.apply-picks small{display:block;margin-top:3px;font-size:13.5px;color:var(--ink-2)}
-.pick-acts{display:flex;flex:none;align-items:center;gap:4px}
-#workspace .apply-picks :is(.primary,.secondary){flex:none;min-width:132px;min-height:42px}
-#workspace .pick-told:not(:empty){padding:14px 0;border-top:1px solid var(--border);font-weight:500}
-#workspace .apply-picks .year-options{margin:0 0 18px}
-.apply-picks .thinking-lines{margin:0 0 20px}
-@media(max-width:720px){
-  #workspace .apply-picks{padding:22px 18px 8px}
-  .apply-picks li,.pick-soon{display:grid}
-}
 @media(prefers-reduced-motion:no-preference){
   @keyframes thinking{50%{opacity:.35}}
   .thinking-lines i{animation:thinking 1.5s var(--m-ease) infinite}
