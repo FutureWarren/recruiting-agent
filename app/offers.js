@@ -36,11 +36,11 @@ export function welcomeDialog(ctx){
   const status=el('p',{class:'offer-status',role:'status'}),go=el('div',{class:'offer-go'}),door=stripeDoor(modal.ctx,go,status);
   go.append(action('Get '+amount(starter.credits)+' credits for '+money(price),()=>door('checkout',{plan:'basic'})));
   const cost=el('p',{class:'offer-price'},el('span',{class:'sr-only'},money(price)+' for the first month instead of '+money(starter.priceUsd)),
-    el('span',{'aria-hidden':'true'},el('s',{},money(starter.priceUsd)),el('s',{},'$9.99'),el('b',{},money(price))));
+    el('span',{'aria-hidden':'true'},el('s',{},money(starter.priceUsd)),el('b',{},money(price))));
   modal.show(
     el('figure',{class:'offer-stage'},orbit.field,el('figcaption',{},figure,roles)),
     el('div',{class:'offer-words'},el('h2',{id:'offer-title',tabindex:'-1'},'You unlocked a great deal.'),
-      el('p',{},'Your free credits are used up. Keep going with '+Math.round(starter.credits/prices.freeOnce)+' times as many, at half the usual first month.'),
+      el('p',{},'Your free credits are used up. Keep going with '+Math.round(starter.credits/prices.freeOnce)+' times as many, for '+money(price)+' in your first month.'),
       cost,go,
       el('p',{class:'offer-note'},(prices.hirevueMembers?'HireVue is included. ':'')+'Then '+money(starter.priceUsd)+' a month until you cancel. You pay on Stripe.'),status,
       el('p',{class:'offer-other'},link('Compare plans','#plans'),ctx.config?.invitations?link('Invite a friend instead','#invite'):null)));

@@ -13,7 +13,7 @@ const shots=process.env.ORBIT_SCREENSHOT_DIR,CODE='abcdefghijklmnopqrstuvwx';
 const auth={accountsEnabled:true,billingEnabled:true,stripeCheckoutEnabled:true,paidUpgradesEnabled:true,
   creditSystem:{version:2,unified:{person:10,opened:5,application:10,freeOnce:200,hirevueMembers:true,hirevueTrial:5}},
   plans:[{id:'free',priceUsd:0,credits:200},{id:'pro',priceUsd:39,credits:6000},{id:'basic',priceUsd:19,credits:2000},{id:'jobpass',priceUsd:99,credits:20000},{id:'power',priceUsd:149,credits:30000}]};
-const USED={plan:'free',starterIntroEligible:true,welcomeOffer:{priceUsd:4.99},credits:{included:200,used:195,remaining:5,reserved:0}};
+const USED={plan:'free',starterIntroEligible:true,welcomeOffer:{priceUsd:9.99},credits:{included:200,used:195,remaining:5,reserved:0}};
 const MEMBER={plan:'basic',hasBilling:true,billingProvider:'stripe',subscriptionStatus:'active',starterIntroEligible:false,welcomeOffer:null,credits:{included:2000,used:140,remaining:1860,reserved:0}};
 const SHARE={enabled:true,inviterCredits:150,friendCredits:100,rewarded:2,earnedCredits:300,maxInvites:5,inviteUrl:null};
 
@@ -62,18 +62,20 @@ test('Used-up free credits open the lower first month once, and it stays next to
   await shot('offer-1-start',150);if(shots)for(let i=0;i<9;i++)await shot('offer-2-'+i,170);
   await offer.getByText('200 people',{exact:true}).waitFor();
   await shot('offer-3-done',1900);
-  assert.match(await offer.innerText(),/10 times as many[\s\S]*\$4\.99[\s\S]*Then \$19 a month until you cancel/);
+  assert.match(await offer.innerText(),/10 times as many[\s\S]*\$9\.99[\s\S]*Then \$19 a month until you cancel/);
   // Nothing hides the button: it works from the first moment.
-  assert.ok(await button('Get 2,000 credits for $4.99').isEnabled());
+  assert.ok(await button('Get 2,000 credits for $9.99').isEnabled());
+  assert.deepEqual(await offer.locator('.offer-price s').allTextContents(),['$19']);
+  assert.ok(!(await offer.innerText()).includes('half the usual first month'));
   await offer.getByRole('button',{name:'Close'}).click();await offer.waitFor({state:'detached'});
   // Not again by itself, but one click away.
   await page.evaluate(()=>{location.hash='history';});await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));await page.waitForTimeout(600);
   assert.equal(await offer.count(),0);
-  await page.getByRole('link',{name:/2,000 more for \$4\.99/}).click();await offer.waitFor();
+  await page.getByRole('link',{name:/2,000 more for \$9\.99/}).click();await offer.waitFor();
   await page.keyboard.press('Escape');await offer.waitFor({state:'detached'});
-  await page.getByRole('link',{name:/2,000 more for \$4\.99/}).click();
+  await page.getByRole('link',{name:/2,000 more for \$9\.99/}).click();
   await page.setViewportSize({width:390,height:844});assert.ok(await fits());await shot('offer-phone',2600);
-  await button('Get 2,000 credits for $4.99').click();await until(()=>visits.length);
+  await button('Get 2,000 credits for $9.99').click();await until(()=>visits.length);
   assert.deepEqual([calls,visits],[[['/api/billing/checkout',{plan:'basic'}]],['https://checkout.stripe.com/c/pay/fixture']]);
   assert.deepEqual(errors,[]);
 });
@@ -84,7 +86,7 @@ test('Without the offer nothing opens, and credits from a friend are used first'
   assert.equal(await page.locator('.orbit-offer').count(),0);assert.equal(await page.locator('.rail-offer').isVisible(),false);
   db.account={...USED,credits:{included:300,used:200,remaining:100,reserved:0}};
   await page.evaluate(()=>window.dispatchEvent(new Event('orbit:balance-changed')));
-  await page.locator('.rail-offer').filter({hasText:'$4.99'}).waitFor();await page.waitForTimeout(300);
+  await page.locator('.rail-offer').filter({hasText:'$9.99'}).waitFor();await page.waitForTimeout(300);
   assert.equal(await page.locator('.orbit-offer').count(),0);assert.deepEqual(errors,[]);
 });
 
@@ -105,12 +107,12 @@ test('A second account with the same LinkedIn is told once where its free credit
 
 test('Plans and Billing show the same first month as the offer',async t=>{
   const {page,errors,shot}=await start(t,{account:USED,hash:'#plans'});
-  await page.getByText('$4.99 today, then $19 a month until you cancel.',{exact:false}).waitFor();
-  assert.match(await page.locator('.plans-choices label').first().innerText(),/\$4\.99[\s\S]*first month, then \$19/);
+  await page.getByText('$9.99 today, then $19 a month until you cancel.',{exact:false}).waitFor();
+  assert.match(await page.locator('.plans-choices label').first().innerText(),/\$9\.99[\s\S]*first month, then \$19/);
   await page.getByText('or 200 applications, every month.').waitFor();
   assert.equal(await page.locator('.orbit-offer').count(),0);
   await page.evaluate(()=>{location.hash='billing';});
-  await page.getByRole('button',{name:'Get 2,000 credits for $4.99'}).waitFor();await shot('billing-used-up',1500);
+  await page.getByRole('button',{name:'Get 2,000 credits for $9.99'}).waitFor();await shot('billing-used-up',1500);
   assert.match(await page.locator('.credit-prices').innerText(),/10 credits per person[\s\S]*10 credits per role/);
   assert.deepEqual(errors,[]);
 });
