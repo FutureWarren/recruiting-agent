@@ -24,9 +24,9 @@
 .advisor summary::-webkit-details-marker{display:none}
 .advisor summary:hover{color:var(--accent-ink)}
 .advisor summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-.move-explain::after,.advisor-more summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
-.move-explain[aria-expanded=true]::after,.advisor-more details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
-:is(.move-tool,.advisor-more) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.move-explain::after,.orbit-suggestions summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.move-explain[aria-expanded=true]::after,.orbit-suggestions[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+:is(.move-tool,.advisor-activity,.orbit-suggestions) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #workspace .orbit-shell main .advisor .move-title{margin:0;font-size:clamp(24px,2.2vw,30px);font-weight:610;line-height:1.2;letter-spacing:-.028em;text-wrap:pretty;outline:0}
 #workspace .orbit-shell main .advisor .is-choice .move-title{padding-right:0}
 .move-why{margin:12px 0 0;padding:0;list-style:none;font-size:15px;line-height:1.5;color:var(--ink)}
@@ -64,20 +64,20 @@
 #workspace .paths :is(label:has(:checked),label:not(:has(.path-what))) .path-why{display:block}
 .path-open{flex:none;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 
-/* What else is ready */
-#workspace .orbit-shell main .advisor :is(.advisor-more,.advisor-know) h2{margin:22px 0 8px;font-size:14px;font-weight:600;letter-spacing:-.005em;color:var(--ink-2)}
-.advisor-more ul{margin:0;padding:0;list-style:none;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
-.advisor-more li+li{border-top:1px solid var(--border)}
-.advisor-more:not(:empty){margin-top:16px}
-.advisor-more summary{font-size:14px;min-height:38px;padding:0 4px;gap:10px}
-.advisor-more summary span{display:grid;place-items:center;min-width:21px;height:21px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:12px}
-.advisor-more details[open] summary{margin-bottom:8px}
-.advisor-more ul+details,.advisor-more ul+ul{margin-top:8px}
-.advisor-more li :is(button,a){display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;min-height:46px;padding:9px 18px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
-.advisor-more li :is(button,a):hover:not(:disabled){background:color-mix(in srgb,var(--accent) 6%,transparent)}
-.advisor-more li :is(button,a):focus-visible{outline-offset:-3px}
-.advisor-more svg{color:var(--accent-ink)}
-.advisor-more .is-working i{width:9px;height:9px;margin:0 4px 0 5px;border-radius:50%;background:var(--accent);flex:none}
+/* Active work stays in the left column. The full task list sits under the Orbit. */
+#workspace .orbit-shell main .advisor .advisor-know h2{margin:22px 0 8px;font-size:14px;font-weight:600;letter-spacing:-.005em;color:var(--ink-2)}
+:is(.advisor-activity,.orbit-suggestions) ul{margin:0;padding:0;list-style:none;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
+:is(.advisor-activity,.orbit-suggestions) li+li{border-top:1px solid var(--border)}
+.advisor-activity:not(:empty){margin-top:16px}
+:is(.advisor-activity,.orbit-suggestions) li :is(button,a){display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;min-height:46px;padding:9px 18px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.35;text-align:left;text-decoration:none;cursor:pointer}
+:is(.advisor-activity,.orbit-suggestions) li :is(button,a):hover:not(:disabled){background:color-mix(in srgb,var(--accent) 6%,transparent)}
+:is(.advisor-activity,.orbit-suggestions) li :is(button,a):focus-visible{outline-offset:-3px}
+:is(.advisor-activity,.orbit-suggestions) svg{color:var(--accent-ink)}
+.advisor-activity .is-working i{width:9px;height:9px;margin:0 4px 0 5px;border-radius:50%;background:var(--accent);flex:none}
+.orbit-suggestions{margin-top:3px}
+.orbit-suggestions summary{margin-inline:auto;min-height:40px;gap:9px;padding:0 10px}
+.orbit-suggestions li button[aria-pressed=true]{background:var(--surface-2)}
+.orbit-suggestions li small{margin-left:auto;color:var(--ink-3);font-size:12px;white-space:nowrap}
 .advisor-say{position:relative;margin-top:20px}
 #workspace .orbit-shell main .advisor-say input{width:100%;height:54px;box-sizing:border-box;padding:0 58px 0 20px;border:1px solid var(--border-strong);border-radius:27px;background:var(--surface);color:var(--ink);font-size:16px}
 #workspace .orbit-shell main .advisor-say input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
@@ -231,7 +231,6 @@
 #workspace .focus-orbit{position:relative;isolation:isolate;container-type:inline-size;width:min(100%,510px);aspect-ratio:1;margin:0 auto}
 .focus-orbit:has([data-focus=main]){translate:6.5% 0}
 @media(max-width:1040px){.focus-orbit:has([data-focus=main]){translate:0 6.5%}.advisor-side:has([data-focus=main]) .orbit-nav{margin-top:24px}}
-.focus-orbit[hidden],.orbit-overview[hidden]{display:none}
 .focus-orbit .sky-middle{z-index:2}
 .focus-orbit orbit-native-orb{transform:scale(clamp(.66,calc(100cqw / 420px),1))}
 .focus-ring{position:absolute;inset:calc(50% - var(--r));border:1px solid var(--border-strong);border-radius:50%;pointer-events:none}
@@ -250,9 +249,8 @@
   font:inherit;font-size:clamp(10.5px,2.95cqw,15px);line-height:1.19;letter-spacing:-.015em;
   text-align:center;text-decoration:none;pointer-events:auto;-webkit-font-smoothing:antialiased}
 .orbit-bubble b{max-width:92%;font-weight:520;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.orbit-bubble small{max-width:82%;font-size:clamp(9px,2.1cqw,11px);font-weight:450;line-height:1.12;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .orbit-bubble svg{width:4cqw;height:4cqw;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6;fill:none}
-.orbit-slot[data-focus=related] .orbit-seat{width:21%}
-#workspace .orbit-slot[data-focus=related] .orbit-bubble{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 32%,var(--surface))}
 .orbit-slot[data-focus=main] .orbit-seat{width:23%}
 .focus-orbit[data-motion=reading] .orbit-slot[data-focus=main] .orbit-seat{width:26%}
 #workspace .orbit-slot[data-focus=main] .orbit-bubble{color:var(--ink-contrast);background:var(--ink);border-color:transparent;font-size:clamp(11px,3.25cqw,17px);box-shadow:inset 0 0 0 4px var(--ink),inset 0 0 0 5px color-mix(in srgb,var(--ink-contrast) 35%,transparent),0 6px 16px #1616161f}
@@ -262,9 +260,6 @@
 #workspace :is(a,button).orbit-bubble{cursor:pointer}
 #workspace :is(a,button).orbit-bubble:is(:hover,:focus-visible){scale:1.04;box-shadow:0 4px 16px #15152118}
 .orbit-nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px;margin:8px auto 0}
-.orbit-toggle{border:none;border-left:1px solid var(--border-strong);background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:520;padding:0 0 0 14px;cursor:pointer}
-.orbit-toggle:hover{text-decoration:underline}
-.orbit-overview{margin-top:22px}
 @media(prefers-reduced-motion:no-preference){
   .orbit-seat{transition:width .4s var(--m-ease)}
   .focus-orbit{transition:translate .4s var(--m-ease)}
@@ -283,7 +278,7 @@
   .advisor .advisor-acts{margin-top:14px;gap:6px}
   #workspace .orbit-shell .advisor .advisor-acts :is(.primary,.secondary),.advisor .advisor-quiet{flex:0 1 auto;font-size:14px;padding-inline:11px;min-height:40px}
   .advisor-say{margin-top:14px}
-  .advisor-more:not(:empty){margin-top:6px}
+  .advisor-activity:not(:empty){margin-top:6px}
   .advisor-side{margin-top:18px}
   #workspace .focus-orbit{width:min(100%,330px)}
   .orbit-nav{margin-top:6px}

@@ -3,7 +3,6 @@ import { mailCheck } from './mail-check.js';
 import { api } from './api.js';
 import { action, announce, area, el, input, link } from './ui.js';
 import { glyph } from './navigation.js';
-import { orbitMap } from './orbit-map.js';
 import { resumeUpload } from './profile-pages.js';
 import { dialogShell } from './setup-modal.js';
 import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
@@ -12,7 +11,6 @@ import { receiptWriter } from './application-stages.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
-import { bubbleField, bubblesOf } from './bubbles.js';
 import { bubbleOrbit } from './bubble-orbit.js';
 import { roleStarter } from './apply-role.js';
 
@@ -21,6 +19,25 @@ const FROM={gmail:'Seen in your Gmail',you:'You told me',profile:'From your prof
 // Which of the three tools a step belongs to.
 const toolOf=({kind,action})=>['practice','interview'].includes(kind)?'copilot':['apply','watch'].includes(action.type) || kind==='role'?'apply':'outreach';
 const DIRECTIONS=['start','goal','own'];
+const EXPLORE_CHOICE={key:'explore',title:'Look into another direction',name:'Other paths',icon:'search'};
+const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'Practice',task:'Review task'};
+
+function orbitChoice(item,orbit,you,direction=false){
+  const {action,title}=item;
+  const subject=orbit.bodies.find(body=>[item.about,action.applicationId,action.contactId].includes(body.id));
+  const scope=action.scope;
+  const ownSchool=you.school?.replace(/^New York University$/i,'NYU');
+  const namesOwnSchool=ownSchool && title.toLowerCase().includes(ownSchool.toLowerCase());
+  const alumni=scope?.people==='alumni' || /\balumni\b/i.test(title);
+  const school=scope?.school?.replace(/^New York University$/i,'NYU') || (namesOwnSchool?ownSchool:null);
+  const company=action.company || (action.roles?.length===1?action.roles[0].company:null);
+  const heading=direction?title:company || subject?.name || (alumni && school?school+' alumni':null);
+  const name=heading || (scope?.field?scope.field.replace(/^./,letter=>letter.toUpperCase()):title);
+  const caption=item.kind==='deadline'?'Finish':alumni && action.type==='outreach'?'Outreach':CHOICE_CAPTIONS[action.type];
+  const icon=direction?'target':company?'tower':subject?.kind==='person'?'profile':alumni?'campus':toolOf(item);
+  return {key:'step:'+item.id,title,name,icon,caption:direction || name===title?null:caption,item,direction};
+}
+
 export const homeOffered=ctx=>ctx.config.nextStepEnabled===true;
 /** Something in the Tracker changed: what is worth doing next may have changed with it. */
 export const recordsChanged=()=>window.dispatchEvent(new Event('orbit:records-changed'));
@@ -43,25 +60,20 @@ export function openStep(item){wanted=item;location.hash='home';}
 
 /** One thing worth doing now. Everything that is written down lives in the Tracker. */
 export function home(ctx){
-  const map=orbitMap(),focus=bubbleOrbit(item=>{if(!busy)pick(item);},ctx.signal),orb=focus.orb,voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'}),more=el('div',{class:'advisor-more'});
+  const focus=bubbleOrbit(previewChoice,ctx.signal),orb=focus.orb;
+  const voice=el('div',{class:'advisor-voice'}),know=el('div',{class:'advisor-know'});
+  const activity=el('div',{class:'advisor-activity'});
   const tracker=el('nav',{class:'tracker-links','aria-label':'Open Tracker'});
-  const toggle=el('button',{type:'button','aria-expanded':'false',class:'orbit-toggle',hidden:true},'View all');
-  const profile=el('div',{class:'advisor-know'});
-  const overview=el('div',{class:'orbit-overview',hidden:true},map.node,profile);
-  function expand(value){
-    overview.hidden=!value;focus.node.hidden=value;
-    toggle.setAttribute('aria-expanded',String(value));
-    toggle.textContent=value?'Back to focus':'View all';
-    if(value)drawProfile();
-  }
-  toggle.onclick=()=>expand(overview.hidden);
+  const list=el('ul',{role:'list'});
+  const summary=el('summary',{},'All suggestions');
+  const suggestions=el('details',{class:'orbit-suggestions',hidden:true},summary,list);
   const advisor=el('section',{class:'advisor','aria-label':'Your agent','aria-busy':'true'},voice,
-    el('div',{class:'advisor-side'},focus.node,el('div',{class:'orbit-nav'},tracker,toggle),overview,know));
+    el('div',{class:'advisor-side'},focus.node,el('div',{class:'orbit-nav'},tracker),suggestions,know));
   const page=el('div',{class:'home-page','data-title':'Home'},advisor);
   const tasks={};
   let state=null,shown=null,heard='',asked=0,busy=false,exploring=false,path=null,timer,judging=false,read=false,wished=wanted;
   wanted=null;
-  const queue=autoApply(ctx,{changed:()=>drawMore(),submitted:receiptWriter(ctx,()=>void refresh())}),roles=roleStarter(ctx,queue);
+  const queue=autoApply(ctx,{changed:()=>drawActivity(),submitted:receiptWriter(ctx,()=>void refresh())}),roles=roleStarter(ctx,queue);
 
   // ---- Reading -------------------------------------------------------------
   let mail={gmail:'off'};
@@ -96,7 +108,7 @@ export function home(ctx){
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
     // What the person is reading or has just worded stays until something real changed.
-    if(before===told(next) && voice.childElementCount){drawMore();drawMap();return;}
+    if(before===told(next) && voice.childElementCount){drawActivity();drawMap();return;}
     const active=wished || retained;
     shown=active && [next.suggestion,...next.others,...next.rows].find(item=>item?.id===active.id) || next.suggestion;
     path=next.directions?.find(item=>item.id===path?.id) || null;
@@ -159,8 +171,8 @@ export function home(ctx){
     voice.replaceChildren(...[date,el('h1',{},state.you.name?'Hi, '+state.you.name+'.':'Hi.'),
       brief.length?el('p',{class:'advisor-brief'},...briefText(brief)):null,
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
-      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove(state.brief.slice(brief.length)):state.thinking?drawThinking():null,editor,more].filter(Boolean));
-    drawKnow();drawMore();drawMap();
+      choosing()?drawPaths():asksYear()?drawYear():shown?drawMove(state.brief.slice(brief.length)):state.thinking?drawThinking():null,editor,activity].filter(Boolean));
+    drawKnow();drawActivity();drawMap();
     if(editing){field.focus({preventScroll:true});field.setSelectionRange(...selection);}
     else if(focused)focusMove();
     if(field.value.trim() && draftFor!==contextKey()){
@@ -168,21 +180,37 @@ export function home(ctx){
       field.addEventListener('input',()=>problem(),{once:true});
     }
   }
+  let lastChoices='';
   function drawMap(){
-    const {people,roles}=state.orbit;
-    toggle.hidden=false;
+    const {orbit,you}=state,{people,roles}=orbit;
     if(tracker.dataset.counts!==people+','+roles){
       tracker.dataset.counts=people+','+roles;
       tracker.replaceChildren(el('a',{href:'#network'},people===1?'1 person':people+' people'),
         el('a',{href:'#applications'},roles===1?'1 application':roles+' applications'));
     }
-    const move=choosing()?path || state.directions[0]:asksYear()?null:shown;
-    const options=choosing() || asksYear()?[]:[state.suggestion,...state.others].filter(item=>item && item.id!==move?.id);
-    if(focus.node.dataset.step!==(move?.id || '') && !overview.hidden)expand(false);
-    focus.node.dataset.step=move?.id || '';
-    focus.show(state.orbit.bodies,bubblesOf(state.you,state.goal),move,options,choosing()?move.title:'');
-    map.orb.setAttribute('state',orb.getAttribute('state'));
-    map.show(state.orbit,move,choosing()?move?.title || '':move?.action.type==='outreach'?'Next person':move?.kind==='role'?move.action.company:'');
+    const choosingPath=choosing(),asking=asksYear();
+    const move=choosingPath?path || state.directions[0]:asking?null:shown;
+    const candidates=choosingPath?state.directions:asking?[]:[state.suggestion,...state.others,shown];
+    const unique=new Map(candidates.filter(Boolean).map(item=>[item.id,item]));
+    const choices=[...unique.values()].map(item=>orbitChoice(item,orbit,you,choosingPath));
+    if(!choosingPath && !asking && state.directions?.length)choices.push(EXPLORE_CHOICE);
+    const current=move?'step:'+move.id:null;
+    focus.show(choices,current);
+    const signature=JSON.stringify([choices,current]);
+    if(lastChoices===signature)return;
+    lastChoices=signature;
+    const focused=list.contains(document.activeElement)?document.activeElement.dataset.choice:null;
+    suggestions.hidden=choices.length<2;
+    summary.textContent='All suggestions ('+choices.length+')';
+    list.replaceChildren(...choices.map(choice=>{
+      const selected=choice.key===current;
+      return el('li',{},el('button',{type:'button','aria-pressed':String(selected),
+        'data-choice':choice.key,onclick:()=>previewChoice(choice)},glyph(choice.icon),el('span',{},choice.title),
+        selected?el('small',{},'Selected'):null));
+    }));
+    if(focused && !suggestions.hidden){
+      ([...list.querySelectorAll('button')].find(button=>button.dataset.choice===focused) || summary).focus({preventScroll:true});
+    }
   }
   function drawThinking(){
     const {you}=state,looking=[you.year && 'what is open for your year',you.about || state.reading?'your résumé':you.major && 'your studies'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/,' and ');
@@ -245,9 +273,9 @@ export function home(ctx){
       el('div',{class:'year-options',role:'group','aria-label':'Your year'},...ask.options.map(({label,value})=>{const pick=el('button',{type:'button',onclick:()=>void tell(pick,NEXT+'/know',{graduationYear:value,view:view()})},label);return pick;})),
       el('div',{class:'advisor-acts'},later),el('p',{class:'advisor-problem',role:'alert'}));
   }
-  // What the suggestions rest on, and the one thing that would make them better.
+  // Ask for missing information without adding profile facts to the task orbit.
   function drawKnow(){
-    const {you,goal}=state,ask=asksYear()?null:state.ask,facts=bubblesOf(you,goal),next=JSON.stringify([facts,ask]);
+    const ask=asksYear()?null:state.ask,next=JSON.stringify(ask);
     if(know.dataset.told===next)return;
     know.dataset.told=next;
     let question=null;
@@ -261,13 +289,6 @@ export function home(ctx){
       }
     }
     know.replaceChildren(...(question?[question]:[]));
-    if(!overview.hidden)drawProfile();
-  }
-  function drawProfile(){
-    const facts=bubblesOf(state.you,state.goal),key=JSON.stringify(facts);
-    if(profile.dataset.key===key)return;
-    profile.dataset.key=key;
-    profile.replaceChildren(...(facts.length?[el('h2',{},'About you'),bubbleField(ctx,facts)]:[]));
   }
   const tell=(button,path,body)=>work(button,async()=>{const next=await api(path,{method:'POST',body,signal:ctx.signal});if(ctx.signal.aborted)return;const stay=exploring;take(next);if(stay && !exploring){exploring=true;draw();}});
   function say(){
@@ -311,34 +332,31 @@ export function home(ctx){
     }
   }
   function pick(item){wished=null;shown=item;heard='';exploring=false;path=null;draw();focusMove();voice.querySelector('.move-title')?.scrollIntoView({block:'nearest'});}
-  // What else has a date, waits for the person or is prepared, one line each.
+  function previewChoice(choice){
+    if(busy)return;
+    if(choice===EXPLORE_CHOICE){explore();return;}
+    if(choice.direction){
+      path=choice.item;
+      draw();focusMove();
+      voice.querySelector('.move-title')?.scrollIntoView({block:'nearest'});
+    }else pick(choice.item);
+  }
+
+  // Existing work stays visible below the editor.
   let lastRows='';
-  function drawMore(){
+  function drawActivity(){
     if(!state)return;
-    const row=item=>el('li',{},el('button',{type:'button',onclick:()=>pick(item)},glyph(toolOf(item)),el('span',{},item.title)));
-    const now=choosing()?null:shown,items=state.others.filter(item=>item.id!==now?.id);
-    if(state.suggestion && now?.id!==state.suggestion.id && !items.some(item=>item.id===state.suggestion.id) && !(choosing() && DIRECTIONS.includes(state.suggestion.kind)))items.unshift(state.suggestion);
-    const rows=items.map(row),active=[],running=(text,href)=>el('li',{class:'is-working'},el('a',{href},el('i',{'aria-hidden':'true'}),el('span',{},text)));
+    const active=[],running=(text,href)=>el('li',{class:'is-working'},el('a',{href},el('i',{'aria-hidden':'true'}),el('span',{},text)));
     const jobs=queue.jobs(),count=status=>jobs.filter(job=>status.includes(job.status)).length,forms=n=>n===1?'One form':n+' forms';
     const ready=count(['review']),stuck=count(['attention','stopped']),filling=count(['queued','applying','advancing']);
     if(ready)active.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(ready)+(ready===1?' is':' are')+' filled in. Check and submit.'))));
     if(stuck)active.push(el('li',{},el('a',{href:'#auto-apply'},glyph('apply'),el('span',{},forms(stuck)+(stuck===1?' needs':' need')+' an answer from you.'))));
     if(filling)active.push(running('I’m filling in '+forms(filling).toLowerCase()+'.','#auto-apply'));
     for(const task of state.working)active.push(running(task.name,'#task/'+encodeURIComponent(task.taskId)));
-    const exploreRow=!choosing() && !asksYear() && state.directions?.length
-      ?el('li',{},el('button',{type:'button',onclick:explore},glyph('search'),el('span',{},'Look into another direction'))):null;
-    const next=JSON.stringify([items,active.map(row=>[row.textContent,row.querySelector('a')?.hash]),!!exploreRow,now?.id]);
+    const next=JSON.stringify(active.map(row=>[row.textContent,row.querySelector('a')?.hash]));
     if(lastRows===next)return;
     lastRows=next;
-    // Running work and requests for review stay visible even with suggestions folded.
-    const list=rows=>el('ul',{role:'list'},...rows);
-    const suggestions=exploreRow?[...rows,exploreRow]:rows;
-    const folded=now && rows.length;
-    const open=more.querySelector('details')?.open && more.dataset.current===now?.id;
-    more.dataset.current=now?.id || '';
-    more.replaceChildren(...[active.length?list(active):null,
-      folded?el('details',{open},el('summary',{},'More suggestions',el('span',{},String(rows.length))),list(suggestions)):
-        suggestions.length?list(suggestions):null].filter(Boolean));
+    activity.replaceChildren(...(active.length?[el('ul',{role:'list'},...active)]:[]));
   }
 
   // ---- Doing ---------------------------------------------------------------

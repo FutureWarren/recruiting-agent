@@ -29,10 +29,10 @@ const jobs=[{id:BANK,company:'Example Bank',title:'Summer Analyst',url:DUE.actio
   {id:FUND,company:'Example Fund',title:'Intern',url:'',location:'Boston',stage:'interview',deadline:'',appliedOn:'2026-12-01',notes:'',source:'web',updatedAt:'2026-12-20T10:00:00Z',people:[],peopleCount:0}];
 
 const PING={installed:true,extensionId:EXTENSION,releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}};
-async function start(t,{home,hash='',extension={},viewport={width:1280,height:900},api={},storage={}}={}){
+async function start(t,{home,hash='',extension={},viewport={width:1280,height:900},api={},storage={},reducedMotion='reduce'}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
-  const context=await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write']});
+  const context=await browser.newContext({viewport,reducedMotion,permissions:['clipboard-read','clipboard-write']});
   context.setDefaultTimeout(6000);
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'member'})).toString('base64url')+'.test';
   await context.addInitScript(({token,extension,storage,EXTENSION})=>{
@@ -87,15 +87,8 @@ test('Home greets by name, suggests one step with its reasons, and shows it in t
   assert.equal(await page.title(),'Home · Orbit');
   await heading('Hi, Sam.').waitFor();
   assert.equal(await page.getByRole('link',{name:'Ann wrote back yesterday.'}).getAttribute('href'),'#contact/'+ANN);
-  // The person the step is about stands out in the orbit, with the way it takes them.
-  assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Ann Lee, Analyst, Example Partners');
   assert.equal(await page.locator('[data-focus=main] b').innerText(),'Ann Lee');
-  await button('View all').click();
-  assert.ok(!await page.locator('.sky-legend').isVisible());
-  await page.locator('.sky-key summary').click();
-  assert.deepEqual([await page.locator('.sky-way').count(),await page.locator('.sky-legend').innerText()],[1,'In conversation\n1\nReached out\n1\nOn my list\n2']);
-  await page.locator('.sky-key summary').click();
-  await button('Back to focus').click();
+  assert.equal(await page.locator('.focus-orbit a').count(),0);
   assert.ok(!await page.getByText('Seen in your Gmail').isVisible());
   assert.ok(!await page.getByText('Here’s what I’d do next.').isVisible());
   await button('Why this?').click();
@@ -104,11 +97,9 @@ test('Home greets by name, suggests one step with its reasons, and shows it in t
   await button('Why this?').click();
   await shot('home-reply');
   // Switching suggestions moves the highlight, and folds the alternatives again.
-  await page.locator('.advisor-more summary').click();
-  await button(DUE.title).click();await heading('Example Bank closes tomorrow.').waitFor();
-  assert.ok(!await button(REPLY.title).isVisible());
-  await page.locator('.advisor-more summary').click();await button(REPLY.title).waitFor();
-  assert.equal(await page.locator('.sky-body[data-next]').getAttribute('aria-label'),'Example Bank, Summer Analyst');
+  await button('Preview: '+DUE.title).click();await heading('Example Bank closes tomorrow.').waitFor();
+  await button('Preview: '+REPLY.title).waitFor();
+  assert.equal(await page.locator('[data-focus=main] b').innerText(),'Example Bank');
   // However far the map has turned, it never makes the page wider than the window.
   for(const at of [32e3,65e3,130e3]){await page.evaluate(at=>{for(const move of document.getAnimations())if(move.animationName==='sky-turn')move.currentTime=at;},at);assert.ok(await fits(),'at '+at);}
   // Home holds nothing but the next step: no sheet, no figures, no season chart.
@@ -126,29 +117,36 @@ test('the Tracker is a page of its own, and a step in a line leads to Home',asyn
   await button('Advanced').click();await page.getByRole('heading',{name:'What we’ve done so far'}).waitFor();await button('Hide advanced').click();
   await page.getByRole('button',{name:'Answer',exact:true}).click();
   // Home opens with exactly this step, although another one would come first.
-  await page.waitForURL('**/#home');await heading(REPLY.title).waitFor();await page.locator('.advisor-more summary').click();await button(DUE.title).waitFor();
+  await page.waitForURL('**/#home');await heading(REPLY.title).waitFor();await button('Preview: '+DUE.title).waitFor();
   await page.getByRole('link',{name:'Tracker',exact:true}).click();await page.getByRole('link',{name:'Applications',exact:true}).click();
   await button('Open Summer Analyst at Example Bank').waitFor();assert.equal(new URL(page.url()).hash,'#applications');await shot('tracker-applications');
   db.home=view({suggestion:DRAFT});
   await page.getByLabel('Stage of Summer Analyst at Example Bank').selectOption('applied');
-  // An application in the orbit opens itself.
+  // Saved Tracker entries without a suggested action are absent from the task orbit.
   await page.getByRole('link',{name:'Home',exact:true}).click();await heading(DRAFT.title).waitFor();
-  await button('View all').click();await page.locator('.sky-body[data-kind=role]').first().focus();await page.keyboard.press('Enter');
-  await page.getByRole('dialog',{name:'Application details'}).waitFor();
+  assert.equal(await page.locator('.focus-orbit').getByText('Example Bank').count(),0);
   assert.ok(await fits());assert.deepEqual(errors,[]);
 });
-test('a long list folds without hiding running tasks or clearing a draft',async t=>{
-  const more=Array.from({length:5},(_,n)=>({...DRAFT,id:'draft:'+uuid(30+n),title:'Your email to Person '+(n+1)+' is waiting in Gmail. Send it?'}));
-  const {page,button,heading}=await start(t,{home:view({suggestion:REPLY,others:more,working:[{taskId:TASK,name:"Finding analysts"}]})});
+test('the Orbit keeps every suggestion reachable and preserves a draft and running work',async t=>{
+  const more=Array.from({length:9},(_,n)=>({...DRAFT,id:'draft:'+uuid(30+n),title:'Your email to Person '+(n+1)+' is waiting in Gmail. Send it?'}));
+  const {page,heading,calls,errors}=await start(t,{home:view({suggestion:REPLY,others:more,working:[{taskId:TASK,name:"Finding analysts"}]})});
+  await page.emulateMedia({reducedMotion:'reduce'});
   await heading(REPLY.title).waitFor();
-  await page.getByRole('link',{name:'Finding analysts'}).waitFor();
-  const toggle=page.locator('.advisor-more summary'),field=page.locator('.advisor-say input');
-  assert.equal(await toggle.locator('span').innerText(),'5');
+  await page.locator('.advisor-voice').getByRole('link',{name:'Finding analysts'}).waitFor();
+  const toggle=page.locator('.advisor-side .orbit-suggestions summary'),field=page.locator('.advisor-say input');
   await field.fill('Try New York');
-  assert.equal(await page.locator('.advisor-more button:visible').count(),0);
+  assert.equal(await page.locator('.orbit-bubble').count(),7);
+  assert.equal(await page.locator('.advisor-voice .orbit-suggestions').count(),0);
   await toggle.focus();await page.keyboard.press('Enter');
-  assert.equal(await page.locator('.advisor-more button:visible').count(),6);
-  await toggle.click();assert.equal(await field.inputValue(),'Try New York');
+  const last=more.at(-1);
+  const option=page.locator('.orbit-suggestions').getByRole('button',{name:last.title,exact:true});
+  await option.focus();await page.keyboard.press('Enter');
+  await heading(last.title).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Preview: '+last.title,exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await field.inputValue(),'Try New York');
+  assert.equal(new URL(page.url()).hash,'#home');
+  assert.ok(!calls.some(c=>c.path.startsWith('next/')));
+  assert.deepEqual(errors,[]);
 });
 test('a yes with conditions keeps the goal and starts the narrower search once',async t=>{
   const narrow={...scope,people:'alumni',delivery:'find'},requestId=uuid(20);
@@ -200,9 +198,7 @@ test('somebody without a direction chooses one that fits them, and the yes start
   await shot('home-start-phone');
   await page.locator('.paths label').filter({hasText:'Consulting'}).click();
   assert.equal(await page.locator('[data-focus=main] b').innerText(),'Consulting');
-  await button('View all').click();
-  assert.equal(await page.locator('.sky-body.is-open').innerText(),'+\nConsulting');
-  await button('Back to focus').click();
+  assert.equal(await button('Preview: Consulting').getAttribute('aria-pressed'),'true');
   await button('Find me someone').click();await page.getByRole('alert').getByText('Later.').waitFor();
   assert.deepEqual(calls.find(call=>call.path==='next/start').body,{id:'toward:consulting',scope:PATHS[1].action.scope});
   assert.ok(await fits());assert.deepEqual(errors,[]);
@@ -214,7 +210,7 @@ test('another direction is one click away and leads back',async t=>{
   await page.getByText('I picked these from your Economics studies and your interest in investment banking.').waitFor();
   await shot('home-directions');
   await button('Back').click();await heading(LOOK.title).waitFor();
-  await button('Look into another direction').click();await heading('Where should I look next?').waitFor();
+  await button('Preview: Look into another direction').click();await heading('Where should I look next?').waitFor();
   assert.deepEqual(errors,[]);
 });
 test('the résumé makes the directions fit better while the choice is already there',async t=>{
@@ -229,7 +225,8 @@ test('one question at a time makes Home more personal',async t=>{
   const {page,calls,errors,button}=await start(t,{home:view({suggestion:LOOK,you:known,ask}),api:{'next/know':view({suggestion:LOOK})}});
   // Without the year no advice would be right, so this question stands where the advice stands.
   await page.getByRole('heading',{name:'Which year are you in?'}).waitFor();assert.equal(await page.getByText(LOOK.title).count(),0);
-  await button('Sophomore').click();await page.getByRole('link',{name:'Class of 2029'}).waitFor();await page.getByRole('heading',{name:LOOK.title}).waitFor();
+  await button('Sophomore').click();await page.getByRole('heading',{name:LOOK.title}).waitFor();
+  assert.equal(await page.locator('.focus-orbit a').count(),0);
   assert.equal(calls.find(call=>call.path==='next/know').body.graduationYear,'2029');
   assert.equal(await page.getByText(ask.text).count(),0);assert.deepEqual(errors,[]);
 });
@@ -240,22 +237,21 @@ test('suggestion bubbles switch the card without acting and retain their place w
   await heading('Example Bank closes tomorrow.').waitFor();
   const main=page.locator('[data-focus=main] b');
   assert.equal(await main.innerText(),'Example Bank');
-  const slot=await page.locator('.orbit-slot').filter({hasText:'NYU'}).elementHandle();
+  const slot=await page.locator('.orbit-slot').filter({hasText:'NYU alumni'}).elementHandle();
   await page.emulateMedia({reducedMotion:'reduce'});
-  await button('Show suggestion for NYU').click();
+  await button('Preview: '+PLAN.title).click();
   await heading(PLAN.title).waitFor();
-  assert.equal(await main.innerText(),'NYU');
+  assert.equal(await main.innerText(),'NYU alumni');
   assert.equal(await slot.getAttribute('data-focus'),'main');
-  assert.ok((await page.locator('[data-focus=related] b').allTextContents()).includes('Investment banking'));
-  await button('Show suggestion for Example Bank').click();
+  assert.equal(await page.locator('[data-focus=related]').count(),0);
+  await button('Preview: '+DUE.title).click();
   await heading('Example Bank closes tomorrow.').waitFor();
   assert.equal(await main.innerText(),'Example Bank');
   assert.equal(await page.evaluate(()=>window.sent.filter(m=>m.action==='start').length),0);
   assert.ok(!calls.some(c=>c.path.startsWith('next/')));
   db.home=view({suggestion:REPLY,others:[DUE]});
   await page.evaluate(()=>window.dispatchEvent(new Event('orbit:records-changed')));
-  await page.locator('.advisor-more summary').click();
-  await button(REPLY.title).waitFor();
+  await button('Preview: '+REPLY.title).waitFor();
   assert.equal(await main.innerText(),'Example Bank','background ranking keeps the current suggestion');
   db.home=view({suggestion:REPLY,others:[]});
   await page.evaluate(()=>window.dispatchEvent(new Event('orbit:records-changed')));
@@ -264,10 +260,11 @@ test('suggestion bubbles switch the card without acting and retain their place w
   assert.deepEqual(errors,[]);
 });
 test('idle bubbles orbit upright, pause to read, and turn toward a new recommendation',async t=>{
-  const {page,db,heading,errors}=await start(t,{home:view({suggestion:null,others:[DUE,PLAN],...QUIET})});
+  const {page,db,heading,errors}=await start(t,{home:view({suggestion:null,others:[DUE,PLAN],...QUIET}),reducedMotion:'no-preference'});
   const field=page.locator('.focus-orbit');
   const bank=field.locator('.orbit-seat').filter({hasText:'Example Bank'});
   await bank.waitFor();
+  await page.locator('.focus-orbit[data-motion=idle]').waitFor();
   const point=()=>bank.evaluate(seat=>{
     const box=seat.getBoundingClientRect(),ring=seat.closest('figure').getBoundingClientRect();
     const label=seat.querySelector('b').getBoundingClientRect();
@@ -293,7 +290,7 @@ test('idle bubbles orbit upright, pause to read, and turn toward a new recommend
   await page.waitForTimeout(500);
   const docked=await point();
   assert.ok(docked.x<0 && Math.abs(docked.y)<1 && docked.width>before.width*1.2);
-  const other=field.locator('.orbit-seat').filter({hasText:'NYU'});
+  const other=field.locator('.orbit-seat').filter({hasText:'NYU alumni'});
   const peer=await other.boundingBox();
   await page.waitForTimeout(4550);
   assert.deepEqual(await point(),docked,'the previous four-second timer must not release the recommendation');
@@ -314,19 +311,14 @@ test('the judgement arrives by itself, with the task written out and what it kno
   const {page,calls,errors,button,heading,shot,fits}=await start(t,{home:view({thinking:true,reading:true,you}),api:{'next/plan':()=>(judged++,view({suggestion:PLAN,others:[WATCH],you:{...you,about},brief:[{text:'This is the year that counts.'}]})),'next/answer':view({suggestion:PLAN,you:{...you,about}})}});
   await heading(PLAN.title).waitFor();await page.getByText('This is the year that counts.').waitFor();
   assert.equal(judged,1);await page.getByText(PLAN.prompt).waitFor();await button('Why this?').click();await page.getByText('From your résumé').waitFor();
-  assert.equal(await page.locator('[data-focus=main] b').innerText(),'NYU');
-  await button('View all').click();
-  // Every fact is a bubble that leads to where it can be changed, and none lies on another or outside.
-  for(const name of ['Harbor Lane','Investment Club','Basketball','Excel','Spanish'])await page.locator('.bubbles').getByRole('link',{name}).waitFor();
-  await page.waitForTimeout(700);
-  const laid=await page.evaluate(()=>{const field=document.querySelector('.bubbles:not([hidden])').getBoundingClientRect(),all=[...document.querySelectorAll('.bubbles:not([hidden]) li')].map(node=>{const box=node.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2,r:box.width/2};});
-    return {out:all.filter(one=>one.x-one.r<field.left-2 || one.x+one.r>field.right+2 || one.y-one.r<field.top-2 || one.y+one.r>field.bottom+2).length,over:all.flatMap((a,i)=>all.slice(i+1).filter(b=>Math.hypot(a.x-b.x,a.y-b.y)<(a.r+b.r)*.9)).length,cut:[...document.querySelectorAll('.bubbles:not([hidden]) a')].filter(node=>node.scrollWidth>node.clientWidth+1 || node.scrollHeight>node.clientHeight+1).length};});
-  assert.deepEqual(laid,{out:0,over:0,cut:0});
+  assert.equal(await page.locator('[data-focus=main] b').innerText(),'NYU alumni');
+  for(const name of ['Harbor Lane','Investment Club','Basketball','Excel','Spanish']){
+    assert.equal(await page.locator('.advisor-side').getByText(name,{exact:true}).count(),0);
+  }
+  assert.equal(await page.locator('.advisor-side a[href^="#profile"]').count(),0);
+  assert.equal(await page.getByRole('link',{name:'See the season'}).count(),0);
   await shot('home-judged');
-  // What opens when stays with Orbit. Nobody gets a calendar to read.
-assert.equal(await page.getByRole('link',{name:'See the season'}).count(),0);
-  await button('Back to focus').click();assert.ok(await page.locator('.focus-orbit').isVisible());
-  await page.locator('.advisor-more summary').click();await button(WATCH.title).click();await button('Keep watch for me').click();await page.getByText('I look twice a day and tell you here when it opens.').waitFor();
+  await button('Preview: '+WATCH.title).click();await button('Keep watch for me').click();await page.getByText('I look twice a day and tell you here when it opens.').waitFor();
   const saved=calls.filter(call=>call.path.startsWith('application-tracker/'));assert.deepEqual([saved.length,saved[0].body.company,saved[0].body.url,saved[0].body.stage],[1,'Goldman Sachs','','saved']);
   assert.deepEqual(calls.find(call=>call.path==='next/answer').body.id,WATCH.id);
   assert.ok(await fits());assert.deepEqual(errors,[]);

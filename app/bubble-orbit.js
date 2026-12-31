@@ -3,65 +3,6 @@ import { glyph } from './navigation.js';
 
 // Spread the bubbles around the tracks with room for a larger selection.
 const angles=Array.from({length:7},(_,i)=>-108+i*360/7);
-const normalize=value=>String(value || '').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
-function matches(item,facts){
-  if(!item)return [];
-  const {action,title,why,prompt}=item,scope=action.scope || {};
-  const text=' '+normalize([title,prompt,action.title,action.company,scope.field,scope.company,scope.place,
-    scope.people==='alumni' && scope.school,...(why || []).map(one=>one.text)].filter(Boolean).join(' '))+' ';
-  const headline=' '+normalize(title)+' ';
-  const position=f=>{const i=headline.indexOf(' '+normalize(f.text)+' ');return i<0?Infinity:i;};
-  return facts.filter(f=>{
-    const term=normalize(f.text);
-    return term && (text.includes(' '+term+' ') || term==='nyu' && text.includes(' new york university '));
-  }).sort((a,b)=>position(a)-position(b));
-}
-
-function subject(item,bodies){
-  if(!item)return null;
-  const {action,about}=item,id=about || action.applicationId || action.contactId;
-  const found=bodies.find(b=>b.id===id);
-  if(found)return found;
-  const company=action.company || action.roles?.[0]?.company;
-  if(!company)return null;
-  const same=bodies.filter(b=>b.kind==='role' && normalize(b.name)===normalize(company));
-  if(!id && same.length===1 && (!action.title || normalize(same[0].detail)===normalize(action.title)))return same[0];
-  return {id:id || item.id,name:company,kind:'role',detail:action.title,href:action.applicationId?'#applications/'+action.applicationId:'#applications'};
-}
-
-function arrange(bodies,facts,current,options,direction){
-  const entries=new Map();
-  function add(key,kind,name,href,detail){
-    if(!entries.has(key))entries.set(key,{key,kind,name,href,detail});
-    return entries.get(key);
-  }
-  const body=b=>add('body:'+b.id,b.kind,b.name,b.href,b.detail);
-  const fact=f=>add('fact:'+f.text,f.kind,f.text,f.href,f.small);
-  for(const item of [current,...options].filter(Boolean)){
-    const main=subject(item,bodies),related=matches(item,facts);
-    const nodes=[...(main?[body(main)]:[]),...related.map(fact)];
-    if(item===current && (direction || !nodes.length)){
-      const name=direction || item.action.scope?.field || item.action.title || item.title;
-      if(name && !nodes.some(n=>normalize(n.name)===normalize(name))){
-        nodes.unshift(add('step:'+item.id,'step',name,null,item.title));
-      }
-    }
-    nodes.forEach((n,i)=>{
-      if(item===current && i<3)n.focus=i===0?'main':'related';
-      if(!n.action && !n.focus)n.action=item;
-    });
-  }
-  facts.forEach(fact);
-  bodies.forEach(body);
-  const all=[...entries.values()];
-  const choose=(kind,test=()=>true)=>all.find(n=>n.kind===kind && test(n));
-  const roles=all.filter(n=>n.kind==='role');
-  const preferred=[roles[0],choose('school'),choose('skill'),roles[1],choose('goal'),
-    choose('life',n=>n.name.length<=11) || choose('place'),choose('person')];
-  const unique=[...new Set([...all.filter(n=>n.focus),...preferred,...all])].filter(Boolean).slice(0,angles.length);
-  return [...new Set([...preferred,...unique])].filter(n=>unique.includes(n));
-}
-
 // The recommendation has a fixed position facing its card. The other bubbles
 // move inwards near that point so their labels clear both it and the logo.
 const wrapAngle=a=>((a%360)+360)%360;
@@ -168,22 +109,26 @@ function orbitMotion(node,slots,signal){
 export function bubbleOrbit(pick,signal){
   const orb=el('orbit-native-orb',{size:88,state:'idle','aria-hidden':'true'});
   const field=el('div',{class:'orbit-bubbles'});
-  const node=el('figure',{class:'focus-orbit','aria-label':'Your orbit'},
+  const node=el('figure',{class:'focus-orbit','aria-label':'Suggested tasks'},
     ...[18,27,35].map(r=>el('i',{class:'focus-ring','aria-hidden':'true',style:'--r:'+r+'%'})),
     el('div',{class:'sky-middle'},orb),field);
   const slots=new Map(),rotateTo=orbitMotion(node,slots,signal);
-  function show(bodies,facts,current,options,direction){
-    const items=arrange(bodies,facts,current,options,direction);
-    // Keep both the DOM node and its slot, including during an automatic plan update.
-    const free=[],orderChanged=slots.size>0 && slots.size<items.length;
-    for(const [key,slot] of slots)if(!items.some(n=>n.key===key)){
+
+  function show(choices,current){
+    const visible=choices.slice(0,angles.length);
+    // Selecting an option farther down the list always brings it onto the ring.
+    if(current && !visible.some(choice=>choice.key===current)){
+      const selected=choices.find(choice=>choice.key===current);
+      if(selected)visible.splice(angles.length-1,1,selected);
+    }
+    const free=[],orderChanged=slots.size>0 && slots.size<visible.length;
+    for(const [key,slot] of slots)if(!visible.some(choice=>choice.key===key)){
       free.push(slot.angle);
       slot.wrap.remove();slots.delete(key);
     }
-    for(const item of items){
+    for(const item of visible){
       let slot=slots.get(item.key);
       if(!slot){
-        // A newly discovered item can join after the other slots have moved.
         let angle=free.shift() ?? angles[slots.size];
         if(orderChanged && !free.length && slots.size){
           const occupied=[...slots.values()].map(s=>wrapAngle(s.angle)).sort((a,b)=>a-b);
@@ -193,36 +138,27 @@ export function bubbleOrbit(pick,signal){
         }
         const wrap=el('div',{class:'orbit-slot',style:'--angle:'+angle+'deg;--distance:35'});
         const ray=el('i',{class:'orbit-ray','aria-hidden':'true'});
-        const seat=el('div',{class:'orbit-seat'});
-        slot={angle,wrap,seat,radius:35};slots.set(item.key,slot);wrap.append(ray,seat);field.append(wrap);
-      }
-      const {wrap}=slot;
-      const tag=item.action?'button':item.href?'a':'span';
-      if(slot.face?.localName!==tag){
-        const face=el(tag,{class:'orbit-bubble'});
-        if(tag==='button'){face.type='button';face.onclick=()=>pick(slot.item.action);}
-        slot.seat.replaceChildren(face);slot.face=face;slot.signature=null;
+        const face=el('button',{class:'orbit-bubble',type:'button'});
+        const seat=el('div',{class:'orbit-seat'},face);
+        slot={angle,wrap,face,radius:35,track:35};
+        face.onclick=()=>pick(slot.item);
+        slots.set(item.key,slot);wrap.append(ray,seat);field.append(wrap);
       }
       slot.item=item;
-      const face=slot.face;
-      const label=[item.name,item.detail].filter(Boolean).join(', ');
-      const action=item.action?'Show suggestion for '+item.name:label;
-      face.setAttribute('aria-label',action);
-      face.title=item.action?item.action.title:label;
-      if(tag==='a')face.href=item.href;
-      const signature=JSON.stringify([item.name,item.kind,item.focus]);
+      const {wrap,face}=slot,selected=item.key===current;
+      face.setAttribute('aria-label','Preview: '+item.title);
+      face.setAttribute('aria-pressed',String(selected));
+      face.title=item.title;
+      wrap.dataset.focus=selected?'main':'';
+      const signature=JSON.stringify([item.name,item.icon,item.caption]);
       if(slot.signature===signature)continue;
       slot.signature=signature;
-      const icon=item.kind==='goal' && /banking/i.test(item.name)?'bank':
-        {role:'tower',person:'profile',school:'campus',work:'apply',goal:'target'}[item.kind];
-      face.replaceChildren(...[icon?glyph(icon):null,el('b',{},item.name)].filter(Boolean));
-      wrap.dataset.kind=item.kind;wrap.dataset.focus=item.focus || '';
-      const size=item.name.length>8?21:item.name.length>5?18:15;
-      wrap.style.setProperty('--size',size);
-      slot.track=item.focus==='related' || item.kind==='skill'?30:35;
+      face.replaceChildren(glyph(item.icon),el('b',{},item.name),
+        ...(item.caption?[el('small',{},item.caption)]:[]));
+      wrap.style.setProperty('--size',item.name.length>14?21:20);
       wrap.dataset.long=String(item.name.split(/\s+/).some(word=>word.length>10));
     }
-    rotateTo(slots.get(items.find(item=>item.focus==='main')?.key));
+    rotateTo(slots.get(current));
   }
   return {node,orb,show};
 }
