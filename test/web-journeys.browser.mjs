@@ -42,7 +42,7 @@ async function review(page,shortcut){
   assert.equal(await page.getByRole('radio').count(),0);
   assert.equal(await searchTerms(page).count(),0);
   assert.equal(await page.getByRole('spinbutton',{name:'Maximum recipients',exact:true}).count(),0);
-  assert.equal(await button(page,'Suggest terms from goal').count(),0);
+  assert.equal(await button(page,'Read my goal again').count(),0);
   for(const name of ['Start research','Start with drafts','Start Orbit','Start task']){
     assert.equal(await button(page,name).count(),0);
   }
@@ -427,12 +427,14 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
     if(path==='/api/workspace/goal-tasks'){starts.push(body);return reply({error:'Install the latest Orbit for Chrome in this browser before starting with drafts.'},409);}
     if(path==='/api/workspace/draft-route'){asked.push({method,body});return reply({page:body?.releaseId==='0.11.2',account:'sam@school.edu'});}
     if(path==='/api/tracker/gmail/status')return reply({status:'not_connected'});
+    if(path==='/api/extension-beta/state')return reply({status:'Stopped'});
   });
   const page=await open('settings');
   await page.addInitScript(id=>{
     window.chrome??={};
     Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(to,message,done){
       if(to===id && message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.2',outreachWindow:1,outreachTabVersion:1,capabilities:{}});
+      else done({error:'This Orbit could not connect.'});
     }}});
   },extensionId);
   await page.goto(page.url().split('#')[0]+'#outreach');await page.reload();
@@ -443,111 +445,149 @@ test('A drafts goal opens on Draft and tells the server which Orbit for Chrome i
   assert.ok(asked.length);
   assert.ok(asked.every(call=>call.method==='POST' && call.body.releaseId==='0.11.2'),JSON.stringify(asked));
   assert.equal(await page.getByText(/connect the latest Orbit for Chrome/).count(),0);
-  // Installed and not connected yet: the request says which release will write the drafts.
+  // It cannot be connected, then it is gone: the page says what to do, and nothing starts.
   await page.getByLabel('Maximum recipients',{exact:true}).fill('3');
-  await startDrafts(page).click();
-  const refused=page.getByText(/^Install the latest Orbit for Chrome in this browser/);
-  await refused.waitFor();
-  assert.equal(await refused.getByRole('link',{name:'Open Chrome settings'}).getAttribute('href'),'#settings/connections');
-  assert.deepEqual(starts.map(body=>[body.releaseId,body.emailDelivery.mode]),[['0.11.2','draft']]);
+  await button(page,'Continue').click();
+  await button(page,'Try again').waitFor();
+  await page.evaluate(()=>{window.chrome.runtime.sendMessage=null;});
+  await button(page,'Try again').click();
+  await page.getByText('Install Orbit for Chrome in this Chrome profile, then try again.').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Set up Chrome',exact:true}).getAttribute('href'),'#settings/outreach/chrome');
+  assert.ok(await startDrafts(page).isDisabled());
+  assert.deepEqual(starts,[]);
 });
 
-// Chrome is signed in to a school account first. The review stands between that
-// and the work account the person asked for.
-async function reviewGmail(t,{signedIn,last,goal='Draft emails to 3 alumni from work@orbit.test. Do not send anything.',able=true}){
-  const extensionId='a'.repeat(32),starts=[],asked=[];
+// Chrome is signed in to a school account first. A page of its own stands
+// between the review and the start: LinkedIn and the Gmail the drafts go to.
+async function connectPage(t,{signedIn,last,goal='Draft emails to 3 alumni from work@orbit.test. Do not send anything.',able=true,linkedIn={authorized:true},online=true}){
+  const extensionId='a'.repeat(32),starts=[],asked=[],choices=[];
   let made;
-  const {open}=await workspace(t,{...flags,extensionId,outreachDraftsEnabled:true},({path,body,reply})=>{
+  const f={starts,asked,choices,linkedIn};
+  const {open}=await workspace(t,{...flags,extensionId,outreachDraftsEnabled:true,applicationProfileEnabled:true},({path,body,reply})=>{
     if(path===tasks+'/'+id)return reply({task:made});
     if(path===goals && body){starts.push(body);return reply({task:made={id,kind:'web_goal',goal:body.goal,status:'queued',people:[],gmailAccount:body.gmailAccount,
       goalContract:{emailDelivery:body.emailDelivery},agentState:{emailOutcomes:[]}}});}
     if(path==='/api/workspace/draft-route')return reply({page:true,...(last?{account:last}:{})});
+    if(path==='/api/extension-beta/state')return reply({status:'Connected',releaseId:'0.11.20',agentReady:true,goalBrowserReady:online,authorizedTabs:{browser:online?1:0}});
+    if(path==='/api/workspace/application-profile')return reply({accountId:'journey',profile:{}});
   });
   const page=await open('settings');
-  await page.exposeFunction('gmailAccounts',message=>{
+  await page.exposeFunction('orbitChrome',message=>{
+    if(message.type==='orbit-apply-readiness')return {checked:true,ready:true};
+    if(message.type==='orbit-outreach-window'){asked.push(message);return f.linkedIn;}
     asked.push(message);
+    if(message.action==='choose'){f.choosing=true;return {accounts:[],state:'waiting'};}
+    if(message.action==='cancel'){f.choosing=false;return {accounts:[],state:'closed'};}
+    if(message.action==='choice'){
+      const account=choices.shift();
+      if(account)f.choosing=false;
+      return account?{accounts:[account],account,state:'chosen'}:{accounts:[],state:f.choosing?'waiting':'closed'};
+    }
     // Like Gmail: an account it does not know becomes the first one.
     return {accounts:[],...(message.look?signedIn.length?{account:signedIn.includes(message.account)?message.account:signedIn[0]}:{account:null,problem:'sign_in'}:{})};
   });
   await page.addInitScript(({id,able})=>{
     window.chrome??={};
     Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(to,message,done){
-      if(message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.20',...(able?{gmailAccount:1}:{}),outreachWindow:1,outreachTabVersion:1,capabilities:{}});
-      if(message.type==='orbit-gmail-account')window.gmailAccounts(message).then(done);
+      if(message.type==='orbit-installed-ping')done({installed:true,extensionId:id,releaseId:'0.11.20',orbitApplyPanel:true,...(able?{gmailAccount:1}:{}),outreachWindow:1,outreachTabVersion:1,
+        capabilities:{unifiedWorkspace:1,nativeProfileSync:1}});
+      else window.orbitChrome(message).then(done);
     }}});
   },{id:extensionId,able});
   await page.goto(page.url().split('#')[0]+'#outreach');await page.reload();
   await prompt(page).fill(goal);await review(page);
   await page.getByLabel('Maximum recipients',{exact:true}).fill('3');
-  return {page,starts,asked,row:page.getByRole('group',{name:'Gmail account',exact:true})};
+  await button(page,'Continue').waitFor();
+  // Nothing is looked up or opened while the person still reads the review.
+  assert.deepEqual(asked,[]);
+  assert.equal(await startDrafts(page).count(),0);
+  const row=name=>page.getByRole('group',{name,exact:true});
+  return Object.assign(f,{page,gmail:row('Gmail'),work:row('LinkedIn'),shot:async name=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'});},
+    async next(){await button(page,'Continue').click();await page.getByRole('heading',{level:1,name:/^(?:Connect your accounts|Ready to go)$/}).waitFor();}});
 }
-test('Drafts start only in the Gmail account the goal names, never in Chrome’s first one',async t=>{
-  const signedIn=['sam@school.edu'],f=await reviewGmail(t,{signedIn});
-  await f.row.getByText('Chrome opens sam@school.edu instead.').waitFor();
-  assert.equal(await f.row.locator('.review-account-address').textContent(),'work@orbit.test');
+const readyToGo=page=>page.getByRole('heading',{name:'Ready to go',exact:true});
+test('Accounts have their own page, and drafts start only in the Gmail account the goal names',async t=>{
+  const signedIn=['sam@school.edu'],f=await connectPage(t,{signedIn});
+  await f.next();
+  await f.gmail.getByText('work@orbit.test isn’t signed in to this Chrome.').waitFor();
+  await f.work.getByText('Connected',{exact:true}).waitFor();
   assert.ok(await startDrafts(f.page).isDisabled());
-  assert.equal(await f.row.getByRole('link',{name:'Sign in to work@orbit.test'}).getAttribute('target'),'_blank');
-  // The account and Start are in view together, without scrolling.
-  await f.page.setViewportSize({width:1280,height:720});
-  const box=await startDrafts(f.page).boundingBox(),shown=await f.row.boundingBox();
-  assert.ok(box.y+box.height<=720 && shown.y>=0 && shown.y<box.y,JSON.stringify([box,shown]));
-  if(process.env.SHOTS)await f.page.screenshot({path:process.env.SHOTS+'/mismatch.png'});
-  signedIn.push('work@orbit.test');
-  await button(f.row,'Check again').click();
-  await f.row.getByText('Chrome opens this account.').waitFor();
-  if(process.env.SHOTS){await f.page.screenshot({path:process.env.SHOTS+'/ready.png'});await f.page.setViewportSize({width:1280,height:800});await f.page.screenshot({path:process.env.SHOTS+'/ready-wide.png'});}
+  assert.equal(await f.page.getByRole('textbox').count(),0);
+  await f.shot('mismatch');
+  // The person presses the account on Google's page. Nobody types it.
+  await button(f.gmail,'Choose account').click();
+  await f.gmail.getByText('Choose an account in the window Orbit opened.').waitFor();
+  await f.shot('choosing');
+  signedIn.push('work@orbit.test');f.choices.push('work@orbit.test');
+  await readyToGo(f.page).waitFor();
+  await f.gmail.getByText('work@orbit.test',{exact:true}).waitFor();
+  await f.shot('ready');
   assert.deepEqual(f.starts,[]);
-  // Signed out between the review and the click: nothing starts.
+  // Signed out between the page and the click: nothing starts.
   signedIn.pop();
   await startDrafts(f.page).click();
-  await f.page.getByText('Check the Gmail account below, then start again.').waitFor();
+  await f.page.getByText('Check the Gmail account above, then start again.').waitFor();
   assert.deepEqual(f.starts,[]);
-  signedIn.push('work@orbit.test');
-  await button(f.row,'Check again').click();
-  await f.row.getByText('Chrome opens this account.').waitFor();
+  signedIn.push('work@orbit.test');f.choices.push('work@orbit.test');
+  await button(f.gmail,'Choose account').click();
+  await readyToGo(f.page).waitFor();
   await startDrafts(f.page).click();
   await f.page.waitForURL(url=>url.hash==='#task/'+id);
   assert.deepEqual(f.starts.map(body=>body.gmailAccount),['work@orbit.test']);
   await f.page.getByText('0 / 3 Gmail drafts confirmed in work@orbit.test').first().waitFor({state:'attached'});
 });
-test('The person can change the Gmail account, and it is checked like any other',async t=>{
-  const f=await reviewGmail(t,{signedIn:['sam@school.edu','work@orbit.test'],goal:'Draft emails to 3 alumni. Do not send anything.',last:'sam@school.edu'});
-  await f.row.getByText('Chrome opens this account.').waitFor();
-  assert.equal(await f.row.locator('.review-account-address').textContent(),'sam@school.edu');
-  await button(f.row,'Change').click();
+test('Change opens Google’s list, and the choice stays with the task',async t=>{
+  const f=await connectPage(t,{signedIn:['sam@school.edu','work@orbit.test'],goal:'Draft emails to 3 alumni. Do not send anything.',last:'sam@school.edu'});
+  await f.next();await readyToGo(f.page).waitFor();
+  await f.gmail.getByText('sam@school.edu',{exact:true}).waitFor();
+  // Closed or cancelled without a choice: the account is the one it was.
+  await button(f.gmail,'Change').click();
   assert.ok(await startDrafts(f.page).isDisabled());
-  const field=f.row.getByRole('textbox',{name:'Gmail account for these drafts'});
-  await field.fill('Work@orbit.test');
-  if(process.env.SHOTS)await f.page.screenshot({path:process.env.SHOTS+'/change.png'});
-  await field.press('Enter');
-  await f.row.getByText('Chrome opens this account.').waitFor();
-  // The choice belongs to this draft of a task, also after a reload.
-  await f.page.reload();await review(f.page);
-  await f.row.getByText('Chrome opens this account.').waitFor();
+  await button(f.gmail,'Cancel').click();
+  await f.gmail.getByText('sam@school.edu',{exact:true}).waitFor();
+  assert.ok(await startDrafts(f.page).isEnabled());
+  await button(f.gmail,'Change').click();f.choices.push('work@orbit.test');
+  await f.gmail.getByText('work@orbit.test',{exact:true}).waitFor();
+  // Back to the review and forward again, also after a reload.
+  await button(f.page,'Back').click();await button(f.page,'Continue').click();
+  await f.gmail.getByText('work@orbit.test',{exact:true}).waitFor();
+  await f.page.reload();await review(f.page);await f.next();
+  await readyToGo(f.page).waitFor();
   await startDrafts(f.page).click();
   await f.page.waitForURL(url=>url.hash==='#task/'+id);
   assert.deepEqual(f.starts.map(body=>body.gmailAccount),['work@orbit.test']);
 });
-test('Without a known account the review shows the one Chrome opens, and stops when there is none',async t=>{
-  const signedIn=[],f=await reviewGmail(t,{signedIn,goal:'Draft emails to 3 alumni. Do not send anything.'});
-  await f.row.getByText('Chrome isn’t signed in to Gmail.').waitFor();
+test('Without a known account the page connects Gmail and LinkedIn first',async t=>{
+  const signedIn=[],f=await connectPage(t,{signedIn,goal:'Draft emails to 3 alumni. Do not send anything.',linkedIn:{needsSignIn:true},online:false});
+  await f.next();
+  await f.work.getByText('Sign in to LinkedIn in the window Orbit opened.').waitFor();
+  await button(f.gmail,'Connect').waitFor();
   assert.ok(await startDrafts(f.page).isDisabled());
-  signedIn.push('sam@school.edu');
-  await button(f.row,'Check again').click();
-  await f.row.getByText('Chrome opens this account.').waitFor();
-  assert.equal(await f.row.locator('.review-account-address').textContent(),'sam@school.edu');
+  await f.shot('connect');
+  f.linkedIn={authorized:true};
+  await button(f.work,'Check again').click();
+  await f.work.getByText('Connected',{exact:true}).waitFor();
+  assert.ok(await startDrafts(f.page).isDisabled());
+  signedIn.push('sam@school.edu');f.choices.push('sam@school.edu');
+  await button(f.gmail,'Connect').click();
+  await readyToGo(f.page).waitFor();
   assert.ok(await startDrafts(f.page).isEnabled());
+  await f.page.setViewportSize({width:375,height:720});await f.shot('phone');
+  assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth),375);
 });
-test('An Orbit for Chrome that cannot tell the account still gets the one the person chose',async t=>{
-  const f=await reviewGmail(t,{signedIn:[],able:false,goal:'Draft emails to 3 alumni. Do not send anything.'});
-  await f.row.getByText('Choose the Gmail account for these drafts.').waitFor();
+test('An Orbit for Chrome that cannot open the list still gets the account the person names once',async t=>{
+  const f=await connectPage(t,{signedIn:[],able:false,goal:'Draft emails to 3 alumni. Do not send anything.'});
+  await f.next();
+  await f.gmail.getByText('Which Gmail account should the drafts go to?').waitFor();
   assert.ok(await startDrafts(f.page).isDisabled());
-  await button(f.row,'Change').click();
-  await f.row.getByRole('textbox').fill('work@orbit.test');await button(f.row,'Use this account').click();
-  await f.row.getByText('Orbit checks this account in Chrome before it writes.').waitFor();
+  await button(f.gmail,'Another account').click();
+  await f.page.getByRole('textbox',{name:'Gmail account for these drafts'}).fill('Work@orbit.test');
+  await f.shot('older');
+  await button(f.page,'Use this account').click();
+  await readyToGo(f.page).waitFor();
   await startDrafts(f.page).click();
   await f.page.waitForURL(url=>url.hash==='#task/'+id);
-  assert.deepEqual([f.starts[0].gmailAccount,f.asked.length],['work@orbit.test',0]);
+  assert.deepEqual([f.starts[0].gmailAccount,f.asked.filter(message=>message.type==='orbit-gmail-account').length],['work@orbit.test',0]);
 });
 
 test('An older Orbit for Chrome is asked to update in words the review screen shows',async t=>{

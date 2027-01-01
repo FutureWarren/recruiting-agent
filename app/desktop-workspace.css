@@ -210,18 +210,40 @@
 .review-chips li>span{font-size:13px;font-weight:500;color:var(--ink-3)}
 #workspace .review-screen .browser-choice{margin:0 0 20px}
 #workspace .review-screen .review-bar{padding:17px 28px;background:color-mix(in srgb,var(--surface) 35%,var(--surface-2));box-shadow:0 -8px 25px #00000005}
+/* The accounts a task works with, between the review and the start. */
+#workspace .review-screen :is(.review-col,.review-bar,.connect-screen,.review-actions>button)[hidden]{display:none}
+#workspace .connect-screen{flex:1;min-height:0;overflow:auto;display:flex;padding:32px 20px 40px}
+#workspace .connect-card{width:100%;max-width:560px;margin:auto;padding:40px 36px 30px;text-align:center;background:var(--panel,var(--surface));border-radius:24px;box-shadow:var(--panel-shadow,0 12px 40px -20px #0003)}
+#workspace .connect-card h1{margin:0;font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.03em;outline:none}
+#workspace .connect-card p{margin:0}
+#workspace .connect-card .connect-sub{margin:8px auto 26px;max-width:44ch;font-size:14.5px;line-height:1.5;color:var(--ink-2)}
+.connect-panel{border:1px solid var(--border);border-radius:16px;background:var(--surface);text-align:left;overflow:hidden}
+.connect-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:13px;padding:16px 17px}
+.connect-row+.connect-row{border-top:1px solid var(--border)}
+.connect-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--surface-2);color:var(--ink-2);font-size:13px;font-weight:700}
+.connect-icon.connected{background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success)}
+.connect-copy strong{display:block;font-size:14.5px;font-weight:600;color:var(--ink)}
+.connect-copy small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--ink-2);overflow-wrap:anywhere}
+.connect-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 12px;font-size:12.5px;color:var(--ink-3)}
+.connect-row[data-state=ready] .connect-state{color:var(--success)}
+.connect-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 8px}
+#workspace .connect-button{width:auto;min-height:34px;padding:6px 13px;border:0;border-radius:9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;font-weight:550;overflow-wrap:anywhere;cursor:pointer}
+#workspace .connect-button:hover{background:color-mix(in srgb,var(--ink) 9%,var(--surface))}
+.connect-typed:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;padding:0 17px 16px 66px}
+#workspace .connect-typed input{flex:1 1 200px;min-width:0;height:36px;margin:0;padding:0 11px;font-size:14px}
+#workspace .connect-card .connect-summary{margin:24px 0 14px;font-size:14px;color:var(--ink-2)}
+#workspace .review-screen .connect-card>button{display:block;width:auto;margin:0 auto}
+#workspace .review-screen .connect-card>button.primary{min-width:190px;min-height:42px;font-size:14px}
+#workspace .review-screen .connect-card>button.secondary{min-height:34px;margin-top:6px;padding:4px 14px;border:0;background:none;box-shadow:none;color:var(--ink-2);font-weight:500}
+#workspace .connect-card .connect-fine{margin-top:14px;font-size:12.5px;color:var(--ink-3)}
+@media(max-width:560px){
+  #workspace .connect-card{padding:28px 18px 24px;border-radius:18px}
+  .connect-row{grid-template-columns:36px minmax(0,1fr)}
+  .connect-status{grid-column:2;justify-content:flex-start}.connect-buttons{justify-content:flex-start}.connect-state:empty{display:none}.connect-status:not(:has(button)):has(.connect-state:empty){display:none}
+  .connect-typed:not([hidden]){padding-left:17px}
+}
 #workspace .review-screen .native-task-actions{max-width:736px;margin:auto;padding:0;background:none;border:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
-/* Which mailbox this task writes in, always in view next to Start. */
-.review-account:not([hidden]){max-width:736px;margin:0 auto 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;font-size:13px;line-height:1.55;color:var(--ink-2)}
-.review-account-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
-.review-account-address{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
-.review-account-state{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12.5px}
-.review-account-state:has(>.review-account-note:empty):has(>.review-account-fix:empty){display:none}
-.review-account[data-state=stop] .review-account-note{color:var(--danger)}
-.review-account-fix,.review-account-known{display:contents}
-#workspace :is(.review-account button,.review-account a,.advisor-use){border:0;background:none;padding:2px 0;min-height:0;width:auto;font:inherit;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
-.review-account-edit:not([hidden]){flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
-#workspace .review-account-edit input{flex:1 1 220px;min-width:0;height:36px;padding:0 10px;font-size:14px}
+#workspace .advisor-use{border:0;background:none;padding:2px 0;min-height:0;width:auto;font:inherit;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
 #workspace .review-screen .review-bar .native-task-actions button:is(.primary,.secondary){font-size:13px;padding:7px 18px;min-height:36px;min-width:148px;border-radius:9px;line-height:1.4;width:auto}
 #workspace .review-screen .review-bar .native-task-actions button.secondary{min-width:0;font-weight:500;background:none;border:0;color:var(--ink-2)}
 #workspace .review-screen :is(.task-inline-error,.task-pending-note):not(:empty){padding:12px 0;background:none;overflow-wrap:anywhere}

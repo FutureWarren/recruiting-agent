@@ -11,7 +11,7 @@ const { serve }=await import('./static-server.mjs');
 const test=(name,run)=>nodeTest(name,{timeout:45000},run);
 const shots=process.env.ORBIT_SCREENSHOT_DIR;
 
-async function workspace(t,{isNew=false,name='',resume=null,details={},version=0,linkedin=null,viewport={width:1280,height:900}}={}){
+async function workspace(t,{chrome:inChrome=null,isNew=false,name='',resume=null,details={},version=0,linkedin=null,viewport={width:1280,height:900},positions=[]}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext({viewport});
@@ -51,6 +51,8 @@ async function workspace(t,{isNew=false,name='',resume=null,details={},version=0
       return reply(db.details);
     }
     if(path==='/api/profile/resume')return reply({resume:db.resume});
+    if(path==='/api/profile/resume/content')return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4'});
+    if(path==='/api/workspace/resume-positions')return reply({positions});
     if(path==='/api/workspace/outreach-defaults'){
       if(!read)db.outreach=body.outreach;
       return reply({outreach:db.outreach,resume:db.resume});
@@ -64,6 +66,10 @@ async function workspace(t,{isNew=false,name='',resume=null,details={},version=0
     if(path==='/api/tracker/analytics')return reply({timezone:'UTC',totals:{contacts:0,replyRate:null},activity:[],channels:[],coverage:{}});
     return reply({},404);
   });
+  if(inChrome){
+    await context.exposeFunction('orbitInChrome',message=>inChrome(message));
+    await context.addInitScript(()=>{window.chrome??={};Object.defineProperty(window.chrome,'runtime',{configurable:true,value:{sendMessage(to,message,done){window.orbitInChrome(message).then(done);}}});});
+  }
   const open=async hash=>{
     const page=await context.newPage();
     page.on('pageerror',error=>errors.push(error.message));
@@ -101,7 +107,7 @@ test('Settings is one overview and every row opens a page of its own',async t=>{
     await page.waitForURL('**/#settings');
     await rows.first().waitFor();
   }
-  assert.equal(seen.size,9);
+  assert.equal(seen.size,10);
   // Filling it in moves the card, and a complete profile no longer shows it.
   await card.getByRole('link',{name:/Career interests/}).click();
   await button(page,'Consulting').click();await button(page,'Technology').click();
@@ -132,6 +138,92 @@ test('Settings is one overview and every row opens a page of its own',async t=>{
   for(let i=0;i<60 && !db.profile.preferences.includes('formally');i++)await page.waitForTimeout(50);
   assert.match(db.profile.preferences,/^School: NYU\nWrite formally/);
   assert.deepEqual(errors,[]);
+});
+
+// Orbit for Chrome as the page sees it: answers stay there, one place each.
+function orbitInChrome({level=2,answered={},setUp=true,jobs=[]}={}){
+  const messages=[],kept=setUp?{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:['New York','Boston'],gender:'decline',...answered}:{},state={level,jobs,off:[]};
+  const reply=message=>{
+    messages.push(message);
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId:'a'.repeat(32),releaseId:'0.11.20',capabilities:{unifiedWorkspace:1,applicationSetup:state.level}};
+    if(message.type==='orbit-application-setup-status'){
+      const {gender,...shown}=kept;
+      return {checked:true,answered:[...Object.keys(shown).filter(key=>shown[key]),...(gender?['selfIdentification']:[]),...(state.jobs.length?['workExperience']:[])],off:state.off,hasResume:setUp,hasTranscript:false,
+        ...(message.values && state.level>=2?{values:{...shown,workExperience:state.jobs,resume:'Sam.pdf',transcript:''}}:{})};
+    }
+    if(message.type==='orbit-application-setup'){
+      if(state.fail)return {error:state.fail};
+      for(const [key,value] of Object.entries(message.answers))if(key==='workExperience')state.jobs=value;else kept[key]=key==='workLocations'?value.split('\n'):value;
+      return {saved:true};
+    }
+    return {error:'Not here.'};
+  };
+  return {reply,messages,kept,state,saved:()=>messages.filter(message=>message.type==='orbit-application-setup')};
+}
+test('Settings shows every Auto Apply answer, and each is changed in its row',async t=>{
+  const orbit=orbitInChrome({jobs:[{title:'Intern',employer:'Example Partners',startDate:'2025-06',endDate:'2025-08'}]});
+  const {writes,errors,open,shot}=await workspace(t,{name:'Sam Example',details:{firstName:'Sam',lastName:'Example'},version:3,chrome:orbit.reply});
+  const page=await open('settings');
+  await page.getByRole('navigation',{name:'Your applications'}).getByRole('link',{name:/^Auto Apply/}).click();
+  await page.getByRole('heading',{level:1,name:'Auto Apply'}).waitFor();
+  const group=name=>page.getByRole('group',{name,exact:true}),pressed=name=>group(name).locator('[aria-pressed=true]').allInnerTexts();
+  await group('Are you 18 or older?').waitFor();
+  assert.deepEqual(await pressed('Will you now or in the future need visa sponsorship?'),['No']);
+  assert.deepEqual(await pressed('Are you authorized to work in the United States?'),['Yes']);
+  assert.equal(await page.getByLabel('Where would you like to work?').inputValue(),'New York\nBoston');
+  await page.getByText('Example Partners',{exact:true}).waitFor();
+  assert.deepEqual(await pressed('Are you 18 or older?'),[]);
+  await shot(page,'settings-apply-answered');
+  await group('Are you 18 or older?').getByRole('button',{name:'Yes'}).click();
+  await page.getByLabel('Where do you usually find jobs?').selectOption('linkedin');
+  await page.getByLabel('Where would you like to work?').fill('Chicago');await page.getByLabel('Where would you like to work?').blur();
+  await page.waitForFunction(()=>!document.querySelector('.apply-answers').innerText.includes('Saving…'));
+  assert.deepEqual(orbit.saved().map(message=>[message.expectedVersion,message.answers]),[[3,{over18:'yes'}],[3,{howHeard:'linkedin'}],[3,{workLocations:'Chicago'}]]);
+  // A second press takes the answer back; a refusal puts the old one back and says why.
+  await group('Are you 18 or older?').getByRole('button',{name:'Yes'}).click();
+  await page.waitForFunction(()=>!document.querySelector('.apply-answers').innerText.includes('Saving…'));
+  assert.equal(orbit.kept.over18,'');
+  orbit.state.fail='Your details changed in another tab. Reload Orbit and try again.';
+  await group('Will you now or in the future need visa sponsorship?').getByRole('button',{name:'Yes'}).click();
+  await page.getByText('Your details changed in another tab.').waitFor();
+  assert.deepEqual(await pressed('Will you now or in the future need visa sponsorship?'),['No']);
+  // A voluntary answer is not shown again, and nothing here goes to the account.
+  assert.equal(await page.getByLabel('What is your gender?').inputValue(),'');
+  await page.getByText(/^You have answers saved in Chrome/).waitFor();
+  assert.deepEqual(writes,[]);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await shot(page,'settings-apply-phone');
+  assert.deepEqual(errors,[]);
+});
+test('Auto Apply in Settings says what is missing: no Orbit, an older one, or no setup yet',async t=>{
+  const older=orbitInChrome({level:1}),{open,shot}=await workspace(t,{version:1,chrome:older.reply}),page=await open('settings/apply');
+  await page.getByText('Chrome still runs an older Orbit').waitFor();
+  const choice=name=>page.getByRole('group',{name,exact:true}).getByRole('button',{name:'Yes'});
+  assert.ok(await choice('Are you 18 or older?').isDisabled());assert.ok(await choice('Are you willing to relocate?').isEnabled());
+  await shot(page,'settings-apply-older');
+  older.state.level=2;await button(page,'Check again').click();
+  await page.waitForFunction(()=>!document.body.innerText.includes('older Orbit'));
+  assert.ok(await choice('Are you 18 or older?').isEnabled());
+  const fresh=orbitInChrome({setUp:false}),second=await workspace(t,{version:1,chrome:fresh.reply}),empty=await second.open('settings/apply');
+  await button(empty,'Set up Auto Apply').click();await empty.getByRole('dialog').waitFor();
+  const without=await (await workspace(t,{})).open('settings/apply');
+  assert.equal(await without.getByRole('link',{name:'Connect Chrome'}).getAttribute('href'),'#settings/auto-apply/chrome');
+  assert.ok(await without.getByRole('group',{name:'Are you 18 or older?'}).getByRole('button',{name:'Yes'}).isDisabled());
+});
+test('Jobs on the résumé reach Chrome by themselves for somebody who set up Apply before',async t=>{
+  const positions=[{title:'Private Equity Intern',employer:'Example Partners',location:'',startDate:'2025-06',endDate:'2025-08',current:false,description:''},{title:'Analyst',employer:'Sample Ventures',location:'',startDate:'2024-09',endDate:'',current:true,description:''}];
+  const orbit=orbitInChrome(),{open,writes,errors}=await workspace(t,{version:2,resume:{filename:'Sam.doc',updatedAt:'2027-01-01'},chrome:orbit.reply,positions});
+  const page=await open('settings/apply');
+  await page.getByText('Example Partners, Sample Ventures',{exact:true}).waitFor();
+  assert.deepEqual(orbit.saved().map(message=>message.answers),[{workExperience:positions}]);
+  await page.reload();await page.getByText('Example Partners, Sample Ventures',{exact:true}).waitFor();
+  assert.equal(orbit.saved().length,1);
+  // Read once more when the person asks.
+  await button(page,'Read again').click();
+  await page.waitForFunction(()=>!document.body.innerText.includes('Reading your résumé'));
+  assert.equal(orbit.saved().length,2);
+  assert.deepEqual(writes.map(write=>write.path),['/api/workspace/resume-positions','/api/workspace/resume-positions']);assert.deepEqual(errors,[]);
 });
 
 test('Onboarding answers are in the profile at once, and coming back continues with the next question',async t=>{
@@ -196,7 +288,7 @@ test('Every section explains itself once after sign-up, and leads to the next on
   assert.equal(await page.getByRole('dialog').count(),0);
   await panel.getByRole('button',{name:'Skip'}).click();
   // A form never opens behind a card.
-  for(const hash of ['settings/connections','profile','profile/goals','settings/account']){
+  for(const hash of ['settings/connections','settings/apply','settings/data','profile','profile/goals','settings/account']){
     await page.evaluate(hash=>{location.hash=hash;},hash);
     await page.locator('.settings-topic h1').waitFor();
     await page.waitForTimeout(300);

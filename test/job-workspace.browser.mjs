@@ -551,7 +551,7 @@ test('signed scope survives a reload, a plan conflict and a lost create response
   };
   await page.locator('#outreach-goal').fill(goal);
   await reviewSearch();
-  const suggest=page.getByRole('button',{name:'Suggest terms from goal',exact:true});
+  const suggest=page.getByRole('button',{name:'Read my goal again',exact:true});
   const submit=page.getByRole('button',{name:'Start research',exact:true});
   const details=page.locator('.search-terms summary');
   assert.equal(await details.evaluate(node=>node.firstChild.textContent),'View task details');

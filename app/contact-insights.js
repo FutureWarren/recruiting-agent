@@ -1,5 +1,6 @@
 // Contacts > "Your results", carried over from Desktop's ContactInsights.
 import { api } from './api.js';
+import { extensionMessage } from './browser-connection.js';
 import { action, el } from './ui.js';
 
 const RANGES=[['7d','7 days'],['30d','30 days'],['90d','90 days'],['all','All time']];
@@ -15,7 +16,7 @@ function svg(tag,attrs={},...children){
   return node;
 }
 
-function chart(points,period,timezone,monthly){
+function chart(points,period,monthly){
   const ceiling=Math.max(1,Math.ceil(Math.max(0,...points.flatMap(row=>SERIES.map(item=>row[item.key]||0)))/4)*4);
   const x=i=>42+i*(570/Math.max(1,points.length-1)), y=value=>166-(value||0)/ceiling*130;
   const image=svg('svg',{viewBox:'0 0 640 200',role:'img','aria-label':period+' people researched, people reached, and recorded replies'});
@@ -34,7 +35,7 @@ function chart(points,period,timezone,monthly){
   for(const index of new Set([0,Math.floor(last/2),last]))image.append(svg('text',{x:x(index),y:191,
     'text-anchor':index===0?'start':index===last?'end':'middle',class:'insight-axis'},monthly?points[index].date:points[index].date.slice(5).replace('-','/')));
   return el('figure',{class:'insight-chart'},
-    el('figcaption',{},el('h3',{},'Activity over time'),el('span',{},period+' · '+timezone)),image,
+    el('figcaption',{},el('h3',{},'Activity over time'),el('span',{},period)),image,
     el('div',{class:'insight-legend'},...SERIES.map(item=>{const dot=el('i');dot.style.background=item.color;return el('span',{},dot,item.label);})),
     el('details',{class:'insight-data'},el('summary',{},'View data table'),el('table',{class:'insight-data-table'},
       el('caption',{},period+' recorded activity'),
@@ -42,14 +43,15 @@ function chart(points,period,timezone,monthly){
       el('tbody',{},...points.map(point=>el('tr',{},el('th',{scope:'row'},point.date),...SERIES.map(item=>el('td',{},number(point[item.key])))))))));
 }
 
-function results(data){
+// Answers come from the person's own Gmail page, which Orbit for Chrome reads.
+function results(data,gmail){
   const {totals,coverage}=data, monthly=coverage.activityBucket==='month', period=monthly?'Monthly':'Daily';
   const points=data.activity.map(row=>({...row,peopleReached:row.peopleReached??row.contacted}));
   const metrics=[
     ['researched','People researched',totals.researched,'New people saved by Orbit'],
-    ['drafts','Email drafts',coverage.drafts==='unavailable'?null:totals.drafts,coverage.drafts==='partial'?'Recorded drafts · sync incomplete':'Current saved drafts · all time'],
-    ['peopleReached','People reached',totals.peopleReached??totals.contacted,'Email & observed LinkedIn activity'],
-    ['replied','People who replied',totals.replied,coverage.replyTracking==='active'?'Recorded replies in this period':'Recorded so far · tracking incomplete']
+    ['drafts','Email drafts',coverage.drafts==='unavailable'?null:totals.drafts,'Written and not sent yet'],
+    ['peopleReached','People reached',totals.peopleReached??totals.contacted,'By email or on LinkedIn'],
+    ['replied','People who replied',totals.replied,gmail?.on?'Found in your Gmail':gmail?'Gmail checks are off':'Found so far']
   ];
   const channels=(data.channels||[]).filter(channel=>channel.contacted>0||(channel.sentMessages??0)>0||(channel.replied??0)>0||channel.invitationsSent>0);
   const maximum=Math.max(1,...channels.map(channel=>channel.contacted));
@@ -58,21 +60,20 @@ function results(data){
   return el('div',{class:'insight-content'},
     el('div',{class:'insight-metrics'},...metrics.map(([key,label,value,hint],index)=>el('article',{class:'insight-metric','data-tone':index,title:data.definitions?.[key]},
       el('span',{class:'insight-metric-label'},label),el('strong',{},number(value)),el('small',{},hint)))),
-    any?chart(points,period,data.timezone,monthly):el('div',{class:'insight-empty'},el('span',{class:'insight-empty-mark','aria-hidden':'true'},'↗'),
+    any?chart(points,period,monthly):el('div',{class:'insight-empty'},el('span',{class:'insight-empty-mark','aria-hidden':'true'},'↗'),
       el('h3',{},'Your work will show up here'),el('p',{},totals.contacts?'No recorded activity in this period. Try a longer date range to see earlier work.'
         :'Start a task to build your contacts. Research, outreach and replies will appear as Orbit records them.')),
     el('div',{class:'insight-bottom'},
       el('div',{class:'insight-response'},el('span',{},'Email reply rate'),el('strong',{},totals.replyRate===null?'—':Math.round(totals.replyRate*100)+'%'),
-        el('p',{},totals.replyRate===null?'A reply rate appears once outreach and reply tracking can be matched.'
+        el('p',{},totals.replyRate===null?gmail && !gmail.on?'Turn on Gmail checks below to see it.':totals.emailContacted?'Shows up after the next look into your Gmail.':'Shows up once your first emails are out.'
           :number(totals.replyRateReplies)+' of '+number(totals.replyRateContacts)+' newly emailed people have replied.')),
       channels.length?el('div',{class:'insight-channels'},el('h3',{},'Outreach by channel'),...channels.map(channel=>{
         const bar=el('i');bar.style.width=Math.round(channel.contacted/maximum*100)+'%';
         return el('div',{class:'insight-channel'},el('span',{},channel.label),el('div',{class:'insight-track'},bar),el('strong',{},number(channel.contacted)),el('small',{},'people'));
       })):null,
       totals.completedGoals>0?el('div',{class:'insight-goals'},el('strong',{},number(totals.completedGoals)),el('span',{},'Action goals completed')):null),
-    social.length?el('section',{class:'insight-social','aria-label':'Observed LinkedIn results'},el('header',{},el('h3',{},'LinkedIn activity'),el('span',{},'Observed in the browser')),
-      el('div',{},...social.map(([key,label])=>el('p',{},el('strong',{},number(data.browserObserved[key])),el('span',{},label))))):null,
-    coverage.notes?.length?el('details',{class:'insight-coverage'},el('summary',{},'About these numbers'),...coverage.notes.map(note=>el('p',{},note))):null);
+    social.length?el('section',{class:'insight-social','aria-label':'Observed LinkedIn results'},el('header',{},el('h3',{},'LinkedIn activity'),el('span',{},'Done by Orbit in Chrome')),
+      el('div',{},...social.map(([key,label])=>el('p',{},el('strong',{},number(data.browserObserved[key])),el('span',{},label))))):null);
 }
 
 export function contactInsights(ctx){
@@ -93,7 +94,10 @@ export function contactInsights(ctx){
     let data;
     try{
       const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      data=results(await api('/api/tracker/analytics?'+new URLSearchParams({range,timezone}),{signal}));
+      // Without Orbit in this Chrome the question itself throws.
+      const gmail=await (async()=>extensionMessage(ctx.config.extensionId || '','orbit-gmail',{action:'status',accountId:ctx.owner}))().catch(()=>null);
+      data=results(await api('/api/tracker/analytics?'+new URLSearchParams({range,timezone,...(gmail?{gmailPage:gmail.on?'on':'off'}:{}),
+        ...(gmail?.checkedAt?{gmailPageChecked:new Date(gmail.checkedAt).toISOString()}:{})}),{signal}),gmail);
     }catch{
       if(signal.aborted)return;
       data=el('div',{class:'insight-error',role:'alert'},el('h3',{},'Results are temporarily unavailable'),
@@ -103,6 +107,8 @@ export function contactInsights(ctx){
     body.replaceChildren(data);body.removeAttribute('aria-busy');
   }
   void load();
+  // Turned on or off, or a look into Gmail has just ended.
+  window.addEventListener('orbit:gmail-watch',()=>void load(),{signal:ctx.signal});
   return el('section',{class:'contact-insights','aria-label':'Your results'},
     el('header',{class:'insight-header'},el('h2',{},'What we’ve done so far'),
       el('div',{class:'insight-ranges',role:'group','aria-label':'Activity period'},...buttons)),body);

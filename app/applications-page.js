@@ -3,6 +3,7 @@ import { el, field, input, link, muted } from './ui.js';
 import { openRoles } from './job-board.js';
 import { applyRun, applyStrip } from './apply-run.js';
 import { setUpApply } from './apply-ready.js';
+import { applyAnswers } from './apply-answers.js';
 import { savedApplications } from './saved-applications.js';
 import { leverPostingUrl, profileJobFilters, requestJobSearch } from './jobs.js';
 import { readComposer, writeComposer } from './composer-draft.js';
@@ -19,8 +20,11 @@ export function chromeApplicationsPage(ctx) {
     el('div',{},el('span',{class:'insight-eyebrow'},eyebrow),el('h2',{},title))),...content);
   // Two views of one page, like Outreach: choosing roles, and Orbit at work on them.
   const page=el('div',{}),run=applyRun(ctx,queue,{back:()=>show('choose')});
+  // Where the answers Orbit fills in can be seen and changed.
+  const open=el('small',{}),answers=ctx.config.extensionId?el('a',{class:'apply-answers-link',href:'#settings/apply'},'Your answers for forms',open):null;
+  if(answers)void applyAnswers(ctx).then(state=>{if(state.ready && state.open)open.textContent=state.open+(state.open===1?' is':' are')+' still open';},()=>{});
   const choose=[el('header',{class:'network-page-top'},el('div',{class:'page-title'},el('h1',{tabindex:'-1'},'Apply'),
-      el('p',{},'Choose where to apply. Orbit fills in the form, you review and submit it.'))),
+      el('p',{},'Choose where to apply. Orbit fills in the form, you review and submit it.')),answers),
     board.map,part('ROLE LIST','Every role, in one sheet.',applyStrip(queue,()=>show('run')),board.node),
     canSearch(ctx)?el('p',{class:'apply-discovery'},'Looking for a role? ',link('Search employer job boards','#job-search')):null,
     section,saved].filter(Boolean);

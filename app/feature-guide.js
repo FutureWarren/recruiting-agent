@@ -59,7 +59,7 @@ export function featureGuidePage(name,product,section,id){
   if(name==='history')return 'history';
   if(name==='task')return 'task';
   if(name==='profile')return !id || id==='application' || /^[\da-f-]{36}$/i.test(id) && !section?'profile':null;
-  if(name==='settings')return !id && !section?'settings':['appearance','account','apply'].includes(id)?null:'connections';
+  if(name==='settings')return !id && !section?'settings':['appearance','account','apply','data'].includes(id)?null:'connections';
   if(name==='home'||name==='outreach'||name==='cold-email'||name==='auto-apply'||name==='jobs')return product==='auto-apply'||name==='auto-apply'||name==='jobs'?'apply':'outreach';
   return null;
 }

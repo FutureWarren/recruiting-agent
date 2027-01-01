@@ -1,5 +1,7 @@
 import { api } from './api.js';
-import { browserConnection, extensionMessage } from './browser-connection.js';
+import { browserConnection } from './browser-connection.js';
+import { applyAnswersPage } from './apply-answers.js';
+import { yourDataPage } from './your-data.js';
 import { completionCard, readCompletion } from './profile-completion.js';
 import { accountName, initials, settingsPage } from './profile-pages.js';
 import { bringAnswers } from './profile-answers.js';
@@ -33,13 +35,14 @@ async function overview(ctx){
       settingsRow('Personal details','Name, contact, education and links','#profile'),
       settingsRow('Interests & goals','Industries and roles you want','#profile/goals'),
       settingsRow('Résumé & sharing','Your file and whether it is attached','#profile/resume')),
+    ctx.config.extensionId?settingsGroup('Your applications',
+      settingsRow('Auto Apply','Work permission, age, work history and everything else forms ask','#settings/apply')):null,
     settingsGroup('Your emails',
       settingsRow('Writing style','How your emails should sound','#profile/writing'),
       ctx.config.desktopOutreachEnabled===true?settingsRow('Email example','An email Orbit can start from','#profile/template'):null),
     settingsGroup('Connections & privacy',
       settingsRow('Connected services','Chrome and Gmail','#settings/connections'),
-      ctx.config.extensionId?settingsRow('Auto Apply','What Orbit fills in for you','#settings/apply'):null,
-      ctx.config.releaseId?settingsRow('Your data','How Orbit uses what you connect','/privacy/#connected-workspace'):null),
+      settingsRow('Your data','What Orbit keeps, and where','#settings/data')),
     settingsGroup('Account',
       settingsRow('Plan & credits','Balance, plan and billing','#billing',Number.isFinite(credits)?credits.toLocaleString()+' credits':planName(ctx.account.plan)),
       window.orbitAppearance?settingsRow('Appearance','Light, dark or your system setting','#settings/appearance'):null,
@@ -114,34 +117,6 @@ function connections(ctx,taskId){
     el('div',{class:'card settings-card service-sheet'},browserConnection(ctx,{compact:true,row:true}),gmailService(ctx,taskId)));
 }
 
-// Kept by Orbit for Chrome on this computer, on unless turned off here.
-const APPLY_SWITCHES=[
-  ['agreeToTerms','Tick privacy notices and terms','On employers’ application forms.'],
-  ['bestGuess','Fill a best guess','Preferences and short drafts, outlined for you to check.'],
-  ['declineVoluntary','Decline voluntary questions','Sexual orientation, religion and age get “Prefer not to say”.']];
-async function applying(ctx){
-  const send=(type,extra={})=>extensionMessage(ctx.config.extensionId,type,{expectedAccountId:ctx.owner,...extra});
-  let status=null;
-  try{
-    const ping=await extensionMessage(ctx.config.extensionId,'orbit-installed-ping');
-    if(ping?.capabilities?.applicationSetup>=2)status=await send('orbit-application-setup-status');
-  }catch{ctx.signal?.throwIfAborted();}
-  const feedback=el('p',{role:'status',class:'connection-feedback'});
-  const rows=status?APPLY_SWITCHES.map(([name,title,detail])=>{
-    const box=el('input',{type:'checkbox',role:'switch','aria-label':title});
-    box.checked=!status.off?.includes(name);
-    box.addEventListener('change',async()=>{
-      box.disabled=true;feedback.textContent='';
-      try{await send('orbit-application-setup',{answers:{[name]:box.checked}});announce('Saved.');}
-      catch(error){box.checked=!box.checked;feedback.textContent=error.message;}
-      finally{box.disabled=false;}
-    });
-    return el('label',{class:'apply-switch'},el('span',{},el('strong',{},title),el('small',{},detail)),box);
-  }):[muted('Connect the newest Orbit for Chrome to change these.'),link('Connected services','#settings/connections','secondary')];
-  return settingsPage('Auto Apply','You always check and submit yourself.',back(),
-    el('section',{class:'card settings-card'},...rows,feedback));
-}
-
 function appearance(){
   const theme=window.orbitAppearance,choices=el('fieldset',{class:'appearance-choices'},el('legend',{},'Color scheme'));
   for(const value of ['system','light','dark']){
@@ -168,7 +143,8 @@ export async function settings(ctx,{page=null,taskId=null,section=null,product=n
   if(taskId || ['connections','gmail'].includes(page))return connections(ctx,taskId);
   if(page==='chrome')return settingsPage('Orbit for Chrome','Orbit works in its own window in your Chrome.',link('‹ Connected services','#settings/connections','settings-back'),
     el('div',{class:'card settings-card service-sheet'},browserConnection(ctx)));
-  if(page==='apply' && ctx.config.extensionId)return applying(ctx);
+  if(page==='apply' && ctx.config.extensionId)return applyAnswersPage(ctx,back());
+  if(page==='data')return yourDataPage(ctx,back());
   if(page==='appearance' && window.orbitAppearance)return appearance();
   if(page==='account')return accountPage(ctx);
   return overview(ctx);

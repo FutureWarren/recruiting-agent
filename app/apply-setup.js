@@ -1,4 +1,4 @@
-import { api, session } from './api.js';
+import { api } from './api.js';
 import { area, el, field, input, link } from './ui.js';
 import { firstRunStep, readFirstRun, writeFirstRun, deferFirstRun } from './first-run.js';
 import { browserConnection, extensionMessage, chromeSetupReady } from './browser-connection.js';
@@ -6,6 +6,8 @@ import { notifyStoreExtension } from './chrome-account.js';
 import { ACCOUNT_APPLICATION_FIELDS } from './application-profile.js';
 import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 import { rememberStart, usualStart } from './start-date.js';
+import { accountResumeFile, completePositions } from './work-history.js';
+import { COMMON, MAX_RESUME, PRIVATE, STAYS, base64 } from './apply-questions.js';
 import { dialogShell } from './setup-modal.js';
 import { chromeInstallGuide } from './chrome-install-guide.js';
 
@@ -28,52 +30,7 @@ const QUESTIONS=[
   {id:'place',title:'Where are you based?',keys:['city','state','country'],optional:['state'],autocomplete:{city:'address-level2',state:'address-level1',country:'country-name'}}
 ];
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const YES_NO=[['yes','Yes'],['no','No']];
-const DECLINE=['decline','I prefer not to answer'];
-const STAYS='This answer stays in Chrome on this computer. It is never saved to your Orbit account.';
-const VOLUNTARY='Voluntary. Employers ask this for equal-opportunity reporting. '+STAYS;
-// Answered in this dialog, kept only in Chrome. Values match Orbit for Chrome.
-const PRIVATE=[
-  {id:'workAuthorizedUS',kicker:'Work eligibility',title:'Are you authorized to work in the United States?',description:STAYS,choices:YES_NO,name:'Authorized to work in the US'},
-  {id:'needsSponsorship',kicker:'Work eligibility',title:'Will you now or in the future need visa sponsorship?',description:STAYS,choices:YES_NO,name:'Needs visa sponsorship'},
-  {id:'workLocations',kicker:'Your preferences',title:'Where would you like to work?',description:'One city per line, your favorite first.',type:'lines',name:'Preferred cities'},
-  {id:'willingToRelocate',kicker:'Your preferences',title:'Are you willing to relocate?',choices:YES_NO,name:'Willing to relocate',optional:true},
-  {id:'gender',self:true,title:'What is your gender?',choices:[['female','Female'],['male','Male'],['nonbinary','Non-binary'],DECLINE],name:'Gender'},
-  {id:'hispanicLatino',self:true,title:'Are you Hispanic or Latino?',choices:[...YES_NO,DECLINE],name:'Hispanic or Latino'},
-  {id:'race',self:true,title:'How do you describe your race?',choices:[['american-indian','American Indian or Alaska Native'],['asian','Asian'],['black','Black or African American'],
-    ['pacific-islander','Native Hawaiian or Other Pacific Islander'],['white','White'],['two-or-more','Two or more races'],DECLINE],name:'Race'},
-  {id:'veteran',self:true,title:'Are you a protected veteran?',choices:[...YES_NO,DECLINE],name:'Veteran status'},
-  {id:'disability',self:true,title:'Do you have a disability?',choices:[['yes','Yes, or I had one'],['no','No'],DECLINE],name:'Disability status'}
-].map(q=>q.self?{...q,kicker:'About you · voluntary',description:VOLUNTARY,optional:true}:q);
-// Forms ask these again and again, so they are asked once, on one screen. All
-// optional, nothing preselected, and they stay in Chrome like the answers above.
-const HEARD=[['linkedin','LinkedIn'],['handshake','Handshake'],['indeed','Indeed'],['company-website','Company website'],['job-board','Job board'],['career-fair','Career fair'],['social-media','Social media']];
-const COMMON=[
-  {id:'usCitizenOrPR',title:'US citizen or green card holder?',name:'US citizen or permanent resident',choices:YES_NO},
-  {id:'over18',title:'Are you 18 or older?',name:'18 or older',choices:YES_NO},
-  {id:'inOfficeOk',title:'Can you work in the office?',name:'Can work in office',choices:YES_NO},
-  {id:'nonCompete',title:'Are you bound by a non-compete?',name:'Non-compete',choices:YES_NO},
-  {id:'criminalRecord',title:'Have you ever been convicted of a crime?',name:'Criminal conviction',choices:YES_NO},
-  {id:'relativeEmployee',title:'Relatives working where you apply?',name:'Relatives at the employer',choices:[['no','No']]},
-  {id:'howHeard',title:'Where do you usually find jobs?',name:'How you found the job',select:HEARD}
-];
-const MAX_RESUME=3*1024*1024; // What Orbit for Chrome can attach.
 const label=key=>key==='graduationMonth'?'Graduation month':AUTOFILL_FIELD_LABELS[key] || key;
-
-async function accountResumeFile(saved,signal){
-  const token=session();
-  const response=await fetch('/api/profile/resume/content',{credentials:'same-origin',cache:'no-store',signal,
-    headers:token?{Authorization:'Bearer '+token}:{}});
-  if(!response.ok || session()!==token)return null;
-  const blob=await response.blob();
-  return new File([blob],saved?.filename || 'resume.pdf',{type:blob.type});
-}
-const base64=file=>new Promise((resolve,reject)=>{
-  const reader=new FileReader();
-  reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-  reader.onerror=()=>reject(Error('The résumé could not be read.'));
-  reader.readAsDataURL(file);
-});
 
 export function applyTutorialModal(ctx,{before=''}={}){
   const modal=dialogShell(ctx,'Apply',()=>deferFirstRun(ctx,KEY));
@@ -179,8 +136,8 @@ export function applyTutorialModal(ctx,{before=''}={}){
     resumeFile=file;
     try{
       const {readForApplications}=await import('./resume-read.js');
-      const {fields,experience:positions,graduationMonth,grades,educationStart}=await readForApplications(file,local.signal);
-      if(!held('workExperience'))experience=positions;
+      const read=await readForApplications(file,local.signal),{fields,graduationMonth,grades,educationStart}=read;
+      if(!held('workExperience'))experience=await completePositions(read,local.signal);
       // Read, not asked. Shown on Review.
       if(grades?.gpa && !held('gpa')){secret.gpa=grades.gpa;if(grades.gpaScale)secret.gpaScale=grades.gpaScale;}
       if(educationStart && !held('educationStart'))secret.educationStart=educationStart;

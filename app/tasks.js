@@ -8,7 +8,7 @@ import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, emailResults, hasReview } from './action-mode.js';
 import { actionDescriptions, actionRoute, isActionTask, outcomeCounts } from './action-outcomes.js';
 import { actionPanel, actionReview } from './action-panel.js';
-import { gmailAccountChoice } from './gmail-account.js';
+import { connectAccounts } from './connect-accounts.js';
 import { releaseAccepted } from './release-compat.js';
 import { outreachConnection, connectChromeForOutreach, extensionMessage } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
@@ -205,7 +205,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const heading=reviewHeading(desktop,sameGoal?.taskName,scopeChanged);
   const preferences=taskPreferences({ctx,saved:sameGoal?.outreach,canPrepare,canDeliver:Boolean(delivery),
     onDestination:choose,onChange:scopeChanged,onProfile:returnToReview});
-  const gmail=gmailAccountChoice(ctx,{chosen:sameGoal?.gmailAccount || '',onChange:save=>{
+  const gmail=connectAccounts(ctx,{chosen:sameGoal?.gmailAccount || '',onChange:save=>{
     if(signal.aborted)return;
     renderForm();
     if(save)rememberEditor();
@@ -245,6 +245,9 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const keywordNotice=el('p',{class:'muted',role:'status'});
   const submitLabel=document.createTextNode('');
   const submit=el('button',{class:'primary',type:'button'},submitLabel);
+  // Emails go through one more page first: the accounts they are written with.
+  let connecting=false,routing=false;
+  const proceed=el('button',{class:'primary',type:'button',hidden:true,onclick:()=>openConnect()},'Continue');
   const reviewButton=el('button',{class:'primary',type:'submit'});
   const reviewLabel=[document.createTextNode('Review task'),el('span',{'aria-hidden':'true'},'→')];
   const readingLabel=el('span',{class:'reading-label'},el('orbit-native-orb',{size:13,state:'thinking','aria-hidden':'true'}),'Reading…');
@@ -316,18 +319,25 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     saveEdit.disabled||=locked || !editArea.value.trim();
     saveEdit.textContent=rereading?'Reading…':'Save goal';
     submit.disabled=!reviewing || reviewedGoal!==goal.value.trim() || editing || locked || suggesting || awaitingPlan ||
-      waitingForPreferences || (!acting() && !count.ready) || !files.ready || !gmail.ready() ||
+      waitingForPreferences || (!acting() && !count.ready) || !files.ready || (outcome==='gmail' && routing) ||
       (usingGoal?current.disabled:searchTooLong() || !keywords.value.trim() || needsPlan);
+    const step=usingGoal && !acting() && gmail.on;
+    proceed.hidden=!step;submit.hidden=step && !connecting;proceed.disabled=submit.disabled;
+    if(connecting){
+      submit.disabled||=!gmail.ready();back.disabled=locked;
+      connectSummary.textContent='Drafts only. Nothing is sent. Up to '+count.value+(Number(count.value)===1?' person.':' people.');
+    }
     prompt.hidden=reviewing;goal.disabled=reviewing;goal.readOnly=reviewing || locked;
     keywords.readOnly=locked || editing || suggesting;
     if(suggest){
-      suggest.hidden=usingGoal && !signedReview;
+      // Only when there is something to read again: the plan failed or the words are the person's own.
+      suggest.hidden=(usingGoal && !signedReview) || Boolean(plan) && !needsPlan && !customQuery;
       suggest.disabled=locked || suggesting || editing || searchTooLong() || !count.ready;
     }
     keywordNotice.hidden=usingGoal || !keywords.value.trim() && !needsPlan || Boolean(plan);
     keywordNotice.textContent=keywordNotice.hidden?'':signedReview?'Review your search terms and refresh the plan before starting.':
-      needsPlan?'Review your search terms. Suggest terms again or edit the keywords for a manual search.':
-      'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Suggest terms from goal” to check for matches.':'Review each profile on LinkedIn.');
+      needsPlan?'Review your search terms. Read your goal again or edit the keywords for a manual search.':
+      'Custom keywords return unverified profiles. '+(config.plannerEnabled?'Use “Read my goal again” to check for matches.':'Review each profile on LinkedIn.');
     planPreview.replaceChildren(...(plan?.qualificationCriteria.length?taskCriteria(plan.qualificationCriteria):
       plan?[el('li',{},'Add a role, employer, school or location to your goal to verify a match.')]:[]));
   }
@@ -394,7 +404,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       }
     }
   }
-  const suggest=config.plannerEnabled?action('Suggest terms from goal',()=>{
+  const suggest=config.plannerEnabled?action('Read my goal again',()=>{
     customQuery=false;
     return suggestSearch();
   },true):null;
@@ -464,7 +474,13 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   let readinessCheck=0;
   async function checkReadiness(){
     const run=++readinessCheck;
+    routing=false;
     if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();gmail.hide();return;}
+    routing=true;
+    try{await readRoute(run);}
+    finally{if(run===readinessCheck && !signal.aborted){routing=false;renderForm();}}
+  }
+  async function readRoute(run){
     let mailbox=null;
     // An updated extension keeps its connection, so tell the server which
     // release is installed instead of waiting for the next pairing.
@@ -474,7 +490,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(!route?.page)try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
     if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
     // A Gmail connection already belongs to one account. Chrome's page does not.
-    if(route?.page)void gmail.show({goal:reviewedGoal || goal.value,last:route.account});
+    if(route?.page)gmail.use({goal:reviewedGoal || goal.value,last:route.account});
     else gmail.hide();
     const missing=[];
     if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
@@ -525,8 +541,28 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const scroll=el('div',{class:'review-col'});
   const bar=el('div',{class:'review-bar'});
   const adjust=el('button',{type:'button',class:'secondary',onclick:()=>showPrompt(true)},'Adjust task');
-  const reviewActions=el('div',{class:'native-task-actions review-actions'},adjust,submit);
+  const reviewActions=el('div',{class:'native-task-actions review-actions'},adjust,proceed,submit);
   const promptActions=el('div',{class:'native-task-actions'},saveGoal,reviewButton);
+  const connectSummary=el('p',{class:'connect-summary'});
+  const back=el('button',{type:'button',class:'secondary',onclick:()=>closeConnect()},'Back');
+  const connectCard=el('section',{class:'connect-card','aria-label':'Accounts for this task'});
+  const connectScreen=el('div',{class:'connect-screen',hidden:true},connectCard);
+  function openConnect(){
+    if(proceed.disabled || connecting || !form.reportValidity())return;
+    connecting=true;problem.replaceChildren();preflight.replaceChildren();
+    connectCard.replaceChildren(gmail.title,gmail.sub,gmail.panel,problem,preflight,connectSummary,submit,back,
+      el('p',{class:'connect-fine'},'Your passwords stay with LinkedIn and Google.'));
+    scroll.hidden=bar.hidden=true;connectScreen.hidden=false;
+    void gmail.show();renderForm();
+    gmail.title.focus({preventScroll:true});
+  }
+  function closeConnect(){
+    if(!connecting || submitting)return;
+    connecting=false;gmail.close();
+    form.append(problem,preflight);reviewActions.append(submit);
+    scroll.hidden=bar.hidden=false;connectScreen.hidden=true;
+    renderForm();proceed.focus({preventScroll:true});
+  }
   function resetReview(){
     revision++;suggesting=false;editing=false;rereading=null;
     problem.replaceChildren();preflight.replaceChildren();
@@ -622,8 +658,8 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(delivery)(acting()?actionMode:reviewMode).append(delivery.element);
     form.replaceChildren(prompt,reviewGoal,readiness,preferences.element,preferences.issue,reviewMode,actionMode,settings,pendingNotice,problem,preflight);
     scroll.replaceChildren(heading.element,form);
-    bar.replaceChildren(gmail.element,reviewActions);
-    page.replaceChildren(scroll,bar);
+    bar.replaceChildren(reviewActions);
+    page.replaceChildren(scroll,bar,connectScreen);
     choose(outcome);
     preferences.ensureLoaded();
     scroll.scrollTop=0;heading.focus();
@@ -692,7 +728,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(isDelivery()){
       try{
         if(!await gmail.confirm()){
-          if(!signal.aborted)preflight.textContent='Check the Gmail account below, then start again.';
+          if(!signal.aborted)preflight.textContent='Check the Gmail account above, then start again.';
           return;
         }
         if(signal.aborted)return;
@@ -707,7 +743,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
         problem.append(error.message+' ',/Orbit for Chrome/.test(error.message)?link('Open Chrome settings','#settings/connections'):
           /^Confirm which Gmail account/.test(error.message)?'':/in Profile/.test(error.message)?link('Open Profile','#profile'):/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
           error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
-        if(/^Confirm which Gmail account/.test(error.message))void checkReadiness();
+        if(/^Confirm which Gmail account/.test(error.message))void checkReadiness().then(()=>{if(connecting)void gmail.show();});
         recheckResume(error);
       }finally{delivery.resetConsent();submitting=false;renderForm();showFeedback();}
       return;

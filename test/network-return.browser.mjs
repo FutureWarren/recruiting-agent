@@ -548,7 +548,7 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   assert.deepEqual(views,['engaged','replied','replied']);
 });
 
-test('The sheet comes first in the Tracker, results wait behind Advanced, with follow-ups, scoped filters, archived people and paging',async t=>{
+test('The Tracker shows its results from the start, they can be hidden, and the sheet keeps its filters and pages',async t=>{
   const people=Array.from({length:3},(_,i)=>({id:contactId.slice(0,-1)+i,name:['Zoe Park','Adam Lee','Mina Cho'][i],title:'Analyst',company:['Beta','Acme','Acme'][i],
     task_origins:[{id:'task-a',name:'Find bankers',createdAt:'2026-09-08'}],progress:{sent:true,lastInteraction:'2026-09-0'+(3-i)}}));
   const asked=[],ranges=[];let analyticsFails=true,exported=null;
@@ -570,8 +570,8 @@ test('The sheet comes first in the Tracker, results wait behind Advanced, with f
   });
   await page.setViewportSize({width:1100,height:900});
   await page.evaluate(async()=>{const {network}=await import('/app/network.js');document.querySelector('main').append(await network(window.ctx));});
-  await page.getByRole('link',{name:'Zoe Park'}).waitFor();assert.deepEqual(ranges,[],'nobody asked for figures yet');
-  await page.getByRole('button',{name:'Advanced'}).click();
+  await page.getByRole('link',{name:'Zoe Park'}).waitFor();
+  // Open from the start; nothing to click first.
   await page.getByText('Results are temporarily unavailable').waitFor();
   await page.getByRole('button',{name:'Try again'}).click();
   await page.locator('.insight-metric').first().getByText('36').waitFor();

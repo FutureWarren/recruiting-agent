@@ -19,7 +19,8 @@ export function mailCheck(ctx,found){
   const ask=action=>extensionMessage(ctx.config.extensionId || '','orbit-gmail',{action,accountId:ctx.owner});
   function say(words,problem=false){if(text.textContent!==words)text.textContent=words;text.classList.toggle('is-problem',problem);}
   function show(next){
-    const ended=state?.checking && !next.checking;state=next;
+    const ended=state?.checking && !next.checking,turned=state && state.on!==next.on;state=next;
+    if(turned || ended)window.dispatchEvent(new CustomEvent('orbit:gmail-watch',{detail:next}));
     button.textContent=next.checking?'Stop':next.on?'Check now':'Turn on';
     button.onclick=()=>void act(next.checking?'stop':next.on?'check':'on');
     off.hidden=!next.on || next.checking;

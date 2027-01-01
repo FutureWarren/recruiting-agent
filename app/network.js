@@ -41,7 +41,7 @@ const VIEWS=[['engaged','Conversations'],['drafts','Drafts'],['contacted','Reach
 const MORE_VIEWS=[['all','All found people'],['uncontacted','Not contacted'],['contacted','Contacted'],['following_up','Following up'],
   ['due','Follow-up reminders due'],['suppressed','Do not contact'],['chatted','Had a chat'],['referrals','Referrals submitted']];
 const SORTS=[['recent','Latest interaction'],['oldest','Oldest interaction'],['name','Name A–Z'],['company','Company A–Z']];
-const EMPTY={term:'',filter:'engaged',taskId:'',company:'',sort:'recent',advanced:false,archived:false};
+const EMPTY={term:'',filter:'engaged',taskId:'',company:'',sort:'recent',advanced:true,archived:false};
 
 const CALLS=[['none',DASH],['scheduled','Scheduled'],['completed','Had a call']];
 const REFERRALS=[['none',DASH],['requested','Asked'],['promised','Promised'],['submitted','Received']];
@@ -124,7 +124,6 @@ export async function network(ctx) {
     if(!state.advanced && state.archived){state.archived=false;void fetchPage();}
     remember();render();
   }});
-  // The figures over time are there for whoever asks for them.
   const insights=el('div',{}),workspace=el('div',{},followupEntry(ctx));
 
   const filtered=()=>Boolean(state.term || state.taskId || state.company || state.filter!=='engaged');
@@ -156,7 +155,7 @@ export async function network(ctx) {
     options(company,[['','All companies'],...companies.map(value=>[value,value])],state.company);
     advanced.hidden=!state.advanced;insights.hidden=!state.advanced || fresh();
     if(state.advanced && !insights.childElementCount)insights.append(contactInsights(ctx));
-    advancedButton.textContent=state.advanced?'Hide advanced':'Advanced';advancedButton.setAttribute('aria-expanded',String(state.advanced));
+    advancedButton.textContent=state.advanced?'Hide details':'Show details';advancedButton.setAttribute('aria-expanded',String(state.advanced));
     archived.textContent=state.archived?'← Back to active people':'Archived contacts';
     controls.hidden=state.archived;if(state.archived)active.hidden=true;
     listing.fill(sorted(rows.values(),state.sort).map(c=>({key:c.id,cells:cellsOf(c)})),totals());

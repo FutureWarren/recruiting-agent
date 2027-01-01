@@ -60,7 +60,8 @@ export function goalControls(ctx,draft,onChange){
     needsUpdate=needsOutreachUpdate(ping);
     if(needsUpdate)extensionNote.replaceChildren(outreachDownload(config),' ',outreachUpdateSteps);
     else if(!ping)extensionNote.replaceChildren(outreachDownload(config),' or enable Orbit in this Chrome profile. Your task will wait for authorization.');
-    else extensionNote.textContent=ping.outreachWindow>=1?'Orbit for Chrome is installed. After you start, one click connects Chrome and opens LinkedIn.':'Orbit for Chrome is installed. After you start, connect Chrome from the task page.';
+    // Chrome, LinkedIn and Gmail have their own page before the start.
+    else extensionNote.textContent=ping.outreachWindow>=1?mode==='action'?'Orbit for Chrome is installed. After you start, one click connects Chrome and opens LinkedIn.':'':'Orbit for Chrome is installed. After you start, connect Chrome from the task page.';
     if(active)onChange();
   }
   const element=el('fieldset',{class:'delivery-settings'},contactCost,permission,checkExtension?extensionNote:null);

@@ -112,9 +112,9 @@ test('the Tracker is a page of its own, and a step in a line leads to Home',asyn
   await page.waitForURL('**/#network');await heading('Tracker').waitFor();
   assert.equal(await page.locator('.product-nav [aria-current]').innerText(),'Tracker');
   await page.getByRole('table',{name:'People sheet'}).getByText('Ann Lee').waitFor();
-  // The sheet comes first. The figures over time wait behind Advanced.
-  assert.equal(await page.locator('.contact-insights').count(),0);await shot('tracker-people');
-  await button('Advanced').click();await page.getByRole('heading',{name:'What we’ve done so far'}).waitFor();await button('Hide advanced').click();
+  // The figures over time stand open from the start, and can be hidden.
+  await page.getByRole('heading',{name:'What we’ve done so far'}).waitFor();await shot('tracker-people');
+  await button('Hide details').click();await page.locator('.contact-insights').waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Answer',exact:true}).click();
   // Home opens with exactly this step, although another one would come first.
   await page.waitForURL('**/#home');await heading(REPLY.title).waitFor();await button('Preview: '+DUE.title).waitFor();
@@ -201,7 +201,7 @@ test('a yes never writes in another Gmail account than last time without asking'
   await heading(LOOK.title).waitFor();await button('Yes, look').click();
   await page.getByText('Chrome opens sam@school.edu, not work@orbit.test.').waitFor();
   assert.equal(calls.filter(call=>call.path==='goal-tasks').length,0);
-  await page.getByRole('link',{name:'Sign in to work@orbit.test'}).waitFor();
+  await button('Use another account').waitFor();
   await button('Use sam@school.edu').click();
   await page.waitForURL(url=>url.hash==='#task/'+TASK);
   assert.deepEqual(calls.filter(call=>call.path==='goal-tasks').map(call=>call.body.gmailAccount),['sam@school.edu']);
@@ -530,7 +530,6 @@ test('a whole task fits the box on Home and reaches the Outreach review uncut',a
   // It opens as what it is: fifty people, drafts in Gmail.
   assert.ok(await page.getByRole('radio',{name:'Draft',exact:true}).isChecked());
   assert.equal(await page.locator('.review-mode input[type=number]').first().inputValue(),'50');
-  await page.getByText('sam@example.test',{exact:true}).first().waitFor();
   await shot('home-long-task-review');
   assert.ok(!calls.some(call=>call.method==='POST' && /workspace\/(tasks|goals)$/.test(call.path)));
   await page.reload();await page.locator('#outreach-goal').waitFor();assert.equal(await page.locator('#outreach-goal').inputValue(),brief,'kept after a reload');
