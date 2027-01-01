@@ -45,6 +45,18 @@ const PRIVATE=[
   {id:'veteran',self:true,title:'Are you a protected veteran?',choices:[...YES_NO,DECLINE],name:'Veteran status'},
   {id:'disability',self:true,title:'Do you have a disability?',choices:[['yes','Yes, or I had one'],['no','No'],DECLINE],name:'Disability status'}
 ].map(q=>q.self?{...q,kicker:'About you · voluntary',description:VOLUNTARY,optional:true}:q);
+// Forms ask these again and again, so they are asked once, on one screen. All
+// optional, nothing preselected, and they stay in Chrome like the answers above.
+const HEARD=[['linkedin','LinkedIn'],['handshake','Handshake'],['indeed','Indeed'],['company-website','Company website'],['job-board','Job board'],['career-fair','Career fair'],['social-media','Social media']];
+const COMMON=[
+  {id:'usCitizenOrPR',title:'US citizen or green card holder?',name:'US citizen or permanent resident',choices:YES_NO},
+  {id:'over18',title:'Are you 18 or older?',name:'18 or older',choices:YES_NO},
+  {id:'inOfficeOk',title:'Can you work in the office?',name:'Can work in office',choices:YES_NO},
+  {id:'nonCompete',title:'Are you bound by a non-compete?',name:'Non-compete',choices:YES_NO},
+  {id:'criminalRecord',title:'Have you ever been convicted of a crime?',name:'Criminal conviction',choices:YES_NO},
+  {id:'relativeEmployee',title:'Relatives working where you apply?',name:'Relatives at the employer',choices:[['no','No']]},
+  {id:'howHeard',title:'Where do you usually find jobs?',name:'How you found the job',select:HEARD}
+];
 const MAX_RESUME=3*1024*1024; // What Orbit for Chrome can attach.
 const label=key=>key==='graduationMonth'?'Graduation month':AUTOFILL_FIELD_LABELS[key] || key;
 
@@ -71,7 +83,7 @@ export function applyTutorialModal(ctx,{before=''}={}){
   const local=modal.ctx, host=el('div',{class:'apply-setup desktop-intake'});
   modal.content.append(host);
 
-  let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false;
+  let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false,asksCommon=false,transcriptFile=null;
   let inChrome={answered:[],hasResume:false},experience=[],returnToReview=false,updateTimer;
   let firstState;const known=new Promise(resolve=>{firstState=resolve;});
   const answers={},fromResume=new Set(),secret={};
@@ -91,6 +103,8 @@ export function applyTutorialModal(ctx,{before=''}={}){
     try{
       const ping=await extensionMessage(ctx.config.extensionId,'orbit-installed-ping');
       directSetup=ping?.capabilities?.applicationSetup>=1;
+      // Only a newer Orbit for Chrome can keep the common answers and a transcript.
+      asksCommon=ping?.capabilities?.applicationSetup>=2;
     }catch{directSetup=false;}
     if(!directSetup)return;
     // Chrome reports which questions are done, never the answers.
@@ -108,12 +122,13 @@ export function applyTutorialModal(ctx,{before=''}={}){
 
   const held=id=>inChrome.answered.includes(id);
   const answeredInChrome=q=>q.self?held('selfIdentification'):held(q.id);
+  const commonAsked=()=>asksCommon && !(COMMON.every(q=>held(q.id)) && inChrome.hasTranscript);
   function plan(){
     // Fixed once the résumé and Chrome are read, so the counter does not jump around.
     const gap=question=>question.keys.some(key=>key==='graduationMonth'?!answers[key] && !held(key):
       !(question.optional || []).includes(key) && !String(answers[key] || '').trim());
     const questions=QUESTIONS.filter(gap);
-    steps=['resume',...(usable()?[]:['chrome']),...questions.map(q=>q.id),...PRIVATE.filter(q=>!answeredInChrome(q)).map(q=>q.id),'review','done'];
+    steps=['resume',...(usable()?[]:['chrome']),...questions.map(q=>q.id),...PRIVATE.filter(q=>!answeredInChrome(q)).map(q=>q.id),...(commonAsked()?['common']:[]),'review','done'];
   }
   const advance=()=>{const back=returnToReview;returnToReview=false;go(back?stepOf('review'):index+1);};
   // Opens one question from Review and comes straight back to it.
@@ -164,8 +179,11 @@ export function applyTutorialModal(ctx,{before=''}={}){
     resumeFile=file;
     try{
       const {readForApplications}=await import('./resume-read.js');
-      const {fields,experience:positions,graduationMonth}=await readForApplications(file,local.signal);
+      const {fields,experience:positions,graduationMonth,grades,educationStart}=await readForApplications(file,local.signal);
       if(!held('workExperience'))experience=positions;
+      // Read, not asked. Shown on Review.
+      if(grades?.gpa && !held('gpa')){secret.gpa=grades.gpa;if(grades.gpaScale)secret.gpaScale=grades.gpaScale;}
+      if(educationStart && !held('educationStart'))secret.educationStart=educationStart;
       if(graduationMonth && !answers.graduationMonth){answers.graduationMonth=graduationMonth;fromResume.add('graduationMonth');}
       for(const [key,value] of Object.entries(fields || {})){
         if(!ACCOUNT_APPLICATION_FIELDS.includes(key) || typeof value!=='string' || !value.trim() || String(answers[key] || '').trim())continue;
@@ -216,9 +234,14 @@ export function applyTutorialModal(ctx,{before=''}={}){
     if(day)sent.availableFrom=day;
     if(answers.graduationMonth)sent.graduationMonth=answers.graduationMonth;
     if(experience.length)sent.workExperience=experience;
+    // On from the start. Settings turns them off.
+    // An older Orbit for Chrome does not know these.
+    if(!asksCommon)for(const key of ['gpa','gpaScale','educationStart'])delete sent[key];
+    if(asksCommon)for(const name of ['bestGuess','agreeToTerms','declineVoluntary'])if(!held(name))sent[name]=true;
     const result=await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{
       expectedAccountId:ctx.owner,expectedVersion:account.version,answers:sent,
-      resume:{name:resumeFile.name,type:resumeFile.type,data:await base64(resumeFile)}});
+      resume:{name:resumeFile.name,type:resumeFile.type,data:await base64(resumeFile)},
+      ...(transcriptFile?{transcript:{name:transcriptFile.name,type:transcriptFile.type,data:await base64(transcriptFile)}}:{})});
     if(result.ready!==true)throw Error('Still needed: '+(result.missing || ['a detail in Chrome']).join(', ')+'.');
     if(day)rememberStart(ctx.owner,{day,month:who.graduationMonth || ''});
     writeFirstRun(ctx,KEY,{completed:true});
@@ -249,6 +272,40 @@ export function applyTutorialModal(ctx,{before=''}={}){
       input(secret[q.id] || '',{name:q.id,type:q.type});
     const answer=field(q.name,control);answer.classList.add('first-answer');
     return {...base,content:[answer],canSubmit:()=>Boolean(control.value.trim()),onNext:()=>{secret[q.id]=control.value.trim();advance();}};
+  }
+  function commonStep(){
+    const rows=COMMON.map(q=>{
+      let control;
+      if(q.choices){
+        control=el('div',{class:'apply-choices two',role:'group','aria-label':q.title},...q.choices.map(([value,text])=>
+          el('button',{type:'button','aria-pressed':String(secret[q.id]===value),onclick:event=>{
+            const off=secret[q.id]===value;
+            if(off)delete secret[q.id];else secret[q.id]=value;
+            for(const b of control.children)b.setAttribute('aria-pressed',String(!off && b===event.currentTarget));
+          }},text)));
+      }else{
+        control=el('select',{'aria-label':q.title},el('option',{value:''},held(q.id)?'Saved in Chrome':'Choose'),...q.select.map(([value,text])=>el('option',{value},text)));
+        control.value=secret[q.id] || '';
+        control.addEventListener('input',()=>{if(control.value)secret[q.id]=control.value;else delete secret[q.id];});
+      }
+      return el('div',{class:'apply-common-row','data-common':q.id},el('span',{class:'apply-common-question'},q.title),control);
+    });
+    const picker=input('',{type:'file',accept:'.pdf,.doc,.docx','aria-label':'Choose a transcript'});
+    const chosen=el('span',{class:'apply-file-name'});
+    const show=()=>{chosen.textContent=transcriptFile?.name || (inChrome.hasTranscript?'Saved in Chrome':'Not added');};
+    picker.addEventListener('change',()=>{
+      const file=picker.files?.[0] || null;
+      picker.setCustomValidity(file && file.size>MAX_RESUME?'Choose a transcript under 3 MB.':'');
+      if(picker.validationMessage){picker.reportValidity();return;}
+      transcriptFile=file;show();
+    });
+    show();
+    rows.push(el('div',{class:'apply-common-row'},el('span',{class:'apply-common-question'},'Transcript'),
+      el('span',{class:'apply-file'},chosen,el('label',{class:'text-button apply-file-change'},'Choose file',picker))));
+    return {kicker:'Asked on most forms',title:'Answer these once',skipLabel:'Skip',
+      onSkip:()=>{for(const q of COMMON)delete secret[q.id];transcriptFile=null;advance();},description:'All optional. '+STAYS.replace('This answer stays','These stay').replace('It is never','They are never'),
+      content:[el('div',{class:'apply-common'},...rows)],canSubmit:()=>true,
+      onNext:advance};
   }
   // An older extension cannot take the answers. Update it here, without leaving setup.
   function updateStep(){
@@ -338,6 +395,11 @@ export function applyTutorialModal(ctx,{before=''}={}){
         answeredInChrome(q) && !q.self?line(q.name,'Saved in Chrome',()=>edit([q.id])):q.self?null:line(q.name,'Ask me each time',()=>edit([q.id])));
       const selfIds=PRIVATE.filter(q=>q.self).map(q=>q.id);
       if(!selfIds.some(key=>secret[key]))own.push(line('Voluntary questions',held('selfIdentification')?'Saved in Chrome':'Left for you',()=>edit(selfIds)));
+      if(asksCommon){
+        for(const q of COMMON)if(secret[q.id])own.push(line(q.name,(q.choices || q.select)?.find(([value])=>value===secret[q.id])?.[1] || secret[q.id],()=>edit(['common'])));
+        own.push(line('Transcript',transcriptFile?.name || (inChrome.hasTranscript?'Saved in Chrome':'Left for you'),()=>edit(['common'])));
+        if(secret.gpa)own.push(el('div',{},el('dt',{},'GPA'),el('dd',{},el('span',{},secret.gpa,el('small',{class:'from-resume'},' · from your résumé')))));
+      }
       const jobs=experience.map(job=>el('div',{class:'apply-job'},el('dt',{},job.title),el('dd',{},el('span',{},job.employer,
         el('small',{class:'from-resume'},' · '+[job.startDate,job.current?'now':job.endDate].filter(Boolean).join(' to '))),
         el('button',{type:'button','aria-label':'Remove '+job.title+' at '+job.employer,onclick:event=>{experience=experience.filter(x=>x!==job);event.currentTarget.closest('.apply-job').remove();}},'Remove'))));
@@ -349,11 +411,14 @@ export function applyTutorialModal(ctx,{before=''}={}){
           resumeFile?el('p',{class:'muted'},'Résumé · '+resumeFile.name):null,
           el('section',{class:'apply-review-group apply-review-ai'},el('h2',{},'Orbit answers the rest'),
             el('p',{class:'muted'},'Start dates follow the role: before the summer for a summer internship, right away for an off-cycle one. AI drafts unfamiliar questions from the job description and your résumé.'),
+            asksCommon?el('p',{class:'muted'},'It also fills a best guess for you to check, ticks employers’ privacy notices and terms, and answers other voluntary questions “Prefer not to say”. Turn any of these off in Settings.'):null,
             el('p',{class:'muted'},'For that, Orbit’s server sends the question, the job description, your résumé text, contact, education and work details to its AI provider (Qwen, Alibaba Cloud). Work eligibility and voluntary answers are never sent. You check everything before you submit.'))],
         nextLabel:'Save and finish',busyLabel:'Saving…',onNext:async()=>{await save();await finish();}};
     }else if(id==='chrome'){
       options=connected() && !directSetup?updateStep():{kicker:'Chrome',title:'Connect Orbit for Chrome',description:'Orbit fills applications in your own browser. Connect once.',
         content:[getConnection()],canSubmit:connected,onNext:chromeReady};
+    }else if(id==='common'){
+      options=commonStep();
     }else if(privateQuestion){
       options=privateStep(privateQuestion);
     }else{

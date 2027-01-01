@@ -387,10 +387,10 @@ test('guided Outreach cannot create first research before the compatible extensi
   assert.equal(f.requests.find(r=>r.path==='/api/workspace/tasks').body.prepareOutreach,undefined);
 });
 
-async function openApplySetup(f,{capable=()=>true,status={answered:[],hasResume:false},result={saved:true,ready:true,missing:[]}}={}){
+async function openApplySetup(f,{capable=()=>true,version=1,status={answered:[],hasResume:false},result={saved:true,ready:true,missing:[]}}={}){
   const messages=[];
   await f.page.exposeFunction('applySetupBridge',message=>{messages.push(message);
-    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1,...(capable()?{applicationSetup:1}:{})}};
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,orbitApplyPanel:true,releaseId,capabilities:{unifiedWorkspace:1,...(capable()?{applicationSetup:version}:{})}};
     if(message.type==='orbit-apply-readiness')return {checked:true,ready:false};
     if(message.type==='orbit-application-setup-status')return {checked:true,...status};
     if(message.type==='orbit-application-setup')return result;
@@ -487,6 +487,55 @@ test('Setup skips everything the account and Chrome already know',async t=>{
   await d.getByRole('button',{name:/Save and finish/}).click();
   await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
   assert.deepEqual(messages.find(x=>x.type==='orbit-application-setup').answers,{aiControls:true,aiEssay:true},'Answers kept in Chrome are not resent');
+});
+
+test('The questions most forms ask are answered on one screen and stay in Chrome',async t=>{
+  const f=await applyFixture(t,fullProfile);
+  const {messages,d}=await openApplySetup(f,{version:2,status:{hasResume:true,hasTranscript:false,answered:['workAuthorizedUS','needsSponsorship','workLocations','willingToRelocate','availableFrom','graduationMonth','aiControls','aiEssay','selfIdentification']}});
+  await d.getByRole('heading',{name:'We’ll use your résumé'}).waitFor();
+  await d.getByRole('button',{name:/^Continue/}).click();
+  await d.getByRole('heading',{name:'Answer these once'}).waitFor();
+  assert.equal(await d.locator('[aria-pressed="true"]').count(),0,'Nothing is answered for the person');
+  if(process.env.SHOT){await f.page.setViewportSize({width:900,height:1100});await f.page.screenshot({path:process.env.SHOT,fullPage:true});}
+  await d.getByRole('group',{name:'US citizen or green card holder?'}).getByRole('button',{name:'Yes'}).click();
+  await d.getByRole('group',{name:'Are you bound by a non-compete?'}).getByRole('button',{name:'No'}).click();
+  await d.getByLabel('Where do you usually find jobs?').selectOption('linkedin');
+  assert.equal(await d.getByLabel('GPA').count(),0,'GPA and the start of college come from the résumé');
+  assert.equal(await d.getByRole('checkbox').count(),0,'No switches to tick here');
+  await d.getByLabel('Choose a transcript').setInputFiles({name:'transcript.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 transcript')});
+  await d.getByRole('button',{name:/^Continue/}).click();
+  await d.getByRole('heading',{name:'Does this look right?'}).waitFor();
+  await d.getByText('transcript.pdf').waitFor();
+  await d.getByText(/Turn any of these off in Settings/).waitFor();
+  await d.getByRole('button',{name:/Save and finish/}).click();
+  await d.getByRole('heading',{name:'You’re ready to apply'}).waitFor();
+  const setup=messages.find(x=>x.type==='orbit-application-setup');
+  assert.deepEqual(setup.answers,{usCitizenOrPR:'yes',nonCompete:'no',howHeard:'linkedin',bestGuess:true,agreeToTerms:true,declineVoluntary:true,aiControls:true,aiEssay:true});
+  assert.equal(setup.transcript.name,'transcript.pdf');
+  assert.ok(f.requests.filter(r=>r.method==='PUT').every(r=>!/transcript|howHeard|voluntary|nonCompete|usCitizen/.test(JSON.stringify(r.body))),'None of it goes to the account');
+});
+
+test('Settings turns off what Orbit fills in by itself',async t=>{
+  const f=await applyFixture(t,fullProfile),messages=[];
+  await f.page.exposeFunction('switchBridge',message=>{messages.push(message);
+    if(message.type==='orbit-installed-ping')return {installed:true,extensionId,releaseId,capabilities:{unifiedWorkspace:1,applicationSetup:2}};
+    if(message.type==='orbit-application-setup-status')return {checked:true,answered:['agreeToTerms'],hasResume:true,off:['bestGuess']};
+    return {saved:true};});
+  await f.page.evaluate(async()=>{
+    window.chrome??={};Object.defineProperty(chrome,'runtime',{configurable:true,value:{sendMessage(id,message,done){window.switchBridge(message).then(done);}}});
+    const {settings}=await import('/app/settings.js');
+    document.getElementById('root').replaceChildren(await settings(window.testContext,{page:'apply'}));
+  });
+  const terms=f.page.getByRole('switch',{name:'Tick privacy notices and terms'});
+  assert.equal(await terms.isChecked(),true);
+  assert.equal(await f.page.getByRole('switch',{name:'Fill a best guess'}).isChecked(),false);
+  await terms.click();
+  await f.page.waitForFunction(()=>!document.querySelector('[aria-label="Tick privacy notices and terms"]').disabled);
+  assert.deepEqual(messages.filter(x=>x.type==='orbit-application-setup').map(x=>x.answers),[{agreeToTerms:false}]);
+  if(process.env.SHOT2){await f.page.setViewportSize({width:760,height:560});
+    const html=await (await fetch(f.server.base+'/app/')).text();
+    for(const href of [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m=>m[1]))await f.page.addStyleTag({url:new URL(href,f.server.base+'/app/').href});
+    await f.page.waitForTimeout(400);await f.page.screenshot({path:process.env.SHOT2});}
 });
 
 test('An older extension is updated inside the dialog, which then continues by itself',async t=>{

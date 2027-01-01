@@ -192,3 +192,14 @@
   #workspace .apply-strip button {width:100%;min-height:44px}
   #workspace .apply-run .run-acts button {min-height:44px}
 }
+/* The questions most forms ask, on one screen: a question and its answer per row. */
+.apply-common{display:grid;margin-top:18px;text-align:left}
+.apply-common-row{display:grid;grid-template-columns:1fr minmax(0,220px);align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)}
+.apply-common-question{color:var(--ink);font-size:15px}
+.apply-common .apply-choices{margin-top:0;gap:8px}
+.apply-common .apply-choices button{min-height:36px;padding:6px 12px;border-radius:10px}
+.apply-common .apply-choices.two button:only-child{grid-column:1/-1}
+.apply-common input:not([type=checkbox]):not([type=file]),.apply-common select{width:100%}
+.apply-common .apply-file{display:flex;gap:10px;justify-content:flex-end;margin:0;padding:0;border:0;background:none}
+@media(max-width:560px){.apply-common-row{grid-template-columns:1fr;gap:8px}}
+.apply-common input:not([type=checkbox]):not([type=file]),.apply-common select{height:38px;border-radius:10px;border:1px solid var(--border-strong);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}

@@ -83,8 +83,8 @@ test('Settings is one overview and every row opens a page of its own',async t=>{
   await card.getByText(/never prevent you from running Orbit/).waitFor();
   await shot(page,'settings');
   const rows=page.locator('.settings-destination'),seen=new Map();
-  assert.equal(await rows.count(),10);
-  for(let index=0;index<10;index++){
+  assert.equal(await rows.count(),11);
+  for(let index=0;index<11;index++){
     const row=rows.nth(index),href=await row.getAttribute('href');
     if(!href.startsWith('#') || href==='#billing')continue;
     const title=await row.locator('strong').innerText();
@@ -101,7 +101,7 @@ test('Settings is one overview and every row opens a page of its own',async t=>{
     await page.waitForURL('**/#settings');
     await rows.first().waitFor();
   }
-  assert.equal(seen.size,8);
+  assert.equal(seen.size,9);
   // Filling it in moves the card, and a complete profile no longer shows it.
   await card.getByRole('link',{name:/Career interests/}).click();
   await button(page,'Consulting').click();await button(page,'Technology').click();

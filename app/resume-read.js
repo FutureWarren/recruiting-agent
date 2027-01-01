@@ -75,8 +75,28 @@ async function fileText(file, signal){
   return text;
 }
 export const suggestFromFile=async(file,signal)=>resumeFields(await fileText(file,signal));
+// The GPA only where the résumé states exactly one, with its scale if written.
+export function resumeGpa(text){
+  const found=[...String(text || '').slice(0,100000).matchAll(/\bGPA\b[^\d]{0,12}([0-5]\.\d{1,3})(?:\s*(?:\/|out of)\s*([45](?:\.0{1,2})?))?/gi)];
+  return found.length===1?{gpa:found[0][1],...(found[0][2]?{gpaScale:found[0][2]}:{})}:{};
+}
+const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const MONTH='(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?\\s+(20\\d{2})';
+const STUDIED=new RegExp('\\b'+MONTH+'\\s*(?:[-–—]|to)\\s*(?:(?:expected|anticipated)\\s*:?\\s*)?(?:'+MONTH+'|present|current)','gi');
+// When college started, as 'YYYY-MM': the dated range in Education that ends latest.
+export function resumeEducationStart(text){
+  const lines=String(text || '').slice(0,100000).split(/\r?\n/).map(line=>line.trim());
+  const from=lines.findIndex(line=>/^(?:education|academic background)\s*:?$/i.test(line));
+  if(from<0)return '';
+  const rest=lines.slice(from+1),to=rest.findIndex(line=>/^(?:(?:professional|relevant|work)\s+)?(?:experience|leadership|projects|activities|skills|employment)\b.{0,30}$/i.test(line));
+  const month=name=>MONTHS.indexOf(name.slice(0,3).toLowerCase())+1;
+  const found=[...rest.slice(0,to<0?40:to).join('\n').matchAll(STUDIED)]
+    .map(m=>({start:m[2]+'-'+String(month(m[1])).padStart(2,'0'),end:m[4]?Number(m[4])*12+month(m[3]):Infinity}))
+    .sort((a,b)=>b.end-a.end);
+  return found.length && (found.length===1 || found[0].end>found[1].end || found[0].start===found[1].start)?found[0].start:'';
+}
 /** Everything Apply setup can propose from one read of the file. */
 export async function readForApplications(file, signal){
   const text=await fileText(file,signal);
-  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text)};
+  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text),grades:resumeGpa(text),educationStart:resumeEducationStart(text)};
 }
