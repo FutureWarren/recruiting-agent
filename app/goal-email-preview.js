@@ -10,6 +10,7 @@ export function reviewedName(name){
 export function sameReviewedOptions(prior,options){
   return prior?.name===options.name && prior?.resumeVersion===options.resumeVersion &&
     JSON.stringify(prior?.outreach)===JSON.stringify(options.outreach) &&
+    (!prior?.gmailAccount || prior.gmailAccount===options.gmailAccount) &&
     JSON.stringify(prior?.documentIds??[])===JSON.stringify(options.documentIds??[]);
 }
 
@@ -20,6 +21,8 @@ export function verifyReviewedTask(task,body,permission){
   // Action mode does what its review said, no more and no less.
   if(body.deliverable && (task.goal!==body.goal || task.goalContract?.deliverable!==body.deliverable ||
       task.goalContract.permission!==permission))throw unconfirmed();
+  // The drafts go where the person said, or the task is not the reviewed one.
+  if(body.gmailAccount && task.gmailAccount!==body.gmailAccount)throw unconfirmed();
   if(!body.name)return;
   const email=task.goalContract?.emailDelivery;
   const different=task.name!==body.name || task.goal!==body.goal ||
@@ -31,7 +34,7 @@ export function verifyReviewedTask(task,body,permission){
 }
 
 export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,sendConsent=false,prior,newId,documentIds=[],
-  desktop=false,name,outreach,resumeVersion,deliverable}) {
+  desktop=false,name,outreach,resumeVersion,deliverable,gmailAccount}) {
   const value=goal.trim()
   if(!value||value.length>8000)throw Error('Enter a goal of up to 8,000 characters.')
   if(!['draft','send','action'].includes(mode))throw Error('Choose an email delivery mode.')
@@ -43,6 +46,7 @@ export function buildGoalEmailRequest({goal,mode,count,sendEnabled=false,sendCon
   const selection=mode==='action'?undefined:{mode,targetCount:count}
   const options={
     ...(selection?{}:{deliverable}),
+    ...(mode==='draft' && gmailAccount?{gmailAccount}:{}),
     ...(documentIds.length?{documentIds:[...documentIds]}:{}),
     ...(desktop?{name:reviewedName(name)}:{}),
     ...(desktop && selection?reviewedOutreach(outreach,resumeVersion):{})

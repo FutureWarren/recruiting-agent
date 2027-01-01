@@ -8,6 +8,7 @@ import { peopleFilter } from './people-filter.js';
 import { actionEnabled, previousGoal, goalControls, emailResults, hasReview } from './action-mode.js';
 import { actionDescriptions, actionRoute, isActionTask, outcomeCounts } from './action-outcomes.js';
 import { actionPanel, actionReview } from './action-panel.js';
+import { gmailAccountChoice } from './gmail-account.js';
 import { releaseAccepted } from './release-compat.js';
 import { outreachConnection, connectChromeForOutreach, extensionMessage } from './browser-connection.js';
 import { clearComposer, readComposer, writeComposer } from './composer-draft.js';
@@ -19,7 +20,7 @@ import { observeTasks, taskControls } from './task-controls.js';
 import { taskFeedback } from './task-feedback.js';
 import { saveWorkspaceGoal } from './saved-goals.js';
 import { deferFirstRun, readFirstRun } from './first-run.js';
-import { firstEmailControl, firstEmailOffered } from './first-email.js';
+import { firstEmailControl, firstEmailOffered, guidesFirstEmail, outreachCard, startedEmails } from './first-email.js';
 import { lookupOutcome, lookupRequestMessage, preparationEmailMessage, withheldMessage } from './email-lookup.js';
 import { api, resultKey } from './api.js';
 import { reviewedSend } from './mail-actions.js';
@@ -204,6 +205,11 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   const heading=reviewHeading(desktop,sameGoal?.taskName,scopeChanged);
   const preferences=taskPreferences({ctx,saved:sameGoal?.outreach,canPrepare,canDeliver:Boolean(delivery),
     onDestination:choose,onChange:scopeChanged,onProfile:returnToReview});
+  const gmail=gmailAccountChoice(ctx,{chosen:sameGoal?.gmailAccount || '',onChange:save=>{
+    if(signal.aborted)return;
+    renderForm();
+    if(save)rememberEditor();
+  }});
   const emailMode=()=>['gmail','send','draft'].includes(outcome);
   const requestOptions=()=>desktop?{name:reviewedName(heading.value),...(emailMode()?preferences.reviewed():{})}:{};
   function planScope(){
@@ -310,7 +316,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     saveEdit.disabled||=locked || !editArea.value.trim();
     saveEdit.textContent=rereading?'Reading…':'Save goal';
     submit.disabled=!reviewing || reviewedGoal!==goal.value.trim() || editing || locked || suggesting || awaitingPlan ||
-      waitingForPreferences || (!acting() && !count.ready) || !files.ready ||
+      waitingForPreferences || (!acting() && !count.ready) || !files.ready || !gmail.ready() ||
       (usingGoal?current.disabled:searchTooLong() || !keywords.value.trim() || needsPlan);
     prompt.hidden=reviewing;goal.disabled=reviewing;goal.readOnly=reviewing || locked;
     keywords.readOnly=locked || editing || suggesting;
@@ -329,7 +335,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     try{
       // A switch or a browser restart must not discard an unacknowledged
       // receipt. Only an identical reviewed scope can reuse it at Start.
-      writeComposer(editorKey,{goal:goal.value,taskName:heading.edited,outreach:preferences.snapshot,customQuery,plannedCount,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
+      writeComposer(editorKey,{goal:goal.value,taskName:heading.edited,outreach:preferences.snapshot,...(gmail.picked?{gmailAccount:gmail.picked}:{}),customQuery,plannedCount,query:keywords.value,prepareOutreach:willPrepare(),documentIds:files.ids,
         outcome:outcome==='send'?'gmail':outcome,pickedGoal,...(route?.goal===goal.value.trim()?{route}:{}),goalOptions:{...count.snapshot(),...delivery?.snapshot()},searchReceipt:receipt,
         ...(plan?{campaignName:plan.campaignName,...signedFields(plan,desktop)}:needsPlan?{needsPlan:true}:{})});
       savedHint.textContent=goal.value.trim()?'Saved on this device':'';
@@ -458,7 +464,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   let readinessCheck=0;
   async function checkReadiness(){
     const run=++readinessCheck;
-    if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();return;}
+    if(outcome!=='gmail'){readiness.hidden=true;readiness.replaceChildren();gmail.hide();return;}
     let mailbox=null;
     // An updated extension keeps its connection, so tell the server which
     // release is installed instead of waiting for the next pairing.
@@ -467,6 +473,9 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     const route=await api('/api/workspace/draft-route',{signal,...(releaseId && {method:'POST',body:{releaseId}})}).catch(()=>null);
     if(!route?.page)try{mailbox=await api('/api/tracker/gmail/status',{signal});}catch{return;}
     if(run!==readinessCheck || signal.aborted || outcome!=='gmail')return;
+    // A Gmail connection already belongs to one account. Chrome's page does not.
+    if(route?.page)void gmail.show({goal:reviewedGoal || goal.value,last:route.account});
+    else gmail.hide();
     const missing=[];
     if(!ctx.profile?.name)missing.push(['add your name',link('Open Profile','#profile')]);
     if(!route?.page && (mailbox?.status!=='connected' || !mailbox.compose_authorized))missing.push(['connect the latest Orbit for Chrome',link('Open Chrome settings','#settings/connections')]);
@@ -613,7 +622,7 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     if(delivery)(acting()?actionMode:reviewMode).append(delivery.element);
     form.replaceChildren(prompt,reviewGoal,readiness,preferences.element,preferences.issue,reviewMode,actionMode,settings,pendingNotice,problem,preflight);
     scroll.replaceChildren(heading.element,form);
-    bar.replaceChildren(reviewActions);
+    bar.replaceChildren(gmail.element,reviewActions);
     page.replaceChildren(scroll,bar);
     choose(outcome);
     preferences.ensureLoaded();
@@ -682,7 +691,12 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
     submitting=true;renderForm();
     if(isDelivery()){
       try{
-        const task=await delivery.start(value,files.ids,count.value,requestOptions());
+        if(!await gmail.confirm()){
+          if(!signal.aborted)preflight.textContent='Check the Gmail account below, then start again.';
+          return;
+        }
+        if(signal.aborted)return;
+        const task=await delivery.start(value,files.ids,count.value,{...requestOptions(),...(gmail.account?{gmailAccount:gmail.account}:{})});
         if(signal.aborted || !task)return;
         if(fromBookmark)sessionStorage.removeItem(key+'.goal');
         await linkApplication(ctx,value,task.requestId || delivery.snapshot().pending?.requestId);
@@ -691,8 +705,9 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
       }catch(error){
         if(signal.aborted)return;
         problem.append(error.message+' ',/Orbit for Chrome/.test(error.message)?link('Open Chrome settings','#settings/connections'):
-          /in Profile/.test(error.message)?link('Open Profile','#profile'):/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
+          /^Confirm which Gmail account/.test(error.message)?'':/in Profile/.test(error.message)?link('Open Profile','#profile'):/Gmail/i.test(error.message)?link('Check Gmail permissions','#settings/gmail'):
           error.status===402?link('Review credits','#billing'):link('Check task history','#history'));
+        if(/^Confirm which Gmail account/.test(error.message))void checkReadiness();
         recheckResume(error);
       }finally{delivery.resetConsent();submitting=false;renderForm();showFeedback();}
       return;
@@ -793,6 +808,12 @@ export async function outreachPage(ctx,{initialAction=false}={}) {
   if((reusedGoal || handoff) && rememberEditor()){
     sessionStorage.removeItem(reuseKey);
     if(handoff)window.OrbitNetworkingBridge.clear();
+  }
+  // Said on Home and sent there: it goes straight on to the review. Start stays a click of its own.
+  const reviewKey='orbit.web.reuse-review.'+owner;
+  if(sessionStorage.getItem(reviewKey)){
+    sessionStorage.removeItem(reviewKey);
+    if(reusedGoal)setTimeout(()=>{if(!signal.aborted && form.isConnected)form.requestSubmit();},0);
   }
   return page;
 }
@@ -924,7 +945,10 @@ function qualificationView(person,profileUrl) {
   return {section,matched};
 }
 
-async function resultView(person, draft, task, ctx) {
+/** A finished search offers one email to everybody in it. Work that is already saved here keeps its own review. */
+const offersEmail=(ctx,task)=>firstEmailOffered(ctx) && task.kind==='web_people_search' && ['completed','stopped','failed'].includes(task.status) && !task.outreachPreparation;
+
+async function resultView(person, draft, task, ctx, started) {
   const profileUrl = personLink(person.profileUrl);
   if (!profileUrl) return card(el('strong',{},person.name),muted('The agent could not verify this profile link.'));
   const taskResult={taskId:task.id,profileUrl};
@@ -951,6 +975,8 @@ async function resultView(person, draft, task, ctx) {
     careers.searchParams.set('q',person.company.trim()+' official careers open positions');
     result.append(el('a',{class:'native-profile-link',href:careers.href,target:'_blank',rel:'noopener noreferrer'},'Search for openings at '+person.company.trim()+' ↗'));
   }
+  const offer=!draft && !withheld && offersEmail(ctx,task)?outreachCard(ctx,task,{...person,profileUrl},{started:Boolean(started?.has(profileUrl))}):null;
+  if(offer)result.append(offer);
   result.append(section);
   const networkAction=el('div',{class:'person-actions'},action('Save to Contacts',async()=>{
     const requestId=await resultKey('tracker',task.id,profileUrl);
@@ -1175,6 +1201,12 @@ async function resultView(person, draft, task, ctx) {
   if(returning)review.open=true;
   receipt.setAttribute('role','status');
   review.append(el('div',{class:'review-approval'},mailboxLabel,el('div',{class:'actions'},saveButton,approveButton,openInGmail),receipt));
+  if(offer){
+    // Orbit does all of it. Writing by hand stays possible, out of the way.
+    review.hidden=true;review.open=false;
+    const byHand=el('button',{type:'button',class:'text-button',onclick:()=>{review.hidden=false;review.open=true;byHand.remove();subject.focus();}},'Write it myself');
+    networkAction.append(byHand);
+  }
   result.append(review,networkAction);
   return result;
 }
@@ -1208,7 +1240,8 @@ function searchResults(ctx,path) {
   function update(task,force=false){
     const people=task.people || [];
     current=task;
-    const digest=JSON.stringify([people,task.outreachPreparation,task.withheldProfiles || [],!people.length && task.status]);
+    const offering=offersEmail(ctx,task);
+    const digest=JSON.stringify([offering,people,task.outreachPreparation,task.withheldProfiles || [],!people.length && task.status]);
     if(!force && digest===signature)return;
     signature=digest;
     const revision=++sequence;
@@ -1233,11 +1266,13 @@ function searchResults(ctx,path) {
         const {drafts}=await api(path+'/outreach',{signal:ctx.signal});
         if(ctx.signal.aborted || sequence!==revision)return;
         if(!Array.isArray(drafts))throw Error();
+        const started=offering?await startedEmails(ctx,task):null;
+        if(ctx.signal.aborted || sequence!==revision)return;
         const next=new Map(),items=[];
         for(const [index,person] of people.entries()){
           const draft=drafts.find(d=>d.profileUrl===person.profileUrl);
-          const key=JSON.stringify([person,draft,task.outreachPreparation,task.withheldProfiles?.includes(person.profileUrl)===true,index]);
-          const node=entries.get(key) || await resultView(person,draft,task,ctx);
+          const key=JSON.stringify([offering,person,draft,task.outreachPreparation,task.withheldProfiles?.includes(person.profileUrl)===true,index]);
+          const node=entries.get(key) || await resultView(person,draft,task,ctx,started);
           if(task.firstResearch && !verifiedProfile(person,task.firstResearch)){
             const badge=node.querySelector('.native-result-tone');
             if(badge){badge.textContent='School unverified';badge.dataset.match='false';}
@@ -1249,7 +1284,9 @@ function searchResults(ctx,path) {
             const title=el('summary',{class:'result-person-heading'},...header.childNodes);
             header.remove();
             const group=el('details',{class:'person-disclosure',open:!!draft},title,...node.childNodes);
-            node.replaceChildren(group);
+            // The offer stays in sight when the details are folded.
+            const offer=group.querySelector(':scope > .reach-out');
+            node.replaceChildren(group,...(offer?[offer]:[]));
           }
           const tags=[];
           const verified=node.querySelector('.native-result-tone')?.dataset.match;
@@ -1728,14 +1765,10 @@ export async function taskView(ctx, id, verifiedTask=null) {
           controls.append(link('Try another research task','#setup/outreach','primary'));
         }
         const person=matches && firstEmailOffered(ctx)?task.people.find(p=>verifiedProfile(p,task.firstResearch)):null;
-        if(person){controls.append(firstEmail.button(task,person));firstEmail.offer(task,person);}
+        if(person && guidesFirstEmail(ctx,task.id)){controls.append(firstEmail.button(task,person));firstEmail.offer(task,person);}
         controls.append(link('Finish for now',ctx.config.nextStepEnabled===true?'#home':'#outreach','secondary'));
       }
-      // A search that only looked goes on here, or later from Home.
-      if(!task.firstResearch && task.kind==='web_people_search' && task.status==='completed' && !task.outreachPreparation && ctx.config.nextStepEnabled===true && firstEmailOffered(ctx)){
-        const person=(task.people || []).find(p=>p.company && verifiedProfile(p));
-        if(person)controls.append(firstEmail.button(task,person),link('Back to Home','#home','secondary'));
-      }
+      if(!task.firstResearch && ctx.config.nextStepEnabled===true && offersEmail(ctx,task))controls.append(link('Back to Home','#home','secondary'));
       const preparation=task.outreachPreparation;
       if(preparation && !(['stopped','failed'].includes(task.status) && ['requested','preparing'].includes(preparation.status))){
         const text={requested:'Outreach queued for one verified match.',preparing:'Finding a professional email and preparing outreach…',

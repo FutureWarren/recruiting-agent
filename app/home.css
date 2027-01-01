@@ -79,9 +79,9 @@
 .orbit-suggestions li button[aria-pressed=true]{background:var(--surface-2)}
 .orbit-suggestions li small{margin-left:auto;color:var(--ink-3);font-size:12px;white-space:nowrap}
 .advisor-say{position:relative;margin-top:20px}
-#workspace .orbit-shell main .advisor-say input{width:100%;height:54px;box-sizing:border-box;padding:0 58px 0 20px;border:1px solid var(--border-strong);border-radius:27px;background:var(--surface);color:var(--ink);font-size:16px}
-#workspace .orbit-shell main .advisor-say input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
-.advisor-say button{position:absolute;top:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:var(--ink);color:var(--ink-contrast);font-size:18px;line-height:1;cursor:pointer}
+#workspace .orbit-shell main .advisor-say textarea{display:block;width:100%;height:54px;min-height:54px;box-sizing:border-box;margin:0;padding:15px 58px 14px 20px;border:1px solid var(--border-strong);border-radius:27px;background:var(--surface);color:var(--ink);font-size:16px;line-height:23px;resize:none;overflow-y:auto}
+#workspace .orbit-shell main .advisor-say textarea:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
+.advisor-say button{position:absolute;bottom:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:var(--ink);color:var(--ink-contrast);font-size:18px;line-height:1;cursor:pointer}
 .advisor-say button:disabled{background:var(--surface-2);color:var(--ink-3);cursor:default}
 .advisor :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
@@ -326,3 +326,7 @@
 :root[data-theme="light"] #workspace .orbit-shell > .body:has(>#content) {
   background: #f7f7f5;
 }
+/* Where an old HireVue bookmark leads */
+.hirevue-start{display:grid;justify-items:center;gap:14px;padding:12vh 20px;text-align:center}
+.hirevue-start h1{margin:0}
+.hirevue-start .primary{margin-top:8px}

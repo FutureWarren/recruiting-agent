@@ -1,5 +1,5 @@
 import { api, resultKey } from './api.js';
-import { action, el, input } from './ui.js';
+import { action, el, input, link } from './ui.js';
 import { dialogShell } from './setup-modal.js';
 import { firstRunStep, readFirstRun, writeFirstRun } from './first-run.js';
 import { readDetails } from './profile-answers.js';
@@ -7,6 +7,7 @@ import { readLinkedIn, resumeUpload } from './profile-pages.js';
 import { AUTOFILL_FIELD_LABELS, validateAutofillProfile } from '../apply/profile/profile-state.mjs';
 import { creditPrices } from './credit-prices.js';
 import { connectChromeForOutreach } from './browser-connection.js';
+import { draftAccount } from './gmail-account.js';
 
 // The second half of the guided start. Orbit found the first person: one email
 // to them, what it should know about the sender, the finished draft with what
@@ -42,6 +43,106 @@ function markedBody(body,touches){
   parts.push(body.slice(end));
   return el('div',{class:'first-email-body'},...parts);
 }
+
+// The yes was for the draft, so Orbit connects this Chrome by itself and goes on with the same email.
+async function withChrome(ctx,begin,connecting){
+  const trouble=(message,setup)=>Object.assign(Error(message),{code:'chrome',setup}),{signal}=ctx;
+  try{return await begin();}
+  catch(error){if(error.code!=='chrome' || signal.aborted)throw error;}
+  connecting();
+  try{await connectChromeForOutreach(ctx);}
+  catch(error){throw signal.aborted?error:trouble(error.message,true);}
+  for(let n=0;;n++){
+    // The server may take a moment to see a fresh connection.
+    try{return await begin();}
+    catch(error){if(error.code!=='chrome' || signal.aborted)throw error;if(n>=7)throw trouble('Chrome is connected, but it does not answer yet. Keep Chrome open and try again.');}
+    await wait(1200,signal);
+    signal.throwIfAborted();
+  }
+}
+const STAGES=[['lookup','Finding a work address'],['writing','Writing with what you both have in common'],['gmail','Saving the draft in your Gmail']];
+function stageList(){
+  const list=el('ol',{class:'first-email-stages'});
+  return {list,draw(stage){
+    const now=STAGES.findIndex(([id])=>id===stage);
+    list.replaceChildren(...STAGES.map(([,text],index)=>el('li',{'data-state':index<now?'done':index===now?'now':'next','aria-current':index===now?'step':null},text)));
+  }};
+}
+const GUESSED='Orbit worked out this address from the company’s usual pattern. Check it before you send.';
+
+/** Under a person the search found: one click looks up the address, writes the email and saves the draft. */
+export function outreachCard(ctx,task,person,{started=false}={}){
+  const {signal}=ctx,name=shortName(person.name),price=creditPrices(ctx)?.person,path='/api/workspace/tasks/'+encodeURIComponent(task.id)+'/first-email';
+  const box=el('section',{class:'reach-out','aria-label':'Email to '+person.name});
+  const look=()=>api(path+'?'+new URLSearchParams({person:person.profileUrl}),{signal});
+  const problem=(...content)=>el('p',{class:'reach-out-problem',role:'alert'},...content);
+  const show=(state,...content)=>{
+    const focused=box.contains(document.activeElement);
+    box.dataset.state=state;box.replaceChildren(...content.filter(Boolean));
+    if(focused)(box.querySelector('button,input') || box.querySelector('a') || box).focus?.({preventScroll:true});
+  };
+  const terms=()=>el('p',{class:'reach-out-terms'},(price?price+' credits once the draft is saved. ':'')+'Nothing is sent.');
+  function ask(trouble){
+    show('ask',el('div',{class:'reach-out-ask'},el('h4',{},'Write to '+name+'?'),
+      el('p',{},'Orbit finds their work email, writes a personal message and saves it in your Gmail drafts.')),
+      el('button',{type:'button',class:'primary',onclick:()=>void write()},'Draft the email'),terms(),trouble);
+  }
+  // Without an employer there is no address to look up. That is the only thing Orbit may have to ask.
+  function employer(){
+    const company=input('',{maxlength:200,required:true,minlength:2,autocomplete:'off','aria-label':'Where '+name+' works',placeholder:'Company name'});
+    show('employer',el('form',{class:'reach-out-employer',onsubmit:event=>{event.preventDefault();void write(company.value.trim());}},
+      el('label',{},el('h4',{},'Where does '+name+' work?'),el('p',{},'Their profile doesn’t say. Orbit needs it to find the address.'),company),
+      el('button',{type:'submit',class:'primary'},'Draft the email')),terms());
+    company.focus({preventScroll:true});
+  }
+  async function write(company){
+    const stages=stageList();stages.draw('lookup');
+    const title=el('h4',{},'Writing to '+name+'…');
+    show('working',title,stages.list);
+    try{
+      const {account}=await draftAccount(ctx,()=>void write(company)).catch(error=>{if(![404,503].includes(error.status) || signal.aborted)throw error;return {};});
+      const begin=()=>api(path,{method:'POST',signal,body:{profileUrl:person.profileUrl,...(company?{company}:{}),...(account?{gmailAccount:account}:{})}});
+      await follow(await withChrome(ctx,begin,()=>{title.textContent='Connecting your Chrome…';}));
+    }catch(error){
+      if(signal.aborted)return;
+      if(error.code==='no_company')return employer();
+      if(error.nodes)return show('gmail',el('h4',{},'Which Gmail account?'),el('div',{class:'reach-out-gmail',role:'alert'},...error.nodes),terms());
+      ask(problem(...([error.message+' ',error.code==='name'?link('Add your name','#profile'):error.status===402?link('Get credits','#plans'):error.setup?link('Set up Chrome','#settings/outreach/chrome'):''])));
+    }
+  }
+  async function follow(answer){
+    const stages=stageList(),slow=el('p',{class:'reach-out-terms',role:'status'},'About a minute. Keep Chrome open.');
+    for(let drawn=false,began=Date.now();!signal.aborted;){
+      if(answer.state==='ready')return ready(answer);
+      if(answer.state==='none')return ask();
+      if(answer.state!=='working')return stopped(answer);
+      if(!drawn){drawn=true;show('working',el('h4',{},'Writing to '+name+'…'),stages.list,slow);}
+      stages.draw(answer.stage);
+      if(answer.stage==='lookup' && Date.now()-began>45000)slow.textContent='Their mail server is slow to confirm the address. Orbit keeps asking.';
+      await wait(1500,signal);
+      if(signal.aborted)return;
+      // A lost answer is asked again. The email itself goes on.
+      try{answer=await look();}catch{/* next round */}
+    }
+  }
+  const outside=({url,label},kind)=>el('a',{href:url,target:'_blank',rel:'noopener noreferrer',class:kind},label);
+  function stopped({title,text,retry,link:to}){
+    show('stopped',el('h4',{},title),el('p',{},text),el('div',{class:'actions'},
+      retry?el('button',{type:'button',class:'primary',onclick:()=>void write()},retry):null,to?outside(to,'secondary button'):null));
+  }
+  function ready({email,touches=[]}){
+    window.dispatchEvent(new Event('orbit:balance-changed'));
+    show('ready',el('h4',{},'Your draft to '+name+' is in Gmail'),
+      el('p',{},'To '+email.recipient+'. Nothing was sent.'+(email.guessed?' '+GUESSED:'')),
+      el('article',{class:'reach-out-letter first-email','aria-label':'The email'},el('strong',{},email.subject),markedBody(email.body,touches)),
+      outside({url:email.url,label:'Open in Gmail'},'primary button'));
+  }
+  ask();
+  if(started)void look().then(answer=>answer.state==='none' || signal.aborted?null:follow(answer)).catch(()=>{/* the offer stays */});
+  return box;
+}
+/** Whom of these results an email was already started for. */
+export const startedEmails=(ctx,task)=>api('/api/workspace/tasks/'+encodeURIComponent(task.id)+'/first-email?all=1',{signal:ctx.signal}).then(({people})=>new Set(people || []),()=>new Set());
 
 /** With home(), the way out leads back there instead of on to the first own task. */
 export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
@@ -186,39 +287,25 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
 
   async function write(){
     let answer;
-    const begin=()=>api(path,{method:'POST',body:{},signal:local.signal});
-    try{answer=await begin().catch(error=>{if(error.code!=='chrome' || local.signal.aborted)throw error;return connected(begin);});}
+    try{
+      // A workspace that cannot say how drafts are saved decides that itself, as before.
+      const {account}=await draftAccount(local,()=>void write()).catch(error=>{if(![404,503].includes(error.status) || local.signal.aborted)throw error;return {};});
+      answer=await withChrome(local,()=>api(path,{method:'POST',body:account?{gmailAccount:account}:{},signal:local.signal}),
+        ()=>show({step:3,orb:'thinking',kicker:'One moment',title:'Connecting your Chrome',description:'Then I go on with the email to '+name+'.',next:false}));
+    }
     catch(error){
       if(local.signal.aborted)return;
       if(error.code==='chrome')return show({step:3,orb:'waiting',kicker:label,title:'Orbit needs your Chrome',description:error.message,nextLabel:error.setup?'Set up Chrome':'Try again',busyLabel:'One moment…',
         onNext:async()=>{if(!error.setup)return write();modal.finish();location.hash='settings/outreach/chrome';},onSkip:ownTask,skipLabel:'Not now'});
+      if(error.code==='gmail')return show({step:3,orb:'waiting',kicker:label,title:'Which Gmail account?',content:[el('p',{class:'first-email-account'},...error.nodes)],nextLabel:'Check again',busyLabel:'One moment…',onNext:write,onSkip:ownTask,skipLabel:'Not now'});
       if(error.code==='no_company')return stopped({title:'No address for '+name,text:error.message});
       return stopped({title:'That did not start',text:error.message,retry:'Try again'});
     }
     follow(answer);
   }
-  // The yes was for the draft, so Orbit connects this Chrome by itself and goes on with the same email.
-  async function connected(begin){
-    const trouble=(message,setup)=>Object.assign(Error(message),{code:'chrome',setup});
-    show({step:3,orb:'thinking',kicker:'One moment',title:'Connecting your Chrome',description:'Then I go on with the email to '+name+'.',next:false});
-    try{await connectChromeForOutreach(local);}
-    catch(error){throw local.signal.aborted?error:trouble(error.message,true);}
-    for(let n=0;;n++){
-      // The server may take a moment to see a fresh connection.
-      try{return await begin();}
-      catch(error){if(error.code!=='chrome' || local.signal.aborted)throw error;if(n>=7)throw trouble('Chrome is connected, but it does not answer yet. Keep Chrome open and try again.');}
-      await wait(1200,local.signal);
-      local.signal.throwIfAborted();
-    }
-  }
-  const STAGES=[['lookup','Finding a work address'],['writing','Writing with what you both have in common'],['gmail','Saving the draft in your Gmail']];
   async function follow(answer){
     let mine=0,slow=null;
-    const list=el('ol',{class:'first-email-stages'});
-    const draw=stage=>{
-      const now=STAGES.findIndex(([id])=>id===stage);
-      list.replaceChildren(...STAGES.map(([,text],index)=>el('li',{'data-state':index<now?'done':index===now?'now':'next','aria-current':index===now?'step':null},text)));
-    };
+    const {list,draw}=stageList();
     for(const began=Date.now();!local.signal.aborted;){
       if(mine && mine!==view)return;
       if(answer.state==='ready')return ready(answer);
@@ -256,7 +343,7 @@ export function firstEmailModal(ctx,task,person,{home=null,agreed=false}={}){
         touches.length?el('aside',{class:'first-email-why','aria-label':'What makes it personal'},el('h2',{},'What makes it personal'),
           ...groups.map(key=>el('section',{'data-from':key},el('h3',{},from[key]),
             el('ul',{},...touches.filter(touch=>touch.from===key).map(touch=>el('li',{},el('strong',{},touch.text),el('small',{},touch.label))))))):null),
-        email.guessed?el('p',{class:'muted'},'Orbit worked out this address from the company’s usual pattern. Check it before you send.'):null,
+        email.guessed?el('p',{class:'muted'},GUESSED):null,
         el('a',{href:email.url,target:'_blank',rel:'noopener noreferrer',class:'first-email-open'},'Open it in Gmail ↗')],
       ...(ctx.config.nextStepEnabled && !home?{
         nextLabel:'See my next step',onNext:()=>{done();modal.finish();location.hash='home';},

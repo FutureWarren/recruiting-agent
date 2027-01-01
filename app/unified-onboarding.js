@@ -56,7 +56,7 @@ export function unifiedOnboarding(ctx){
       option('outreach','Find people to email','Meet an alum in your field. You decide whether to reach out.'),
       option('auto-apply','Fill a job application','Prepare a form in Chrome using your résumé. You review and submit.'),
       // Orbit reads the question from the screen, which a phone cannot share.
-      lesson.possible()?option('hirevue','Prepare for a video interview','Practice with a sample HireVue question. Use live help only when permitted.'):null),
+      lesson.possible()?option('hirevue','Get answers in a HireVue','It reads the question and gives you an answer from your résumé. Use it where AI help is permitted.'):null),
     tour);
   modal.content.append(el('div',{class:'unified-onboard desktop-intake'},section));
   return modal;

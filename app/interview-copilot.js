@@ -50,7 +50,7 @@ export function interviewCopilot(ctx,{application=null}={}) {
   video.setAttribute('aria-hidden','true');
   video.style.cssText='position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none;';
   const answer=el('div',{class:'script-answer','aria-live':'polite',tabindex:'0',role:'region','aria-label':'Generated answer',hidden:true});
-  const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Practice question',placeholder:'Type a question · Enter to generate',hidden:true});
+  const typed=el('textarea',{class:'script-typed',rows:2,maxlength:1200,'aria-label':'Interview question',placeholder:'Type a question · Enter to generate',hidden:true});
   const voiceMeter=el('meter',{min:0,max:1,value:0,'aria-label':'Microphone signal'});
   const voiceNotice=el('p',{class:'script-listening',role:'status',hidden:true},'● Listening · Microphone on',voiceMeter);
   const micSelect=el('select',{'aria-label':'Microphone'},el('option',{value:''},'System default'));
@@ -209,9 +209,9 @@ export function interviewCopilot(ctx,{application=null}={}) {
     const hints={
       screen:partial?['Share your entire screen','Orbit sees only the tab or window you picked, so it misses questions anywhere else. Stop sharing, then choose Entire Screen.']:
         stream?['Show a question','Click Detect question, or press D in this window.']:
-        ['Practice from your screen','Share your entire screen, so Orbit finds the question wherever it is. It sends one picture to AI, only when you ask.'],
+        ['Share your screen to start','Share your entire screen, so Orbit finds the question wherever it is. It sends one picture to AI, only when you ask.'],
       voice:['Ask a question aloud','Choose your microphone and start listening when you’re ready. Qwen hears it only while listening.'],
-      text:['Practice in your own words','Type an interview question. Press Enter to generate an answer.']
+      text:['Type the question','Press Enter and Orbit writes your answer.']
     };
     const [heading,detail]=hints[inputMode];
     introTitle.textContent=heading;introText.textContent=detail;
@@ -408,7 +408,7 @@ export function interviewCopilot(ctx,{application=null}={}) {
     request=ownRequest;
     if(selected==='voice')voiceRequest=ownRequest;
     busy=true;partialText.textContent='';voiceListening=false;
-    clearAnswer(selected==='voice'?'Waiting for a practice question…':'Generating answer…');
+    clearAnswer(selected==='voice'?'Waiting for a question…':'Generating answer…');
     say(selected==='voice'?'Connecting microphone…':'Generating answer…');update();
     try{
       let input;

@@ -95,6 +95,7 @@ async function signOut() {
     sessionStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     localStorage.removeItem('orbit.web.cold-email-editor.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse.'+state.owner);
+    sessionStorage.removeItem('orbit.web.reuse-review.'+state.owner);
     sessionStorage.removeItem('orbit.web.reuse-application.'+state.owner);
     sessionStorage.removeItem('orbit.web.application-handoff.'+state.owner);
     sessionStorage.removeItem('orbit.web.job-request.'+state.owner);
@@ -134,10 +135,24 @@ function closeInterviewDrawer(restoreFocus=false) {
   current.trigger.setAttribute('aria-expanded','false');
   if(restoreFocus&&current.trigger.isConnected)current.trigger.focus();
 }
-async function toggleInterviewDrawer(trigger) {
+// From Home, the Tracker or any link: the small window itself, never a page in between.
+async function openHireVue(applicationId=null) {
+  const trigger=root.querySelector('[aria-controls="orbit-script-drawer"]');
+  if(!trigger)return;
+  closeInterviewDrawer();
+  await toggleInterviewDrawer(trigger,applicationId);
+}
+document.addEventListener('click',event=>{
+  const to=event.target.closest?.('a[href^="#prompter"]');
+  if(!to || to.hasAttribute('aria-controls') || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !root.querySelector('[aria-controls="orbit-script-drawer"]'))return;
+  event.preventDefault();
+  void openHireVue(to.hash.split('/')[1]);
+},true);
+async function toggleInterviewDrawer(trigger,applicationId=null) {
   if(interviewDrawer){closeInterviewDrawer(true);return;}
   if(!state)return;
-  const learning=lesson.possible() && (location.hash===PRACTICE || !lesson.seen(state.owner));
+  const one=validTaskId(applicationId) && homeOffered(state)?applicationId:null;
+  const learning=!one && lesson.possible() && (location.hash===PRACTICE || !lesson.seen(state.owner));
   const controller=new AbortController();
   const panel=el('aside',{class:'orbit-script-drawer','aria-label':'HireVue',id:'orbit-script-drawer'});
   const close=el('button',{type:'button',class:'orbit-script-close','aria-label':'Close HireVue'},'×');
@@ -151,7 +166,9 @@ async function toggleInterviewDrawer(trigger) {
   close.focus();
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&interviewDrawer===current){e.preventDefault();closeInterviewDrawer(true);}},{signal:controller.signal});
   try {
-    const view=interviewCopilot({...state,signal:controller.signal,onClose:()=>{if(interviewDrawer===current)closeInterviewDrawer();}});
+    const application=one?(await api('/api/workspace/next/applications/'+one,{signal:controller.signal})).application:null;
+    if(interviewDrawer!==current)return;
+    const view=interviewCopilot({...state,signal:controller.signal,onClose:()=>{if(interviewDrawer===current)closeInterviewDrawer();}},{application});
     panel.hidden=true;
     body.replaceChildren(view);
     const floated=await view.openFloating();
@@ -416,7 +433,7 @@ async function route() {
   announce('');
   main.replaceChildren(el('div',{class:'route-loading',role:'status'},el('span',{},'Loading…'),el('i'),el('i'),el('i')));
   try {
-    const ctx={...state,signOut,signal,refreshAccount,balanceUnavailable:()=>state?.balanceStale || !navigator.onLine,rememberTask(task){
+    const ctx={...state,signOut,signal,refreshAccount,openHireVue,balanceUnavailable:()=>state?.balanceStale || !navigator.onLine,rememberTask(task){
       if(task?.id===id && !signal.aborted)rememberTask(state.owner,task);
     },profileSaved(result){
       state.firstRunEligible=result.firstRunEligible===true;
@@ -487,6 +504,11 @@ async function route() {
     else if(name==='invite' && ctx.config.invitations)content=await invitePage(ctx);
     else if(name==='plans'){await refreshAccount();if(signal.aborted)return;content=await plansPage(ctx);}
     else if(name==='settings') content=await settings(ctx,{page:id,taskId:validTaskId(id)?id:null,section,product:productKeys.includes(id)?id:null,fromSetup:origin==='setup'});
+    // Only an old bookmark leads here. Chrome opens the small window on a click, so that click is all there is.
+    else if(name==='prompter' && window.documentPictureInPicture) content=el('section',{class:'hirevue-start'},
+      el('orbit-native-orb',{size:96,state:'idle','aria-hidden':'true'}),el('h1',{},'HireVue'),
+      muted('It reads the question and gives you an answer from your résumé, in a small window.'),
+      el('a',{class:'primary',href:'#prompter'+(validTaskId(id)?'/'+id:'')},'Start HireVue'));
     else if(name==='prompter') content=await interviewCopilot(ctx,{application:validTaskId(id) && homeOffered(state)?(await api('/api/workspace/next/applications/'+id,{signal})).application:null});
     else if(name==='script') content=await prompter(ctx);
     else if('#'+name===PRACTICE) content=practiceInterviewPage(ctx);

@@ -189,7 +189,7 @@ export function emailResults(task,path,signal){
   const connection=draftConnection(task);
   const active=activeStates.includes(task.status);
   panel.append(el('p',{class:'action-tally',role:'status'},String(confirmed)+(Number(email.targetCount)>0?' / '+email.targetCount:'')+
-    (email.mode==='send'?' emails sent':' Gmail drafts confirmed')));
+    (email.mode==='send'?' emails sent':' Gmail drafts confirmed')+(task.gmailAccount?' in '+task.gmailAccount:'')));
   const writing=draftWriting(task,path,signal);
   if(writing)panel.append(writing);
   const looking=lookingNow(task);
@@ -217,7 +217,7 @@ export function emailResults(task,path,signal){
     const matches=receipts.filter(r=>person.profileUrl && r?.profileUrl===person.profileUrl);
     const result=matches.at(-1);
     const verified=confirmedGoalEmailCount(matches,email.mode)>0;
-    const why=verified?'':emailIssue(result?.reason);
+    const why=verified?'':emailIssue(result?.reason,task.gmailAccount);
     const issue=why?({CREDITS_REQUIRED:'Out of credits',GMAIL_DRAFT_NEEDS_CHECK:'Check Gmail'})[result.reason] || 'Needs attention':
       connection && (!result || result.status==='uncertain') &&
       ({reconnect:'Waiting for Gmail reconnection',confirm:'Waiting for account confirmation',locked:'Gmail confirmation needed'})[connection.status];

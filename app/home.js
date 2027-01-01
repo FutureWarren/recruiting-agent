@@ -1,4 +1,3 @@
-import { lesson, PRACTICE } from './practice-interview.js';
 import { mailCheck } from './mail-check.js';
 import { api } from './api.js';
 import { action, announce, area, el, input, link } from './ui.js';
@@ -6,6 +5,7 @@ import { glyph } from './navigation.js';
 import { resumeUpload } from './profile-pages.js';
 import { dialogShell } from './setup-modal.js';
 import { connectChromeForOutreach, extensionMessage, outreachConnection } from './browser-connection.js';
+import { draftAccount } from './gmail-account.js';
 import { autoApply } from './auto-apply.js';
 import { receiptWriter } from './application-stages.js';
 import { firstEmailModal } from './first-email.js';
@@ -22,7 +22,7 @@ const DIRECTIONS=['start','goal','own'];
 const EXPLORE_CHOICE={key:'explore',title:'Look into another direction',name:'Other paths',icon:'search'};
 // Home owns suggestions. The server's role picks can overlap its main plan.
 const roleOptions=state=>[...(state?.apply?.picks || []),state?.apply?.soon].filter(Boolean);
-const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'Practice',task:'Review task'};
+const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'HireVue',task:'Review task'};
 
 function orbitChoice(item,orbit,you,direction=false){
   const {action,title}=item;
@@ -35,6 +35,8 @@ function orbitChoice(item,orbit,you,direction=false){
   const company=action.company || (action.roles?.length===1?action.roles[0].company:null);
   const heading=direction?title:company || subject?.name || (alumni && school?school+' alumni':null);
   const name=heading || (scope?.field?scope.field.replace(/^./,letter=>letter.toUpperCase()):title);
+  // Its title is a question. In the small circle the name says enough.
+  if(item.kind==='practice' || action.href==='#prompter')return {key:'step:'+item.id,title,name:'HireVue',icon:'copilot',caption:'Start',item,direction};
   const caption=item.kind==='deadline'?'Finish':alumni && action.type==='outreach'?'Outreach':CHOICE_CAPTIONS[action.type];
   const icon=direction?'target':company?'tower':subject?.kind==='person'?'profile':alumni?'campus':toolOf(item);
   return {key:'step:'+item.id,title,name,icon,caption:direction || name===title?null:caption,item,direction};
@@ -97,7 +99,7 @@ export function home(ctx){
   }
   // Keep the same editor through background updates. Its text belongs to the
   // suggestion being edited, even if the next response promotes another one.
-  const editor=say(),field=editor.querySelector('input');
+  const editor=say(),field=editor.querySelector('textarea');
   let draftFor='';
   const contextKey=()=>{const item=choosing()?path:shown;return JSON.stringify([item?.id,item?.action?.scope]);};
   field.addEventListener('input',()=>{if(!field.value.trim() || !draftFor)draftFor=field.value.trim()?contextKey():'';});
@@ -161,7 +163,7 @@ export function home(ctx){
   const briefText=parts=>parts.flatMap(({text,href})=>[href?el('a',{href},text):text,' ']);
   function draw(){
     advisor.removeAttribute('aria-busy');
-    const focused=voice.contains(document.activeElement),editing=document.activeElement===field;
+    const focused=voice.contains(document.activeElement),editing=document.activeElement===field,scrolled=field.scrollTop;
     const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
     field.placeholder=choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change the search or ask Orbit':'Ask Orbit or change the plan';
     orb.setAttribute('state',state.thinking?'thinking':state.working.length?'working':'idle');
@@ -175,9 +177,12 @@ export function home(ctx){
       heard?el('p',{class:'advisor-heard',role:'status'},heard):null,
       choosing()?drawPaths():asksYear()?drawYear():shown?drawMove(state.brief.slice(brief.length)):state.thinking?drawThinking():null,editor,activity].filter(Boolean));
     drawKnow();drawActivity();drawMap();
+    fitField();
     if(editing){field.focus({preventScroll:true});field.setSelectionRange(...selection);}
     else if(focused)focusMove();
-    if(field.value.trim() && draftFor!==contextKey()){
+    field.scrollTop=scrolled;
+    // A whole task stands for itself. Only a short remark like “yes” depends on what is shown.
+    if(field.value.trim() && field.value.trim().length<=160 && draftFor!==contextKey()){
       problem('Your next step changed. Check your message before sending it.');
       field.addEventListener('input',()=>problem(),{once:true});
     }
@@ -296,9 +301,14 @@ export function home(ctx){
   }
   const tell=(button,path,body)=>work(button,async()=>{const next=await api(path,{method:'POST',body,signal:ctx.signal});if(ctx.signal.aborted)return;const stay=exploring;take(next);if(stay && !exploring){exploring=true;draw();}});
   function say(){
-    const text=input('',{maxlength:400,autocomplete:'off','aria-label':'Tell your agent in your own words'});
+    const text=area('',{rows:1,maxlength:8000,autocomplete:'off',enterkeyhint:'send','aria-label':'Tell your agent in your own words'});
     const send=el('button',{type:'submit','aria-label':'Send',disabled:true},'↑'),form=el('form',{class:'advisor-say'},text,send);
-    text.addEventListener('input',()=>{send.disabled=!text.value.trim();});
+    text.addEventListener('input',()=>{send.disabled=!text.value.trim();fitField();});
+    // Enter sends, Shift and Enter starts a new line. Enter that picks a Chinese word does neither.
+    text.addEventListener('keydown',event=>{
+      if(event.key!=='Enter' || event.shiftKey || event.altKey || event.isComposing || event.keyCode===229)return;
+      event.preventDefault();form.requestSubmit();
+    });
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       const words=text.value.trim(),about=choosing()?path:shown;
@@ -307,10 +317,16 @@ export function home(ctx){
       await work(send,async()=>{
         const result=await api(NEXT+'/say',{method:'POST',signal:ctx.signal,body:{text:words,title:about?.title || '',view:view(),
           ...(about?{id:about.id}:{}),...(about?.action.type==='outreach'?{scope:about.action.scope}:{})}});
-        if('working' in result || result.told || result.suggestion){text.value='';draftFor='';}
+        // A task written out in full is not a remark about the suggestion: Outreach reads all of it and shows it before it starts.
+        if(result.move==='task'){
+          sessionStorage.setItem('orbit.web.reuse.'+ctx.owner,result.goal);
+          sessionStorage.setItem('orbit.web.reuse-review.'+ctx.owner,'true');
+          location.hash='outreach';return;
+        }
+        if('working' in result || result.told || result.suggestion){text.value='';draftFor='';fitField();}
         if('working' in result){state=null;heard=result.move==='later'?'Paused. Nothing was started.':'';take(result);return;}
         // A question gets its answer where Orbit speaks. The suggestion stays as it was.
-        if(result.told){heard=result.answer;draw();voice.querySelector('.advisor-say input')?.focus({preventScroll:true});return;}
+        if(result.told){heard=result.answer;draw();voice.querySelector('.advisor-say textarea')?.focus({preventScroll:true});return;}
         if(!result.suggestion){problem(result.answer);return;}
         exploring=false;path=null;state.lost=false;shown=result.suggestion;heard=result.changed?.length?'Got it: '+result.changed.join(', ')+'.':'';draw();
         const now=shown;
@@ -319,18 +335,25 @@ export function home(ctx){
     });
     return form;
   }
+  // Grows with the words, up to a third of the screen. After that it scrolls.
+  function fitField(){
+    if(!field.isConnected)return;
+    field.style.height='auto';
+    field.style.height=Math.min(field.scrollHeight+2,Math.max(140,Math.round(innerHeight*.34)))+'px';
+  }
+  window.addEventListener('resize',()=>fitField(),{signal:ctx.signal});
   function problem(...content){const node=voice.querySelector('.advisor-problem') || voice.appendChild(el('p',{class:'advisor-problem',role:'alert'}));node.replaceChildren(...content);}
   async function work(button,run){
     if(busy)return;
     busy=true;asked++;problem();orb.setAttribute('state','thinking');button.setAttribute('aria-busy','true');
-    for(const node of advisor.querySelectorAll('button,input'))node.disabled=true;
+    for(const node of advisor.querySelectorAll('button,input,textarea'))node.disabled=true;
     try{await run();}
     catch(error){if(!ctx.signal.aborted)problem(...[].concat(error.nodes || error.message));}
     finally{
       busy=false;button.removeAttribute('aria-busy');
       if(!ctx.signal.aborted){
-        for(const node of advisor.querySelectorAll('button,input'))node.disabled=false;
-        const send=voice.querySelector('.advisor-say button'),text=voice.querySelector('.advisor-say input');if(send)send.disabled=!text.value.trim();
+        for(const node of advisor.querySelectorAll('button,input,textarea'))node.disabled=false;
+        const send=voice.querySelector('.advisor-say button'),text=voice.querySelector('.advisor-say textarea');if(send)send.disabled=!text.value.trim();
         if(orb.getAttribute('state')==='thinking')orb.setAttribute('state',shown?'idle':state?.working.length?'working':'idle');
       }
     }
@@ -376,7 +399,7 @@ export function home(ctx){
   }
   const DO={
     async outreach(item){
-      const task=await startOutreach(ctx,item);
+      const task=await startOutreach(ctx,item,()=>void accept(item));
       if(!ctx.signal.aborted)location.hash='task/'+encodeURIComponent(task);
     },
     async email({action:{taskId}}){
@@ -396,11 +419,10 @@ export function home(ctx){
       state=null;take(next);
       heard=names.length>1?'They’re on your list. I look twice a day and tell you here when one opens.':names[0]+' is on your list. I look twice a day and tell you here when it opens.';draw();heard='';
     },
-    async practice({action:{applicationId}}){location.hash='prompter/'+applicationId;},
+    async practice({action:{applicationId}}){await ctx.openHireVue(applicationId);},
     async task({action:{taskId}}){location.hash='task/'+encodeURIComponent(taskId);},
     async contact({action:{contactId}}){location.hash='contact/'+encodeURIComponent(contactId);},
-    // The first time, a sample question shows how HireVue works.
-    async link({action:{href}}){location.hash=(href==='#prompter' && lesson.possible() && !lesson.seen(ctx.owner)?PRACTICE:href).replace(/^#/,'');}
+    async link({action:{href}}){if(href==='#prompter')await ctx.openHireVue();else location.hash=href.replace(/^#/,'');}
   };
   async function accept(item){
     if(busy || !item)return;
@@ -460,7 +482,7 @@ export function home(ctx){
 }
 
 /** Starts what was agreed on, once. The same yes always has the same request. */
-async function startOutreach(ctx,item){
+async function startOutreach(ctx,item,again){
   const {scope}=item.action,signal=ctx.signal,begin=()=>api(NEXT+'/start',{method:'POST',body:{id:item.id,scope},signal});
   let started=await begin();
   if(started.taskId)return started.taskId;
@@ -482,9 +504,9 @@ async function startOutreach(ctx,item){
     if(scope.delivery==='draft'){
       await chromeReady(true);
       const defaults=await api('/api/workspace/outreach-defaults',{signal}),attach=defaults.outreach?.attachResume===true && defaults.resume?.version;
-      let releaseId;try{({releaseId}=await extensionMessage(ctx.config.extensionId || '','orbit-installed-ping'));}catch{/* the task page asks for Chrome */}
+      const {account,releaseId}=await draftAccount(ctx,again);
       ({task}=await api('/api/workspace/goal-tasks',{method:'POST',signal,body:{goal,requestId,name,emailDelivery:{mode:'draft',targetCount:scope.count},
-        outreach:{emailTemplate:defaults.outreach?.emailTemplate ?? null,attachResume:Boolean(attach)},...(attach?{resumeVersion:defaults.resume.version}:{}),...(releaseId?{releaseId}:{})}}));
+        outreach:{emailTemplate:defaults.outreach?.emailTemplate ?? null,attachResume:Boolean(attach)},...(attach?{resumeVersion:defaults.resume.version}:{}),...(releaseId?{releaseId}:{}),...(account?{gmailAccount:account}:{})}}));
     }else{
       await chromeReady('research');
       const plan=await api('/api/workspace/plan',{method:'POST',signal,body:{goal,requestedAction:'people_research',targetCount:scope.count}});

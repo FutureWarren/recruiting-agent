@@ -191,7 +191,7 @@ test('Website Text and consented microphone Voice reuse the same coach and relea
     const panel=page.getByRole('complementary',{name:'HireVue'});
     await panel.getByText('Ready',{exact:true}).waitFor();
     await panel.getByRole('button',{name:'Text',exact:true}).click();
-    const typed=panel.getByRole('textbox',{name:'Practice question'});
+    const typed=panel.getByRole('textbox',{name:'Interview question'});
     await typed.fill('What is DCF?');
     await typed.press('Shift+Enter');
     assert.equal(await typed.inputValue(),'What is DCF?\n');
@@ -236,6 +236,8 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
       if(path.endsWith('/workspace/interview/coach'))coachCalls++;
       return route.fulfill({json:{},status:404});
     });
+    // Where Chrome has no floating windows, the same view stands on the page.
+    await page.addInitScript(()=>{window.floating=window.documentPictureInPicture;Object.defineProperty(window,'documentPictureInPicture',{value:undefined,configurable:true});});
     await page.goto(server.base+'/app/#prompter');
     const practice=page.getByRole('region',{name:'HireVue',exact:true});
     const retry=practice.getByRole('button',{name:'Retry',exact:true});
@@ -249,6 +251,7 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
     assert.ok(!await practice.getByLabel('Answer format').isVisible());
     await practice.getByRole('link',{name:'Script Prompter'}).click();
     assert.equal(await page.getByLabel('Interview script',{exact:true}).inputValue(),'My own notes');
+    await page.evaluate(()=>Object.defineProperty(window,'documentPictureInPicture',{value:window.floating,configurable:true}));
     if(await page.evaluate(()=>Boolean(window.documentPictureInPicture))){
       const opened=page.context().waitForEvent('page',{timeout:6000});
       await page.getByRole('link',{name:'HireVue',exact:true}).click();
@@ -266,7 +269,7 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
       assert.equal(await pip.locator('.script-head').isVisible(),false);
       assert.equal(await pip.locator('.script-modes').evaluate(node=>getComputedStyle(node).display),'grid');
       await pip.getByRole('button',{name:'Text',exact:true}).click();
-      assert.ok(await pip.getByLabel('Practice question').isVisible());
+      assert.ok(await pip.getByLabel('Interview question').isVisible());
       assert.ok(await pip.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await pip.close();
     }
@@ -276,7 +279,7 @@ test('Copilot can retry setup, reach saved notes and render the native floating 
 
 test('The first HireVue click opens a sample interview and each step waits for the real click in the floating window',async()=>{
   // Chrome's own picker answers with the tab of this name, so the frames are really those of the sample page.
-  const server=await serve(),browser=await chromium.launch({channel:'chromium',args:['--auto-select-tab-capture-source-by-title=Practice interview']});
+  const server=await serve(),browser=await chromium.launch({channel:'chromium',args:['--auto-select-tab-capture-source-by-title=Try HireVue']});
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'new-member'})).toString('base64url')+'.test',shot=process.env.LESSON_SHOT;
   try{
     const context=await browser.newContext({viewport:{width:1304,height:900}}),page=await context.newPage(),coached=[],errors=[];let unseen=true;
@@ -307,7 +310,7 @@ test('The first HireVue click opens a sample interview and each step waits for t
     const opened=context.waitForEvent('page');
     await page.getByRole('link',{name:'HireVue',exact:true}).click();
     const pip=await opened;pip.setDefaultTimeout(8000);await pip.setViewportSize({width:400,height:600});
-    await page.getByRole('heading',{name:'Practice interview'}).waitFor();
+    await page.getByRole('heading',{name:'Try HireVue'}).waitFor();
     const steps=page.getByRole('region',{name:'Tutorial'}).getByRole('listitem'),states=()=>steps.evaluateAll(nodes=>nodes.map(node=>node.dataset.state));
     const until=async wanted=>{for(let i=0;i<60 && JSON.stringify(await states())!==JSON.stringify(wanted);i++)await page.waitForTimeout(100);assert.deepEqual(await states(),wanted);};
     const both=async name=>{if(!shot)return;await page.screenshot({path:shot+'-'+name+'-page.png'});await pip.screenshot({path:shot+'-'+name+'-window.png'});};

@@ -38,7 +38,7 @@ async function open(plan={},{scheme='light',width=400,height=600}={}){
   const last=kind=>calls.filter(([k])=>k===kind).at(-1)?.[1];
   const ask=async(question='Tell me about a conflict on a team.')=>{
     await pip.getByRole('button',{name:'Text',exact:true}).click();
-    await pip.getByRole('textbox',{name:'Practice question'}).fill(question);
+    await pip.getByRole('textbox',{name:'Interview question'}).fill(question);
     await pip.getByRole('button',{name:'Generate answer'}).click();
   };
   return {page,pip,calls,last,shot,ask,close:async()=>{await browser.close();await server.close();}};
@@ -90,10 +90,10 @@ test('Everything stays reachable in a small floating window and on the page',asy
     assert.ok(await fits());
     await pip.getByRole('button',{name:'Voice',exact:true}).click();await pip.getByText('Ask a question aloud').waitFor();assert.ok(await fits());
     await pip.close();
-    await page.evaluate(()=>{location.hash='#prompter';});
+    await page.evaluate(()=>{Object.defineProperty(window,'documentPictureInPicture',{value:undefined,configurable:true});location.hash='#prompter';});
     const inline=page.getByRole('region',{name:'HireVue',exact:true});
     await inline.getByRole('button',{name:'Text',exact:true}).click();
-    await inline.getByRole('textbox',{name:'Practice question'}).fill('Tell me about a conflict on a team.');
+    await inline.getByRole('textbox',{name:'Interview question'}).fill('Tell me about a conflict on a team.');
     await inline.getByRole('button',{name:'Generate answer'}).click();
     await inline.getByText('through a budget dispute').waitFor();await page.waitForTimeout(250);
     if(shots)await page.screenshot({path:shots+'/d-page.png'});

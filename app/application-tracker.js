@@ -104,7 +104,7 @@ export async function applicationTracker(ctx){
       job.peopleCount>job.people.length?muted('And '+(job.peopleCount-job.people.length)+' more under People.'):null):null;
     const next=job?.company?el('div',{class:'tracker-next'},
       el('button',{type:'button',class:'followup-quiet',onclick:()=>{dialog.close();startFromApplication(ctx,job);}},people?'Find more people at '+job.company:'Find people at '+job.company),
-      job.stage==='interview'?el('a',{class:'followup-quiet',href:ctx.config.nextStepEnabled===true?'#prompter/'+job.id:'#prompter',onclick:()=>dialog.close()},'Practice the interview'):null):null;
+      job.stage==='interview'?el('a',{class:'followup-quiet',href:ctx.config.nextStepEnabled===true?'#prompter/'+job.id:'#prompter',onclick:()=>dialog.close()},'Start HireVue'):null):null;
     const remove=job?.source==='web'?action('Remove',async()=>{
       if(!confirm('Remove '+jobName(job)+' from Tracker?'))return;
       try{

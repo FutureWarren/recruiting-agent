@@ -79,7 +79,9 @@ const emailIssues={
   GMAIL_BUSY:'Orbit was still finishing another email. Resume to try again.',
   GMAIL_LIMIT_REACHED:'Gmail isn’t accepting more from your account right now, so this email isn’t finished. Resume later to try again.'
 };
-export const emailIssue=reason=>Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
+export const emailIssue=(reason,account)=>reason==='GMAIL_ACCOUNT_MISMATCH' && account?
+  'This task saves drafts in '+account+', and Chrome opened another Gmail account. Sign in to '+account+' in Chrome, then resume.':
+  Object.hasOwn(emailIssues,reason)?emailIssues[reason]:'';
 export const outOfCredits=task=>task.status==='paused_attention' && (isActionTask(task)?task.errorCode==='CREDITS_REQUIRED':
   Array.isArray(task.agentState?.emailOutcomes) && task.agentState.emailOutcomes.at(-1)?.reason==='CREDITS_REQUIRED');
 // Permission to send belongs to one Gmail connection and never moves to a new one.
@@ -223,7 +225,7 @@ export function statusDetail(task){
   if(sendingLostGmail(task))return 'Gmail is no longer connected, so sending stopped. Reconnect Gmail, then start a new task for the rest.';
   if(task.goalContract?.emailDelivery){
     const outcomes=task.agentState?.emailOutcomes;
-    const issue=emailIssue(task.errorCode) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason));
+    const issue=emailIssue(task.errorCode,task.gmailAccount) || (Array.isArray(outcomes) && emailIssue(outcomes.at(-1)?.reason,task.gmailAccount));
     if(issue && (task.status?.startsWith('paused_') || task.status==='failed'))return issue;
   }
   if(task.goalContract?.emailDelivery && task.errorCode==='GOAL_UNCONFIRMED')

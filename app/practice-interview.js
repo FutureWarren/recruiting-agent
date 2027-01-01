@@ -48,14 +48,14 @@ export function practiceInterviewPage(ctx){
     // Whoever chose HireVue when signing up came for this practice.
     const chosen=readFirstRun(ctx,'unified-onboarding').choice==='hirevue' && !lesson.seen(ctx.owner);
     const skip=chosen?null:el('button',{type:'button',class:'secondary',onclick:finish},'Skip tutorial');
-    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' For your own practice, share your entire screen, bring up the question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
+    actions.replaceChildren(...(done?[el('p',{role:'status'},el('strong',{},'You’re ready.'),' When your interview is open, share your entire screen, bring up the question and press D. To make answers sound like you, open Style and paste something you have said before. Voice and Text work without sharing.'),
       el('button',{type:'button',class:'primary',onclick:()=>{milestone(ctx,'practice');finish();}},'Finish')]:
       ready?[el('p',{},'Use the small HireVue window. This page follows along.'),...(skip?[skip]:[])]:
         [el('p',{},'HireVue opens in a small window next to this page.'),...(skip?[skip]:[]),el('button',{type:'button',class:'primary',onclick:start},'Open HireVue')]));
   }
   lesson.watch(draw,ctx.signal);draw();
   ctx.signal.addEventListener('abort',()=>{clearInterval(ticking);lesson.end();},{once:true});
-  return el('div',{class:'practice-interview'},el('header',{class:'page-title'},el('h1',{},'Practice interview'),el('p',{},'A sample question to learn HireVue with. Nothing here is recorded or sent to an employer.')),
+  return el('div',{class:'practice-interview'},el('header',{class:'page-title'},el('h1',{},'Try HireVue'),el('p',{},'A sample question to learn HireVue with. Nothing here is recorded or sent to an employer.')),
     el('section',{class:'practice-stage','aria-label':'Sample question'},
       el('div',{class:'practice-bar'},el('span',{},'Sample interview · Summer Analyst'),el('span',{},'Question 1 of 1 · ',time)),
       el('h2',{},QUESTION),el('p',{},'You have 30 seconds to prepare and 60 seconds to answer.')),

@@ -237,3 +237,36 @@
   .outreach-task[data-product="outreach"] > .native-people {padding:20px 16px}
   .person-disclosure > summary {gap:7px}
 }
+
+/* After a search: one email to this person, written and saved by Orbit */
+#workspace .reach-out{display:grid;gap:12px;justify-items:start;margin:14px 0 18px;padding:20px 22px 18px;border:1px solid color-mix(in srgb,var(--accent) 34%,var(--border));border-radius:16px;background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+#workspace .reach-out h4{margin:0;font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
+#workspace .reach-out p{margin:5px 0 0;font-size:14px;line-height:1.5;color:var(--ink-2);max-width:60ch}
+#workspace .reach-out .primary{min-height:44px;padding:0 22px;font-size:15px}
+#workspace .reach-out a.button{display:inline-flex;align-items:center}
+#workspace .reach-out .reach-out-terms{margin:0;font-size:12.5px;color:var(--ink-3)}
+#workspace .reach-out .reach-out-problem{margin:0;color:var(--ink)}
+#workspace .reach-out .first-email-stages{margin:0;gap:10px}
+#workspace .reach-out .first-email-stages li{font-size:14px}
+#workspace .reach-out-employer{display:grid;gap:12px;justify-items:start;width:100%}
+#workspace .reach-out-employer label{display:grid;gap:4px;width:100%}
+#workspace .reach-out-employer input{width:100%;max-width:340px;min-height:42px;margin-top:8px;box-sizing:border-box}
+#workspace .reach-out-letter{width:100%;box-sizing:border-box;padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);font-size:14px}
+#workspace .reach-out-letter .first-email-body{padding:10px 0 0;max-height:300px;overflow-y:auto}
+/* In a longer list the offer is one line per person. */
+.people-list .result-person:not(:only-child) .reach-out[data-state=ask]{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px 14px;margin:8px 0 4px}
+#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] h4{font-size:15px}
+#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] .reach-out-ask p{display:none}
+#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] .primary{min-height:38px;padding:0 16px;font-size:14px}
+#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] .reach-out-terms{display:none}
+#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] .reach-out-problem{grid-column:1/-1}
+@media(max-width:600px){#workspace .reach-out{padding:16px}#workspace .reach-out[data-state=ask] > .primary{width:100%}#workspace .people-list .result-person:not(:only-child) .reach-out[data-state=ask] > .primary{width:auto}}
+#workspace .person-actions .text-button{margin-left:14px;font-size:13.5px}
+/* A long task stays readable without pushing its mode and number out of sight. */
+#workspace .review-screen .review-mission{max-height:max(220px,34vh);overflow-y:auto}
+/* Which mailbox: the account Chrome shows is the big button. */
+#workspace .reach-out-gmail{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;font-size:14px;line-height:1.5;color:var(--ink-2)}
+#workspace .reach-out-gmail > button:first-of-type,#workspace .reach-out-gmail .gmail-once button{min-height:44px;padding:0 20px;border:0;border-radius:10px;background:var(--ink);color:var(--surface);font-size:15px;font-weight:600;text-decoration:none}
+#workspace .gmail-once{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin-top:6px}
+#workspace .reach-out-employer input,#workspace .gmail-once input{padding:0 12px}
+#workspace .gmail-once input{flex:1 1 200px;min-width:0;min-height:44px;box-sizing:border-box}

@@ -293,9 +293,9 @@ test('Apply and HireVue lead through their own setup and on to the other section
   await shot(page,'apply-first');
   const other=await workspace(t,{isNew:true});
   page=await other.open('');
-  await page.getByRole('button',{name:/Prepare for a video interview/}).click();
+  await page.getByRole('button',{name:/Get answers in a HireVue/}).click();
   await page.waitForURL('**/#practice-interview');
-  await page.getByRole('heading',{name:'Practice interview'}).waitFor();
+  await page.getByRole('heading',{name:'Try HireVue'}).waitFor();
   await page.getByRole('button',{name:'Open HireVue'}).waitFor();
   await other.shot(page,'hirevue-first');
   assert.equal(await page.getByRole('button',{name:'Skip tutorial'}).count(),0,'chosen first, it is not skipped');

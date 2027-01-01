@@ -6,7 +6,7 @@ export function toolsView() {
     el('div',{class:'tool-list'},...[
       ['Resume Evaluation','Get feedback on your resume and find companies to research.','/resume-score/'],
       ['Face Match','Explore the public photo tool and choose a field for networking.','/face-match/'],
-      ['HireVue','Practice one-way video interviews with personalized AI coaching.','#prompter'],
+      ['HireVue','Get an answer from your résumé for each interview question.','#prompter'],
       ['Script Prompter','Rehearse an interview with your own notes.','#script'],
       ['Apply','Fill supported fields in Chrome and review your application.','#auto-apply']
     ].map(([title,detail,href])=>el('a',{class:'tool',href},

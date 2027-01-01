@@ -16,21 +16,21 @@ const ready={state:'ready',taskId:id,email:{recipient:'ann.lee@example.com',subj
   touches:[{text:'New York University',from:'both',label:'You both went there'},{text:'Example Bank',from:'them',label:'Where they work'},{text:'Investment Banking Analyst',from:'them',label:'What they do'},
     {text:'Economics',from:'you',label:'Your major'},{text:'Acme Capital Partners',from:'you',label:'From your résumé'}]};
 
-async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true,chrome=false}={}){
+async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},{state:'working',stage:'writing'},ready],linkedin,company='Example Bank',viewport={width:1280,height:900},guided=true,chrome=false,old=false,plain=false,more=[],route=null}={}){
   const server=await serve(),browser=await chromium.launch();
   t.after(async()=>{await browser.close();await server.close();});
   const context=await browser.newContext({viewport});
   context.setDefaultTimeout(6000);
   const token='fixture.'+Buffer.from(JSON.stringify({sub:'member'})).toString('base64url')+'.test';
   // Installed, but this account is not connected in it.
-  if(chrome)await context.addInitScript(()=>{
+  if(chrome)await context.addInitScript(old=>{
     window.sent=[];let on=false;
     window.chrome={runtime:{sendMessage(_id,message,reply){
       window.sent.push(message.type);if(message.type==='orbit-connect')on=true;
-      const answer={'orbit-installed-ping':{installed:true,extensionId:'a'.repeat(32),releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}},'orbit-apply-readiness':on?{checked:true,ready:true}:{error:'Connect this Chrome profile to Orbit before continuing.'},'orbit-connect':{connected:true},'orbit-outreach-window':{authorized:true}}[message.type];
+      const answer={'orbit-gmail-account':{accounts:['sam@work.test'],account:'sam@work.test'},'orbit-installed-ping':{gmailAccount:old?0:1,installed:true,extensionId:'a'.repeat(32),releaseId:'0.10.1',orbitApplyPanel:true,outreachTabVersion:1,outreachWindow:1,capabilities:{unifiedWorkspace:1,nativeProfileSync:1}},'orbit-apply-readiness':on?{checked:true,ready:true}:{error:'Connect this Chrome profile to Orbit before continuing.'},'orbit-connect':{connected:true},'orbit-outreach-window':{authorized:true}}[message.type];
       setTimeout(()=>reply(answer),0);
     }}};
-  });
+  },old);
   await context.addInitScript(({token,guided,id})=>{
     sessionStorage.setItem('orbit.web.session.v1',token);
     if(sessionStorage.getItem('fixture'))return;
@@ -40,14 +40,18 @@ async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},
     localStorage.setItem('orbit.web.feature-guide.v2.member.task','1');
     if(guided)localStorage.setItem('orbit.web.first-run.member.first-email',JSON.stringify({taskId:id}));
   },{token,guided,id});
-  const errors=[],posts=[],db={details:{accountId:'member',version:1,profileSyncEnabled:false,profile:{firstName:'Sam',lastName:'Example',school:'New York University'}},resume:null,email:{state:'none'}};
+  const errors=[],posts=[],bodies=[],db={details:{accountId:'member',version:1,profileSyncEnabled:false,profile:{firstName:'Sam',lastName:'Example',school:'New York University'}},resume:null,email:{state:'none'}};
   const task={id,kind:'web_people_search',status:'completed',stage:'results',goal:'Find one alum',firstResearch:{school:'New York University',industry:'Investment Banking'},
     people:[{name:'Ann Lee',title:'Investment Banking Analyst',company,profileUrl,evidence:[{field:'education',quote:'New York University',sourceUrl:profileUrl}],
       qualification:{status:'matched',criteria:[{field:'education',value:'New York University',status:'met',evidenceIndex:0}]}}]};
-  await context.route('**/*',route=>{
-    const req=route.request(),url=new URL(req.url()),path=url.pathname,read=req.method()==='GET',reply=(json,status=200)=>route.fulfill({json,status});
-    if(url.origin!==server.base)return route.abort();
-    if(!path.startsWith('/api/'))return route.continue();
+  if(plain){
+    delete task.firstResearch;Object.assign(task.people[0],{qualification:{status:'unverified',criteria:[]},evidence:[]});
+    for(const name of more)task.people.push({...task.people[0],name,profileUrl:'https://www.linkedin.com/in/'+name.toLowerCase().replace(' ','-')+'/'});
+  }
+  await context.route('**/*',handled=>{
+    const req=handled.request(),url=new URL(req.url()),path=url.pathname,read=req.method()==='GET',reply=(json,status=200)=>handled.fulfill({json,status});
+    if(url.origin!==server.base)return handled.abort();
+    if(!path.startsWith('/api/'))return handled.continue();
     if(path==='/api/workspace/config')return reply({enabled:true,plannerEnabled:true,releaseId:'0.10.1',extensionId:'a'.repeat(32),applicationProfileEnabled:true,
       desktopOutreachEnabled:true,nextStepEnabled:advisor,desktopFirstResearch:true,goalEmailEnabled:true,ownProfileEnabled:true,firstEmailEnabled:true});
     if(path==='/api/auth/config')return reply({accountsEnabled:true,creditSystem:{unified:{person:10,opened:5,application:5,freeOnce:200}}});
@@ -70,8 +74,10 @@ async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},
     if(path.startsWith('/api/workspace/tasks/'+NEXT_ID))return reply(path.endsWith('/first-email')?{state:'none'}:{drafts:[]});
     if(path==='/api/workspace/tasks/'+id)return reply({task});
     if(path==='/api/workspace/tasks/'+id+'/outreach')return reply({drafts:[]});
+    if(path==='/api/workspace/draft-route')return route?reply(route):reply({},404);
     if(path==='/api/workspace/tasks/'+id+'/first-email'){
-      if(!read){posts.push({...db.details.profile});if(answers[0].status)return reply(...[answers[0].body,answers.shift().status]);}
+      if(url.searchParams.get('all'))return reply({people:db.started || []});
+      if(!read){bodies.push(req.postDataJSON());posts.push({...db.details.profile});if(answers[0].status)return reply(...[answers[0].body,answers.shift().status]);}
       else if(!posts.length)return reply(db.email);
       return reply(answers.length>1?answers.shift():answers[0]);
     }
@@ -81,7 +87,7 @@ async function start(t,{advisor=false,answers=[{state:'working',stage:'lookup'},
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(server.base+'/app/#task/'+id);
   const shot=async name=>{if(shots){await mkdir(shots,{recursive:true});await page.waitForTimeout(350);await page.screenshot({path:join(shots,name+'.png')});}};
-  return {page,posts,errors,db,shot,button:name=>page.getByRole('button',{name})};
+  return {page,posts,bodies,errors,db,shot,button:name=>page.getByRole('button',{name})};
 }
 const NEXT_ID='99999999-9999-4999-8999-999999999999';
 const fits=page=>page.evaluate(()=>{const d=document.querySelector('dialog[open]');return document.documentElement.scrollWidth<=innerWidth && (!d || d.scrollWidth<=d.clientWidth+1);});
@@ -161,16 +167,67 @@ test('a missing sign-in, a missing address and a missing LinkedIn never end the 
   assert.deepEqual(two.errors,[]);
 });
 
-test('outside the guided start it is a button, and no employer means no promise',async t=>{
-  const one=await start(t,{guided:false,viewport:{width:390,height:844},answers:[ready]});
-  await one.button('Write Ann an email').waitFor();
-  await one.page.waitForTimeout(400);
-  assert.equal(await one.page.locator('dialog[open]').count(),0);
-  one.db.email=ready;
-  await one.button('Write Ann an email').click();
-  await one.page.getByRole('heading',{name:'Your email to Ann'}).waitFor();
-  assert.ok(await fits(one.page));
-  await one.shot('11-phone-ready');
+test('a finished search offers the email in the open: one click looks up, writes and saves it',async t=>{
+  const {page,db,posts,bodies,errors,button,shot}=await start(t,{guided:false});
+  await page.getByRole('heading',{name:'Write to Ann?'}).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  // Nothing to fill in, and the old form is out of sight.
+  for(const label of ['Company','Recipient email','Subject','Message'])assert.ok(!await page.getByLabel(label,{exact:true}).first().isVisible().catch(()=>false),label);
+  await page.getByText('10 credits once the draft is saved. Nothing is sent.').waitFor();
+  await shot('card-ask');
+  await button('Draft the email').click();
+  await page.getByRole('heading',{name:'Writing to Ann…'}).waitFor();await shot('card-working');
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor({timeout:12000});await shot('card-ready');
+  assert.deepEqual([posts.length,bodies[0].profileUrl],[1,profileUrl]);
+  assert.equal(await page.getByRole('link',{name:'Open in Gmail',exact:true}).getAttribute('href'),ready.email.url);
+  // After a reload the same draft is there, and nothing is written again.
+  db.email=ready;db.started=[profileUrl];
+  await page.setViewportSize({width:390,height:844});await page.reload();
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor();await shot('card-ready-phone');
+  assert.ok(await fits(page));assert.equal(posts.length,1);
+  assert.deepEqual(errors,[]);
+});
+test('an unverified person can be written to, and only a missing employer is asked for',async t=>{
+  const none={status:409,body:{error:'Their profile names no employer.',code:'no_company'}};
+  const {page,bodies,errors,button,shot}=await start(t,{guided:false,company:'',plain:true,answers:[none,ready]});
+  await page.getByText('Unverified',{exact:true}).first().waitFor();
+  await button('Draft the email').click();
+  await page.getByLabel('Where Ann works').fill('Example Rep');await shot('card-employer');
+  await button('Draft the email').click();
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor();
+  assert.deepEqual(bodies.map(body=>body.company),[undefined,'Example Rep']);
+  assert.deepEqual(errors,[]);
+});
+test('several people each keep their own offer, and writing by hand stays possible',async t=>{
+  const {page,bodies,button,shot}=await start(t,{guided:false,plain:true,more:['Ben Cho','Cleo Diaz'],answers:[ready]});
+  await page.getByRole('button',{name:'Draft the email'}).nth(2).waitFor();
+  assert.equal(await page.locator('.person-disclosure[open]').count(),0);await shot('card-list');
+  await page.locator('.result-person').nth(1).getByRole('button',{name:'Draft the email'}).click();
+  await page.getByRole('heading',{name:'Your draft to Ben is in Gmail'}).waitFor();await shot('card-list-ready');
+  assert.match(bodies[0].profileUrl,/ben-cho/);assert.equal(await button('Draft the email').count(),2);
+  await page.locator('.result-person').first().locator('summary').first().click();
+  await button('Write it myself').first().click();
+  assert.ok(await page.getByLabel('Subject').first().isVisible());
+});
+test('the first draft asks once which Gmail account it goes to',async t=>{
+  const {page,posts,bodies,button,shot}=await start(t,{guided:false,chrome:true,route:{page:true},answers:[ready]});
+  await button('Draft the email').click();
+  await page.getByText('Your drafts will go to sam@work.test.').waitFor();await shot('card-gmail');
+  assert.equal(posts.length,0,'nothing starts before the account is clear');
+  await button('Use sam@work.test').click();
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor();
+  assert.equal(bodies[0].gmailAccount,'sam@work.test');
+});
+test('an older Orbit for Chrome asks for the account right there, once',async t=>{
+  const {page,posts,bodies,button,shot}=await start(t,{guided:false,chrome:true,old:true,route:{page:true},answers:[ready]});
+  await button('Draft the email').click();
+  const field=page.getByLabel('Gmail account for your drafts');await field.waitFor();await shot('card-gmail-old');
+  assert.equal(await field.inputValue(),'sam@example.test');assert.equal(posts.length,0);
+  await button('Use this account').click();
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor();
+  assert.equal(bodies[0].gmailAccount,'sam@example.test');
+});
+test('in the guided start no employer means no promise',async t=>{
   const two=await start(t,{company:''});
   await two.page.getByRole('heading',{name:'Orbit found Ann'}).waitFor();
   assert.equal(await two.button('Yes, write it').count(),0);
@@ -196,15 +253,15 @@ test('somebody else is a new search with the same answers, not an empty page',as
 test('the yes connects this Chrome by itself and goes on with the same email',async t=>{
   const no={status:409,body:{error:'This Chrome is not connected to Orbit at the moment.',code:'chrome'}};
   const {page,posts,errors,db,button}=await start(t,{guided:false,chrome:true,answers:[no,no,ready]});
-  await button('Write Ann an email').click();await button('Yes, write it').click();await button('Type it in instead').click();await page.getByLabel('Major').fill('Economics');await button('Write the email').click();
-  await page.getByRole('heading',{name:'Your email to Ann'}).waitFor({timeout:12000});
+  await button('Draft the email').click();
+  await page.getByRole('heading',{name:'Your draft to Ann is in Gmail'}).waitFor({timeout:12000});
   assert.deepEqual([posts.length,await page.evaluate(()=>window.sent.filter(type=>type==='orbit-connect').length)],[3,1]);assert.deepEqual(errors,[]);
 });
 test('without the extension it says what is missing and leads there',async t=>{
   const no={status:409,body:{error:'This Chrome is not connected to Orbit at the moment.',code:'chrome'}};
   const {page,button}=await start(t,{guided:false,answers:[no]});
-  await button('Write Ann an email').click();await button('Yes, write it').click();await button('Type it in instead').click();await page.getByLabel('Major').fill('Economics');await button('Write the email').click();
-  await page.getByRole('heading',{name:'Orbit needs your Chrome'}).waitFor();await button('Set up Chrome').click();
+  await button('Draft the email').click();
+  await page.getByRole('link',{name:'Set up Chrome'}).click();
   await page.waitForURL(url=>url.hash==='#settings/outreach/chrome');
 });
 
