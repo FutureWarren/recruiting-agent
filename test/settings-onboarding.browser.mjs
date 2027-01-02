@@ -51,7 +51,7 @@ async function workspace(t,{chrome:inChrome=null,isNew=false,name='',resume=null
       return reply(db.details);
     }
     if(path==='/api/profile/resume')return reply({resume:db.resume});
-    if(path==='/api/profile/resume/content')return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4'});
+    if(path==='/api/profile/resume/content')return route.fulfill({contentType:'application/pdf',body:db.resumePdf || '%PDF-1.4'});
     if(path==='/api/workspace/resume-positions')return reply({positions});
     if(path==='/api/workspace/outreach-defaults'){
       if(!read)db.outreach=body.outreach;
@@ -224,6 +224,29 @@ test('Jobs on the résumé reach Chrome by themselves for somebody who set up Ap
   await page.waitForFunction(()=>!document.body.innerText.includes('Reading your résumé'));
   assert.equal(orbit.saved().length,2);
   assert.deepEqual(writes.map(write=>write.path),['/api/workspace/resume-positions','/api/workspace/resume-positions']);assert.deepEqual(errors,[]);
+});
+
+test('GPA and college start come from the résumé, stay as the person changed them, and have a place in Settings',async t=>{
+  const jobs=[{title:'Intern',employer:'Example Partners',startDate:'2025-06',endDate:'2025-08'}],orbit=orbitInChrome({jobs});
+  const {db,open,writes,errors,shot}=await workspace(t,{version:2,resume:{filename:'Sam.pdf',updatedAt:'2027-01-02'},chrome:orbit.reply});
+  const maker=await open('home');
+  await maker.setContent('<h1>Sam Example</h1><p>EDUCATION</p><p>New York University, Aug 2023 - May 2027</p><p>Bachelor of Arts in Economics, GPA: 3.83/4.00</p><p>EXPERIENCE</p><p>Example Partners</p>');
+  db.resumePdf=await maker.pdf();await maker.close();
+  const page=await open('settings/apply'),gpa=page.getByLabel('GPA',{exact:true}),start=page.getByLabel('When you started college');
+  await page.waitForFunction(()=>document.querySelector('[aria-label=GPA]')?.value==='3.83 / 4.00');
+  assert.equal(await start.inputValue(),'2023-08');
+  assert.deepEqual(orbit.saved().map(message=>message.answers),[{gpa:'3.83',gpaScale:'4.00',educationStart:'2023-08'}]);
+  assert.deepEqual(writes,[],'The jobs were there already: nothing is read by the AI again');
+  await shot(page,'settings-apply-gpa');
+  await gpa.fill('about 4');await gpa.blur();
+  await page.getByText('Write it like 3.8 / 4.0.').waitFor();
+  assert.equal(orbit.saved().length,1);
+  await gpa.fill('3.9 / 4.0');await gpa.blur();
+  await page.waitForFunction(()=>!/Saving…|Write it like/.test(document.querySelector('.apply-answers').innerText));
+  assert.equal(orbit.kept.gpa,'3.9');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('[aria-label=GPA]')?.value==='3.9 / 4.0');
+  assert.equal(orbit.saved().length,2);assert.deepEqual(errors,[]);
 });
 
 test('Onboarding answers are in the profile at once, and coming back continues with the next question',async t=>{

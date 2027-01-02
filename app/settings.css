@@ -157,7 +157,7 @@
 .apply-answer small:empty{display:none}
 .apply-answer small[data-error=true]{color:var(--danger)}
 .apply-answer>:is(a,button,.apply-answer-file){justify-self:end}
-#workspace .apply-answer :is(select,textarea){width:100%;min-width:0;font-size:14px}
+#workspace .apply-answer :is(select,textarea,input:is([type=month],:not([type]))){width:100%;min-width:0;font-size:14px}
 #workspace .apply-answer textarea{min-height:58px;resize:vertical}
 .apply-answer-choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 #workspace .apply-answer-choices button{min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);font-weight:500}

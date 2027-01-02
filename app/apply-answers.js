@@ -81,6 +81,28 @@ export async function applyAnswersPage(ctx,back){
       if(count){announce('Saved.');await draw();return;}
       reread.disabled=false;historyNote.textContent=count===0?'No jobs found in your résumé.':'Your résumé could not be read. Try again.';
     }},answered.has('workExperience')?'Read again':'Read my résumé');
+    // Read from the résumé where it says so. Here for whoever's does not.
+    const fact=(title,control,ids,read)=>{
+      const note=el('small',{role:'status'},!may(COMMON[0])?'':values[ids[0]]?'':answered.has(ids[0])?'Saved in Chrome':'Not on your résumé');
+      let before=control.value;
+      control.disabled=!may(COMMON[0]);
+      control.addEventListener('change',async()=>{
+        const next=read(control.value.trim());
+        if(!next){note.textContent=control.dataset.hint;note.dataset.error='true';return;}
+        note.dataset.error='false';note.textContent='Saving…';
+        try{await save(next);before=control.value;note.textContent=next[ids[0]]?'':'Not on your résumé';}
+        catch(error){if(ctx.signal?.aborted)return;control.value=before;note.textContent=error.message;note.dataset.error='true';}
+      });
+      return row(title,control,note);
+    };
+    const gradeBox=input(values.gpa?[values.gpa,values.gpaScale].filter(Boolean).join(' / '):'',{maxlength:15,placeholder:'3.8 / 4.0','aria-label':'GPA','data-hint':'Write it like 3.8 / 4.0.'});
+    const grade=fact('GPA',gradeBox,['gpa','gpaScale'],text=>{
+      if(!text)return {gpa:'',gpaScale:''};
+      const found=/^(\d{1,3}(?:\.\d{1,3})?)(?:\s*(?:\/|out of)\s*(\d{1,3}(?:\.\d{1,3})?))?$/i.exec(text);
+      return found && (!found[2] || Number(found[1])<=Number(found[2]))?{gpa:found[1],gpaScale:found[2] || ''}:null;
+    });
+    const began=fact('College start',input(values.educationStart || '',{type:'month','aria-label':'When you started college','data-hint':'Choose the month and year.'}),['educationStart'],
+      text=>!text || /^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(text)?{educationStart:text}:null);
     const transcriptNote=el('small',{role:'status'},values.transcript || (status?.hasTranscript?'Saved in Chrome':'Not added')),picker=input('',{type:'file',accept:'.pdf,.doc,.docx','aria-label':'Choose a transcript',disabled:!ready || level<2});
     picker.addEventListener('change',async()=>{
       const file=picker.files?.[0];if(!file)return;
@@ -114,6 +136,7 @@ export async function applyAnswersPage(ctx,back){
       group('Where you’d work','',...PREFERENCES.map(question)),
       group('From your résumé','',
         row('Work history',reread,historyNote),
+        grade,began,
         row('Résumé',link('Change','#profile/resume','secondary'),el('small',{},values.resume || (status?.hasResume?'Saved in Chrome':'Not added'))),
         row('Transcript',el('label',{class:'secondary apply-answer-file'},'Choose file',picker),transcriptNote),
         row('Name, contact and education',link('Change','#profile','secondary'),el('small',{},'Saved to your Orbit account'))),
