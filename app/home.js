@@ -8,6 +8,7 @@ import { connectChromeForOutreach, extensionMessage, outreachConnection } from '
 import { draftAccount } from './gmail-account.js';
 import { autoApply } from './auto-apply.js';
 import { receiptWriter } from './application-stages.js';
+import { callOn, openNote } from './write-note.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
@@ -53,7 +54,7 @@ async function mailbox(ctx){
     return status.on && !status.problem?{gmail:'on',...(status.checkedAt?{checked:new Date(status.checkedAt).toISOString()}:{})}:{gmail:'off'};
   }catch{return {gmail:'off'};}
 }
-const viewWith=mail=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
+export const viewWith=mail=>({day:isoDay(),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,...mail});
 /** The next step of everybody in the Tracker, for their own line there. */
 export const nextRows=async ctx=>(await nextStep(ctx)).next.rows || [];
 /** What Orbit has decided for this person today, for the other pages that show a part of it. */
@@ -442,34 +443,12 @@ export function home(ctx){
       state=null;shown=null;take(next);heard='';
     });
   }
-  // A few sentences to start from. They go into Gmail by the person's own hand.
-  async function writeNote(item){
-    const {contactId,mode}=item.action,note=await api(NEXT+'/message?'+new URLSearchParams({contactId,mode}),{signal:ctx.signal});
+  const writeNote=item=>openNote(ctx,page,item,async(value,day)=>{
+    if(day)await callOn(ctx,item.action.contactId,day);
+    const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
     if(ctx.signal.aborted)return;
-    const text=area(note.text,{rows:11,maxlength:4000,'aria-label':'Your message to '+note.name}),status=el('p',{class:'advisor-problem',role:'status'});
-    const dialog=el('dialog',{class:'followup-panel note-panel','aria-label':'Your message to '+note.name});
-    const close=()=>dialog.close();
-    const go=action(note.url?'Copy and open in Gmail':'Copy the text',async()=>{
-      try{await navigator.clipboard.writeText(text.value);}catch{text.focus();text.select();status.textContent='Copy the marked text, then open Gmail.';}
-      if(note.url)window.open(note.url,'_blank','noopener');
-      after.hidden=false;go.textContent=note.url?'Copy and open again':'Copy again';
-      if(!status.textContent)status.textContent='Copied. Paste it into your conversation with '+note.name+'.';
-    });
-    const day=input('',{type:'date',min:isoDay()});
-    const after=el('div',{class:'note-after',hidden:true},action('I sent it',async()=>{await finish('done');},true),
-      mode==='reply'?el('label',{},'Did you agree on a day?',day):null);
-    async function finish(value){
-      if(day.value)await api('/api/tracker/contacts/'+encodeURIComponent(contactId)+'/progress',{method:'PUT',body:{field:'call',value:'scheduled',on:day.value},signal:ctx.signal});
-      const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
-      dialog.close();if(ctx.signal.aborted)return;
-      state=null;heard='';take(next);
-    }
-    dialog.append(el('header',{},el('h2',{},'To '+note.name),el('button',{type:'button',class:'followup-close','aria-label':'Close',onclick:close},'×')),
-      el('div',{class:'followup-panel-body'},el('p',{class:'muted'},note.note),text,status,el('div',{class:'tracker-actions'},go,after)));
-    dialog.addEventListener('close',()=>dialog.remove());
-    ctx.signal.addEventListener('abort',()=>dialog.remove(),{once:true});
-    page.append(dialog);dialog.showModal();
-  }
+    state=null;heard='';take(next);
+  });
 
   let soon;
   window.addEventListener('orbit:records-changed',()=>{clearTimeout(soon);soon=setTimeout(()=>void refresh(),400);},{signal:ctx.signal});

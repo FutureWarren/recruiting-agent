@@ -1,0 +1,76 @@
+/* One person. They are in the middle, the way to a referral runs around them, and Orbit circles close by. */
+#workspace .network-contact-page{max-width:1040px}
+#workspace .companion{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;padding:12px 0 34px}
+#workspace .around{position:relative;width:100%;aspect-ratio:1;margin:0;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 9%,transparent),transparent 62%)}
+.around svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.around circle{fill:none}
+.around-way{stroke:var(--border-strong);stroke-width:.35}
+.around-done{stroke:var(--accent);stroke-width:.8;stroke-linecap:round;opacity:0}
+.around[data-far] .around-done{opacity:1}
+.around-near{stroke:color-mix(in srgb,var(--accent) 45%,transparent);stroke-width:.3;stroke-dasharray:.5 1.5}
+.around-person{position:absolute;inset:36%;display:grid;place-items:center;border-radius:50%;background:var(--ink);color:var(--ink-contrast);font-size:clamp(24px,2.6vw,32px);font-weight:600;letter-spacing:-.03em}
+.around-turn{position:absolute;inset:27.5%;opacity:.35}
+.around-turn b{position:absolute;left:50%;top:0;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--ink-3)}
+.around[data-watching] .around-turn{opacity:1}
+.around[data-watching] .around-turn b{background:radial-gradient(circle at 34% 30%,#fff8,transparent 46%),var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 18%,transparent)}
+#workspace .around-stages{list-style:none;margin:0;padding:0}
+#workspace .around-stages li{position:absolute;width:0;height:0;margin:0;padding:0}
+.around-stages li::before{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2px solid var(--border-strong);background:var(--bg)}
+.around-stages li[data-state=done]::before{border-color:var(--accent);background:var(--accent)}
+.around-stages li[data-state=now]::before{left:-10px;top:-10px;width:20px;height:20px;border:5px solid var(--accent);background:var(--bg)}
+.around-stages li>span{position:absolute;left:0;top:14px;display:grid;width:max-content;transform:translateX(-50%);text-align:center;line-height:1.25;color:var(--ink-3);font-size:13px}
+.around-stages li[data-stage=draft]>span{top:auto;bottom:14px}
+.around-stages li[data-stage=sent]>span{top:-.7em;left:16px;transform:none;text-align:left}
+.around-stages li[data-stage=referral]>span{top:-.7em;left:auto;right:16px;transform:none;text-align:right}
+.around-stages strong{font-weight:540}
+.around-stages li:not([data-state=next]) strong{color:var(--ink)}
+.around-stages li[data-state=now] strong{font-weight:650}
+.around-stages small{font-size:12px;color:var(--ink-2)}
+.companion-voice{min-width:0;overflow-wrap:anywhere}
+#workspace .companion-voice .page-title{margin:0;padding:0;border:0}
+#workspace .orbit-shell main .companion-voice h1{margin:0;font-size:19px;font-weight:620;letter-spacing:-.02em;line-height:1.3}
+#workspace .around-who{display:flex;flex-wrap:wrap;gap:2px 14px;margin:3px 0 0;font-size:14px;color:var(--ink-2)}
+.around-who a{color:var(--accent-ink)}
+#workspace .orbit-shell main .around-line{margin:24px 0 0;font:400 clamp(30px,3.3vw,44px)/1.1 "Baskerville","Times New Roman",serif;letter-spacing:-.035em;color:var(--ink);text-wrap:balance}
+#workspace .around-detail{margin:12px 0 0;font-size:16px;line-height:1.45;color:var(--ink-2)}
+.around-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:22px}
+.around-acts:empty{display:none}
+#workspace .orbit-shell .around-acts :is(.primary,.secondary){min-height:44px;margin:0;padding:0 20px;border-radius:22px;font-size:15px;font-weight:600}
+#workspace .orbit-shell .around-acts .primary{border:1px solid transparent;background:var(--ink);color:var(--ink-contrast)}
+#workspace .orbit-shell .around-acts .secondary{border:1px solid var(--border-strong);background:none;color:var(--ink)}
+.around-quiet{min-height:44px;padding:0 10px;border:0;border-radius:22px;background:none;color:var(--ink-2);font:inherit;font-size:15px;cursor:pointer}
+.around-quiet:hover{background:var(--surface-2);color:var(--ink)}
+#workspace .around-next{margin:20px 0 -6px;font-size:15px;line-height:1.5;color:var(--ink)}
+#workspace .around-sees{position:relative;margin:16px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.around-sees::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+.around-sees[data-on]::before{background:var(--accent)}
+#workspace .orbit-shell .around-sees button{min-height:0;margin:0;padding:0;border:0;background:none;color:var(--accent-ink);font-size:inherit;font-weight:560;text-decoration:underline;text-underline-offset:3px}
+#workspace .companion-below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:start;padding-top:24px;border-top:1px solid var(--border)}
+#workspace .companion-below h2{margin:0 0 14px;font-size:17px;font-weight:600;letter-spacing:-.02em}
+#workspace .around-history{list-style:none;margin:0;padding:0}
+#workspace .around-history .network-event{display:flex;flex-wrap:wrap;gap:0 10px;margin:0;border:0;border-left:1px solid var(--border);padding:0 0 16px 18px;font-size:14.5px}
+#workspace .around-history .network-event:last-child{border-color:transparent}
+.around-history strong{font-weight:560}.around-history span{color:var(--ink-2)}
+#workspace .around-history small{flex-basis:100%;font-size:12.5px;color:var(--ink-3)}
+#workspace .around-origin{margin:2px 0 0 18px;font-size:13px;color:var(--ink-3)}
+.around-more>summary{width:fit-content;cursor:pointer;font-size:15px;font-weight:560;color:var(--ink-2)}
+.around-more>summary:hover{color:var(--ink)}
+.around-more[open]>summary{margin-bottom:16px}
+#workspace .around-more .contact-note{margin:0 0 12px;font-size:14.5px;line-height:1.5}
+.around-more .contact-note small{display:block;color:var(--ink-3)}
+.around-edits{display:grid;gap:8px;margin:22px 0}
+.around-edit{display:grid;grid-template-columns:110px minmax(0,130px) minmax(0,150px);align-items:center;gap:10px;font-size:14px}
+#workspace .around-edit :is(select,input){width:100%;min-height:36px;margin:0;font-size:14px}
+.around-edit small:empty{display:none}.around-edit small{grid-column:1/-1;color:var(--danger)}
+.around-task{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;font-size:14.5px}.around-task small{display:block;color:var(--ink-3)}
+@media(max-width:860px){
+  #workspace .companion{grid-template-columns:minmax(0,1fr);gap:20px;padding-top:4px}
+  #workspace .around{width:min(100%,330px);margin:0 auto}
+  #workspace .companion-below{grid-template-columns:minmax(0,1fr)}
+  #workspace .orbit-shell main .around-line{margin-top:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes around-turn{to{transform:rotate(360deg)}}
+  .around[data-watching] .around-turn{animation:around-turn 24s linear infinite}
+  .around-done{transition:stroke-dasharray 900ms cubic-bezier(.2,.7,.2,1),opacity 300ms}
+}

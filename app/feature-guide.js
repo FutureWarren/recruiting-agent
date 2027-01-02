@@ -15,8 +15,8 @@ export const featureGuides=Object.freeze({
     {target:'.native-task-actions',title:'You review it first',body:'Choose how many people, and Draft or Send. Nothing starts before that.'},
     {target:'.native-recent',title:'Your tasks stay here',body:'Open one any time to see the people and their emails.'}]},
   contacts:{label:'Tracker',steps:[
-    {target:'.tracker-tabs, .contact-heading',title:'Two sheets, one place',body:'People is for everyone you meet. Applications is for roles you applied to.'},
-    {target:'.network-page .sheet, .network-empty, .contact-heading',title:'Orbit fills it in',body:'Everyone Orbit finds lands here with their company, title and email.'},
+    {target:'.tracker-tabs, .companion',title:'Two sheets, one place',body:'People is for everyone you meet. Applications is for roles you applied to.'},
+    {target:'.network-page .sheet, .network-empty, .companion',title:'Orbit fills it in',body:'Everyone Orbit finds lands here with their company, title and email.'},
     {target:'.mail-check, .network-filters, .network-page .page-title',title:'Sent and answered',body:'Orbit marks an email once you send it and once they reply.'},
     {target:'.network-search-input, .network-page .page-title',title:'Find anyone',body:'Search by name or company. Blue cells are yours to edit.'}]},
   history:{label:'Task history',steps:[

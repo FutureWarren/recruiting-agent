@@ -17,23 +17,6 @@
 #workspace .network-feedback .secondary{min-height:32px;color:var(--accent-ink);border:none;padding:3px 6px;background:transparent}
 #workspace .network-feedback .secondary:hover{text-decoration:underline}
 #workspace .network-page .ux-avatar{background:var(--rail-bg);color:var(--ink-2);font-weight:560;box-shadow:none;border:1px solid var(--border)}
-#workspace .network-page .contact-meta span[data-value="Replied"]{color:var(--success)}
-#workspace .network-page .contact-meta span[data-value="Check Gmail"]{color:var(--danger)}
-#workspace .network-contact-page{max-width:960px}
-#workspace .network-contact-page .contact-heading{align-items:center;gap:16px;margin:0}
-#workspace .network-contact-page .contact-heading .ux-avatar{width:52px;height:52px;flex:none;font-size:16px}
-#workspace .network-contact-page .contact-meta{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0 68px;font-size:13px;font-weight:500}
-#workspace .network-contact-page .contact-meta a{color:var(--ink-2)}
-#workspace .network-contact-page .contact-meta+.muted{margin-left:68px}
-#workspace .contact-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(28px,4vw,56px);align-items:start}
-#workspace .contact-layout :is(.card,.contact-followups){
-  display:block;border:0;border-top:1px solid var(--border);border-radius:0;
-  margin:0;padding:22px 0 26px;min-width:0;background:none;box-shadow:none;
-}
-#workspace .contact-layout h2{margin:0 0 13px;font-size:17px;font-weight:590;letter-spacing:-.025em}
-#workspace .contact-layout .card>.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
-#workspace .contact-layout :is(.card>.row strong,.network-event strong){font-weight:560}
-#workspace .contact-layout .card>.row+.row{margin-top:4px}
 #workspace .contact-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
 #workspace .contact-entry .field{margin:0}
 #workspace .contact-entry textarea{resize:vertical}
@@ -42,9 +25,6 @@
 #workspace .contact-entry .contact-save{margin:0;grid-column:1/-1;font-size:13px;color:var(--ink-2)}
 #workspace .contact-save:empty,#workspace .contact-layout .muted:empty{display:none}
 #workspace .contact-entry:not(:first-child){margin-top:16px}
-#workspace .contact-layout :is(.muted,small,.event-detail){color:var(--ink-2)}
-#workspace .contact-layout .contact-note{margin:16px 0 5px;font-size:14px;line-height:1.6}
-#workspace .contact-layout .contact-followups{font-size:14px}
 #workspace .contact-followups summary{font-weight:560;cursor:pointer}
 #workspace .contact-followups details{padding:6px 0 16px}
 #workspace .contact-followups .check{display:flex;gap:9px;align-items:start;margin:10px 0;color:var(--ink-2);font-size:13px}
@@ -54,7 +34,6 @@
 #workspace .contact-followups .actions{margin-top:12px;gap:8px}
 #workspace .contact-followups form{margin-top:16px;padding-top:6px;border-top:1px solid var(--border)}
 #workspace .contact-followups button:disabled{cursor:not-allowed;opacity:.6}
-#workspace .contact-origins{padding-left:16px}
 #workspace .settings-page .settings-index{gap:8px 22px;padding-bottom:9px}
 #workspace .settings-page .settings-index button{color:var(--ink-2);min-height:37px;font-weight:500}
 #workspace .settings-page .settings-index button:hover{color:var(--ink)}
@@ -107,15 +86,12 @@
 }
 #workspace .billing-page .billing-handoff{font-size:14px;margin:16px 0 0;color:var(--ink-2)}
 @media(max-width:1050px){
-  #workspace .contact-layout{grid-template-columns:minmax(0,1fr);gap:0}
   #workspace .balance-ledger{grid-template-columns:1fr}
   #workspace .balance-ledger .balance{display:block}
   #workspace .balance-ledger .balance small{margin-left:8px}
   #workspace .balance-ledger dl>div:first-child{padding-left:0;border-left:none}
 }
 @media(max-width:650px){
-  #workspace .network-contact-page .contact-heading .ux-avatar{width:42px;height:42px}
-  #workspace .network-contact-page .contact-meta,#workspace .network-contact-page .contact-meta+.muted{margin-left:0}
   #workspace .contact-entry{grid-template-columns:1fr}
   #workspace .settings-page .settings-index{gap:4px 14px}
   #workspace .billing-page .plan-heading small{margin-left:0}

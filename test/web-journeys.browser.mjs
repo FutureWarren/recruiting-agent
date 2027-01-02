@@ -673,6 +673,7 @@ test('A tracked conversation that needs its mailbox says so next to the button a
       :reply({error:'Connect the Gmail account that owns this conversation.'},409);
   });
   const page=await open('contact/'+id);
+  await page.getByText('Notes and corrections').click();
   await button(page,'Read tracked conversation').click();
   await page.getByText(/^Connect the Gmail account that owns this conversation\./).waitFor();
   const settings=page.getByRole('link',{name:'Open Gmail settings'});

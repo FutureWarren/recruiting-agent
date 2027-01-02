@@ -203,9 +203,8 @@ test('workspace Gmail return and contact actions stay in context on desktop and 
     await page.getByText('Research leads',{exact:true}).waitFor();
     await capture('network-people');
     await page.getByText('Jordan Example',{exact:true}).click();
-    await page.getByText('Outreach prepared',{exact:true}).waitFor();
-    await page.getByText(/Orbit recorded/).waitFor();
-    await page.getByLabel('New next step').fill('Prepare questions for Jordan');await click('button','Add next step');await page.getByRole('button',{name:'Mark done'}).waitFor();
+    await page.getByText('Orbit wrote the draft',{exact:true}).waitFor();await page.getByText('Notes and corrections').click();
+    await page.getByLabel('Remind me to').fill('Prepare questions for Jordan');await click('button','Add reminder');await page.getByRole('button',{name:'Mark done'}).waitFor();
     await page.getByLabel('Private note').fill('Discuss the research team.');await click('button','Save note');
     await page.getByText('Discuss the research team.',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
@@ -513,7 +512,7 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
     return route.abort();
   });
   const mount=async detail=>page.evaluate(async({detail,contactId})=>{
-    const {network,contactView}=await import('/app/network.js');
+    const {network}=await import('/app/network.js'),{contactView}=await import('/app/contact-page.js');
     document.querySelector('main').replaceChildren(await (detail?contactView(window.ctx,contactId):network(window.ctx)));
   },{detail,contactId});
   await mount(false);
@@ -522,13 +521,13 @@ test('contact filters persist, a dated reminder keeps the follow-up edit, and a 
   await page.getByRole('button',{name:/Clear filters/}).waitFor();
   await page.getByText('Jordan Example').waitFor();
   assert.equal(await page.locator('.network-contact').count(),1);
-  await mount(true);
+  await mount(true);await page.getByText('Notes and corrections').click();
   await page.getByRole('button',{name:'View follow-up history'}).click();
   await page.getByRole('button',{name:'Review follow-up'}).click();
   const message=page.getByLabel('Follow-up message');
   await message.fill('Review this exact message');
-  await page.getByLabel('Due date (optional)').fill('2028-04-04');
-  const step=page.getByLabel('New next step');
+  await page.getByLabel('When (optional)').fill('2028-04-04');
+  const step=page.getByLabel('Remind me to');
   await step.fill('Prepare a question');
   await step.press('Enter');
   await page.getByRole('button',{name:'Mark done'}).waitFor();

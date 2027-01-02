@@ -51,7 +51,7 @@
 :is(.connection-page,.network-page) .actions {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;}
 :is(.connection-page,.network-page) a:not(.primary,.secondary,.settings-back,.network-contact) {color:var(--accent-ink);}
 .connection-page .service-section+.service-section {margin-top:23px;border-top:1px solid var(--border);padding-top:23px;}
-.connection-page .service-heading,.network-page .contact-heading {display:flex;align-items:center;gap:12px;}
+.connection-page .service-heading {display:flex;align-items:center;gap:12px;}
 .connection-page .service-heading h2 {margin:0;}
 .connection-page .settings-connection-icon {
   display:grid;place-items:center;flex:none;width:36px;height:36px;
@@ -104,8 +104,6 @@
 .network-page .network-empty .muted {max-width:450px;}
 .network-page .network-empty .actions {justify-content:center;margin-top:6px;}
 .network-next:not(:empty) {margin-top:16px;text-align:center;}
-.network-page .contact-heading {margin-bottom:12px;}
-.network-page .contact-heading p {margin-top:5px;}
 .network-page .contact-note,.network-page .event-detail {white-space:pre-wrap;overflow-wrap:anywhere;}
 .network-page .card :is(small,.event-detail) {display:block;color:var(--ink-3);font-size:12px;}
 .network-page .card>.row {padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;}
@@ -114,7 +112,6 @@
 .network-page .network-event::before {content:"";position:absolute;left:-4px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--ink-3);}
 .network-page .network-event small,.network-page .network-event p {margin:4px 0 0;}
 .network-page .card>.secondary {margin-top:6px;}
-.network-page .contact-origins {margin:0;padding-left:18px;color:var(--ink-2);font-size:13px;}
 @media(min-width:700px) {
   .connection-page .service-section {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px;}
   .connection-page .service-section>:not(.service-heading) {grid-column:1/-1;}
@@ -126,7 +123,6 @@
 @media(max-width:640px) {
   :is(.connection-page,.network-page) .card {padding:18px;}
   :is(.connection-page,.network-page) .page-title h1 {font-size:32px;letter-spacing:-1px;}
-  .network-page .contact-heading {align-items:flex-start;}
 }
 @media(max-width:380px) {
   .appearance-choices label span {padding-inline:12px;}

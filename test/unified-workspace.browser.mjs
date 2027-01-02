@@ -663,9 +663,10 @@ test('a saved note survives a read failure without another write',async t=>{
     return {json:{contact:{id:contactId,name:'QA'},events:[],notes:writes?[{body:'My note'}]:[],tasks:[]}};
   });
   await f.page.evaluate(async id=>{
-    const {contactView}=await import('/app/network.js');
+    const {contactView}=await import('/app/contact-page.js');
     document.querySelector('main').append(await contactView(window.testContext,id));
   },contactId);
+  await f.page.getByText('Notes and corrections').click();
   const note=f.page.getByLabel('Private note',{exact:true});
   await note.fill('My note');
   await f.page.getByRole('button',{name:'Save note'}).click();

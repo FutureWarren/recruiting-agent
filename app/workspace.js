@@ -1,6 +1,6 @@
 import { extensionStatus } from './browser-connection.js';
 import { navigation, initialsFor, accountLabel } from './navigation.js';
-import { contactView } from './network.js';
+import { contactView } from './contact-page.js';
 import { api, setSession, session } from './api.js';
 import { browserSessionVersion, endBrowserSession, observeBrowserSession, renewBrowserSession, restoreBrowserSession } from './browser-session.js';
 import { finishLinkedIn, googleButton, startLinkedIn } from './auth.js';

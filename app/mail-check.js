@@ -9,6 +9,16 @@ const PROBLEMS={
   GMAIL_SIGN_IN_REQUIRED:'Sign in to Gmail in Orbit’s window, then check again.',GMAIL_ACCOUNT_MISMATCH:'Chrome is signed in to a different Gmail account than your drafts are in.',
   GMAIL_PAGE_UNREADABLE:'Gmail did not open. Check again in a moment.'};
 
+/** What the extension can see in Gmail right now, or null where it cannot look at all. */
+export async function gmailWatch(ctx,action='status'){
+  const id=ctx.config.extensionId || '';
+  try{
+    if((await extensionMessage(id,'orbit-installed-ping')).gmailWatch!==1)return null;
+    const now=await extensionMessage(id,'orbit-gmail',{action,accountId:ctx.owner});
+    return now.chosen===false && action==='status'?await extensionMessage(id,'orbit-gmail',{action:'on',accountId:ctx.owner}).catch(()=>now):now;
+  }catch{return null;}
+}
+
 // The extension fills in Emailed and Replied from the person's own Gmail: it
 // reads along while Gmail is open, and looks up the rest once a day. On from the
 // first visit to this sheet, which says so and offers to turn it off.

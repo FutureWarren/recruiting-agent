@@ -611,3 +611,56 @@ test('uncertain first visit carries Consulting into a preview without starting a
   ]);
   assert.ok(!calls.some(c=>c.path==='next/start'));
 });
+
+const STAGES=(at,details=[])=>['Draft','Sent','Reply','Call','Referral'].map((label,n)=>({key:label.toLowerCase(),label,detail:details[n] ?? '',state:n<at?'done':n===at?'now':'next'}));
+const person=more=>({contact:{id:ANN,name:'Ann Lee',title:'Analyst',company:'Example Partners',email:'ann@example.test',linkedin_url:'https://www.linkedin.com/in/ann-lee',task_origins:[{id:TASK,name:'Banking coffee chats',createdAt:'2026-12-20'}]},
+  events:[{id:'1',kind:'discovered',source:'orbit',recorded_at:'2026-12-20T10:00:00Z',detail:'Found on LinkedIn'},{id:'2',kind:'drafted',source:'orbit',occurred_at:'2026-12-20T11:00:00Z'},{id:'3',kind:'sent',source:'gmail',occurred_at:'2026-12-21T15:00:00Z',detail:'Seen in Gmail'}],notes:[],tasks:[],readOnly:false,progress:{sent:true,drafted:true,call:'none',referral:'none'},...more});
+
+test('One person: Orbit stays beside the conversation and moves on by itself',async t=>{
+  let now={stages:STAGES(1,['Dec 20','Dec 21']),headline:'No reply from Ann yet.',detail:'Sent on Dec 21.',next:'If it stays quiet, a follow-up is ready on Dec 28.',turn:'them',suggestion:null},who=person(),asked=[];
+  const replied={id:'4',kind:'reply_received',source:'gmail',occurred_at:'2026-12-23T15:00:00Z',detail:'Seen in Gmail · Open to talk'};
+  const {page,errors,calls,shot,button,heading,fits}=await start(t,{home:view({}),hash:'#contact/'+ANN,api:{['next/contact/'+ANN]:()=>now,['/api/tracker/contacts/'+ANN]:()=>who,
+    'next/message':{name:'Ann Lee',email:'ann@example.test',subject:'',note:'Read it once before you send it.',text:'Hi Ann,\n\nThursday at 3pm works.\n\nSam',url:'https://mail.google.com/mail/u/0/#search/ann'},
+    'next/answer':body=>{asked.push(body);now={...now,suggestion:null};return {};}}});
+  await heading('No reply from Ann yet.').waitFor();
+  assert.match(await page.locator('.around-sees').innerText(),/^Orbit follows this conversation in your Gmail\. Last look /);
+  assert.equal(await page.locator('.around[data-watching]').count(),1);
+  // Nothing to fill in, and nothing to press while there is nothing to do.
+  assert.equal(await page.locator('.companion :is(input,textarea,select,button)').count(),0);assert.equal(await page.getByLabel('Private note',{exact:true}).isVisible(),false);
+  assert.deepEqual(await page.locator('.around-history strong').allInnerTexts(),['You sent the email','Orbit wrote the draft','Orbit found Ann']);
+  assert.deepEqual(await page.locator('.around-stages li').evaluateAll(list=>list.map(item=>item.dataset.state)),['done','now','next','next','next']);
+  await shot('contact-sent');assert.equal(await fits(),true);
+
+  // Ann answers in Gmail. The page notices without a reload.
+  now={stages:STAGES(2,['Dec 20','Dec 21','Dec 23']),headline:'Ann is happy to talk and offers Thursday at 3pm.',detail:'It is your turn. They wrote on Dec 23.',next:'',turn:'you',suggestion:REPLY};
+  who=person({events:[...person().events,replied],progress:{sent:true,drafted:true,reply:true,call:'none',referral:'none'}});
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await heading('Ann is happy to talk and offers Thursday at 3pm.').waitFor();await shot('contact-replied');
+  assert.equal(await page.locator('.around-history li').first().innerText(),'Ann wrote back\nOpen to talk\nDec 23, 2026, Seen in Gmail');
+  await button('Show me the answer').click();
+  assert.match(await page.getByRole('textbox',{name:'Your message to Ann Lee'}).inputValue(),/Thursday at 3pm works/);
+  await button('Copy and open in Gmail').click();await page.getByText('Orbit notices by itself.',{exact:false}).waitFor();
+  assert.equal(await button('I sent it').isVisible(),false);assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Thursday at 3pm/);await shot('contact-note');
+  await button('Close').click();await button('Not now').click();await button('Show me the answer').waitFor({state:'detached'});assert.deepEqual(asked,[{id:REPLY.id,answer:'later'}]);
+
+  // The student answered. One question is left, and one tap settles it.
+  now={stages:STAGES(2),headline:'You answered Ann.',detail:'Jan 8 was proposed for a call. You wrote last, on Dec 24.',next:'Orbit tells you when Ann writes again.',turn:'them',suggestion:null,confirm:{day:'2099-01-08',time:'3pm'}};
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await button('Yes, we talk on Jan 8').click();
+  assert.deepEqual(calls.find(call=>call.path.endsWith('/progress'))?.body,{field:'call',value:'scheduled',on:'2099-01-08'});
+  await page.setViewportSize({width:390,height:844});assert.equal(await fits(),true);await shot('contact-phone');
+  assert.deepEqual(errors,[]);
+});
+
+test('One person: says so when Orbit cannot see the conversation, and keeps corrections out of the way',async t=>{
+  const now={stages:STAGES(1),headline:'Your email to Ann went out.',detail:'Sent on Dec 21.',next:'',turn:'them',suggestion:null},call={id:'9',kind:'call_scheduled',source:'gmail',occurred_at:'2099-01-08T12:00:00Z',recorded_at:'2026-12-26T10:00:00Z',detail:'Agreed by email · 3pm'};
+  const {page,errors,calls,shot,button,heading}=await start(t,{home:view({}),hash:'#contact/'+ANN,extension:{'orbit-gmail':{on:false,chosen:true}},api:{['next/contact/'+ANN]:()=>now,['/api/tracker/contacts/'+ANN]:()=>person({events:[...person().events,call],progress:{sent:true,call:'scheduled',referral:'none'}})}});
+  await heading('Your email to Ann went out.').waitFor();
+  assert.equal(await page.locator('.around[data-watching]').count(),0);assert.match(await page.locator('.around-sees').innerText(),/^Orbit cannot see this conversation\. /);
+  assert.equal(await page.locator('.around-history strong').first().innerText(),'Call on Jan 8, 3pm');
+  await button('Let Orbit follow it').click();await page.waitForFunction(()=>window.sent.some(message=>message.type==='orbit-gmail' && message.action==='on'));
+  await page.getByText('Notes and corrections').click();
+  await page.getByLabel('Call',{exact:true}).selectOption('none');
+  await page.waitForTimeout(200);assert.deepEqual(calls.find(item=>item.path.endsWith('/progress'))?.body,{field:'call',value:'none',on:null});
+  await shot('contact-corrections');assert.deepEqual(errors,[]);
+});
