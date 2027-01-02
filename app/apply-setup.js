@@ -40,7 +40,7 @@ export function applyTutorialModal(ctx,{before=''}={}){
   const local=modal.ctx, host=el('div',{class:'apply-setup desktop-intake'});
   modal.content.append(host);
 
-  let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false,asksCommon=false,transcriptFile=null;
+  let account=null,resume=null,resumeFile=null,chosenFile=null,chrome={},connection=null,directSetup=false,asksCommon=false,takesTests=false,transcriptFile=null;
   let inChrome={answered:[],hasResume:false},experience=[],returnToReview=false,updateTimer;
   let firstState;const known=new Promise(resolve=>{firstState=resolve;});
   const answers={},fromResume=new Set(),secret={};
@@ -62,6 +62,7 @@ export function applyTutorialModal(ctx,{before=''}={}){
       directSetup=ping?.capabilities?.applicationSetup>=1;
       // Only a newer Orbit for Chrome can keep the common answers and a transcript.
       asksCommon=ping?.capabilities?.applicationSetup>=2;
+      takesTests=ping?.capabilities?.applicationSetup>=3;
     }catch{directSetup=false;}
     if(!directSetup)return;
     // Chrome reports which questions are done, never the answers.
@@ -136,11 +137,12 @@ export function applyTutorialModal(ctx,{before=''}={}){
     resumeFile=file;
     try{
       const {readForApplications}=await import('./resume-read.js');
-      const read=await readForApplications(file,local.signal),{fields,graduationMonth,grades,educationStart}=read;
+      const read=await readForApplications(file,local.signal),{fields,graduationMonth,grades,educationStart,tests}=read;
       if(!held('workExperience'))experience=await completePositions(read,local.signal);
       // Read, not asked. Shown on Review.
       if(grades?.gpa && !held('gpa')){secret.gpa=grades.gpa;if(grades.gpaScale)secret.gpaScale=grades.gpaScale;}
       if(educationStart && !held('educationStart'))secret.educationStart=educationStart;
+      for(const [key,score] of Object.entries(tests || {}))if(takesTests && !held(key))secret[key]=score;
       if(graduationMonth && !answers.graduationMonth){answers.graduationMonth=graduationMonth;fromResume.add('graduationMonth');}
       for(const [key,value] of Object.entries(fields || {})){
         if(!ACCOUNT_APPLICATION_FIELDS.includes(key) || typeof value!=='string' || !value.trim() || String(answers[key] || '').trim())continue;

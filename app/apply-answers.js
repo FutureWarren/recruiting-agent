@@ -103,6 +103,26 @@ export async function applyAnswersPage(ctx,back){
     });
     const began=fact('College start',input(values.educationStart || '',{type:'month','aria-label':'When you started college','data-hint':'Choose the month and year.'}),['educationStart'],
       text=>!text || /^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(text)?{educationStart:text}:null);
+    // Asked by many banks and funds. The parts show once there is a total.
+    const scores=(name,total,parts)=>{
+      const note=el('small',{role:'status'}),boxes=[total,...parts].map(([id,title,hint])=>{
+        const box=input(values[id]==='none'?'':values[id] || '',{inputmode:'numeric',maxlength:4,placeholder:hint,'aria-label':name+' '+title,disabled:!ready});
+        box.addEventListener('change',()=>void keep({[id]:box.value.trim()}));return [id,box,title];
+      });
+      const none=el('button',{type:'button',disabled:!ready,onclick:()=>void keep(none.getAttribute('aria-pressed')==='true'?{[total[0]]:''}:Object.fromEntries(boxes.map(([id],index)=>[id,index?'':'none'])))},'Didn’t take it');
+      const more=el('div',{class:'apply-answer-scores'},...boxes.slice(1).map(([,box,title])=>el('label',{},el('small',{},title),box)));
+      const show=()=>{const value=values[total[0]] || '';none.setAttribute('aria-pressed',String(value==='none'));more.hidden=!value || value==='none';for(const [id,box] of boxes)box.value=values[id]==='none'?'':values[id] || '';
+        note.dataset.error='false';note.textContent=value || answered.has(total[0])?'':'Not answered yet';};
+      async function keep(next){
+        note.dataset.error='false';note.textContent='Saving…';
+        try{await save(next);Object.assign(values,next);if(!next[total[0]] && total[0] in next)answered.delete(total[0]);show();}
+        catch(error){if(ctx.signal?.aborted)return;show();note.textContent=error.message;note.dataset.error='true';}
+      }
+      show();return row(name,el('div',{class:'apply-answer-test'},boxes[0][1],none,more),note);
+    };
+    const tests=level>=3?[
+      scores('SAT',['satTotal','total','1480'],[['satMath','Math','780'],['satReading','Reading and writing','700']]),
+      scores('ACT',['actTotal','composite','33'],[['actMath','Math','34'],['actEnglish','English','33'],['actReading','Reading','32'],['actScience','Science','33'],['actWriting','Writing','8']])]:[];
     const transcriptNote=el('small',{role:'status'},values.transcript || (status?.hasTranscript?'Saved in Chrome':'Not added')),picker=input('',{type:'file',accept:'.pdf,.doc,.docx','aria-label':'Choose a transcript',disabled:!ready || level<2});
     picker.addEventListener('change',async()=>{
       const file=picker.files?.[0];if(!file)return;
@@ -136,7 +156,7 @@ export async function applyAnswersPage(ctx,back){
       group('Where you’d work','',...PREFERENCES.map(question)),
       group('From your résumé','',
         row('Work history',reread,historyNote),
-        grade,began,
+        grade,began,...tests,
         row('Résumé',link('Change','#profile/resume','secondary'),el('small',{},values.resume || (status?.hasResume?'Saved in Chrome':'Not added'))),
         row('Transcript',el('label',{class:'secondary apply-answer-file'},'Choose file',picker),transcriptNote),
         row('Name, contact and education',link('Change','#profile','secondary'),el('small',{},'Saved to your Orbit account'))),

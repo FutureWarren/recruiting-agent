@@ -249,6 +249,29 @@ test('GPA and college start come from the résumé, stay as the person changed t
   assert.equal(orbit.saved().length,2);assert.deepEqual(errors,[]);
 });
 
+test('SAT and ACT have a place in Settings: a score, its parts, or not taken',async t=>{
+  const orbit=orbitInChrome({level:3}),{open,errors,shot}=await workspace(t,{version:2,chrome:orbit.reply}),page=await open('settings/apply');
+  const total=page.getByLabel('SAT total'),math=page.getByLabel('SAT Math');
+  await total.waitFor();assert.equal(await math.isVisible(),false);
+  await total.fill('1480');await total.blur();await math.waitFor();
+  await math.fill('780');await math.blur();
+  await page.waitForFunction(()=>!document.querySelector('.apply-answers').innerText.includes('Saving…'));
+  const act=page.locator('.apply-answer').filter({has:page.getByLabel('ACT composite')}),none=act.getByRole('button',{name:'Didn’t take it'});
+  await none.click();await page.waitForFunction(()=>document.querySelectorAll('.apply-answer-test>[aria-pressed=true]').length===1);
+  assert.deepEqual([orbit.kept.satTotal,orbit.kept.satMath,orbit.kept.actTotal],['1480','780','none']);
+  await shot(page,'settings-apply-tests');
+  orbit.state.fail='SAT total goes from 400 to 1600.';
+  await total.fill('1700');await total.blur();await page.getByText('SAT total goes from 400 to 1600.').waitFor();
+  assert.equal(await total.inputValue(),'1480');orbit.state.fail='';
+  await page.reload();await math.waitFor();
+  assert.deepEqual([await total.inputValue(),await math.inputValue(),await none.getAttribute('aria-pressed')],['1480','780','true']);
+  await page.setViewportSize({width:390,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await shot(page,'settings-apply-tests-phone');
+  const older=await (await workspace(t,{version:2,chrome:orbitInChrome().reply})).open('settings/apply');
+  await older.getByLabel('GPA',{exact:true}).waitFor();assert.equal(await older.getByLabel('SAT total').count(),0,'an older Orbit would refuse the answer');
+  assert.deepEqual(errors,[]);
+});
+
 test('Onboarding answers are in the profile at once, and coming back continues with the next question',async t=>{
   const {db,writes,errors,open,shot}=await workspace(t,{isNew:true});
   let page=await open('');

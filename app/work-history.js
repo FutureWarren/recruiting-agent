@@ -37,10 +37,10 @@ async function add(ctx,again){
   const ping=await extensionMessage(ctx.config.extensionId,'orbit-installed-ping').catch(()=>null),level=ping?.capabilities?.applicationSetup || 0;
   const {answered}=await send('orbit-application-setup-status');
   // Not set up yet: the setup reads the résumé itself.
-  const has=key=>answered.includes(key),common=level>=2;
-  if(!answered.length || !again && has('workExperience') && (!common || has('gpa') && has('educationStart')))return 0;
+  const has=key=>answered.includes(key),common=level>=2,tests=level>=3;
+  if(!answered.length || !again && has('workExperience') && (!common || has('gpa') && has('educationStart') && (!tests || has('satTotal') || has('actTotal'))))return 0;
   const {resume}=await api('/api/profile/resume',{signal:ctx.signal});
-  const mark=resume && [resume.sha256,resume.updatedAt,resume.filename,common?'grades':''].filter(Boolean).join(' ');
+  const mark=resume && [resume.sha256,resume.updatedAt,resume.filename,common?'grades':'',tests?'tests':''].filter(Boolean).join(' ');
   if(!mark || !again && remembered(ctx.owner)===mark)return 0;
   const file=await accountResumeFile(resume,ctx.signal);
   if(!file){if(again)throw Error('The résumé could not be opened.');return 0;}
@@ -51,6 +51,7 @@ async function add(ctx,again){
   if(workExperience.length)answers.workExperience=workExperience;
   if(common && read.grades?.gpa && !has('gpa')){answers.gpa=read.grades.gpa;if(read.grades.gpaScale)answers.gpaScale=read.grades.gpaScale;}
   if(common && read.educationStart && !has('educationStart'))answers.educationStart=read.educationStart;
+  if(tests)for(const [key,score] of Object.entries(read.tests || {}))if(!has(key))answers[key]=score;
   if(Object.keys(answers).length){
     const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
     await send('orbit-application-setup',{expectedVersion:account.version,answers});

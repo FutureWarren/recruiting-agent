@@ -164,6 +164,12 @@
 @media(hover:hover){#workspace .apply-answer-choices button:not(:disabled):hover{border-color:var(--accent)}}
 #workspace .apply-answer-choices button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
 #workspace .apply-answer :disabled:not([type=file]){opacity:.45;cursor:default}
+.apply-answer-test{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#workspace .apply-answer-test>button{min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);font-weight:500;font-size:13px}
+#workspace .apply-answer-test>button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.apply-answer-scores{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.apply-answer-scores[hidden]{display:none}
+.apply-answer-scores label{display:grid;gap:3px;align-content:end}
 .apply-answer-file{position:relative;overflow:hidden;cursor:pointer}
 .apply-answer-file:has(:disabled){opacity:.45;cursor:default}
 #workspace .apply-answer .apply-answer-file input{position:absolute;inset:0;opacity:0;cursor:inherit}

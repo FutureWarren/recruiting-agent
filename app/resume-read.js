@@ -80,6 +80,15 @@ export function resumeGpa(text){
   const found=[...String(text || '').slice(0,100000).matchAll(/\bGPA\b[^\d]{0,12}([0-5]\.\d{1,3})(?:\s*(?:\/|out of)\s*([45](?:\.0{1,2})?))?/gi)];
   return found.length===1?{gpa:found[0][1],...(found[0][2]?{gpaScale:found[0][2]}:{})}:{};
 }
+// SAT and ACT scores, where the résumé gives one of each.
+export function resumeTests(text){
+  const one=(name,low,high)=>{
+    const found=[...new Set([...String(text || '').slice(0,100000).matchAll(new RegExp('\\b'+name+'\\b(?!\\s*(?:prep|tutor|math|reading|english|subject))[^\\d\\n]{0,20}(\\d{2,4})\\b','g'))].map(m=>m[1]))].filter(score=>score>=low && score<=high);
+    return found.length===1?found[0]:'';
+  };
+  const satTotal=one('SAT',400,1600),actTotal=one('ACT',10,36);
+  return {...(satTotal?{satTotal}:{}),...(actTotal?{actTotal}:{})};
+}
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const MONTH='(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?\\s+(20\\d{2})';
 const STUDIED=new RegExp('\\b'+MONTH+'\\s*(?:[-–—]|to)\\s*(?:(?:expected|anticipated)\\s*:?\\s*)?(?:'+MONTH+'|present|current)','gi');
@@ -98,5 +107,5 @@ export function resumeEducationStart(text){
 /** Everything Apply setup can propose from one read of the file. */
 export async function readForApplications(file, signal){
   const text=await fileText(file,signal);
-  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text),grades:resumeGpa(text),educationStart:resumeEducationStart(text)};
+  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text),grades:resumeGpa(text),educationStart:resumeEducationStart(text),tests:resumeTests(text)};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resumeEducationStart, resumeGpa } from '../app/resume-read.js';
+import { resumeEducationStart, resumeGpa, resumeTests } from '../app/resume-read.js';
 
 const resume=education=>['Avery Moreau','Education',...education,'Experience','Acme  Jun 2024 - Aug 2024'].join('\n');
 
@@ -18,4 +18,11 @@ test('Nothing is made up where the résumé does not say',()=>{
 
 test('A GPA that the page wraps onto the next line is still read',()=>{
   assert.equal(resumeGpa('Finance, September 2023 – May 2027 (expected) · GPA\n3.72/4.00').gpa,'3.72');
+});
+
+test('SAT and ACT scores come from the résumé only where it gives one of each',()=>{
+  assert.deepEqual(resumeTests('GPA: 3.8/4.0; SAT: 1520 (790 Math)'),{satTotal:'1520'});
+  assert.deepEqual(resumeTests('SAT Score 1480 | ACT Composite: 34'),{satTotal:'1480',actTotal:'34'});
+  assert.deepEqual(resumeTests('SAT: 1450, SAT: 1520'),{});
+  assert.deepEqual(resumeTests('SAT Prep Tutor, 2024. Worked on the Fair Credit Act 12 CFR'),{});
 });
