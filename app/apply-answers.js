@@ -12,6 +12,23 @@ const SWITCHES=[
   ['bestGuess','Fill a best guess','Preferences and short drafts, outlined for you to check.'],
   ['declineVoluntary','Decline voluntary questions','Sexual orientation, religion and age get “Prefer not to say”.']];
 
+/** Forms that stopped on a question go on by themselves once an answer was saved here: when the person leaves Settings, or shortly after the last one. */
+export function goOnWithForms(ctx,wait=15000){
+  let timer=null;
+  const go=async()=>{
+    if(!timer)return;
+    clearTimeout(timer);timer=null;
+    const queue=(action,extra={})=>extensionMessage(ctx.config.extensionId,'orbit-apply-queue',{action,expectedAccountId:ctx.owner,...extra});
+    try{
+      const {jobs=[]}=await queue('status');
+      // A tick or a sign-in stays the person's: no saved answer changes that.
+      for(const job of jobs.filter(job=>job.status==='attention' && job.stop?.asks?.length && !/to agree to$/.test(job.stop.title)))await queue('retry',{scope:job.scope}).catch(()=>{});
+    }catch{/* They still have “Open the form”. */}
+  };
+  ctx.signal?.addEventListener('abort',()=>void go(),{once:true});
+  return ()=>{clearTimeout(timer);timer=setTimeout(()=>void go(),wait);};
+}
+
 /** What Chrome holds for this person. `level` 0: no Orbit there, 1: an older one. */
 export async function applyAnswers(ctx){
   const send=(type,extra={})=>extensionMessage(ctx.config.extensionId,type,{expectedAccountId:ctx.owner,...extra});
@@ -34,13 +51,14 @@ export async function applyAnswersPage(ctx,back){
   page.append(body);
   // One after the other: each save carries the account version it was made for.
   let saving=Promise.resolve();
+  const answeredHere=goOnWithForms(ctx);
   async function draw(){
     const state=await applyAnswers(ctx),{send,level,status,answered,values,ready}=state;
     if(ctx.signal?.aborted)return;
     const save=(answers,extra={})=>saving=saving.catch(()=>{}).then(async()=>{
       const account=await api('/api/workspace/application-profile',{signal:ctx.signal});
       await send('orbit-application-setup',{expectedVersion:account.version,answers,...extra});
-      announce('Saved.');
+      answeredHere();announce('Saved.');
     });
     const may=q=>ready && (level>=2 || !COMMON.includes(q));
     const row=(title,control,note)=>el('div',{class:'apply-answer'},el('span',{},el('strong',{},title),note),control);

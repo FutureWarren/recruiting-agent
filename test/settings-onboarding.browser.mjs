@@ -156,6 +156,7 @@ function orbitInChrome({level=2,answered={},setUp=true,jobs=[]}={}){
       for(const [key,value] of Object.entries(message.answers))if(key==='workExperience')state.jobs=value;else kept[key]=key==='workLocations'?value.split('\n'):value;
       return {saved:true};
     }
+    if(message.type==='orbit-apply-queue' && state.forms)return {jobs:state.forms};
     return {error:'Not here.'};
   };
   return {reply,messages,kept,state,saved:()=>messages.filter(message=>message.type==='orbit-application-setup')};
@@ -247,6 +248,27 @@ test('GPA and college start come from the résumé, stay as the person changed t
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('[aria-label=GPA]')?.value==='3.9 / 4.0');
   assert.equal(orbit.saved().length,2);assert.deepEqual(errors,[]);
+});
+
+test('forms that stopped on a question go on once an answer is saved in Settings and the person leaves',async t=>{
+  const orbit=orbitInChrome({level:3}),{open,errors}=await workspace(t,{version:2,chrome:orbit.reply});
+  const stop=(title,asks)=>({title,text:'',asks,auto:true});
+  orbit.state.forms=[{scope:'asks',title:'A',status:'attention',stop:stop('2 questions for you',['SAT score?','Essay'])},{scope:'tick',title:'B',status:'attention',stop:stop('One thing to agree to',['I agree'])},
+    {scope:'login',title:'C',status:'attention',stop:stop('Sign in to continue',[])},{scope:'done',title:'D',status:'review'}];
+  const retried=()=>orbit.messages.filter(message=>message.type==='orbit-apply-queue' && message.action==='retry').map(message=>message.scope);
+  let page=await open('settings/apply');
+  await page.getByLabel('SAT total').waitFor();
+  await page.evaluate(()=>{location.hash='home';});await page.getByLabel('SAT total').waitFor({state:'detached'});await page.waitForTimeout(300);
+  assert.deepEqual(retried(),[],'nothing was answered: nothing starts');
+  await page.evaluate(()=>{location.hash='settings/apply';});
+  await page.getByLabel('SAT total').fill('1480');await page.getByLabel('SAT total').blur();
+  await page.waitForFunction(()=>!document.querySelector('.apply-answers').innerText.includes('Saving…'));
+  for(let i=0;i<40 && !orbit.kept.satTotal;i++)await page.waitForTimeout(50);
+  assert.deepEqual(retried(),[],'the person may still be answering');
+  await page.evaluate(()=>{location.hash='home';});
+  for(let i=0;i<60 && !retried().length;i++)await page.waitForTimeout(50);
+  assert.deepEqual(retried(),['asks']);
+  assert.deepEqual(errors,[]);
 });
 
 test('SAT and ACT have a place in Settings: a score, its parts, or not taken',async t=>{
