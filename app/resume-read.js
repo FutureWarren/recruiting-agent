@@ -1,5 +1,5 @@
 import { resumeFields } from './resume-fields.js';
-import { datedEntries, extractResumeExperience, resumeGraduationMonth } from './resume-experience.js';
+import { extractResumeExperience, resumeGraduationMonth } from './resume-experience.js';
 
 async function readPdf(bytes, signal){
   const pdf=await import('/app/vendor/pdf.js');
@@ -98,5 +98,5 @@ export function resumeEducationStart(text){
 /** Everything Apply setup can propose from one read of the file. */
 export async function readForApplications(file, signal){
   const text=await fileText(file,signal);
-  return {fields:resumeFields(text),experience:extractResumeExperience(text),dated:datedEntries(text),graduationMonth:resumeGraduationMonth(text),grades:resumeGpa(text),educationStart:resumeEducationStart(text)};
+  return {fields:resumeFields(text),experience:extractResumeExperience(text),graduationMonth:resumeGraduationMonth(text),grades:resumeGpa(text),educationStart:resumeEducationStart(text)};
 }

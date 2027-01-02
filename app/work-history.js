@@ -16,12 +16,11 @@ export async function accountResumeFile(saved,signal){
   const blob=await response.blob();
   return new File([blob],saved?.filename || 'resume.pdf',{type:blob.type});
 }
-/** The positions read here, or by the AI when the résumé has more than that. */
-export async function completePositions({experience,dated},signal){
-  if(experience.length && experience.length>=dated)return experience;
+/** The positions as the AI reads them. Layouts differ too much for rules: those are only for when it cannot answer. */
+export async function completePositions({experience},signal){
   try{
     const {positions}=await api('/api/workspace/resume-positions',{method:'POST',body:{},signal});
-    return Array.isArray(positions) && positions.length>experience.length?positions:experience;
+    return Array.isArray(positions) && positions.length?positions:experience;
   }catch{signal.throwIfAborted();return experience;}
 }
 
