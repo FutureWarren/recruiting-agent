@@ -182,7 +182,7 @@ const linkedInRecovery={
   LINKEDIN_PAGE_CHANGED:'The selected LinkedIn page changed. Return to the page you want Orbit to use in Chrome, then resume.',
   LINKEDIN_PAGE_NOT_READY:'The LinkedIn page wasn’t ready. Wait for it to finish loading in Chrome, then resume.',
   LINKEDIN_VERIFICATION_REQUIRED:'LinkedIn needs you to sign in or complete verification. Finish that step in Chrome, then resume.',
-  LINKEDIN_DAILY_LIMIT:'Orbit opened 100 LinkedIn profiles in 24 hours and stopped, to help keep LinkedIn from restricting your account. Everything is saved. Orbit continues by itself when there’s room again, usually tomorrow, while Chrome is open.',
+  LINKEDIN_DAILY_LIMIT:'Orbit opened 100 LinkedIn profiles in 24 hours and stopped, to help keep LinkedIn from restricting your account. Everything is saved. Orbit continues by itself when there’s room again, usually tomorrow, while Chrome is open. Or continue now, and Orbit won’t stop for this again for 24 hours.',
   LINKEDIN_PAGE_UNCONFIRMED:'Orbit couldn’t confirm the LinkedIn page. Check the selected tab in Chrome and reload it before resuming.'
 };
 

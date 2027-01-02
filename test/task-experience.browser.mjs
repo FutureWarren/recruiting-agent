@@ -586,7 +586,9 @@ test('LinkedIn recovery uses the current code, not a guess or an old email issue
 test('The daily LinkedIn limit reads as a rest, not as something to fix',async t=>{
   const task={id,kind:'web_goal',name:'Alumni outreach',goal:'Draft coffee chat emails',stage:'profile_read',people:[],status:'paused_attention',errorCode:'LINKEDIN_DAILY_LIMIT',
     goalContract:{desktopOutreach:true,emailDelivery:{mode:'draft',targetCount:60}},agentState:{plan:[],history:[],emailOutcomes:[]}};
+  let resumed=0;
   const open=await workspace(t,({path,reply})=>{
+    if(path===base+'/'+id+'/resume'){resumed++;Object.assign(task,{status:'queued',errorCode:null});return reply({task});}
     if(path===base)return reply({tasks:[task]});
     if(path===base+'/'+id)return reply({task});
   });
@@ -598,6 +600,9 @@ test('The daily LinkedIn limit reads as a rest, not as something to fix',async t
   assert.equal(await page.getByRole('button',{name:'Stop'}).count(),1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.LIMIT_SHOT){await page.setViewportSize({width:1304,height:828});await page.waitForTimeout(400);await page.screenshot({path:process.env.LIMIT_SHOT});}
+  await page.getByRole('button',{name:'Continue anyway'}).click();
+  await page.getByRole('button',{name:'Continue anyway'}).waitFor({state:'detached'});
+  assert.equal(resumed,1);
 });
 
 test('A sending task that Gmail holds back says so and offers to resume later',()=>{

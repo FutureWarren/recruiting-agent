@@ -1850,7 +1850,7 @@ export async function taskView(ctx, id, verifiedTask=null) {
         ['pause','Pause',['queued','running']],['resume','Resume',['paused_user','paused_attention','paused_browser']]
       ])if(states.includes(task.status) && !(verb==='resume' && (hasReview(task) || task.errorCode==='RESEARCH_LIMIT_REACHED'))){
         if(verb==='resume' && connection && connection.status!=='confirm')continue;
-        const text=verb==='resume' && connection?'Resume drafts with '+connection.email:label;
+        const text=verb==='resume' && connection?'Resume drafts with '+connection.email:verb==='resume' && resting?'Continue anyway':label;
         const button=action(text,()=>{
           // Whoever resumes wants Orbit's window back too, if that is what's missing.
           if(verb==='resume')autoChromeTried.delete(task.id);
