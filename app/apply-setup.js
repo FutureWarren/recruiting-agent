@@ -194,7 +194,7 @@ export function applyTutorialModal(ctx,{before=''}={}){
     // On from the start. Settings turns them off.
     // An older Orbit for Chrome does not know these.
     if(!asksCommon)for(const key of ['gpa','gpaScale','educationStart'])delete sent[key];
-    if(asksCommon)for(const name of ['bestGuess','agreeToTerms','declineVoluntary'])if(!held(name))sent[name]=true;
+    if(asksCommon){for(const name of ['bestGuess','declineVoluntary'])if(!held(name))sent[name]=true;sent.agreeToTerms=false;}
     const result=await extensionMessage(ctx.config.extensionId,'orbit-application-setup',{
       expectedAccountId:ctx.owner,expectedVersion:account.version,answers:sent,
       resume:{name:resumeFile.name,type:resumeFile.type,data:await base64(resumeFile)},
@@ -368,7 +368,7 @@ export function applyTutorialModal(ctx,{before=''}={}){
           resumeFile?el('p',{class:'muted'},'Résumé · '+resumeFile.name):null,
           el('section',{class:'apply-review-group apply-review-ai'},el('h2',{},'Orbit answers the rest'),
             el('p',{class:'muted'},'Start dates follow the role: before the summer for a summer internship, right away for an off-cycle one. AI drafts unfamiliar questions from the job description and your résumé.'),
-            asksCommon?el('p',{class:'muted'},'It also fills a best guess for you to check, ticks employers’ privacy notices and terms, and answers other voluntary questions “Prefer not to say”. Turn any of these off in Settings.'):null,
+            asksCommon?el('p',{class:'muted'},'It also fills a best guess for you to check and answers other voluntary questions “Prefer not to say”. Turn either off in Settings. Terms and privacy notices are yours to read and tick.'):null,
             el('p',{class:'muted'},'For that, Orbit’s server sends the question, the job description, your résumé text, contact, education and work details to its AI provider (Qwen, Alibaba Cloud). Work eligibility and voluntary answers are never sent. You check everything before you submit.'))],
         nextLabel:'Save and finish',busyLabel:'Saving…',onNext:async()=>{await save();await finish();}};
     }else if(id==='chrome'){

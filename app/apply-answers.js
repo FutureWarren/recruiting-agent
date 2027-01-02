@@ -2,13 +2,13 @@ import { api } from './api.js';
 import { extensionMessage } from './browser-connection.js';
 import { COMMON, MAX_RESUME, PRIVATE, base64 } from './apply-questions.js';
 import { settingsPage } from './profile-pages.js';
+import { leaveAgreements } from './agreements.js';
 import { keepWorkHistory } from './work-history.js';
 import { announce, area, el, input, link, muted } from './ui.js';
 
 const ELIGIBILITY=PRIVATE.filter(q=>q.kicker==='Work eligibility'),PREFERENCES=PRIVATE.filter(q=>q.kicker==='Your preferences'),VOLUNTARY=PRIVATE.filter(q=>q.self);
 // On unless turned off here.
 const SWITCHES=[
-  ['agreeToTerms','Tick privacy notices and terms','On employers’ application forms.'],
   ['bestGuess','Fill a best guess','Preferences and short drafts, outlined for you to check.'],
   ['declineVoluntary','Decline voluntary questions','Sexual orientation, religion and age get “Prefer not to say”.']];
 
@@ -119,9 +119,11 @@ export async function applyAnswersPage(ctx,back){
         row('Name, contact and education',link('Change','#profile','secondary'),el('small',{},'Saved to your Orbit account'))),
       group('Voluntary questions',answered.has('selfIdentification')?'You have answers saved in Chrome. They aren’t shown here; choose again to replace one.':'Only if you want to answer them.',...VOLUNTARY.map(question)),
       group('What Orbit does by itself','',...switches),
+      group('What stays with you','',row('Terms and privacy notices',null,el('small',{},'Orbit fills in the rest, then shows you what to read and tick.'))),
       el('p',{class:'muted apply-answers-where'},'Your answers to these questions stay in Chrome on this computer. They’re never saved to your Orbit account.')].filter(Boolean));
   }
   await draw();
+  void leaveAgreements(ctx).catch(()=>{});
   // Jobs from the résumé join by themselves for whoever set up Apply earlier.
   void keepWorkHistory(ctx).then(count=>count && !ctx.signal?.aborted?draw():null).catch(()=>{});
   return page;

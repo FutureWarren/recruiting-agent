@@ -142,7 +142,7 @@ test('Settings is one overview and every row opens a page of its own',async t=>{
 
 // Orbit for Chrome as the page sees it: answers stay there, one place each.
 function orbitInChrome({level=2,answered={},setUp=true,jobs=[]}={}){
-  const messages=[],kept=setUp?{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:['New York','Boston'],gender:'decline',...answered}:{},state={level,jobs,off:[]};
+  const messages=[],kept=setUp?{workAuthorizedUS:'yes',needsSponsorship:'no',workLocations:['New York','Boston'],gender:'decline',...answered}:{},state={level,jobs,off:['agreeToTerms']};
   const reply=message=>{
     messages.push(message);
     if(message.type==='orbit-installed-ping')return {installed:true,extensionId:'a'.repeat(32),releaseId:'0.11.20',capabilities:{unifiedWorkspace:1,applicationSetup:state.level}};

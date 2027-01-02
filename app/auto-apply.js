@@ -3,6 +3,7 @@ import { extensionMessage } from './browser-connection.js';
 import { applyUrl, fillable, formOnly, isFor } from './auto-apply-sites.js';
 import { el } from './ui.js';
 import { api } from './api.js';
+import { leaveAgreements } from './agreements.js';
 import { keepWorkHistory } from './work-history.js';
 import { startDates } from './start-date.js';
 import { applicationOutcome, creditPrices, creditsLeft } from './credit-prices.js';
@@ -66,7 +67,7 @@ export function autoApply(ctx,{changed=()=>{},submitted=()=>{}}={}){
   async function check(){
     await null;
     try{const ping=await extensionMessage(id,'orbit-installed-ping');forms=ping.applyForms===1;support=ping.applyQueue===1?'ready':'old';}catch{support='none';}
-    if(support==='ready'){void keepWorkHistory(ctx);await refresh();}
+    if(support==='ready'){void leaveAgreements(ctx).catch(()=>{});void keepWorkHistory(ctx);await refresh();}
     if(!ctx.signal.aborted)for(const watch of watchers)watch();
   }
   ctx.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
