@@ -3,6 +3,7 @@ import { followupPlanner } from './followups.js';
 import { viewWith } from './home.js';
 import { gmailWatch } from './mail-check.js';
 import { avatar, date, status, taskOrigins } from './network.js';
+import { canSend, sendAnswer } from './send-answer.js';
 import { action, area, el, field, h, input, link, muted, personLink } from './ui.js';
 import { callOn, openNote } from './write-note.js';
 
@@ -65,6 +66,13 @@ export async function contactView(ctx,id){
     // The page also works where this part is not offered: for shared, archived and older records.
     const standing=ctx.config.nextStepEnabled===true && !readOnly && !contact.archived_at?await api('/api/workspace/next/contact/'+id+'?'+new URLSearchParams(viewWith(mail)),{signal:ctx.signal}).catch(error=>{if(ctx.signal.aborted)throw error;return null;}):null;
     if(ctx.signal.aborted || requested!==revision)return;
+    // Where Orbit for Chrome can answer in Gmail, the prepared text is shown at once.
+    const write=standing?.suggestion?.action;
+    if(write?.type==='write' && await canSend(ctx)){
+      const note=await api('/api/workspace/next/message?'+new URLSearchParams({contactId:id,mode:write.mode}),{signal:ctx.signal}).catch(()=>null);
+      if(note?.url)standing.note=note;
+    }
+    if(ctx.signal.aborted || requested!==revision)return;
     parts??=build(data);
     recovered.remove();parts.show(data,standing,mail.gmail==='on');
     if(content.isConnected)document.title=(contact.name || 'Contact')+' · Orbit';
@@ -85,13 +93,25 @@ export async function contactView(ctx,id){
     const noteList=el('div',{}),reminders=el('div',{}),edits=el('div',{class:'around-edits'});
     more.append(noteList);
     if(!readOnly)more.append(entry('notes',area('',{rows:2,maxlength:6000}),'Private note','Save note'),edits,reminders,entry('tasks',input('',{maxlength:240,placeholder:'e.g. Prepare questions for the call'}),'Remind me to','Add reminder'),tail);
-    let planner,excluded,before='';
+    let planner,excluded,before='',box=null;
     content.replaceChildren(link('← Tracker','#network','settings-back'),
       el('div',{class:'companion'},around.node,el('div',{class:'companion-voice'},el('header',{class:'page-title'},el('h1',{},contact.name),meta),warning,headline,detail,acts,next,sees)),
       el('div',{class:'companion-below'},el('section',{},el('h2',{},'So far'),timeline,origins),more));
 
+    const quiet=suggestion=>el('button',{type:'button',class:'around-quiet',onclick:async event=>{event.target.disabled=true;try{await answer(suggestion,'later');}finally{event.target.disabled=false;}}},'Not now');
+    // The text itself stands here, with Send under it. What was typed into it stays as long as it is about the same message.
+    function offerText(standing){
+      const {suggestion,sending,note}=standing,key=JSON.stringify(sending?['open',sending.id]:[suggestion.id,note.text,note.last]);
+      if(box?.key===key){acts.replaceChildren(box.node);return;}
+      const {node,active}=sendAnswer(ctx,{contactId:id,name:contact.name,...(sending?{open:sending}:{note,extra:quiet(suggestion)}),changed:refreshSaved,
+        sent:async()=>{box=null;before='';if(suggestion && !sending)await answer(suggestion,'done');else await refreshSaved();}});
+      box={key,node,active};acts.replaceChildren(node);
+    }
     function offer(standing,watching){
       const {suggestion,confirm}=standing || {};
+      if(box?.active())return;
+      if(standing?.sending || standing?.note){offerText(standing);return;}
+      box=null;
       if(!suggestion && !confirm){acts.replaceChildren();return;}
       if(!suggestion){
         // They named a day and the person answered. What the answer said, only they know.
@@ -102,7 +122,7 @@ export async function contactView(ctx,id){
         if(type==='write')await openNote(ctx,content,suggestion,async(value,day)=>{if(day)await callOn(ctx,id,day);await answer(suggestion,value);},{watched:watching});
         else window.open(suggestion.action.url,'_blank','noopener');
       }),fact && !(watching && fact.value==='sent')?action(fact.label,()=>answer(suggestion,fact.value),true):null,
-      type==='write'?el('button',{type:'button',class:'around-quiet',onclick:async event=>{event.target.disabled=true;try{await answer(suggestion,'later');}finally{event.target.disabled=false;}}},'Not now'):null].filter(Boolean));
+      type==='write'?quiet(suggestion):null].filter(Boolean));
     }
     function look(watching){
       const on=async()=>{const now=await gmailWatch(ctx,'on');if(now?.needsPermission)sees.replaceChildren('One more step: click the Orbit icon in Chrome and turn on “Update from Gmail” there.');else await refreshSaved();};

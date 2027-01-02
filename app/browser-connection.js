@@ -29,6 +29,7 @@ export function extensionMessage(extensionId,type,extra={}) {
         if(type==='orbit-connect' && response?.connected===true) return resolve();
         if(type==='orbit-place-window') return resolve(response);
         if(type==='orbit-gmail-account') return Array.isArray(response?.accounts)?resolve(response):reject(Error('Orbit for Chrome did not answer. Try again.'));
+        if(type==='orbit-gmail-reply') return response?.started===true?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer.'));
         if(type==='orbit-gmail') return typeof response?.on==='boolean'?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-apply-queue') return Array.isArray(response?.jobs)?resolve(response):reject(Error(response?.error || 'Orbit for Chrome did not answer. Try again.'));
         if(type==='orbit-research-window' && response?.opened===true) return resolve(response);

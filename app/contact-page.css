@@ -38,6 +38,19 @@
 #workspace .orbit-shell .around-acts :is(.primary,.secondary){min-height:44px;margin:0;padding:0 20px;border-radius:22px;font-size:15px;font-weight:600}
 #workspace .orbit-shell .around-acts .primary{border:1px solid transparent;background:var(--ink);color:var(--ink-contrast)}
 #workspace .orbit-shell .around-acts .secondary{border:1px solid var(--border-strong);background:none;color:var(--ink)}
+.around-acts:has(.send-answer){display:block}
+.send-answer textarea{width:100%;box-sizing:border-box;padding:14px 16px;border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;line-height:1.55;resize:vertical;field-sizing:content;min-height:150px;max-height:60vh}
+.send-answer textarea:read-only{color:var(--ink-2);background:var(--surface-2)}
+.send-hint,.send-file,.send-said{margin:10px 0 0;font-size:13.5px;color:var(--ink-2)}
+.send-said[data-problem]{color:var(--ink);font-weight:500}
+.send-file button{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.send-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}.send-acts{display:contents}
+.send-answer :is(button,p)[hidden]{display:none}
+#workspace .orbit-shell .send-row :is(.primary,.secondary){min-height:44px;margin:0;padding:0 22px;border-radius:22px;font-size:15px;font-weight:600}
+#workspace .orbit-shell .send-row .primary{border:1px solid transparent;background:var(--ink);color:var(--ink-contrast)}
+#workspace .orbit-shell .send-row .primary:disabled{opacity:.45;cursor:default}
+#workspace .orbit-shell .send-row .secondary{border:1px solid var(--border-strong);background:none;color:var(--ink)}
+.send-mail{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--ink-2);font-size:15px;text-decoration:none}.send-mail:hover{color:var(--ink);text-decoration:underline}
 .around-quiet{min-height:44px;padding:0 10px;border:0;border-radius:22px;background:none;color:var(--ink-2);font:inherit;font-size:15px;cursor:pointer}
 .around-quiet:hover{background:var(--surface-2);color:var(--ink)}
 #workspace .around-next{margin:20px 0 -6px;font-size:15px;line-height:1.5;color:var(--ink)}

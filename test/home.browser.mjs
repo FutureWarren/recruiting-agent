@@ -652,6 +652,45 @@ test('One person: Orbit stays beside the conversation and moves on by itself',as
   assert.deepEqual(errors,[]);
 });
 
+test('One person: the answer stands there, and one press on Send answers in Gmail',async t=>{
+  const states=[],replied={id:'4',kind:'reply_received',source:'gmail',occurred_at:'2026-12-23T15:00:00Z',detail:'Seen in Gmail · Open to talk'};
+  let now={stages:STAGES(2,['Dec 20','Dec 21','Dec 23']),headline:'Ann asks for your résumé and your year.',detail:'It is your turn.',next:'',turn:'you',suggestion:REPLY},posts=[],reply={status:{id:'r1',state:'approved',reason:''}};
+  const text='Hi Ann,\n\nThank you for getting back to me. [Attach your resume.] I am in my [your year] year.\n\nBest,\nSam';
+  const {page,errors,shot,button,heading,fits}=await start(t,{home:view({}),hash:'#contact/'+ANN,extension:{'orbit-installed-ping':{installed:true,extensionId:EXTENSION,releaseId:'0.11.21',gmailWatch:1,gmailReply:1},'orbit-gmail-reply':{started:true}},api:{
+    ['next/contact/'+ANN]:()=>now,['/api/tracker/contacts/'+ANN]:()=>person({events:[...person().events,replied]}),
+    'next/message':{name:'Ann Lee',email:'ann@example.test',last:'2026-12-23T15:00:00.000Z',resume:'Sam.pdf',subject:'',note:'',text,url:'https://mail.google.com/mail/u/0/#search/ann'},
+    'next/reply':body=>{posts.push(body);return reply.status;},'next/reply/r1':()=>states.length>1?states.shift():states[0],'next/reply/r1/not-sent':()=>({id:'r1',state:'failed',reason:'NOT_THERE'}),
+    'next/answer':body=>{now={stages:STAGES(2),headline:'You answered Ann.',detail:'',next:'',turn:'them',suggestion:null};return {};}}});
+  await heading('Ann asks for your résumé and your year.').waitFor();
+  const box=page.getByRole('textbox',{name:'Your message to Ann Lee'});await box.waitFor();
+  // Blanks are never sent.
+  assert.equal(await button('Send').isDisabled(),true);await shot('answer-blanks');
+  await button('Attach Sam.pdf').click();assert.match(await box.inputValue(),/I have attached my resume\./);assert.equal(await button('Send').isDisabled(),true);
+  await box.fill((await box.inputValue()).replace('[your year]','third'));assert.equal(await button('Send').isDisabled(),false);
+  await box.evaluate(node=>{node.value+=' [x y]';node.dispatchEvent(new Event('input'));node.focus();node.setSelectionRange(node.value.length-2,node.value.length-2);node.click();});assert.equal(await box.evaluate(node=>node.value.slice(node.selectionStart,node.selectionEnd)),'[x y]');
+  await page.keyboard.press('Backspace');await box.fill('Hi Ann,\n\nI have attached my resume. I am in my third year.\n\nBest,\nSam');
+  // A look at the server in between takes nothing away that was typed.
+  now={...now,detail:'It is your turn. They wrote on Dec 23.'};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.getByText('They wrote on Dec 23.',{exact:false}).waitFor();
+  assert.match(await box.inputValue(),/my third year/);await shot('answer-ready');assert.equal(await fits(),true);
+  // It could not be sent: said plainly, and the text is still there.
+  states.push({id:'r1',state:'failed',reason:'GMAIL_SIGN_IN_REQUIRED'});await button('Send').click();
+  await page.getByText('Nothing was sent. Sign in to Gmail in Orbit’s window, then press Send again.').waitFor();
+  assert.deepEqual(posts,[{contactId:ANN,text:(await box.inputValue()),last:'2026-12-23T15:00:00.000Z',resume:true}]);
+  // Not certain: no second Send by itself.
+  states.splice(0,1,{id:'r1',state:'sending',reason:''},{id:'r1',state:'uncertain',reason:'GMAIL_SEND_UNCONFIRMED'});await button('Send').click();await page.getByText('Orbit is answering in Gmail.',{exact:false}).waitFor();await shot('answer-sending');
+  await button('Look again').waitFor();assert.equal(await button('Send').isVisible(),false);await shot('answer-unsure');
+  states.splice(0,1,{id:'r1',state:'sent',reason:''});await button('Look again').click();await heading('You answered Ann.').waitFor();await box.waitFor({state:'detached'});
+  assert.equal(posts.length,2);assert.equal(await page.evaluate(()=>window.sent.filter(message=>message.type==='orbit-gmail-reply').length),3);assert.deepEqual(errors,[]);
+});
+
+test('One person: an answer that is on its way is shown after a reload, without a second Send',async t=>{
+  let state={id:'r1',state:'sending',reason:''},now={stages:STAGES(2),headline:'Ann is happy to talk.',detail:'',next:'',turn:'you',suggestion:REPLY,sending:state};
+  const {page,errors,button,heading}=await start(t,{home:view({}),hash:'#contact/'+ANN,extension:{'orbit-installed-ping':{installed:true,extensionId:EXTENSION,releaseId:'0.11.21',gmailWatch:1,gmailReply:1}},api:{['next/contact/'+ANN]:()=>now,['/api/tracker/contacts/'+ANN]:()=>person(),'next/message':{name:'Ann Lee',text:'Hi',url:'https://mail.google.com/',last:null,resume:null},'next/reply/r1':()=>state}});
+  await page.getByText('Orbit is answering Ann in Gmail.').waitFor();assert.equal(await button('Send').isVisible(),false);
+  state={id:'r1',state:'sent',reason:''};now={...now,headline:'You answered Ann.',suggestion:null,sending:undefined};
+  await heading('You answered Ann.').waitFor();await page.locator('.send-answer').waitFor({state:'detached'});assert.deepEqual(errors,[]);
+});
+
 test('One person: says so when Orbit cannot see the conversation, and keeps corrections out of the way',async t=>{
   const now={stages:STAGES(1),headline:'Your email to Ann went out.',detail:'Sent on Dec 21.',next:'',turn:'them',suggestion:null},call={id:'9',kind:'call_scheduled',source:'gmail',occurred_at:'2099-01-08T12:00:00Z',recorded_at:'2026-12-26T10:00:00Z',detail:'Agreed by email · 3pm'};
   const {page,errors,calls,shot,button,heading}=await start(t,{home:view({}),hash:'#contact/'+ANN,extension:{'orbit-gmail':{on:false,chosen:true}},api:{['next/contact/'+ANN]:()=>now,['/api/tracker/contacts/'+ANN]:()=>person({events:[...person().events,call],progress:{sent:true,call:'scheduled',referral:'none'}})}});
