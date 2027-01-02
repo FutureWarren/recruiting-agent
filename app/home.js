@@ -9,6 +9,7 @@ import { draftAccount } from './gmail-account.js';
 import { autoApply } from './auto-apply.js';
 import { receiptWriter } from './application-stages.js';
 import { callOn, openNote } from './write-note.js';
+import { canSend, sendAnswer } from './send-answer.js';
 import { firstEmailModal } from './first-email.js';
 import { validTaskId } from './task-return.js';
 import { isoDay } from './sheet.js';
@@ -23,7 +24,7 @@ const DIRECTIONS=['start','goal','own'];
 const EXPLORE_CHOICE={key:'explore',title:'Look into another direction',name:'Other paths',icon:'search'};
 // Home owns suggestions. The server's role picks can overlap its main plan.
 const roleOptions=state=>[...(state?.apply?.picks || []),state?.apply?.soon].filter(Boolean);
-const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'HireVue',task:'Review task'};
+const CHOICE_CAPTIONS={apply:'Apply',watch:'Watch',write:'Reply',callon:'Call',gmail:'Gmail draft',email:'Draft email',outreach:'Find people',practice:'HireVue',task:'Review task'};
 
 function orbitChoice(item,orbit,you,direction=false){
   const {action,title}=item;
@@ -92,6 +93,8 @@ export function home(ctx){
       const next=await api(NEXT+'?'+new URLSearchParams(view()),{signal:ctx.signal});
       if(turn!==asked || ctx.signal.aborted)return;
       take(next);
+      // They may have written once more since.
+      if(answerOf(shown))void prepare(shown);
     }catch(error){
       if(turn!==asked || ctx.signal.aborted || state)return;
       orb.setAttribute('state','error');advisor.removeAttribute('aria-busy');
@@ -104,6 +107,46 @@ export function home(ctx){
   let draftFor='';
   const contextKey=()=>{const item=choosing()?path:shown;return JSON.stringify([item?.id,item?.action?.scope]);};
   field.addEventListener('input',()=>{if(!field.value.trim() || !draftFor)draftFor=field.value.trim()?contextKey():'';});
+  // ---- Answers -------------------------------------------------------------
+  // What is ready to go out stands here with Send under it, where Orbit for Chrome can send it.
+  // null: it cannot, and the text is taken into Gmail by hand.
+  const answers=new Map(),preparing=new Set();
+  const firstOf=name=>(name || '').trim().split(/\s+/)[0] || 'they';
+  const answerOf=item=>item?.action.type==='write'?answers.get(item.id):null;
+  async function prepare(item){
+    const {id,action:{contactId,mode}}=item,had=answers.get(id);
+    if(preparing.has(id) || had?.active())return;
+    preparing.add(id);
+    let made=null;
+    try{
+      if(await canSend(ctx)){
+        const [note,{sending}]=await Promise.all([api(NEXT+'/message?'+new URLSearchParams({contactId,mode}),{signal:ctx.signal}),
+          api(NEXT+'/contact/'+encodeURIComponent(contactId)+'?'+new URLSearchParams(view()),{signal:ctx.signal}).catch(()=>({}))]);
+        const key=JSON.stringify(sending?[sending.id]:[note.text,note.last,note.resume]);
+        if(had?.key===key)return;
+        if(sending || note.url)made={key,...sendAnswer(ctx,{contactId,name:note.name,...(sending?{open:sending}:{note,extra:quietButton('Not now',()=>void answer(item,'later'))}),
+          changed:refresh,sent:async()=>{
+            answers.delete(id);wished=null;
+            heard='Sent. I tell you here when '+firstOf(note.name)+' writes back.';
+            if(shown?.id===id)shown=null;
+            state={...state,suggestion:null};await refresh();
+          }})};
+      }
+    }catch{if(had)return;}
+    finally{preparing.delete(id);}
+    if(ctx.signal.aborted || had?.active())return;
+    answers.set(id,made);
+    if(state && shown?.id===id)draw();
+  }
+  function drawAnswer(now){
+    const ready=answers.get(now.id),[line,...rest]=now.why;
+    return el('article',{class:'move is-answer','aria-label':'What I suggest'},
+      el('div',{class:'move-head'},el('span',{class:'move-tool'},glyph(toolOf(now)),'Up next'),el('a',{class:'move-person',href:'#contact/'+encodeURIComponent(now.action.contactId)},'So far with '+firstOf((state.orbit.bodies.find(body=>body.id===now.action.contactId) || {name:'them'}).name))),
+      el('h2',{class:'move-title',tabindex:'-1'},now.title),
+      line?el('p',{class:'move-does'},line.text,rest.length && now.kind!=='reply'?' '+rest[0].text:''):null,
+      ready?ready.node:el('span',{class:'thinking-lines','aria-hidden':'true'},el('i',{}),el('i',{}),el('i',{})),
+      el('p',{class:'advisor-problem',role:'alert'}));
+  }
   function take(next){
     const told=from=>JSON.stringify([from?.suggestion,from?.brief,from?.lost,from?.directions,from?.ask,from?.goal,from?.you,from?.thinking,from?.interview,from?.others,from?.rows,roleOptions(from)]),before=told(state);
     // Keep a valid recommendation in front during background re-ranking.
@@ -112,6 +155,8 @@ export function home(ctx){
     state=next;
     // A search that is running answers by itself when it is done.
     if(next.working.length && !ctx.signal.aborted)timer=setTimeout(()=>document.hidden?null:void refresh(),6000);
+    // An answer that is going out, or may have gone out, stays in view until that is clear.
+    if(answerOf(shown)?.active()){drawActivity();drawMap();return;}
     // What the person is reading or has just worded stays until something real changed.
     if(before===told(next) && voice.childElementCount){drawActivity();drawMap();return;}
     const active=wished || retained;
@@ -165,6 +210,8 @@ export function home(ctx){
   function draw(){
     advisor.removeAttribute('aria-busy');
     const focused=voice.contains(document.activeElement),editing=document.activeElement===field,scrolled=field.scrollTop;
+    // So does the answer somebody is changing.
+    const held=document.activeElement?.matches('.send-answer textarea')?document.activeElement:null,at=held && [held.selectionStart,held.selectionEnd,held.scrollTop];
     const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
     field.placeholder=choosing()?'Or tell me what you’re curious about':shown?.action.type==='outreach'?'Change the search or ask Orbit':'Ask Orbit or change the plan';
     orb.setAttribute('state',state.thinking?'thinking':state.working.length?'working':'idle');
@@ -180,6 +227,7 @@ export function home(ctx){
     drawKnow();drawActivity();drawMap();
     fitField();
     if(editing){field.focus({preventScroll:true});field.setSelectionRange(...selection);}
+    else if(held?.isConnected){held.focus({preventScroll:true});held.setSelectionRange(at[0],at[1]);held.scrollTop=at[2];}
     else if(focused)focusMove();
     field.scrollTop=scrolled;
     // A whole task stands for itself. Only a short remark like “yes” depends on what is shown.
@@ -228,6 +276,10 @@ export function home(ctx){
       el('span',{class:'thinking-lines','aria-hidden':'true'},el('i',{}),el('i',{}),el('i',{})));
   }
   function drawMove(context){
+    if(shown.action.type==='write' && answers.get(shown.id)!==null){
+      if(!answers.has(shown.id))void prepare(shown);
+      return drawAnswer(shown);
+    }
     const now=shown,deadline=now.kind==='deadline' && now.action.type==='apply';
     const yes=el('button',{type:'button',class:'primary advisor-yes',onclick:()=>void accept(now)},now.yes);
     const title=deadline?now.title.replace(/ Finish that application first\?$/,''):now.title;
@@ -354,6 +406,7 @@ export function home(ctx){
       busy=false;button.removeAttribute('aria-busy');
       if(!ctx.signal.aborted){
         for(const node of advisor.querySelectorAll('button,input,textarea'))node.disabled=false;
+        answerOf(shown)?.draw();
         const send=voice.querySelector('.advisor-say button'),text=voice.querySelector('.advisor-say textarea');if(send)send.disabled=!text.value.trim();
         if(orb.getAttribute('state')==='thinking')orb.setAttribute('state',shown?'idle':state?.working.length?'working':'idle');
       }
@@ -390,7 +443,7 @@ export function home(ctx){
   // ---- Doing ---------------------------------------------------------------
   async function answer(item,value){
     wished=null;
-    await work(voice.querySelector('.advisor-yes'),async()=>{
+    await work(voice.querySelector('.advisor-yes') || orb,async()=>{
       heard='';
       // Said in this conversation only: the next best thing is already known.
       const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:value,view:view()},signal:ctx.signal});
@@ -409,7 +462,18 @@ export function home(ctx){
       if(!person)throw Error('This person is no longer in the task.');
       const modal=firstEmailModal(ctx,task,person,{agreed:true,home:()=>void refresh()});page.append(modal.dialog);
     },
-    write:item=>writeNote(item),
+    async write(item){
+      const ready=answerOf(item);
+      if(!ready){await writeNote(item);return;}
+      // Only Send sends, never a yes that was typed.
+      setTimeout(()=>{ready.focus();problem('Read it once, then press Send under it.');});
+    },
+    async callon(item){
+      await callOn(ctx,item.action.contactId,item.action.day);
+      const next=await api(NEXT+'/answer',{method:'POST',body:{id:item.id,answer:'done',view:view()},signal:ctx.signal});
+      if(ctx.signal.aborted)return;
+      state=null;heard='The call is in your Tracker.';take(next);
+    },
     async gmail({action:{url}}){window.open(url,'_blank','noopener');},
     async apply(item){await apply(item);},
     async watch(item){

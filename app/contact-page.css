@@ -44,6 +44,9 @@
 .send-hint,.send-file,.send-said{margin:10px 0 0;font-size:13.5px;color:var(--ink-2)}
 .send-said[data-problem]{color:var(--ink);font-weight:500}
 .send-file button{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+#workspace .advisor :is(.send-hint,.send-file,.send-said){margin-top:10px}
+.is-answer .send-answer{margin-top:16px}.is-answer .send-answer textarea{max-height:38vh}
+.move-person{color:var(--ink-2);font-size:13px;text-decoration:none}.move-person:hover{color:var(--accent-ink);text-decoration:underline}
 .send-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}.send-acts{display:contents}
 .send-answer :is(button,p)[hidden]{display:none}
 #workspace .orbit-shell .send-row :is(.primary,.secondary){min-height:44px;margin:0;padding:0 22px;border-radius:22px;font-size:15px;font-weight:600}

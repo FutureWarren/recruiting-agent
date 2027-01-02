@@ -413,6 +413,47 @@ test('the menu says whether the extension is connected, and when it needs an upd
       await page.locator('.rail-status').getByText(label,{exact:true}).waitFor();await shot('rail-'+label.toLowerCase());assert.deepEqual(errors,[]);
     });
 });
+const SENDS={'orbit-installed-ping':{installed:true,extensionId:EXTENSION,releaseId:'0.11.21',gmailWatch:1,gmailReply:1},'orbit-gmail-reply':{started:true}};
+const MESSAGE={name:'Ann Lee',email:'ann@example.test',last:'2026-12-27T15:00:00.000Z',resume:'Sam.pdf',subject:'',note:'',text:'Hi Ann,\n\nThursday at 3pm ET works for me. Looking forward to it.\n\nBest,\nSam',url:'https://mail.google.com/mail/u/0/#search/ann'};
+const TALK={...REPLY,title:'Ann is open to talk. Answer now?',why:[{text:'Ann is happy to talk and offers Thursday at 3pm ET.',source:'gmail'},...REPLY.why]};
+
+test('Home: the answer stands there, and Send answers in Gmail without leaving the page',async t=>{
+  let now=view({suggestion:TALK,others:[LOOK]}),status={id:'r1',state:'approved',reason:''},posts=[];
+  const {page,errors,calls,shot,button,heading,fits}=await start(t,{home:now,extension:SENDS,api:{next:()=>now,'next/message':()=>MESSAGE,['next/contact/'+ANN]:{},'next/reply':body=>{posts.push(body);return {id:'r1',state:'approved',reason:''};},'next/reply/r1':()=>status}});
+  const box=page.getByRole('textbox',{name:'Your message to Ann Lee'});await box.waitFor();
+  assert.match(await page.locator('.move').innerText(),/Ann is happy to talk and offers Thursday at 3pm ET\./);assert.equal(await button('Show me the answer').count(),0);await shot('home-answer');assert.equal(await fits(),true);
+  // What is being changed survives a look at the server, with the cursor where it was.
+  await box.fill('Hi Ann,\n\nThursday at 3pm ET works.\n\nSam');await box.evaluate(node=>node.setSelectionRange(3,3));
+  now={...now,brief:[{text:'Something else changed.'}]};await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.getByText('Something else changed.').waitFor();
+  assert.equal(await box.inputValue(),'Hi Ann,\n\nThursday at 3pm ET works.\n\nSam');assert.deepEqual(await box.evaluate(node=>[document.activeElement===node,node.selectionStart]),[true,3]);
+  await page.locator('.move .send-row').getByRole('button',{name:'Send',exact:true}).click();await page.getByText('Orbit is answering in Gmail.',{exact:false}).waitFor();
+  // A change on the server while it goes out takes nothing away.
+  now=view({suggestion:LOOK});await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.waitForTimeout(500);assert.equal(await box.isVisible(),true);await shot('home-answer-sending');
+  status={id:'r1',state:'sent',reason:''};await heading(LOOK.title).waitFor();await page.getByText('Sent. I tell you here when Ann writes back.').waitFor();await shot('home-answer-sent');
+  assert.deepEqual(posts,[{contactId:ANN,text:'Hi Ann,\n\nThursday at 3pm ET works.\n\nSam',last:MESSAGE.last,resume:false}]);assert.equal(calls.some(call=>call.path==='next/answer'),false);
+  assert.equal(await page.evaluate(()=>location.hash),'#home');assert.deepEqual(errors,[]);
+});
+
+test('Home: an answer on its way is not offered again, a typed yes never sends, and Not now puts it aside',async t=>{
+  let sending={id:'r1',state:'uncertain',reason:'GMAIL_SEND_UNCONFIRMED'};
+  const {page,errors,calls,button,heading}=await start(t,{home:view({suggestion:TALK}),extension:SENDS,api:{'next/message':()=>({...MESSAGE,text:'Hi Ann,\n\n[Two times that suit you.]\n\nSam'}),['next/contact/'+ANN]:()=>sending?{sending}:{},'next/reply/r1/not-sent':()=>{sending=null;return {id:'r1',state:'failed',reason:'NOT_THERE'};},
+    'next/say':()=>({suggestion:TALK,go:true,changed:[]}),'next/answer':view({suggestion:LOOK})}});
+  await button('Look again').waitFor();assert.equal(await page.locator('.send-answer textarea').count(),0);
+  await button('It is not there').click();const box=page.getByRole('textbox',{name:'Your message to Ann Lee'});await box.waitFor();
+  const send=page.locator('.move .send-row').getByRole('button',{name:'Send',exact:true});assert.equal(await send.isDisabled(),true);
+  const say=page.getByRole('textbox',{name:'Tell your agent in your own words'});await say.fill('yes');await say.press('Enter');
+  await page.getByText('Read it once, then press Send under it.').waitFor();assert.equal(await send.isDisabled(),true);
+  assert.equal(calls.some(call=>call.path==='next/reply'),false);assert.equal(await page.evaluate(()=>window.sent.some(message=>message.type==='orbit-gmail-reply')),false);
+  await button('Not now').click();await heading(LOOK.title).waitFor();assert.deepEqual(calls.find(call=>call.path==='next/answer').body.answer,'later');assert.deepEqual(errors,[]);
+});
+
+test('Home: the day of a call is settled with one tap',async t=>{
+  const AGREED=advice('agreed:'+ANN+':2027-01-08','call','Do you talk to Ann on Jan 8?',{type:'callon',contactId:ANN,day:'2027-01-08'},{after:'',does:'I put the call into your Tracker.',yes:'Yes, on Jan 8',about:ANN});
+  const {page,errors,calls,button,heading}=await start(t,{home:view({suggestion:AGREED}),api:{'next/answer':view({suggestion:LOOK})}});
+  await heading(AGREED.title).waitFor();await button('Yes, on Jan 8').click();await heading(LOOK.title).waitFor();
+  assert.deepEqual(calls.find(call=>call.path.endsWith('/progress'))?.body,{field:'call',value:'scheduled',on:'2027-01-08'});await page.getByText('The call is in your Tracker.').waitFor();assert.deepEqual(errors,[]);
+});
+
 test('a reply is answered by hand, and a date goes into the Tracker',async t=>{
   const {page,calls,errors,shot,button,heading}=await start(t,{home:view({suggestion:REPLY}),api:{'next/message':{name:'Ann Lee',email:'ann@example.test',subject:'',text:'Hi Ann,\n\nI would be glad to talk.',note:'Put in two times that really suit you.',url:'https://mail.google.com/mail/u/0/#search/x'},
     'next/answer':view(QUIET)}});

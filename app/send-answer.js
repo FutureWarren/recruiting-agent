@@ -53,7 +53,7 @@ export function sendAnswer(ctx,{contactId,name,note=null,open=null,extra=null,se
     text.addEventListener('click',()=>{const at=text.selectionStart;if(at!==text.selectionEnd)return;for(const found of text.value.matchAll(/\[[^\]]+\]/g))if(at>found.index && at<found.index+found[0].length)text.setSelectionRange(found.index,found.index+found[0].length);});
   }
   async function go(){
-    if(running)return;
+    if(running || reply || BLANK.test(text.value) || !text.value.trim())return;
     say('');running=true;draw();
     let approved;
     try{approved=await api(NEXT+'/reply',{method:'POST',body:{contactId,text:text.value,last:note.last ?? null,resume:attached},signal:ctx.signal});}
@@ -91,5 +91,5 @@ export function sendAnswer(ctx,{contactId,name,note=null,open=null,extra=null,se
   }else say('');
   draw();
   // While it goes out, and while it is not certain that it did, this stays in view.
-  return {node,active:()=>running || reply?.state==='uncertain'};
+  return {node,draw,focus:()=>text?.focus(),active:()=>running || reply?.state==='uncertain'};
 }
